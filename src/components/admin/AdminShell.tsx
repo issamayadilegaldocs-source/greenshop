@@ -1,5 +1,7 @@
 import { Link, useRouterState } from "@tanstack/react-router";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
+import { toast } from "sonner";
 import {
   BarChart3,
   Bell,
@@ -11,6 +13,7 @@ import {
   Factory,
   FolderTree,
   LayoutDashboard,
+  Loader2,
   LogOut,
   Megaphone,
   Menu,
@@ -28,6 +31,7 @@ import {
   Users,
   Wallet,
   Workflow,
+  Zap,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
@@ -35,6 +39,7 @@ import { Logo } from "@/components/store/Logo";
 import { LanguageToggle } from "@/components/store/LanguageToggle";
 import { useSignOut } from "@/components/store/AccountMenu";
 import { useAuth } from "@/hooks/use-auth";
+import { purgeStorefrontCache } from "@/lib/cache/cache.functions";
 import { dbErrorMessage } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -263,6 +268,20 @@ function SidebarFooter() {
 
 export function AdminShell({ children }: { children: ReactNode }) {
   const { tr, locale } = useI18n();
+  const qc = useQueryClient();
+  const purgeMut = useMutation({
+    mutationFn: () => purgeStorefrontCache({ data: {} }),
+    onSuccess: (res) => {
+      void qc.invalidateQueries();
+      toast.success(
+        tr(
+          `Cache vidé (${res.expiredTags.length} groupes actualisés)`,
+          `تم تحديث الذاكرة المؤقتة (${res.expiredTags.length} مجموعات)`,
+        ),
+      );
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
+  });
   return (
     <div className="min-h-screen bg-muted/40">
       <aside className="fixed inset-y-0 start-0 z-30 hidden w-64 flex-col bg-sidebar lg:flex">
@@ -295,6 +314,24 @@ export function AdminShell({ children }: { children: ReactNode }) {
             {tr("Espace administration", "فضاء الإدارة")}
           </span>
           <div className="ms-auto flex items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={purgeMut.isPending}
+              onClick={() => purgeMut.mutate()}
+              title={tr(
+                "Vider le cache serveur et actualiser la boutique",
+                "مسح الذاكرة المؤقتة وتحديث المتجر",
+              )}
+            >
+              {purgeMut.isPending ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Zap className="h-3.5 w-3.5 text-amber-500" />
+              )}
+              <span className="hidden md:inline">{tr("Vider le cache", "تحديث الكاش")}</span>
+            </Button>
             <LanguageToggle />
             <Button asChild variant="outline" size="sm">
               <a href="/" target="_blank" rel="noreferrer">

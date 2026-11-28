@@ -43,6 +43,7 @@ export function ProductCard({ product }: { product: ProductCardData }) {
             width={600}
             height={600}
             loading="lazy"
+            decoding="async"
             className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
           />
         ) : (

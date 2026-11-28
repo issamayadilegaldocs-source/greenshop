@@ -5,6 +5,7 @@ import { z } from "zod";
 import type { Database } from "@/integrations/supabase/types";
 import { supabasePublishableKey, supabaseUrl } from "@/integrations/supabase/env";
 import { createSupabaseFetch } from "@/integrations/supabase/fetch";
+import { withServerCache } from "./cache/server-cache.server";
 import type { ProductCardData } from "./shop.functions";
 
 /** Read-only client with the publishable key; RLS limits it to public rows. */
@@ -235,28 +236,33 @@ export const MOCK_CATEGORIES: PublicCategory[] = [
 ];
 
 export const getPublicCategories = createServerFn({ method: "GET" }).handler(
-  async (): Promise<PublicCategory[]> => {
-    const sb = publicClient();
-    const { data, error } = await sb
-      .from("categories")
-      .select(
-        "id,parent_id,name_fr,name_ar,slug,description_fr,description_ar,image_url,display_order",
-      )
-      .eq("is_active", true)
-      .order("display_order")
-      .order("name_fr");
-    if (error) {
-      if (error.message?.includes("schema cache") || error.code === "PGRST205") {
-        return MOCK_CATEGORIES;
-      }
-      throw new Error(error.message);
-    }
-    const rows = data ?? [];
-    if (rows.length === 0) return MOCK_CATEGORIES;
-    // Hide children whose parent is inactive (not returned)
-    const ids = new Set(rows.map((c) => c.id));
-    return rows.filter((c) => !c.parent_id || ids.has(c.parent_id));
-  },
+  async (): Promise<PublicCategory[]> =>
+    withServerCache(
+      "catalog:public-categories",
+      { ttlSeconds: 300, swrSeconds: 900, tags: ["catalog", "categories"] },
+      async () => {
+        const sb = publicClient();
+        const { data, error } = await sb
+          .from("categories")
+          .select(
+            "id,parent_id,name_fr,name_ar,slug,description_fr,description_ar,image_url,display_order",
+          )
+          .eq("is_active", true)
+          .order("display_order")
+          .order("name_fr");
+        if (error) {
+          if (error.message?.includes("schema cache") || error.code === "PGRST205") {
+            return MOCK_CATEGORIES;
+          }
+          throw new Error(error.message);
+        }
+        const rows = data ?? [];
+        if (rows.length === 0) return MOCK_CATEGORIES;
+        // Hide children whose parent is inactive (not returned)
+        const ids = new Set(rows.map((c) => c.id));
+        return rows.filter((c) => !c.parent_id || ids.has(c.parent_id));
+      },
+    ),
 );
 
 const FALLBACK_SETTINGS: Database["public"]["Tables"]["store_settings"]["Row"] = {
@@ -306,30 +312,36 @@ const FALLBACK_SETTINGS: Database["public"]["Tables"]["store_settings"]["Row"] =
   updated_at: new Date().toISOString(),
 };
 
-export const getStoreSettings = createServerFn({ method: "GET" }).handler(async () => {
-  const sb = publicClient();
-  const { data, error } = await sb.from("store_settings").select("*").maybeSingle();
-  if (error) {
-    if (error.message?.includes("schema cache") || error.code === "PGRST205") {
-      return FALLBACK_SETTINGS;
-    }
-    throw new Error(error.message);
-  }
-  return data ?? FALLBACK_SETTINGS;
-});
+export const getStoreSettings = createServerFn({ method: "GET" }).handler(async () =>
+  withServerCache(
+    "catalog:store-settings",
+    { ttlSeconds: 300, swrSeconds: 900, tags: ["settings"] },
+    async () => {
+      const sb = publicClient();
+      const { data, error } = await sb.from("store_settings").select("*").maybeSingle();
+      if (error) {
+        if (error.message?.includes("schema cache") || error.code === "PGRST205") {
+          return FALLBACK_SETTINGS;
+        }
+        throw new Error(error.message);
+      }
+      return data ?? FALLBACK_SETTINGS;
+    },
+  ),
+);
 
 export const publicCategoriesQuery = () =>
   queryOptions({
     queryKey: ["public", "categories"],
     queryFn: () => getPublicCategories(),
-    staleTime: 60_000,
+    staleTime: 5 * 60_000,
   });
 
 export const storeSettingsQuery = () =>
   queryOptions({
     queryKey: ["public", "settings"],
     queryFn: () => getStoreSettings(),
-    staleTime: 60_000,
+    staleTime: 5 * 60_000,
   });
 
 export type PublicHomepageSection = {
@@ -344,25 +356,30 @@ export type PublicHomepageSection = {
 };
 
 export const getHomepageSections = createServerFn({ method: "GET" }).handler(
-  async (): Promise<PublicHomepageSection[]> => {
-    const sb = publicClient();
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const { data, error } = await (sb as any)
-      .from("homepage_sections")
-      .select(
-        "id, section_key, title_fr, title_ar, subtitle_fr, subtitle_ar, is_enabled, display_order",
-      )
-      .order("display_order");
-    if (error) return [];
-    return (data ?? []) as PublicHomepageSection[];
-  },
+  async (): Promise<PublicHomepageSection[]> =>
+    withServerCache(
+      "catalog:homepage-sections",
+      { ttlSeconds: 180, swrSeconds: 600, tags: ["home", "settings"] },
+      async () => {
+        const sb = publicClient();
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const { data, error } = await (sb as any)
+          .from("homepage_sections")
+          .select(
+            "id, section_key, title_fr, title_ar, subtitle_fr, subtitle_ar, is_enabled, display_order",
+          )
+          .order("display_order");
+        if (error) return [];
+        return (data ?? []) as PublicHomepageSection[];
+      },
+    ),
 );
 
 export const homepageSectionsQuery = () =>
   queryOptions({
     queryKey: ["public", "homepage-sections"],
     queryFn: () => getHomepageSections(),
-    staleTime: 60_000,
+    staleTime: 3 * 60_000,
   });
 
 export type SearchSuggestion = {
@@ -383,34 +400,40 @@ const suggestionSchema = z.object({
 export const searchCatalogSuggestions = createServerFn({ method: "GET" })
   .inputValidator((input: { q: string }) => suggestionSchema.parse(input))
   .handler(async ({ data }): Promise<SearchSuggestion[]> => {
-    const sb = publicClient();
     const term = data.q.replace(/[%,()]/g, " ").trim();
     if (!term) return [];
-    const { data: rows, error } = await sb
-      .from("products")
-      .select(
-        "id, slug, name_fr, name_ar, brand, price, promo_price, product_images(url, position)",
-      )
-      .eq("status", "published")
-      .or(
-        `name_fr.ilike.%${term}%,name_ar.ilike.%${term}%,sku.ilike.%${term}%,brand.ilike.%${term}%`,
-      )
-      .order("is_featured", { ascending: false })
-      .limit(6);
-    if (error || !rows) return [];
-    return rows.map((p) => {
-      const imgs = [...(p.product_images ?? [])].sort((a, b) => a.position - b.position);
-      return {
-        id: p.id,
-        slug: p.slug,
-        name_fr: p.name_fr,
-        name_ar: p.name_ar,
-        brand: p.brand,
-        price: Number(p.price),
-        promo_price: p.promo_price == null ? null : Number(p.promo_price),
-        image: imgs[0]?.url ?? null,
-      };
-    });
+    return withServerCache(
+      `catalog:suggest:${term.toLowerCase()}`,
+      { ttlSeconds: 60, swrSeconds: 180, tags: ["catalog"] },
+      async () => {
+        const sb = publicClient();
+        const { data: rows, error } = await sb
+          .from("products")
+          .select(
+            "id, slug, name_fr, name_ar, brand, price, promo_price, product_images(url, position)",
+          )
+          .eq("status", "published")
+          .or(
+            `name_fr.ilike.%${term}%,name_ar.ilike.%${term}%,sku.ilike.%${term}%,brand.ilike.%${term}%`,
+          )
+          .order("is_featured", { ascending: false })
+          .limit(6);
+        if (error || !rows) return [];
+        return rows.map((p) => {
+          const imgs = [...(p.product_images ?? [])].sort((a, b) => a.position - b.position);
+          return {
+            id: p.id,
+            slug: p.slug,
+            name_fr: p.name_fr,
+            name_ar: p.name_ar,
+            brand: p.brand,
+            price: Number(p.price),
+            promo_price: p.promo_price == null ? null : Number(p.promo_price),
+            image: imgs[0]?.url ?? null,
+          };
+        });
+      },
+    );
   });
 
 const PG_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

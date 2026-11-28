@@ -12,15 +12,17 @@ export function FlashSaleBanner() {
   const flashQ = useQuery({
     queryKey: ["public", "flash-sales"],
     queryFn: () => fetchFlashSales(true),
-    staleTime: 60_000,
+    staleTime: 3 * 60_000,
   });
 
+  const sale = flashQ.data?.[0];
+
   useEffect(() => {
+    if (!sale) return;
     const t = setInterval(() => setNowMs(Date.now()), 1000);
     return () => clearInterval(t);
-  }, []);
+  }, [sale]);
 
-  const sale = flashQ.data?.[0];
   if (!sale) return null;
 
   const remainingMs = Math.max(0, new Date(sale.ends_at).getTime() - nowMs);

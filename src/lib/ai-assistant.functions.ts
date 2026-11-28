@@ -6,6 +6,7 @@ import { supabasePublishableKey, supabaseUrl } from "@/integrations/supabase/env
 import { createSupabaseFetch } from "@/integrations/supabase/fetch";
 import { resolveAiConfig } from "./ai/config.server";
 import { runShoppingAssistant, type AssistantStoreContext } from "./ai/assistant.server";
+import { withServerCache } from "./cache/server-cache.server";
 import {
   assistantRequestSchema,
   type AssistantOrderCard,
@@ -32,17 +33,26 @@ const optionalAuthClient = createServerOnlyFn(() => {
 
 /** Safe public check: whether the storefront AI assistant bubble should be shown. */
 export const getAssistantStatus = createServerFn({ method: "GET" }).handler(
-  async (): Promise<{ enabled: boolean }> => {
-    const { sb } = optionalAuthClient();
-    try {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const { data, error } = await (sb as any).rpc("get_assistant_public_status");
-      if (!error && typeof data === "boolean") return { enabled: data };
-    } catch {
-      // Migration not applied yet — default to enabled.
-    }
-    return { enabled: true };
-  },
+  async (): Promise<{ enabled: boolean }> =>
+    withServerCache(
+      "assistant:public-status",
+      { ttlSeconds: 300, swrSeconds: 900, tags: ["settings", "assistant"] },
+      async () => {
+        const key = supabasePublishableKey();
+        const sb = createClient<Database>(supabaseUrl(), key, {
+          auth: { storage: undefined, persistSession: false, autoRefreshToken: false },
+          global: { fetch: createSupabaseFetch(key) },
+        });
+        try {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const { data, error } = await (sb as any).rpc("get_assistant_public_status");
+          if (!error && typeof data === "boolean") return { enabled: data };
+        } catch {
+          // Migration not applied yet — default to enabled.
+        }
+        return { enabled: true };
+      },
+    ),
 );
 
 /** Public/authenticated storefront AI shopping assistant connected to real catalog & live order tracking. */

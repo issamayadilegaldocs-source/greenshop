@@ -55,6 +55,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const rolesQuery = useQuery({
     queryKey: ["my-roles", userId],
     enabled: !!userId,
+    staleTime: 5 * 60_000,
+    gcTime: 15 * 60_000,
     queryFn: async () => {
       const [legacyRes, rbacRes] = await Promise.all([
         supabase.from("user_roles").select("role").eq("user_id", userId!),

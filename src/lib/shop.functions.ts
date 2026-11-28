@@ -6,6 +6,7 @@ import { z } from "zod";
 import type { Database, Json } from "@/integrations/supabase/types";
 import { supabasePublishableKey, supabaseUrl } from "@/integrations/supabase/env";
 import { createSupabaseFetch } from "@/integrations/supabase/fetch";
+import { withServerCache } from "./cache/server-cache.server";
 import { MOCK_CATEGORIES, type PublicCategory } from "./catalog.functions";
 
 /** Read-only client with the publishable key; RLS limits it to published catalog rows. */
@@ -75,19 +76,25 @@ const CATEGORY_COLUMNS =
   "id,parent_id,name_fr,name_ar,slug,description_fr,description_ar,image_url,display_order";
 
 async function getActiveCategories(sb: Sb): Promise<PublicCategory[]> {
-  const { data, error } = await sb
-    .from("categories")
-    .select(CATEGORY_COLUMNS)
-    .eq("is_active", true)
-    .order("display_order")
-    .order("name_fr");
-  if (error) {
-    if (error.message?.includes("schema cache") || error.code === "PGRST205") return [];
-    throw new Error(error.message);
-  }
-  const categories = data ?? [];
-  const ids = new Set(categories.map((c) => c.id));
-  return categories.filter((c) => !c.parent_id || ids.has(c.parent_id));
+  return withServerCache(
+    "shop:active-categories",
+    { ttlSeconds: 300, swrSeconds: 900, tags: ["catalog", "categories"] },
+    async () => {
+      const { data, error } = await sb
+        .from("categories")
+        .select(CATEGORY_COLUMNS)
+        .eq("is_active", true)
+        .order("display_order")
+        .order("name_fr");
+      if (error) {
+        if (error.message?.includes("schema cache") || error.code === "PGRST205") return [];
+        throw new Error(error.message);
+      }
+      const categories = data ?? [];
+      const ids = new Set(categories.map((c) => c.id));
+      return categories.filter((c) => !c.parent_id || ids.has(c.parent_id));
+    },
+  );
 }
 
 async function loadCards(sb: Sb, ids: string[], categoryIds: string[]): Promise<ProductCardData[]> {
@@ -315,85 +322,96 @@ export const MOCK_PRODUCTS: ProductCardData[] = [
 
 /* ---------------- Home ---------------- */
 
-export const getHomeProducts = createServerFn({ method: "GET" }).handler(async () => {
-  const sb = publicClient();
-  const activeCategories = await getActiveCategories(sb);
-  const categoryIds = activeCategories.map((c) => c.id);
-  if (!categoryIds.length) {
-    return {
-      featured: MOCK_PRODUCTS.filter((p) => p.is_featured).slice(0, 8),
-      newest: MOCK_PRODUCTS.slice(0, 8),
-      best: { kind: "deals" as const, items: MOCK_PRODUCTS.filter((p) => p.promo_price != null) },
-    };
-  }
-  const [featured, newest, best, deals] = await Promise.all([
-    sb
-      .from("products")
-      .select("id")
-      .eq("status", "published")
-      .eq("is_featured", true)
-      .order("published_at", { ascending: false })
-      .limit(8),
-    sb
-      .from("products")
-      .select("id")
-      .eq("status", "published")
-      .order("published_at", { ascending: false })
-      .limit(8),
-    sb.rpc("get_best_sellers", { _limit: 8 }),
-    sb
-      .from("products")
-      .select("id")
-      .eq("status", "published")
-      .not("promo_price", "is", null)
-      .order("published_at", { ascending: false })
-      .limit(8),
-  ]);
-  const hasSchemaError = [featured, newest, best, deals].some(
-    (r) =>
-      r.error &&
-      (r.error.message?.includes("schema cache") ||
-        r.error.message?.includes("does not exist") ||
-        r.error.code === "PGRST205"),
-  );
-  if (hasSchemaError) {
-    return {
-      featured: MOCK_PRODUCTS.filter((p) => p.is_featured),
-      newest: MOCK_PRODUCTS.slice(0, 4),
-      best: { kind: "best" as const, items: MOCK_PRODUCTS.slice(2, 6) },
-    };
-  }
+export const getHomeProducts = createServerFn({ method: "GET" }).handler(async () =>
+  withServerCache(
+    "shop:home-products",
+    { ttlSeconds: 120, swrSeconds: 600, tags: ["catalog", "home"] },
+    async () => {
+      const sb = publicClient();
+      const activeCategories = await getActiveCategories(sb);
+      const categoryIds = activeCategories.map((c) => c.id);
+      if (!categoryIds.length) {
+        return {
+          featured: MOCK_PRODUCTS.filter((p) => p.is_featured).slice(0, 8),
+          newest: MOCK_PRODUCTS.slice(0, 8),
+          best: {
+            kind: "deals" as const,
+            items: MOCK_PRODUCTS.filter((p) => p.promo_price != null),
+          },
+        };
+      }
+      const [featured, newest, best, deals] = await Promise.all([
+        sb
+          .from("products")
+          .select("id")
+          .eq("status", "published")
+          .eq("is_featured", true)
+          .order("published_at", { ascending: false })
+          .limit(8),
+        sb
+          .from("products")
+          .select("id")
+          .eq("status", "published")
+          .order("published_at", { ascending: false })
+          .limit(8),
+        sb.rpc("get_best_sellers", { _limit: 8 }),
+        sb
+          .from("products")
+          .select("id")
+          .eq("status", "published")
+          .not("promo_price", "is", null)
+          .order("published_at", { ascending: false })
+          .limit(8),
+      ]);
+      const hasSchemaError = [featured, newest, best, deals].some(
+        (r) =>
+          r.error &&
+          (r.error.message?.includes("schema cache") ||
+            r.error.message?.includes("does not exist") ||
+            r.error.code === "PGRST205"),
+      );
+      if (hasSchemaError) {
+        return {
+          featured: MOCK_PRODUCTS.filter((p) => p.is_featured),
+          newest: MOCK_PRODUCTS.slice(0, 4),
+          best: { kind: "best" as const, items: MOCK_PRODUCTS.slice(2, 6) },
+        };
+      }
 
-  for (const r of [featured, newest, best, deals]) if (r.error) throw new Error(r.error.message);
-  const bestIds = (best.data ?? []).map((b) => b.product_id);
-  const [f, n, b] = await Promise.all([
-    loadCards(
-      sb,
-      (featured.data ?? []).map((x) => x.id),
-      categoryIds,
-    ),
-    loadCards(
-      sb,
-      (newest.data ?? []).map((x) => x.id),
-      categoryIds,
-    ),
-    loadCards(sb, bestIds.length >= 4 ? bestIds : (deals.data ?? []).map((x) => x.id), categoryIds),
-  ]);
-  return {
-    featured: f.length > 0 ? f : MOCK_PRODUCTS.filter((p) => p.is_featured),
-    newest: n.length > 0 ? n : MOCK_PRODUCTS.slice(0, 4),
-    best: {
-      kind: bestIds.length >= 4 ? ("best" as const) : ("deals" as const),
-      items: b.length > 0 ? b : MOCK_PRODUCTS.slice(2, 6),
+      for (const r of [featured, newest, best, deals])
+        if (r.error) throw new Error(r.error.message);
+      const featuredIds = (featured.data ?? []).map((x) => x.id);
+      const newestIds = (newest.data ?? []).map((x) => x.id);
+      const bestIds = (best.data ?? []).map((b) => b.product_id);
+      const thirdIds = bestIds.length >= 4 ? bestIds : (deals.data ?? []).map((x) => x.id);
+
+      // Single batched fetch across all unique homepage product IDs (cuts 6 DB round-trips down to 2)
+      const uniqueIds = [...new Set([...featuredIds, ...newestIds, ...thirdIds])];
+      const cards = await loadCards(sb, uniqueIds, categoryIds);
+      const cardById = new Map(cards.map((c) => [c.id, c]));
+      const pick = (ids: string[]) =>
+        ids.map((id) => cardById.get(id)).filter((x): x is ProductCardData => Boolean(x));
+
+      const f = pick(featuredIds);
+      const n = pick(newestIds);
+      const b = pick(thirdIds);
+      return {
+        featured: f.length > 0 ? f : MOCK_PRODUCTS.filter((p) => p.is_featured),
+        newest: n.length > 0 ? n : MOCK_PRODUCTS.slice(0, 4),
+        best: {
+          kind: bestIds.length >= 4 ? ("best" as const) : ("deals" as const),
+          items: b.length > 0 ? b : MOCK_PRODUCTS.slice(2, 6),
+        },
+      };
     },
-  };
-});
+  ),
+);
 
 export const homeProductsQuery = () =>
   queryOptions({
     queryKey: ["public", "home-products"],
     queryFn: () => getHomeProducts(),
-    staleTime: 60_000,
+    staleTime: 3 * 60_000,
   });
 
 /* ---------------- Shop listing ---------------- */
@@ -462,110 +480,132 @@ function getMockShopResult(data: ShopInput, category: PublicCategory | null) {
   };
 }
 
+function canonicalShopCacheKey(data: ShopInput): string {
+  const sortedFilters = Object.entries(data.f ?? {})
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([k, vals]) => `${k}:${[...vals].sort().join(",")}`)
+    .join("|");
+  return `shop:list:${JSON.stringify({
+    c: data.c ?? "",
+    q: (data.q ?? "").trim().toLowerCase(),
+    sort: data.sort ?? "relevance",
+    page: data.page ?? 1,
+    min: data.min ?? null,
+    max: data.max ?? null,
+    f: sortedFilters,
+  })}`;
+}
+
 export const listShopProducts = createServerFn({ method: "GET" })
   .inputValidator((input: ShopInput) => shopInput.parse(input))
-  .handler(async ({ data }) => {
-    const sb = publicClient();
-    const activeCategories = await getActiveCategories(sb);
-    if (!activeCategories.length) {
-      return getMockShopResult(
-        data,
-        data.c ? (MOCK_CATEGORIES.find((c) => c.slug === data.c) ?? null) : null,
-      );
-    }
-    let category: PublicCategory | null = null;
-    if (data.c) {
-      category = activeCategories.find((c) => c.slug === data.c) ?? null;
-      if (!category) {
-        return getMockShopResult(data, MOCK_CATEGORIES.find((c) => c.slug === data.c) ?? null);
-      }
-    }
-    const page = data.page ?? 1;
-    const args: Database["public"]["Functions"]["search_products"]["Args"] = {
-      _filters: (data.f ?? {}) as Json,
-      _sort: data.sort ?? "relevance",
-      _limit: SHOP_PAGE_SIZE,
-      _offset: (page - 1) * SHOP_PAGE_SIZE,
-    };
-    if (category) args._category_id = category.id;
-    if (data.q?.trim()) args._q = data.q.trim();
-    if (data.min != null) args._min_price = data.min;
-    if (data.max != null) args._max_price = data.max;
-    const { data: rows, error } = await sb.rpc("search_products", args);
-    if (error) {
-      if (
-        error.message?.includes("schema cache") ||
-        error.message?.includes("does not exist") ||
-        error.code === "PGRST205"
-      ) {
-        return getMockShopResult(data, category);
-      }
-      throw new Error(error.message);
-    }
-    const items = await loadCards(
-      sb,
-      (rows ?? []).map((r) => r.product_id),
-      activeCategories.map((c) => c.id),
-    );
-    if (
-      !items.length &&
-      page === 1 &&
-      !data.q?.trim() &&
-      data.min == null &&
-      data.max == null &&
-      !Object.keys(data.f ?? {}).length
-    ) {
-      return getMockShopResult(data, category);
-    }
-    const total = Number(rows?.[0]?.total ?? 0);
+  .handler(async ({ data }) =>
+    withServerCache(
+      canonicalShopCacheKey(data),
+      { ttlSeconds: 60, swrSeconds: 300, tags: ["catalog", "shop"] },
+      async () => {
+        const sb = publicClient();
+        const activeCategories = await getActiveCategories(sb);
+        if (!activeCategories.length) {
+          return getMockShopResult(
+            data,
+            data.c ? (MOCK_CATEGORIES.find((c) => c.slug === data.c) ?? null) : null,
+          );
+        }
+        let category: PublicCategory | null = null;
+        if (data.c) {
+          category = activeCategories.find((c) => c.slug === data.c) ?? null;
+          if (!category) {
+            return getMockShopResult(data, MOCK_CATEGORIES.find((c) => c.slug === data.c) ?? null);
+          }
+        }
+        const page = data.page ?? 1;
+        const args: Database["public"]["Functions"]["search_products"]["Args"] = {
+          _filters: (data.f ?? {}) as Json,
+          _sort: data.sort ?? "relevance",
+          _limit: SHOP_PAGE_SIZE,
+          _offset: (page - 1) * SHOP_PAGE_SIZE,
+        };
+        if (category) args._category_id = category.id;
+        if (data.q?.trim()) args._q = data.q.trim();
+        if (data.min != null) args._min_price = data.min;
+        if (data.max != null) args._max_price = data.max;
+        const { data: rows, error } = await sb.rpc("search_products", args);
+        if (error) {
+          if (
+            error.message?.includes("schema cache") ||
+            error.message?.includes("does not exist") ||
+            error.code === "PGRST205"
+          ) {
+            return getMockShopResult(data, category);
+          }
+          throw new Error(error.message);
+        }
+        const items = await loadCards(
+          sb,
+          (rows ?? []).map((r) => r.product_id),
+          activeCategories.map((c) => c.id),
+        );
+        if (
+          !items.length &&
+          page === 1 &&
+          !data.q?.trim() &&
+          data.min == null &&
+          data.max == null &&
+          !Object.keys(data.f ?? {}).length
+        ) {
+          return getMockShopResult(data, category);
+        }
+        const total = Number(rows?.[0]?.total ?? 0);
 
-    let facets: Facet[] = [];
-    if (category) {
-      const { data: attrs, error: ae } = await sb.rpc("get_category_attributes", {
-        _category_id: category.id,
-      });
-      if (ae) throw new Error(ae.message);
-      const usable = (attrs ?? []).filter(
-        (a) => a.is_filterable && ["dropdown", "multi_select", "color"].includes(a.type),
-      );
-      if (usable.length) {
-        const { data: opts, error: oe } = await sb
-          .from("category_attribute_options")
-          .select("id, attribute_id, value, label_fr, label_ar, color_hex, display_order")
-          .in(
-            "attribute_id",
-            usable.map((a) => a.id),
-          )
-          .order("display_order");
-        if (oe) throw new Error(oe.message);
-        facets = usable
-          .sort((a, b) => b.depth - a.depth || a.display_order - b.display_order)
-          .map((a) => ({
-            id: a.id,
-            name_fr: a.name_fr,
-            name_ar: a.name_ar,
-            type: a.type,
-            options: (opts ?? [])
-              .filter((o) => o.attribute_id === a.id)
-              .map((o) => ({
-                id: o.id,
-                value: o.value,
-                label_fr: o.label_fr,
-                label_ar: o.label_ar,
-                color_hex: o.color_hex,
-              })),
-          }))
-          .filter((f) => f.options.length > 0);
-      }
-    }
-    return { items, total, page, pageSize: SHOP_PAGE_SIZE, category, facets };
-  });
+        let facets: Facet[] = [];
+        if (category) {
+          const { data: attrs, error: ae } = await sb.rpc("get_category_attributes", {
+            _category_id: category.id,
+          });
+          if (ae) throw new Error(ae.message);
+          const usable = (attrs ?? []).filter(
+            (a) => a.is_filterable && ["dropdown", "multi_select", "color"].includes(a.type),
+          );
+          if (usable.length) {
+            const { data: opts, error: oe } = await sb
+              .from("category_attribute_options")
+              .select("id, attribute_id, value, label_fr, label_ar, color_hex, display_order")
+              .in(
+                "attribute_id",
+                usable.map((a) => a.id),
+              )
+              .order("display_order");
+            if (oe) throw new Error(oe.message);
+            facets = usable
+              .sort((a, b) => b.depth - a.depth || a.display_order - b.display_order)
+              .map((a) => ({
+                id: a.id,
+                name_fr: a.name_fr,
+                name_ar: a.name_ar,
+                type: a.type,
+                options: (opts ?? [])
+                  .filter((o) => o.attribute_id === a.id)
+                  .map((o) => ({
+                    id: o.id,
+                    value: o.value,
+                    label_fr: o.label_fr,
+                    label_ar: o.label_ar,
+                    color_hex: o.color_hex,
+                  })),
+              }))
+              .filter((f) => f.options.length > 0);
+          }
+        }
+        return { items, total, page, pageSize: SHOP_PAGE_SIZE, category, facets };
+      },
+    ),
+  );
 
 export const shopQuery = (input: ShopInput) =>
   queryOptions({
     queryKey: ["public", "shop", input],
     queryFn: () => listShopProducts({ data: input }),
-    staleTime: 30_000,
+    staleTime: 60_000,
   });
 
 /* ---------------- Product page ---------------- */
@@ -990,201 +1030,210 @@ export const getProductBySlug = createServerFn({ method: "GET" })
   .inputValidator((input: { slug: string }) =>
     z.object({ slug: z.string().min(1).max(200) }).parse(input),
   )
-  .handler(async ({ data }) => {
-    const sb = publicClient();
-    const activeCategories = await getActiveCategories(sb);
-    const activeCategoryIds = activeCategories.map((c) => c.id);
-    if (!activeCategoryIds.length) return getMockProductDetail(data.slug);
-    const { data: p, error } = await sb
-      .from("products")
-      .select(
-        "id, category_id, name_fr, name_ar, slug, sku, description_fr, description_ar, brand, model, price, promo_price, warranty, has_variants, rating_avg, rating_count, published_at, product_images(id, url, alt, position)",
-      )
-      .in("category_id", activeCategoryIds)
-      .eq("slug", data.slug)
-      .eq("status", "published")
-      .maybeSingle();
-    if (error) {
-      if (
-        error.message?.includes("schema cache") ||
-        error.message?.includes("does not exist") ||
-        error.code === "PGRST205"
-      ) {
-        return getMockProductDetail(data.slug);
-      }
-      throw new Error(error.message);
-    }
-    if (!p) return getMockProductDetail(data.slug);
-
-    const [attrsRes, valuesRes, variantsRes, availRes, reviewsRes, relatedRes] = await Promise.all([
-      sb.rpc("get_category_attributes", { _category_id: p.category_id }),
-      sb
-        .from("product_attribute_values")
-        .select("attribute_id, option_id, value_text, value_number, value_boolean, value_date")
-        .eq("product_id", p.id),
-      sb
-        .from("product_variants")
-        .select(
-          "id, sku, price, promo_price, position, is_active, variant_attribute_values(attribute_id, option_id)",
-        )
-        .eq("product_id", p.id)
-        .eq("is_active", true)
-        .order("position"),
-      sb.rpc("get_variant_availability", { _product_ids: [p.id] }),
-      sb
-        .from("reviews")
-        .select("id, author_name, rating, comment, is_verified, created_at")
-        .eq("product_id", p.id)
-        .eq("status", "published")
-        .order("created_at", { ascending: false })
-        .limit(20),
-      sb
-        .from("products")
-        .select("id")
-        .eq("status", "published")
-        .eq("category_id", p.category_id)
-        .neq("id", p.id)
-        .order("published_at", { ascending: false })
-        .limit(4),
-    ]);
-    for (const r of [attrsRes, valuesRes, variantsRes, availRes, reviewsRes, relatedRes])
-      if (r.error) {
-        if (
-          r.error.message?.includes("schema cache") ||
-          r.error.message?.includes("does not exist") ||
-          r.error.code === "PGRST205"
-        ) {
-          return getMockProductDetail(data.slug);
+  .handler(async ({ data }) =>
+    withServerCache(
+      `shop:product:${data.slug}`,
+      { ttlSeconds: 90, swrSeconds: 300, tags: ["catalog", "product", `product:${data.slug}`] },
+      async () => {
+        const sb = publicClient();
+        const activeCategories = await getActiveCategories(sb);
+        const activeCategoryIds = activeCategories.map((c) => c.id);
+        if (!activeCategoryIds.length) return getMockProductDetail(data.slug);
+        const { data: p, error } = await sb
+          .from("products")
+          .select(
+            "id, category_id, name_fr, name_ar, slug, sku, description_fr, description_ar, brand, model, price, promo_price, warranty, has_variants, rating_avg, rating_count, published_at, product_images(id, url, alt, position)",
+          )
+          .in("category_id", activeCategoryIds)
+          .eq("slug", data.slug)
+          .eq("status", "published")
+          .maybeSingle();
+        if (error) {
+          if (
+            error.message?.includes("schema cache") ||
+            error.message?.includes("does not exist") ||
+            error.code === "PGRST205"
+          ) {
+            return getMockProductDetail(data.slug);
+          }
+          throw new Error(error.message);
         }
-        throw new Error(r.error.message);
-      }
-    const attrs = attrsRes.data ?? [];
-    const optionIds = new Set<string>();
-    for (const v of valuesRes.data ?? []) if (v.option_id) optionIds.add(v.option_id);
-    for (const v of variantsRes.data ?? [])
-      for (const o of v.variant_attribute_values ?? []) optionIds.add(o.option_id);
-    const optsRes = optionIds.size
-      ? await sb
-          .from("category_attribute_options")
-          .select("id, attribute_id, value, label_fr, label_ar, color_hex, display_order")
-          .in("id", [...optionIds])
-          .order("display_order")
-      : { data: [], error: null };
-    if (optsRes.error) throw new Error(optsRes.error.message);
-    const optById = new Map((optsRes.data ?? []).map((o) => [o.id, o]));
-    const label = (id: string, ar: boolean) => {
-      const o = optById.get(id);
-      return (ar ? o?.label_ar : null) || o?.label_fr || o?.value || "";
-    };
+        if (!p) return getMockProductDetail(data.slug);
 
-    const specs: Spec[] = [];
-    for (const a of [...attrs].sort(
-      (x, y) => y.depth - x.depth || x.display_order - y.display_order,
-    )) {
-      if (a.is_variant) continue;
-      // Avoid duplicating "Garantie" when products.warranty is already rendered on the product page
-      if (p.warranty && a.code.toLowerCase() === "garantie") continue;
-      const vals = (valuesRes.data ?? []).filter((v) => v.attribute_id === a.id);
-      if (!vals.length) continue;
-      const fmt = (ar: boolean) =>
-        vals
-          .map((v) => {
-            if (v.option_id) return label(v.option_id, ar);
-            if (v.value_boolean != null)
-              return v.value_boolean ? (ar ? "نعم" : "Oui") : ar ? "لا" : "Non";
-            if (v.value_number != null)
-              return `${Number(v.value_number).toLocaleString(ar ? "ar-TN" : "fr-TN")}${a.unit ? ` ${a.unit}` : ""}`;
-            if (v.value_date) return v.value_date;
-            return v.value_text ?? "";
+        const [attrsRes, valuesRes, variantsRes, availRes, reviewsRes, relatedRes] =
+          await Promise.all([
+            sb.rpc("get_category_attributes", { _category_id: p.category_id }),
+            sb
+              .from("product_attribute_values")
+              .select(
+                "attribute_id, option_id, value_text, value_number, value_boolean, value_date",
+              )
+              .eq("product_id", p.id),
+            sb
+              .from("product_variants")
+              .select(
+                "id, sku, price, promo_price, position, is_active, variant_attribute_values(attribute_id, option_id)",
+              )
+              .eq("product_id", p.id)
+              .eq("is_active", true)
+              .order("position"),
+            sb.rpc("get_variant_availability", { _product_ids: [p.id] }),
+            sb
+              .from("reviews")
+              .select("id, author_name, rating, comment, is_verified, created_at")
+              .eq("product_id", p.id)
+              .eq("status", "published")
+              .order("created_at", { ascending: false })
+              .limit(20),
+            sb
+              .from("products")
+              .select("id")
+              .eq("status", "published")
+              .eq("category_id", p.category_id)
+              .neq("id", p.id)
+              .order("published_at", { ascending: false })
+              .limit(4),
+          ]);
+        for (const r of [attrsRes, valuesRes, variantsRes, availRes, reviewsRes, relatedRes])
+          if (r.error) {
+            if (
+              r.error.message?.includes("schema cache") ||
+              r.error.message?.includes("does not exist") ||
+              r.error.code === "PGRST205"
+            ) {
+              return getMockProductDetail(data.slug);
+            }
+            throw new Error(r.error.message);
+          }
+        const attrs = attrsRes.data ?? [];
+        const optionIds = new Set<string>();
+        for (const v of valuesRes.data ?? []) if (v.option_id) optionIds.add(v.option_id);
+        for (const v of variantsRes.data ?? [])
+          for (const o of v.variant_attribute_values ?? []) optionIds.add(o.option_id);
+        const optsRes = optionIds.size
+          ? await sb
+              .from("category_attribute_options")
+              .select("id, attribute_id, value, label_fr, label_ar, color_hex, display_order")
+              .in("id", [...optionIds])
+              .order("display_order")
+          : { data: [], error: null };
+        if (optsRes.error) throw new Error(optsRes.error.message);
+        const optById = new Map((optsRes.data ?? []).map((o) => [o.id, o]));
+        const label = (id: string, ar: boolean) => {
+          const o = optById.get(id);
+          return (ar ? o?.label_ar : null) || o?.label_fr || o?.value || "";
+        };
+
+        const specs: Spec[] = [];
+        for (const a of [...attrs].sort(
+          (x, y) => y.depth - x.depth || x.display_order - y.display_order,
+        )) {
+          if (a.is_variant) continue;
+          // Avoid duplicating "Garantie" when products.warranty is already rendered on the product page
+          if (p.warranty && a.code.toLowerCase() === "garantie") continue;
+          const vals = (valuesRes.data ?? []).filter((v) => v.attribute_id === a.id);
+          if (!vals.length) continue;
+          const fmt = (ar: boolean) =>
+            vals
+              .map((v) => {
+                if (v.option_id) return label(v.option_id, ar);
+                if (v.value_boolean != null)
+                  return v.value_boolean ? (ar ? "نعم" : "Oui") : ar ? "لا" : "Non";
+                if (v.value_number != null)
+                  return `${Number(v.value_number).toLocaleString(ar ? "ar-TN" : "fr-TN")}${a.unit ? ` ${a.unit}` : ""}`;
+                if (v.value_date) return v.value_date;
+                return v.value_text ?? "";
+              })
+              .filter(Boolean)
+              .join(", ");
+          specs.push({
+            name_fr: a.name_fr,
+            name_ar: a.name_ar,
+            value_fr: fmt(false),
+            value_ar: fmt(true),
+          });
+        }
+
+        const avail = new Map((availRes.data ?? []).map((a) => [a.variant_id, a.available]));
+        const variantAttrs = attrs
+          .filter((a) => a.is_variant)
+          .sort((x, y) => y.depth - x.depth || x.display_order - y.display_order);
+        const variants: PublicVariant[] = (variantsRes.data ?? []).map((v) => {
+          const options: Record<string, string> = {};
+          for (const o of v.variant_attribute_values ?? []) options[o.attribute_id] = o.option_id;
+          const ordered = variantAttrs.filter((a) => options[a.id]).map((a) => options[a.id]!);
+          return {
+            id: v.id,
+            sku: v.sku,
+            price: Number(v.price),
+            promo_price: v.promo_price == null ? null : Number(v.promo_price),
+            available: Math.max(avail.get(v.id) ?? 0, 0),
+            options,
+            label_fr: ordered.map((id) => label(id, false)).join(" / "),
+            label_ar: ordered.map((id) => label(id, true)).join(" / "),
+          };
+        });
+        const axes: VariantAxis[] = variantAttrs
+          .map((a) => {
+            const used = new Set(variants.map((v) => v.options[a.id]).filter(Boolean));
+            const options = (optsRes.data ?? [])
+              .filter((o) => o.attribute_id === a.id && used.has(o.id))
+              .map((o) => ({
+                id: o.id,
+                value: o.value,
+                label_fr: o.label_fr,
+                label_ar: o.label_ar,
+                color_hex: o.color_hex,
+              }));
+            return { id: a.id, name_fr: a.name_fr, name_ar: a.name_ar, type: a.type, options };
           })
-          .filter(Boolean)
-          .join(", ");
-      specs.push({
-        name_fr: a.name_fr,
-        name_ar: a.name_ar,
-        value_fr: fmt(false),
-        value_ar: fmt(true),
-      });
-    }
+          .filter((a) => a.options.length > 0);
 
-    const avail = new Map((availRes.data ?? []).map((a) => [a.variant_id, a.available]));
-    const variantAttrs = attrs
-      .filter((a) => a.is_variant)
-      .sort((x, y) => y.depth - x.depth || x.display_order - y.display_order);
-    const variants: PublicVariant[] = (variantsRes.data ?? []).map((v) => {
-      const options: Record<string, string> = {};
-      for (const o of v.variant_attribute_values ?? []) options[o.attribute_id] = o.option_id;
-      const ordered = variantAttrs.filter((a) => options[a.id]).map((a) => options[a.id]!);
-      return {
-        id: v.id,
-        sku: v.sku,
-        price: Number(v.price),
-        promo_price: v.promo_price == null ? null : Number(v.promo_price),
-        available: Math.max(avail.get(v.id) ?? 0, 0),
-        options,
-        label_fr: ordered.map((id) => label(id, false)).join(" / "),
-        label_ar: ordered.map((id) => label(id, true)).join(" / "),
-      };
-    });
-    const axes: VariantAxis[] = variantAttrs
-      .map((a) => {
-        const used = new Set(variants.map((v) => v.options[a.id]).filter(Boolean));
-        const options = (optsRes.data ?? [])
-          .filter((o) => o.attribute_id === a.id && used.has(o.id))
-          .map((o) => ({
-            id: o.id,
-            value: o.value,
-            label_fr: o.label_fr,
-            label_ar: o.label_ar,
-            color_hex: o.color_hex,
-          }));
-        return { id: a.id, name_fr: a.name_fr, name_ar: a.name_ar, type: a.type, options };
-      })
-      .filter((a) => a.options.length > 0);
-
-    const relatedIds = (relatedRes.data ?? []).map((r) => r.id);
-    if (relatedIds.length < 4) {
-      const { data: extraRelated } = await sb
-        .from("products")
-        .select("id")
-        .eq("status", "published")
-        .neq("id", p.id)
-        .order("is_featured", { ascending: false })
-        .order("published_at", { ascending: false })
-        .limit(8);
-      for (const r of extraRelated ?? []) {
-        if (relatedIds.length >= 4) break;
-        if (!relatedIds.includes(r.id)) relatedIds.push(r.id);
-      }
-    }
-    const related = await loadCards(sb, relatedIds, activeCategoryIds);
-    const images = [...(p.product_images ?? [])].sort((a, b) => a.position - b.position);
-    return {
-      product: {
-        id: p.id,
-        category_id: p.category_id,
-        name_fr: p.name_fr,
-        name_ar: p.name_ar,
-        slug: p.slug,
-        sku: p.sku,
-        description_fr: p.description_fr,
-        description_ar: p.description_ar,
-        brand: p.brand,
-        model: p.model,
-        warranty: p.warranty,
-        price: Number(p.price),
-        promo_price: p.promo_price == null ? null : Number(p.promo_price),
-        rating_avg: Number(p.rating_avg),
-        rating_count: p.rating_count,
+        const relatedIds = (relatedRes.data ?? []).map((r) => r.id);
+        if (relatedIds.length < 4) {
+          const { data: extraRelated } = await sb
+            .from("products")
+            .select("id")
+            .eq("status", "published")
+            .neq("id", p.id)
+            .order("is_featured", { ascending: false })
+            .order("published_at", { ascending: false })
+            .limit(8);
+          for (const r of extraRelated ?? []) {
+            if (relatedIds.length >= 4) break;
+            if (!relatedIds.includes(r.id)) relatedIds.push(r.id);
+          }
+        }
+        const related = await loadCards(sb, relatedIds, activeCategoryIds);
+        const images = [...(p.product_images ?? [])].sort((a, b) => a.position - b.position);
+        return {
+          product: {
+            id: p.id,
+            category_id: p.category_id,
+            name_fr: p.name_fr,
+            name_ar: p.name_ar,
+            slug: p.slug,
+            sku: p.sku,
+            description_fr: p.description_fr,
+            description_ar: p.description_ar,
+            brand: p.brand,
+            model: p.model,
+            warranty: p.warranty,
+            price: Number(p.price),
+            promo_price: p.promo_price == null ? null : Number(p.promo_price),
+            rating_avg: Number(p.rating_avg),
+            rating_count: p.rating_count,
+          },
+          images: images.map((i) => ({ id: i.id, url: i.url, alt: i.alt })),
+          specs,
+          axes,
+          variants,
+          reviews: reviewsRes.data ?? [],
+          related,
+        };
       },
-      images: images.map((i) => ({ id: i.id, url: i.url, alt: i.alt })),
-      specs,
-      axes,
-      variants,
-      reviews: reviewsRes.data ?? [],
-      related,
-    };
-  });
+    ),
+  );
 
 export type ProductDetail = NonNullable<Awaited<ReturnType<typeof getProductBySlug>>>;
 
@@ -1192,7 +1241,7 @@ export const productQuery = (slug: string) =>
   queryOptions({
     queryKey: ["public", "product", slug],
     queryFn: () => getProductBySlug({ data: { slug } }),
-    staleTime: 30_000,
+    staleTime: 60_000,
   });
 
 /* ---------------- Cart revalidation ---------------- */

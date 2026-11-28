@@ -44,20 +44,103 @@ function isH3SwallowedErrorBody(body: string): boolean {
   }
 }
 
+const PUBLIC_HTML_PREFIXES = ["/product/"];
+const PUBLIC_HTML_EXACT = new Set(["/", "/shop", "/categories"]);
+const PRIVATE_PREFIXES = [
+  "/admin",
+  "/auth",
+  "/cart",
+  "/my-orders",
+  "/account",
+  "/wishlist",
+  "/track-order",
+];
+
+function isPublicCacheableHtmlRoute(pathname: string): boolean {
+  if (PUBLIC_HTML_EXACT.has(pathname)) return true;
+  return PUBLIC_HTML_PREFIXES.some((prefix) => pathname.startsWith(prefix));
+}
+
+function isPrivateRoute(pathname: string): boolean {
+  return PRIVATE_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+  );
+}
+
+function hasAuthCookie(cookieHeader: string | null): boolean {
+  if (!cookieHeader) return false;
+  return /sb-[a-z0-9_-]+-auth-token/i.test(cookieHeader);
+}
+
+function withPerformanceHeaders(
+  request: Request,
+  response: Response,
+  durationMs: number,
+): Response {
+  const headers = new Headers(response.headers);
+  headers.set("Server-Timing", `ssr;dur=${Math.max(1, Math.round(durationMs))}`);
+
+  const method = request.method.toUpperCase();
+  if (method !== "GET" && method !== "HEAD") {
+    return new Response(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    });
+  }
+
+  let pathname = "/";
+  try {
+    pathname = new URL(request.url).pathname;
+  } catch {
+    pathname = "/";
+  }
+
+  const contentType = headers.get("content-type") ?? "";
+  const isHtml = contentType.includes("text/html");
+  const existingCacheControl = headers.get("cache-control");
+
+  if (isPrivateRoute(pathname)) {
+    headers.set("Cache-Control", "private, no-store");
+  } else if (
+    response.status === 200 &&
+    isHtml &&
+    !existingCacheControl &&
+    isPublicCacheableHtmlRoute(pathname) &&
+    !request.headers.get("authorization") &&
+    !hasAuthCookie(request.headers.get("cookie"))
+  ) {
+    // Browser revalidates cheaply while Vercel Edge CDN caches SSR HTML for 60s
+    // and serves stale-while-revalidate for 10 minutes (~30-80ms global TTFB).
+    headers.set("Cache-Control", "public, max-age=0, must-revalidate");
+    headers.set("CDN-Cache-Control", "public, s-maxage=60, stale-while-revalidate=600");
+    headers.set("Vercel-CDN-Cache-Control", "public, s-maxage=60, stale-while-revalidate=600");
+    headers.set("X-GreenShop-Cache", "edge-swr");
+  }
+
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
 // Hosting compresses every response at the edge. Never compress a body (gzip, brotli,
 // CompressionStream) or set content-encoding here or in a server route: the body gets encoded
 // twice and renders garbled.
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
+    const startedAt = performance.now();
     try {
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
-      return await normalizeCatastrophicSsrResponse(response);
+      const normalized = await normalizeCatastrophicSsrResponse(response);
+      return withPerformanceHeaders(request, normalized, performance.now() - startedAt);
     } catch (error) {
       console.error(error);
       return new Response(renderErrorPage(), {
         status: 500,
-        headers: { "content-type": "text/html; charset=utf-8" },
+        headers: { "content-type": "text/html; charset=utf-8", "Cache-Control": "no-store" },
       });
     }
   },

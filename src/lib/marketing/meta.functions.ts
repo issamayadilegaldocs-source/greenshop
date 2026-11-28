@@ -5,6 +5,7 @@ import type { Database } from "@/integrations/supabase/types";
 import { supabasePublishableKey, supabaseUrl } from "@/integrations/supabase/env";
 import { createSupabaseFetch } from "@/integrations/supabase/fetch";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { withServerCache } from "@/lib/cache/server-cache.server";
 
 const publicClient = createServerOnlyFn(() => {
   const key = supabasePublishableKey();
@@ -21,17 +22,22 @@ export type MetaPublicConfig = {
 };
 
 export const getMetaPublicConfig = createServerFn({ method: "GET" }).handler(
-  async (): Promise<MetaPublicConfig> => {
-    const sb = publicClient();
-    try {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const { data, error } = await (sb as any).rpc("get_meta_pixel_public_config");
-      if (!error && data) return data as MetaPublicConfig;
-    } catch {
-      /* fallback */
-    }
-    return { pixel_id: null, pixel_enabled: false, capi_enabled: false };
-  },
+  async (): Promise<MetaPublicConfig> =>
+    withServerCache(
+      "meta:public-config",
+      { ttlSeconds: 300, swrSeconds: 900, tags: ["settings", "meta"] },
+      async () => {
+        const sb = publicClient();
+        try {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const { data, error } = await (sb as any).rpc("get_meta_pixel_public_config");
+          if (!error && data) return data as MetaPublicConfig;
+        } catch {
+          /* fallback */
+        }
+        return { pixel_id: null, pixel_enabled: false, capi_enabled: false };
+      },
+    ),
 );
 
 export type MetaAdminStatus = {

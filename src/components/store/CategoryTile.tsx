@@ -17,6 +17,7 @@ export function CategoryTile({ category, count }: { category: PublicCategory; co
           src={category.image_url}
           alt={name}
           loading="lazy"
+          decoding="async"
           className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-105"
         />
       ) : (

@@ -1,7 +1,7 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, Heart, Menu, Search, ShoppingBag, Truck } from "lucide-react";
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Input } from "@/components/ui/input";
 import { useCart } from "@/lib/cart";
 import { useWishlist } from "@/lib/wishlist";
@@ -24,8 +24,12 @@ import { pickLocale, useI18n } from "@/lib/i18n";
 import { Logo } from "./Logo";
 import { LanguageToggle } from "./LanguageToggle";
 import { AccountMenu } from "./AccountMenu";
-import { ShoppingAssistant } from "./ShoppingAssistant";
 import { MetaPixelBridge } from "./MetaPixelBridge";
+
+// Lazy-load the AI Shopping Assistant widget on the client so it stays out of the critical SSR/paint bundle.
+const LazyShoppingAssistant = lazy(() =>
+  import("./ShoppingAssistant").then((m) => ({ default: m.ShoppingAssistant })),
+);
 
 function CategoryMenu({ categories }: { categories: PublicCategory[] }) {
   const { t, locale } = useI18n();
@@ -203,6 +207,11 @@ export function StoreLayout({ children }: { children: ReactNode }) {
   const categories = categoriesQuery.data ?? [];
   const { data: settings } = useQuery(storeSettingsQuery());
   const announcement = settings ? pickLocale(settings, "announcement", locale) : "";
+  const [hydrated, setHydrated] = useState(false);
+
+  useEffect(() => {
+    setHydrated(true);
+  }, []);
 
   return (
     <div className="flex min-h-screen flex-col bg-background">
@@ -340,8 +349,12 @@ export function StoreLayout({ children }: { children: ReactNode }) {
           © {new Date().getFullYear()} Maison Noura. {t("footer.rights")}
         </div>
       </footer>
-      <ShoppingAssistant />
-      <MetaPixelBridge />
+      {hydrated && (
+        <Suspense fallback={null}>
+          <LazyShoppingAssistant />
+        </Suspense>
+      )}
+      {hydrated && <MetaPixelBridge />}
     </div>
   );
 }

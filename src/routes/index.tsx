@@ -124,6 +124,8 @@ function Index() {
               alt=""
               width={1600}
               height={1008}
+              fetchPriority="high"
+              decoding="async"
               className="absolute inset-0 h-full w-full object-cover object-right opacity-90 rtl:-scale-x-100"
             />
             <div aria-hidden className="bg-hero-overlay absolute inset-0 rtl:-scale-x-100" />
