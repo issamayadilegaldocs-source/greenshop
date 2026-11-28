@@ -26,6 +26,7 @@ import { Route as AuthenticatedMyOrdersRouteImport } from './routes/_authenticat
 import { Route as ApiMetaCatalogDotxmlRouteImport } from './routes/api/meta-catalog[.]xml'
 import { Route as ProductSlugRouteImport } from './routes/product.$slug'
 import { Route as AuthenticatedAdminIndexRouteImport } from './routes/_authenticated/admin/index'
+import { Route as AuthenticatedAdminAiCenterRouteImport } from './routes/_authenticated/admin/ai-center'
 import { Route as AuthenticatedAdminAiWriterRouteImport } from './routes/_authenticated/admin/ai-writer'
 import { Route as AuthenticatedAdminCategoriesRouteImport } from './routes/_authenticated/admin/categories'
 import { Route as AuthenticatedAdminCustomersRouteImport } from './routes/_authenticated/admin/customers'
@@ -131,6 +132,12 @@ const AuthenticatedAdminIndexRoute = AuthenticatedAdminIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AuthenticatedAdminRouteRoute,
 } as any)
+const AuthenticatedAdminAiCenterRoute =
+  AuthenticatedAdminAiCenterRouteImport.update({
+    id: '/ai-center',
+    path: '/ai-center',
+    getParentRoute: () => AuthenticatedAdminRouteRoute,
+  } as any)
 const AuthenticatedAdminAiWriterRoute =
   AuthenticatedAdminAiWriterRouteImport.update({
     id: '/ai-writer',
@@ -268,6 +275,7 @@ export interface FileRoutesByFullPath {
   '/my-orders': typeof AuthenticatedMyOrdersRoute
   '/api/meta-catalog.xml': typeof ApiMetaCatalogDotxmlRoute
   '/product/$slug': typeof ProductSlugRoute
+  '/admin/ai-center': typeof AuthenticatedAdminAiCenterRoute
   '/admin/ai-writer': typeof AuthenticatedAdminAiWriterRoute
   '/admin/categories': typeof AuthenticatedAdminCategoriesRoute
   '/admin/customers': typeof AuthenticatedAdminCustomersRoute
@@ -305,6 +313,7 @@ export interface FileRoutesByTo {
   '/my-orders': typeof AuthenticatedMyOrdersRoute
   '/api/meta-catalog.xml': typeof ApiMetaCatalogDotxmlRoute
   '/product/$slug': typeof ProductSlugRoute
+  '/admin/ai-center': typeof AuthenticatedAdminAiCenterRoute
   '/admin/ai-writer': typeof AuthenticatedAdminAiWriterRoute
   '/admin/categories': typeof AuthenticatedAdminCategoriesRoute
   '/admin/customers': typeof AuthenticatedAdminCustomersRoute
@@ -345,6 +354,7 @@ export interface FileRoutesById {
   '/_authenticated/my-orders': typeof AuthenticatedMyOrdersRoute
   '/api/meta-catalog.xml': typeof ApiMetaCatalogDotxmlRoute
   '/product/$slug': typeof ProductSlugRoute
+  '/_authenticated/admin/ai-center': typeof AuthenticatedAdminAiCenterRoute
   '/_authenticated/admin/ai-writer': typeof AuthenticatedAdminAiWriterRoute
   '/_authenticated/admin/categories': typeof AuthenticatedAdminCategoriesRoute
   '/_authenticated/admin/customers': typeof AuthenticatedAdminCustomersRoute
@@ -385,6 +395,7 @@ export interface FileRouteTypes {
     | '/my-orders'
     | '/api/meta-catalog.xml'
     | '/product/$slug'
+    | '/admin/ai-center'
     | '/admin/ai-writer'
     | '/admin/categories'
     | '/admin/customers'
@@ -422,6 +433,7 @@ export interface FileRouteTypes {
     | '/my-orders'
     | '/api/meta-catalog.xml'
     | '/product/$slug'
+    | '/admin/ai-center'
     | '/admin/ai-writer'
     | '/admin/categories'
     | '/admin/customers'
@@ -461,6 +473,7 @@ export interface FileRouteTypes {
     | '/_authenticated/my-orders'
     | '/api/meta-catalog.xml'
     | '/product/$slug'
+    | '/_authenticated/admin/ai-center'
     | '/_authenticated/admin/ai-writer'
     | '/_authenticated/admin/categories'
     | '/_authenticated/admin/customers'
@@ -620,6 +633,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAdminIndexRouteImport
       parentRoute: typeof AuthenticatedAdminRouteRoute
     }
+    '/_authenticated/admin/ai-center': {
+      id: '/_authenticated/admin/ai-center'
+      path: '/ai-center'
+      fullPath: '/admin/ai-center'
+      preLoaderRoute: typeof AuthenticatedAdminAiCenterRouteImport
+      parentRoute: typeof AuthenticatedAdminRouteRoute
+    }
     '/_authenticated/admin/ai-writer': {
       id: '/_authenticated/admin/ai-writer'
       path: '/ai-writer'
@@ -764,6 +784,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface AuthenticatedAdminRouteRouteChildren {
+  AuthenticatedAdminAiCenterRoute: typeof AuthenticatedAdminAiCenterRoute
   AuthenticatedAdminAiWriterRoute: typeof AuthenticatedAdminAiWriterRoute
   AuthenticatedAdminCategoriesRoute: typeof AuthenticatedAdminCategoriesRoute
   AuthenticatedAdminCustomersRoute: typeof AuthenticatedAdminCustomersRoute
@@ -789,6 +810,7 @@ interface AuthenticatedAdminRouteRouteChildren {
 
 const AuthenticatedAdminRouteRouteChildren: AuthenticatedAdminRouteRouteChildren =
   {
+    AuthenticatedAdminAiCenterRoute: AuthenticatedAdminAiCenterRoute,
     AuthenticatedAdminAiWriterRoute: AuthenticatedAdminAiWriterRoute,
     AuthenticatedAdminCategoriesRoute: AuthenticatedAdminCategoriesRoute,
     AuthenticatedAdminCustomersRoute: AuthenticatedAdminCustomersRoute,

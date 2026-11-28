@@ -4,6 +4,7 @@ import {
   BarChart3,
   Bell,
   Boxes,
+  Brain,
   ClipboardList,
   ExternalLink,
   Factory,
@@ -37,6 +38,7 @@ import { cn } from "@/lib/utils";
 type NavItem = {
   to?:
     | "/admin/dashboard"
+    | "/admin/ai-center"
     | "/admin/categories"
     | "/admin/products"
     | "/admin/inventory"
@@ -65,6 +67,12 @@ const NAV: { group: [string, string]; items: NavItem[] }[] = [
     group: ["Pilotage", "القيادة"],
     items: [
       { to: "/admin/dashboard", icon: LayoutDashboard, fr: "Tableau de bord", ar: "لوحة القيادة" },
+      {
+        to: "/admin/ai-center",
+        icon: Brain,
+        fr: "Centre IA & Approbations",
+        ar: "مركز الذكاء والموافقات",
+      },
     ],
   },
   {
