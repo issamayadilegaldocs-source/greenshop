@@ -1,0 +1,398 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { ArrowRight, Clock, History, Play, Plus, Workflow, Zap } from "lucide-react";
+import { toast } from "sonner";
+import { EmptyState, ErrorState, PageHeader } from "@/components/admin/AdminShell";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  createWorkflow,
+  fetchExecutions,
+  fetchWorkflows,
+  testRunWorkflow,
+  toggleWorkflow,
+  type AutomationWorkflowRow,
+} from "@/lib/bi/bi-api";
+import type { WorkflowCondition } from "@/lib/bi/finance-bi";
+import { dbErrorMessage, formatDate } from "@/lib/format";
+import { useI18n } from "@/lib/i18n";
+
+export const Route = createFileRoute("/_authenticated/admin/automations")({
+  component: AdminAutomationsPage,
+});
+
+const TRIGGER_LABELS: Record<AutomationWorkflowRow["trigger_event"], [string, string]> = {
+  order_created: ["Nouvelle commande", "طلب جديد"],
+  low_stock: ["Stock faible", "مخزون منخفض"],
+  order_delivered: ["Commande livrée", "طلب مسلّم"],
+  abandoned_cart: ["Panier abandonné", "سلة متروكة"],
+  cod_collected: ["COD encaissé", "تحصيل نقدي"],
+};
+
+function AdminAutomationsPage() {
+  const { tr, locale } = useI18n();
+  const qc = useQueryClient();
+
+  const [showBuilder, setShowBuilder] = useState(false);
+  const [nameFr, setNameFr] = useState("");
+  const [descriptionFr, setDescriptionFr] = useState("");
+  const [triggerEvent, setTriggerEvent] =
+    useState<AutomationWorkflowRow["trigger_event"]>("order_created");
+  const [condField, setCondField] = useState("total");
+  const [condOp, setCondOp] = useState<WorkflowCondition["op"]>("gte");
+  const [condValue, setCondValue] = useState("100");
+  const [delayMinutes, setDelayMinutes] = useState(0);
+  const [actionLabel, setActionLabel] = useState("Notifier l'équipe WhatsApp / Dashboard");
+
+  const workflowsQ = useQuery({
+    queryKey: ["admin", "automations", "workflows"],
+    queryFn: fetchWorkflows,
+  });
+
+  const executionsQ = useQuery({
+    queryKey: ["admin", "automations", "executions"],
+    queryFn: fetchExecutions,
+  });
+
+  const toggleM = useMutation({
+    mutationFn: ({ id, active }: { id: string; active: boolean }) => toggleWorkflow(id, active),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["admin", "automations", "workflows"] });
+      toast.success(tr("Statut du workflow mis à jour.", "تم تحديث حالة سير العمل."));
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
+  });
+
+  const runTestM = useMutation({
+    mutationFn: testRunWorkflow,
+    onSuccess: (exec) => {
+      qc.invalidateQueries({ queryKey: ["admin", "automations"] });
+      toast.success(
+        exec.status === "completed"
+          ? tr(
+              `Exécution test réussie (${exec.steps_executed.length} action(s)).`,
+              `تم التنفيذ التجريبي بنجاح.`,
+            )
+          : tr("Exécution ignorée (conditions non remplies).", "تم التخطي لعدم تحقق الشروط."),
+      );
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
+  });
+
+  const createM = useMutation({
+    mutationFn: createWorkflow,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["admin", "automations", "workflows"] });
+      toast.success(tr("Workflow d'automatisation créé.", "تم إنشاء سير العمل بنجاح."));
+      setNameFr("");
+      setDescriptionFr("");
+      setShowBuilder(false);
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
+  });
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        icon={Workflow}
+        title={tr("Moteur d'Automatisation", "محرك الأتمتة")}
+        description={tr(
+          "Déclencheurs, conditions, délais et actions automatiques pour vos opérations e-commerce.",
+          "المحفزات والشروط والتأخيرات والإجراءات الآلية للعمليات.",
+        )}
+        actions={
+          <Button onClick={() => setShowBuilder((v) => !v)}>
+            <Plus className="h-4 w-4" />
+            {tr("Nouveau workflow", "سير عمل جديد")}
+          </Button>
+        }
+      />
+
+      {showBuilder && (
+        <Card className="border-primary/40">
+          <CardHeader>
+            <CardTitle>{tr("Créer un scénario visuel", "إنشاء سيناريو آلي")}</CardTitle>
+            <CardDescription>
+              {tr(
+                "Définissez le déclencheur → la condition → le délai → l'action automatique.",
+                "حدد المحفز ← الشرط ← التأخير ← الإجراء.",
+              )}
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form
+              className="grid gap-4 md:grid-cols-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!nameFr.trim()) return;
+                createM.mutate({
+                  name_fr: nameFr.trim(),
+                  name_ar: nameFr.trim(),
+                  description_fr: descriptionFr.trim(),
+                  trigger_event: triggerEvent,
+                  conditionField: condField,
+                  conditionOp: condOp,
+                  conditionValue: condValue,
+                  actionLabel: actionLabel.trim() || "Notifier équipe",
+                  delay_minutes: delayMinutes,
+                });
+              }}
+            >
+              <div className="space-y-1.5">
+                <Label>{tr("Nom du workflow", "اسم سير العمل")}</Label>
+                <Input
+                  required
+                  value={nameFr}
+                  onChange={(e) => setNameFr(e.target.value)}
+                  placeholder="Ex: Commande VIP > 250 DT → Priorité expédition"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label>{tr("Déclencheur (Trigger)", "المحفز")}</Label>
+                <Select
+                  value={triggerEvent}
+                  onValueChange={(v) =>
+                    setTriggerEvent(v as AutomationWorkflowRow["trigger_event"])
+                  }
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {Object.entries(TRIGGER_LABELS).map(([k, [fr, ar]]) => (
+                      <SelectItem key={k} value={k}>
+                        {tr(fr, ar)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label>{tr("Condition (champ / opérateur / valeur)", "الشرط")}</Label>
+                <div className="grid grid-cols-3 gap-2">
+                  <Input
+                    value={condField}
+                    onChange={(e) => setCondField(e.target.value)}
+                    placeholder="total"
+                  />
+                  <Select
+                    value={condOp}
+                    onValueChange={(v) => setCondOp(v as WorkflowCondition["op"])}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="gte">&gt;=</SelectItem>
+                      <SelectItem value="lte">&lt;=</SelectItem>
+                      <SelectItem value="eq">=</SelectItem>
+                      <SelectItem value="contains">contient</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <Input
+                    value={condValue}
+                    onChange={(e) => setCondValue(e.target.value)}
+                    placeholder="100"
+                  />
+                </div>
+              </div>
+              <div className="space-y-1.5">
+                <Label>{tr("Délai (minutes)", "التأخير (دقائق)")}</Label>
+                <Input
+                  type="number"
+                  min={0}
+                  value={delayMinutes}
+                  onChange={(e) => setDelayMinutes(Math.max(0, Number(e.target.value) || 0))}
+                />
+              </div>
+              <div className="space-y-1.5 md:col-span-2">
+                <Label>{tr("Action à exécuter", "الإجراء الآلي")}</Label>
+                <Input value={actionLabel} onChange={(e) => setActionLabel(e.target.value)} />
+              </div>
+              <div className="space-y-1.5 md:col-span-2">
+                <Label>{tr("Description", "الوصف")}</Label>
+                <Input
+                  value={descriptionFr}
+                  onChange={(e) => setDescriptionFr(e.target.value)}
+                  placeholder="Description opérationnelle"
+                />
+              </div>
+              <div className="md:col-span-2 flex justify-end gap-2">
+                <Button type="button" variant="outline" onClick={() => setShowBuilder(false)}>
+                  {tr("Annuler", "إلغاء")}
+                </Button>
+                <Button type="submit" disabled={createM.isPending}>
+                  {tr("Enregistrer le workflow", "حفظ سير العمل")}
+                </Button>
+              </div>
+            </form>
+          </CardContent>
+        </Card>
+      )}
+
+      <Tabs defaultValue="workflows" className="space-y-4">
+        <TabsList>
+          <TabsTrigger value="workflows">
+            <Zap className="me-1.5 h-4 w-4" />
+            {tr("Scénarios visuels", "السيناريوهات")} ({workflowsQ.data?.length ?? 0})
+          </TabsTrigger>
+          <TabsTrigger value="logs">
+            <History className="me-1.5 h-4 w-4" />
+            {tr("Journal d'exécution", "سجل التنفيذ")} ({executionsQ.data?.length ?? 0})
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="workflows" className="space-y-4">
+          {workflowsQ.isError ? (
+            <ErrorState error={workflowsQ.error} onRetry={() => workflowsQ.refetch()} />
+          ) : (
+            <div className="grid gap-4">
+              {(workflowsQ.data ?? []).map((wf) => (
+                <Card key={wf.id}>
+                  <CardContent className="p-5 space-y-4">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="font-semibold">
+                            {locale === "ar" ? wf.name_ar : wf.name_fr}
+                          </h3>
+                          <Badge variant={wf.is_active ? "default" : "secondary"}>
+                            {wf.is_active ? tr("Actif", "مفعّل") : tr("En pause", "متوقف")}
+                          </Badge>
+                          <span className="text-xs text-muted-foreground">
+                            {wf.run_count} {tr("exécution(s)", "تنفيذ")}
+                          </span>
+                        </div>
+                        {wf.description_fr && (
+                          <p className="mt-1 text-xs text-muted-foreground">{wf.description_fr}</p>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <Switch
+                          checked={wf.is_active}
+                          onCheckedChange={(checked) =>
+                            toggleM.mutate({ id: wf.id, active: checked })
+                          }
+                        />
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={runTestM.isPending}
+                          onClick={() => runTestM.mutate(wf)}
+                        >
+                          <Play className="h-3.5 w-3.5" />
+                          {tr("Exécuter test", "تشغيل تجريبي")}
+                        </Button>
+                      </div>
+                    </div>
+
+                    {/* Visual Flow Diagram */}
+                    <div className="flex flex-wrap items-center gap-2 rounded-xl bg-muted/40 p-3 text-xs">
+                      <span className="rounded-lg border bg-background px-2.5 py-1.5 font-medium">
+                        ⚡{" "}
+                        {tr(
+                          TRIGGER_LABELS[wf.trigger_event]?.[0] ?? wf.trigger_event,
+                          TRIGGER_LABELS[wf.trigger_event]?.[1] ?? wf.trigger_event,
+                        )}
+                      </span>
+                      <ArrowRight className="h-3.5 w-3.5 text-muted-foreground" />
+                      <span className="rounded-lg border bg-background px-2.5 py-1.5">
+                        🔍{" "}
+                        {(wf.conditions ?? []).length > 0
+                          ? wf.conditions.map((c) => `${c.field} ${c.op} ${c.value}`).join(" & ")
+                          : tr("Toujours", "دائماً")}
+                      </span>
+                      {wf.delay_minutes > 0 && (
+                        <>
+                          <ArrowRight className="h-3.5 w-3.5 text-muted-foreground" />
+                          <span className="inline-flex items-center gap-1 rounded-lg border bg-background px-2.5 py-1.5">
+                            <Clock className="h-3 w-3" /> +{wf.delay_minutes} min
+                          </span>
+                        </>
+                      )}
+                      <ArrowRight className="h-3.5 w-3.5 text-muted-foreground" />
+                      {(wf.actions ?? []).map((a, i) => (
+                        <span
+                          key={i}
+                          className="rounded-lg border border-primary/30 bg-primary/5 px-2.5 py-1.5 font-medium text-primary"
+                        >
+                          ✓ {a.label}
+                        </span>
+                      ))}
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          )}
+        </TabsContent>
+
+        <TabsContent value="logs">
+          <Card>
+            <CardHeader>
+              <CardTitle>{tr("Historique des exécutions", "سجل التنفيذات")}</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {(executionsQ.data ?? []).length === 0 ? (
+                <EmptyState
+                  icon={History}
+                  title={tr("Aucune exécution enregistrée", "لا توجد عمليات تنفيذ بعد")}
+                  description={tr(
+                    "Cliquez sur « Exécuter test » sur un scénario pour enregistrer une exécution.",
+                    "انقر على تشغيل تجريبي في أحد السيناريوهات.",
+                  )}
+                />
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs">
+                    <thead>
+                      <tr className="border-b text-muted-foreground">
+                        <th className="py-2 pe-2 text-start">{tr("Date", "التاريخ")}</th>
+                        <th className="py-2 px-2 text-start">{tr("Scénario", "السيناريو")}</th>
+                        <th className="py-2 px-2 text-start">{tr("Déclencheur", "المحفز")}</th>
+                        <th className="py-2 px-2 text-start">{tr("Étapes", "الخطوات")}</th>
+                        <th className="py-2 ps-2 text-end">{tr("Statut", "الحالة")}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(executionsQ.data ?? []).map((ex) => (
+                        <tr key={ex.id} className="border-b last:border-0">
+                          <td className="py-2.5 pe-2 whitespace-nowrap text-muted-foreground">
+                            {formatDate(ex.executed_at, locale, true)}
+                          </td>
+                          <td className="py-2.5 px-2 font-medium">{ex.workflow_name}</td>
+                          <td className="py-2.5 px-2 font-mono">{ex.trigger_event}</td>
+                          <td className="py-2.5 px-2">
+                            {(ex.steps_executed ?? []).map((s) => s.label).join(" · ")}
+                          </td>
+                          <td className="py-2.5 ps-2 text-end">
+                            <Badge variant={ex.status === "completed" ? "secondary" : "outline"}>
+                              {ex.status}
+                            </Badge>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
+}

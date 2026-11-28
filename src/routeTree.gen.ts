@@ -28,6 +28,8 @@ import { Route as ProductSlugRouteImport } from './routes/product.$slug'
 import { Route as AuthenticatedAdminIndexRouteImport } from './routes/_authenticated/admin/index'
 import { Route as AuthenticatedAdminAiCenterRouteImport } from './routes/_authenticated/admin/ai-center'
 import { Route as AuthenticatedAdminAiWriterRouteImport } from './routes/_authenticated/admin/ai-writer'
+import { Route as AuthenticatedAdminAnalyticsRouteImport } from './routes/_authenticated/admin/analytics'
+import { Route as AuthenticatedAdminAutomationsRouteImport } from './routes/_authenticated/admin/automations'
 import { Route as AuthenticatedAdminCategoriesRouteImport } from './routes/_authenticated/admin/categories'
 import { Route as AuthenticatedAdminCustomersRouteImport } from './routes/_authenticated/admin/customers'
 import { Route as AuthenticatedAdminDashboardRouteImport } from './routes/_authenticated/admin/dashboard'
@@ -142,6 +144,18 @@ const AuthenticatedAdminAiWriterRoute =
   AuthenticatedAdminAiWriterRouteImport.update({
     id: '/ai-writer',
     path: '/ai-writer',
+    getParentRoute: () => AuthenticatedAdminRouteRoute,
+  } as any)
+const AuthenticatedAdminAnalyticsRoute =
+  AuthenticatedAdminAnalyticsRouteImport.update({
+    id: '/analytics',
+    path: '/analytics',
+    getParentRoute: () => AuthenticatedAdminRouteRoute,
+  } as any)
+const AuthenticatedAdminAutomationsRoute =
+  AuthenticatedAdminAutomationsRouteImport.update({
+    id: '/automations',
+    path: '/automations',
     getParentRoute: () => AuthenticatedAdminRouteRoute,
   } as any)
 const AuthenticatedAdminCategoriesRoute =
@@ -277,6 +291,8 @@ export interface FileRoutesByFullPath {
   '/product/$slug': typeof ProductSlugRoute
   '/admin/ai-center': typeof AuthenticatedAdminAiCenterRoute
   '/admin/ai-writer': typeof AuthenticatedAdminAiWriterRoute
+  '/admin/analytics': typeof AuthenticatedAdminAnalyticsRoute
+  '/admin/automations': typeof AuthenticatedAdminAutomationsRoute
   '/admin/categories': typeof AuthenticatedAdminCategoriesRoute
   '/admin/customers': typeof AuthenticatedAdminCustomersRoute
   '/admin/dashboard': typeof AuthenticatedAdminDashboardRoute
@@ -315,6 +331,8 @@ export interface FileRoutesByTo {
   '/product/$slug': typeof ProductSlugRoute
   '/admin/ai-center': typeof AuthenticatedAdminAiCenterRoute
   '/admin/ai-writer': typeof AuthenticatedAdminAiWriterRoute
+  '/admin/analytics': typeof AuthenticatedAdminAnalyticsRoute
+  '/admin/automations': typeof AuthenticatedAdminAutomationsRoute
   '/admin/categories': typeof AuthenticatedAdminCategoriesRoute
   '/admin/customers': typeof AuthenticatedAdminCustomersRoute
   '/admin/dashboard': typeof AuthenticatedAdminDashboardRoute
@@ -356,6 +374,8 @@ export interface FileRoutesById {
   '/product/$slug': typeof ProductSlugRoute
   '/_authenticated/admin/ai-center': typeof AuthenticatedAdminAiCenterRoute
   '/_authenticated/admin/ai-writer': typeof AuthenticatedAdminAiWriterRoute
+  '/_authenticated/admin/analytics': typeof AuthenticatedAdminAnalyticsRoute
+  '/_authenticated/admin/automations': typeof AuthenticatedAdminAutomationsRoute
   '/_authenticated/admin/categories': typeof AuthenticatedAdminCategoriesRoute
   '/_authenticated/admin/customers': typeof AuthenticatedAdminCustomersRoute
   '/_authenticated/admin/dashboard': typeof AuthenticatedAdminDashboardRoute
@@ -397,6 +417,8 @@ export interface FileRouteTypes {
     | '/product/$slug'
     | '/admin/ai-center'
     | '/admin/ai-writer'
+    | '/admin/analytics'
+    | '/admin/automations'
     | '/admin/categories'
     | '/admin/customers'
     | '/admin/dashboard'
@@ -435,6 +457,8 @@ export interface FileRouteTypes {
     | '/product/$slug'
     | '/admin/ai-center'
     | '/admin/ai-writer'
+    | '/admin/analytics'
+    | '/admin/automations'
     | '/admin/categories'
     | '/admin/customers'
     | '/admin/dashboard'
@@ -475,6 +499,8 @@ export interface FileRouteTypes {
     | '/product/$slug'
     | '/_authenticated/admin/ai-center'
     | '/_authenticated/admin/ai-writer'
+    | '/_authenticated/admin/analytics'
+    | '/_authenticated/admin/automations'
     | '/_authenticated/admin/categories'
     | '/_authenticated/admin/customers'
     | '/_authenticated/admin/dashboard'
@@ -647,6 +673,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAdminAiWriterRouteImport
       parentRoute: typeof AuthenticatedAdminRouteRoute
     }
+    '/_authenticated/admin/analytics': {
+      id: '/_authenticated/admin/analytics'
+      path: '/analytics'
+      fullPath: '/admin/analytics'
+      preLoaderRoute: typeof AuthenticatedAdminAnalyticsRouteImport
+      parentRoute: typeof AuthenticatedAdminRouteRoute
+    }
+    '/_authenticated/admin/automations': {
+      id: '/_authenticated/admin/automations'
+      path: '/automations'
+      fullPath: '/admin/automations'
+      preLoaderRoute: typeof AuthenticatedAdminAutomationsRouteImport
+      parentRoute: typeof AuthenticatedAdminRouteRoute
+    }
     '/_authenticated/admin/categories': {
       id: '/_authenticated/admin/categories'
       path: '/categories'
@@ -786,6 +826,8 @@ declare module '@tanstack/react-router' {
 interface AuthenticatedAdminRouteRouteChildren {
   AuthenticatedAdminAiCenterRoute: typeof AuthenticatedAdminAiCenterRoute
   AuthenticatedAdminAiWriterRoute: typeof AuthenticatedAdminAiWriterRoute
+  AuthenticatedAdminAnalyticsRoute: typeof AuthenticatedAdminAnalyticsRoute
+  AuthenticatedAdminAutomationsRoute: typeof AuthenticatedAdminAutomationsRoute
   AuthenticatedAdminCategoriesRoute: typeof AuthenticatedAdminCategoriesRoute
   AuthenticatedAdminCustomersRoute: typeof AuthenticatedAdminCustomersRoute
   AuthenticatedAdminDashboardRoute: typeof AuthenticatedAdminDashboardRoute
@@ -812,6 +854,8 @@ const AuthenticatedAdminRouteRouteChildren: AuthenticatedAdminRouteRouteChildren
   {
     AuthenticatedAdminAiCenterRoute: AuthenticatedAdminAiCenterRoute,
     AuthenticatedAdminAiWriterRoute: AuthenticatedAdminAiWriterRoute,
+    AuthenticatedAdminAnalyticsRoute: AuthenticatedAdminAnalyticsRoute,
+    AuthenticatedAdminAutomationsRoute: AuthenticatedAdminAutomationsRoute,
     AuthenticatedAdminCategoriesRoute: AuthenticatedAdminCategoriesRoute,
     AuthenticatedAdminCustomersRoute: AuthenticatedAdminCustomersRoute,
     AuthenticatedAdminDashboardRoute: AuthenticatedAdminDashboardRoute,

@@ -12,9 +12,9 @@ Last Updated: **2026-11-28**
 | **Lot 2 — China ERP (Suppliers, POs, Imports, Landed Cost)** | **DONE** | 100% live E2E verified (`PO-261128-4379` CNY → `IMP-261128-436` → Landed Cost `13,700 DT/u` → Stock Batch received, 0 errors). |
 | **Lot 3 — Delivery Adapters, COD Recon, CRM & Notifications** | **DONE** | 100% live E2E verified (0 errors — shipment `FIR-MX0LXRT3` reconciled at `54,380 DT` net, CRM 360° note saved, 7 FR/AR notification templates & live alert). |
 | **Lot 4 — Marketing & Meta Integration** | **DONE** | 100% live E2E verified (0 errors — `/api/meta-catalog.xml`, Meta Pixel + CAPI diagnostics, Campaigns ROAS/approval gate, Abandoned Carts, Newsletter CSV). |
-| **Lot 5 — AI Center & Human Approvals** | **DONE (verifying live)** | Migration `0030` applied live: `/admin/ai-center` (AI Business Analyst on real SQL, Demand Forecasting 30j/60j, Pricing & Margin Assistant, Human Approval Queue with atomic `resolve_ai_approval` RPC, AI Usage Logs) + 3 unit tests. |
-| **Lot 6 — Automation Engine, Finance P&L & BI** | **NEXT** | Migration `0031`, Visual Automation Builder + logs, Operating Expenses + P&L + Tax, BI Dashboard + Exports. |
-| **Lot 7 — Production Hardening & Full E2E QA** | Pending | Full Vitest suite, RLS security audit, full FR/AR E2E verification, deployment sign-off. |
+| **Lot 5 — AI Center & Human Approvals** | **DONE** | 100% live E2E verified (0 errors — SQL Business Analyst, 53 SKUs Forecasting, Pricing Assistant, Human Approval Queue + AI Usage Logs). |
+| **Lot 6 — Automation Engine, Finance P&L & BI** | **DONE (verifying live)** | Migration `0031` applied live: `/admin/automations` visual workflow builder + live runner + execution logs, `/admin/finances` P&L + Operating Expenses + Tunisian Tax settings + Accounting CSV, `/admin/analytics` BI Dashboard with Recharts + CSV/PDF export, + 2 unit tests. |
+| **Lot 7 — Production Hardening & Full E2E QA** | **NEXT** | Regenerate DB types, Supabase security/performance advisors audit, full Vitest/build/typecheck, FR+AR & client RBAC isolation live E2E QA. |
 
 ---
 

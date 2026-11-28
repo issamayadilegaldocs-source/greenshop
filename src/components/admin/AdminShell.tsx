@@ -24,6 +24,7 @@ import {
   Truck,
   Users,
   Wallet,
+  Workflow,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
@@ -38,7 +39,9 @@ import { cn } from "@/lib/utils";
 type NavItem = {
   to?:
     | "/admin/dashboard"
+    | "/admin/analytics"
     | "/admin/ai-center"
+    | "/admin/automations"
     | "/admin/categories"
     | "/admin/products"
     | "/admin/inventory"
@@ -67,11 +70,18 @@ const NAV: { group: [string, string]; items: NavItem[] }[] = [
     group: ["Pilotage", "القيادة"],
     items: [
       { to: "/admin/dashboard", icon: LayoutDashboard, fr: "Tableau de bord", ar: "لوحة القيادة" },
+      { to: "/admin/analytics", icon: BarChart3, fr: "Analytics & BI", ar: "التحليلات وBI" },
       {
         to: "/admin/ai-center",
         icon: Brain,
         fr: "Centre IA & Approbations",
         ar: "مركز الذكاء والموافقات",
+      },
+      {
+        to: "/admin/automations",
+        icon: Workflow,
+        fr: "Automatisations",
+        ar: "الأتمتة الآلية",
       },
     ],
   },

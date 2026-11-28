@@ -1,0 +1,385 @@
+import { supabase } from "@/integrations/supabase/client";
+import { roundTnd } from "@/lib/erp/landed-cost";
+import { evaluateWorkflowConditions, type WorkflowCondition } from "./finance-bi";
+
+export type AutomationWorkflowRow = {
+  id: string;
+  slug: string;
+  name_fr: string;
+  name_ar: string;
+  description_fr: string | null;
+  trigger_event:
+    "order_created" | "low_stock" | "order_delivered" | "abandoned_cart" | "cod_collected";
+  conditions: WorkflowCondition[];
+  actions: { type: string; target?: string; template?: string; label: string }[];
+  delay_minutes: number;
+  is_active: boolean;
+  run_count: number;
+  last_run_at: string | null;
+  created_at: string;
+};
+
+export type AutomationExecutionRow = {
+  id: string;
+  workflow_id: string | null;
+  workflow_name: string;
+  trigger_event: string;
+  trigger_payload: Record<string, unknown>;
+  status: "completed" | "skipped" | "failed";
+  steps_executed: { label: string; ok: boolean }[];
+  error_message: string | null;
+  executed_at: string;
+};
+
+export type OperatingExpenseRow = {
+  id: string;
+  category: "rent" | "salaries" | "marketing" | "shipping" | "software" | "customs_misc" | "other";
+  label: string;
+  amount_tnd: number;
+  expense_date: string;
+  notes: string | null;
+  created_at: string;
+};
+
+export type TaxSettingsRow = {
+  id: number;
+  vat_rate_pct: number;
+  stamp_duty_tnd: number;
+  fiscal_id: string;
+  vat_included_in_prices: boolean;
+  updated_at: string;
+};
+
+export async function fetchWorkflows(): Promise<AutomationWorkflowRow[]> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data, error } = await (supabase as any)
+    .from("automation_workflows")
+    .select("*")
+    .order("created_at", { ascending: true });
+  if (error) throw error;
+  return (data ?? []) as AutomationWorkflowRow[];
+}
+
+export async function toggleWorkflow(id: string, isActive: boolean): Promise<void> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { error } = await (supabase as any)
+    .from("automation_workflows")
+    .update({ is_active: isActive, updated_at: new Date().toISOString() })
+    .eq("id", id);
+  if (error) throw error;
+}
+
+export async function createWorkflow(input: {
+  name_fr: string;
+  name_ar: string;
+  description_fr: string;
+  trigger_event: AutomationWorkflowRow["trigger_event"];
+  conditionField: string;
+  conditionOp: WorkflowCondition["op"];
+  conditionValue: string;
+  actionLabel: string;
+  delay_minutes: number;
+}): Promise<AutomationWorkflowRow> {
+  const slug =
+    input.name_fr
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "")
+      .slice(0, 48) +
+    "-" +
+    Math.floor(100 + Math.random() * 900);
+
+  const numVal = Number(input.conditionValue);
+  const parsedVal =
+    input.conditionValue.trim() !== "" && Number.isFinite(numVal)
+      ? numVal
+      : input.conditionValue.trim();
+
+  const conditions: WorkflowCondition[] = input.conditionField.trim()
+    ? [{ field: input.conditionField.trim(), op: input.conditionOp, value: parsedVal }]
+    : [];
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data, error } = await (supabase as any)
+    .from("automation_workflows")
+    .insert({
+      slug,
+      name_fr: input.name_fr,
+      name_ar: input.name_ar || input.name_fr,
+      description_fr: input.description_fr || null,
+      trigger_event: input.trigger_event,
+      conditions,
+      actions: [{ type: "notify_admin", label: input.actionLabel }],
+      delay_minutes: Math.max(0, input.delay_minutes),
+      is_active: true,
+    })
+    .select("*")
+    .single();
+  if (error) throw error;
+  return data as AutomationWorkflowRow;
+}
+
+export async function testRunWorkflow(
+  workflow: AutomationWorkflowRow,
+): Promise<AutomationExecutionRow> {
+  const samplePayloads: Record<AutomationWorkflowRow["trigger_event"], Record<string, unknown>> = {
+    order_created: { total: 145.5, status: "pending", city: "Tunis" },
+    low_stock: { available: 2, sku: "TEST-SKU" },
+    order_delivered: { status: "delivered", total: 98.0 },
+    abandoned_cart: { subtotal_tnd: 112.0, items_count: 2 },
+    cod_collected: { collected_tnd: 145.5, carrier: "First Delivery" },
+  };
+  const payload = samplePayloads[workflow.trigger_event] ?? {};
+  const matched = evaluateWorkflowConditions(workflow.conditions ?? [], payload);
+
+  const stepsExecuted = matched
+    ? (workflow.actions ?? []).map((a) => ({ label: a.label, ok: true }))
+    : [{ label: "Conditions non remplies — exécution ignorée", ok: false }];
+
+  const status: AutomationExecutionRow["status"] = matched ? "completed" : "skipped";
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data, error } = await (supabase as any)
+    .from("automation_executions")
+    .insert({
+      workflow_id: workflow.id,
+      workflow_name: workflow.name_fr,
+      trigger_event: workflow.trigger_event,
+      trigger_payload: payload,
+      status,
+      steps_executed: stepsExecuted,
+    })
+    .select("*")
+    .single();
+  if (error) throw error;
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  await (supabase as any)
+    .from("automation_workflows")
+    .update({
+      run_count: (workflow.run_count ?? 0) + 1,
+      last_run_at: new Date().toISOString(),
+    })
+    .eq("id", workflow.id);
+
+  return data as AutomationExecutionRow;
+}
+
+export async function fetchExecutions(): Promise<AutomationExecutionRow[]> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data, error } = await (supabase as any)
+    .from("automation_executions")
+    .select("*")
+    .order("executed_at", { ascending: false })
+    .limit(60);
+  if (error) throw error;
+  return (data ?? []) as AutomationExecutionRow[];
+}
+
+export async function fetchOperatingExpenses(): Promise<OperatingExpenseRow[]> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data, error } = await (supabase as any)
+    .from("operating_expenses")
+    .select("*")
+    .order("expense_date", { ascending: false })
+    .limit(200);
+  if (error) throw error;
+  return (data ?? []) as OperatingExpenseRow[];
+}
+
+export async function createOperatingExpense(input: {
+  category: OperatingExpenseRow["category"];
+  label: string;
+  amount_tnd: number;
+  expense_date: string;
+  notes?: string | null;
+}): Promise<OperatingExpenseRow> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data, error } = await (supabase as any)
+    .from("operating_expenses")
+    .insert({
+      category: input.category,
+      label: input.label,
+      amount_tnd: roundTnd(input.amount_tnd),
+      expense_date: input.expense_date,
+      notes: input.notes ?? null,
+    })
+    .select("*")
+    .single();
+  if (error) throw error;
+  return data as OperatingExpenseRow;
+}
+
+export async function deleteOperatingExpense(id: string): Promise<void> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { error } = await (supabase as any).from("operating_expenses").delete().eq("id", id);
+  if (error) throw error;
+}
+
+export async function fetchTaxSettings(): Promise<TaxSettingsRow> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data, error } = await (supabase as any)
+    .from("tax_settings")
+    .select("*")
+    .eq("id", 1)
+    .single();
+  if (error) throw error;
+  return data as TaxSettingsRow;
+}
+
+export async function saveTaxSettings(input: {
+  vat_rate_pct: number;
+  stamp_duty_tnd: number;
+  fiscal_id: string;
+  vat_included_in_prices: boolean;
+}): Promise<TaxSettingsRow> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data, error } = await (supabase as any)
+    .from("tax_settings")
+    .upsert({
+      id: 1,
+      vat_rate_pct: input.vat_rate_pct,
+      stamp_duty_tnd: roundTnd(input.stamp_duty_tnd),
+      fiscal_id: input.fiscal_id,
+      vat_included_in_prices: input.vat_included_in_prices,
+      updated_at: new Date().toISOString(),
+    })
+    .select("*")
+    .single();
+  if (error) throw error;
+  return data as TaxSettingsRow;
+}
+
+export type BiAnalyticsSnapshot = {
+  salesByDate: { date: string; revenueTnd: number; orders: number }[];
+  salesByCity: { city: string; revenueTnd: number; orders: number }[];
+  salesByCategory: { category: string; revenueTnd: number; qty: number }[];
+  kpis: {
+    totalRevenueTnd: number;
+    deliveredRevenueTnd: number;
+    ordersTotal: number;
+    deliveryRatePct: number;
+    cancelRatePct: number;
+    returnRatePct: number;
+    avgOrderValueTnd: number;
+    inventoryValuationTnd: number;
+    totalUnitsInStock: number;
+    marketingSpendTnd: number;
+    marketingRevenueTnd: number;
+    blendedRoas: number;
+  };
+};
+
+export async function fetchBiAnalyticsSnapshot(): Promise<BiAnalyticsSnapshot> {
+  const [ordersRes, itemsRes, variantsRes, campaignsRes] = await Promise.all([
+    supabase
+      .from("orders")
+      .select("id, total, status, city, created_at")
+      .order("created_at", { ascending: true })
+      .limit(1000),
+    supabase
+      .from("order_items")
+      .select(
+        "quantity, line_total, product_id, orders!inner(status), products(categories(name_fr))",
+      )
+      .limit(2000),
+    supabase
+      .from("product_variants")
+      .select("id, price, inventory(available), variant_costs(cost), products(landed_cost)")
+      .eq("is_active", true)
+      .limit(300),
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (supabase as any).from("marketing_campaigns").select("spend_tnd, revenue_tnd").limit(200),
+  ]);
+
+  if (ordersRes.error) throw ordersRes.error;
+  if (itemsRes.error) throw itemsRes.error;
+  if (variantsRes.error) throw variantsRes.error;
+
+  const orders = ordersRes.data ?? [];
+  const validOrders = orders.filter((o) => o.status !== "cancelled" && o.status !== "returned");
+  const delivered = orders.filter((o) => o.status === "delivered");
+  const cancelled = orders.filter((o) => o.status === "cancelled");
+  const returned = orders.filter((o) => o.status === "returned");
+
+  const dateMap = new Map<string, { date: string; revenueTnd: number; orders: number }>();
+  const cityMap = new Map<string, { city: string; revenueTnd: number; orders: number }>();
+
+  let totalRevenueTnd = 0;
+  for (const o of validOrders) {
+    const rev = Number(o.total || 0);
+    totalRevenueTnd += rev;
+    const dKey = String(o.created_at).slice(0, 10);
+    const dPrev = dateMap.get(dKey) ?? { date: dKey, revenueTnd: 0, orders: 0 };
+    dPrev.revenueTnd = roundTnd(dPrev.revenueTnd + rev);
+    dPrev.orders += 1;
+    dateMap.set(dKey, dPrev);
+
+    const cKey = (o.city || "Non spécifié").trim();
+    const cPrev = cityMap.get(cKey) ?? { city: cKey, revenueTnd: 0, orders: 0 };
+    cPrev.revenueTnd = roundTnd(cPrev.revenueTnd + rev);
+    cPrev.orders += 1;
+    cityMap.set(cKey, cPrev);
+  }
+
+  const catMap = new Map<string, { category: string; revenueTnd: number; qty: number }>();
+  for (const raw of itemsRes.data ?? []) {
+    const ord = Array.isArray(raw.orders) ? raw.orders[0] : raw.orders;
+    if (!ord || ord.status === "cancelled" || ord.status === "returned") continue;
+    const prod = Array.isArray(raw.products) ? raw.products[0] : raw.products;
+    const cat = prod && "categories" in prod ? prod.categories : null;
+    const catObj = Array.isArray(cat) ? cat[0] : cat;
+    const catName = (catObj as { name_fr?: string } | null)?.name_fr ?? "Autres";
+    const prev = catMap.get(catName) ?? { category: catName, revenueTnd: 0, qty: 0 };
+    prev.revenueTnd = roundTnd(prev.revenueTnd + Number(raw.line_total || 0));
+    prev.qty += Number(raw.quantity || 0);
+    catMap.set(catName, prev);
+  }
+
+  let inventoryValuationTnd = 0;
+  let totalUnitsInStock = 0;
+  for (const v of variantsRes.data ?? []) {
+    const inv = Array.isArray(v.inventory) ? v.inventory[0] : v.inventory;
+    const vc = Array.isArray(v.variant_costs) ? v.variant_costs[0] : v.variant_costs;
+    const prod = Array.isArray(v.products) ? v.products[0] : v.products;
+    const avail = Number(inv?.available ?? 0);
+    const cost = Number(vc?.cost ?? prod?.landed_cost ?? Number(v.price) * 0.5);
+    totalUnitsInStock += avail;
+    inventoryValuationTnd += avail * cost;
+  }
+
+  const campaigns = (campaignsRes.data ?? []) as { spend_tnd: number; revenue_tnd: number }[];
+  const marketingSpendTnd = roundTnd(campaigns.reduce((s, c) => s + Number(c.spend_tnd || 0), 0));
+  const marketingRevenueTnd = roundTnd(
+    campaigns.reduce((s, c) => s + Number(c.revenue_tnd || 0), 0),
+  );
+  const blendedRoas =
+    marketingSpendTnd > 0 ? Math.round((marketingRevenueTnd / marketingSpendTnd) * 100) / 100 : 0;
+
+  const deliveredRevenueTnd = roundTnd(delivered.reduce((s, o) => s + Number(o.total || 0), 0));
+
+  return {
+    salesByDate: [...dateMap.values()].slice(-14),
+    salesByCity: [...cityMap.values()].sort((a, b) => b.revenueTnd - a.revenueTnd).slice(0, 8),
+    salesByCategory: [...catMap.values()].sort((a, b) => b.revenueTnd - a.revenueTnd).slice(0, 8),
+    kpis: {
+      totalRevenueTnd: roundTnd(totalRevenueTnd),
+      deliveredRevenueTnd,
+      ordersTotal: orders.length,
+      deliveryRatePct:
+        orders.length > 0 ? Math.round((delivered.length / orders.length) * 1000) / 10 : 0,
+      cancelRatePct:
+        orders.length > 0 ? Math.round((cancelled.length / orders.length) * 1000) / 10 : 0,
+      returnRatePct:
+        orders.length > 0 ? Math.round((returned.length / orders.length) * 1000) / 10 : 0,
+      avgOrderValueTnd: validOrders.length > 0 ? roundTnd(totalRevenueTnd / validOrders.length) : 0,
+      inventoryValuationTnd: roundTnd(inventoryValuationTnd),
+      totalUnitsInStock,
+      marketingSpendTnd,
+      marketingRevenueTnd,
+      blendedRoas,
+    },
+  };
+}
