@@ -1,0 +1,612 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
+import { toast } from "sonner";
+import { CheckCircle2, Download, Loader2, Plus, Truck, Wallet } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { EmptyState, ErrorState, PageHeader } from "@/components/admin/AdminShell";
+import { useI18n } from "@/lib/i18n";
+import { dbErrorMessage, formatDate, formatTND } from "@/lib/format";
+import { buildCarrierExportCsv } from "@/lib/ops/delivery-crm";
+import {
+  createDeliveryShipment,
+  fetchDeliveryProviders,
+  fetchDeliveryShipments,
+  fetchOrdersForDispatch,
+  reconcileCodShipmentRpc,
+  updateDeliveryProvider,
+  updateDeliveryShipmentStatus,
+  type DeliveryProviderRow,
+  type DeliveryShipmentRow,
+} from "@/lib/ops/ops-api";
+
+export const Route = createFileRoute("/_authenticated/admin/delivery")({
+  head: () => ({
+    meta: [
+      { title: "Livraison & Réconciliation COD — Maison Noura" },
+      { name: "robots", content: "noindex" },
+    ],
+  }),
+  component: DeliveryPage,
+});
+
+const SHIP_STATUS_LABELS: Record<DeliveryShipmentRow["status"], [string, string]> = {
+  created: ["Créé", "تم الإنشاء"],
+  picked_up: ["Ramassé", "تم الاستلام"],
+  in_transit: ["En transit", "في الطريق"],
+  out_for_delivery: ["En livraison", "قيد التوصيل"],
+  delivered: ["Livré", "تم التوصيل"],
+  failed_delivery: ["Échec livraison", "فشل التوصيل"],
+  returned_to_origin: ["Retour expéditeur", "مُرجع للمرسل"],
+};
+
+function DeliveryPage() {
+  const { tr, locale } = useI18n();
+  const qc = useQueryClient();
+
+  const [createOpen, setCreateOpen] = useState(false);
+  const [orderId, setOrderId] = useState("");
+  const [providerId, setProviderId] = useState("");
+  const [tracking, setTracking] = useState("");
+  const [notes, setNotes] = useState("");
+
+  const providersQ = useQuery({
+    queryKey: ["ops", "delivery-providers"],
+    queryFn: fetchDeliveryProviders,
+  });
+  const shipmentsQ = useQuery({
+    queryKey: ["ops", "delivery-shipments"],
+    queryFn: fetchDeliveryShipments,
+  });
+  const ordersQ = useQuery({
+    queryKey: ["ops", "orders-for-dispatch"],
+    queryFn: fetchOrdersForDispatch,
+  });
+
+  const createMut = useMutation({
+    mutationFn: () => {
+      const ord = ordersQ.data?.find((o) => o.id === orderId);
+      const prov = providersQ.data?.find((p) => p.id === providerId);
+      if (!ord || !prov)
+        throw new Error(
+          tr("Choisissez une commande et un transporteur.", "اختر طلبية وشركة توصيل."),
+        );
+      return createDeliveryShipment({
+        order_id: ord.id,
+        order_reference: ord.reference,
+        customer_name: ord.customer_name,
+        customer_phone: ord.phone,
+        city: ord.city,
+        address: ord.address,
+        provider: prov,
+        cod_amount_tnd: Number(ord.total),
+        tracking_number: tracking,
+        notes,
+      });
+    },
+    onSuccess: () => {
+      setCreateOpen(false);
+      setOrderId("");
+      setTracking("");
+      setNotes("");
+      toast.success(
+        tr("Colis créé et assigné au transporteur", "تم إنشاء الطرد وتعيين شركة التوصيل"),
+      );
+      qc.invalidateQueries({ queryKey: ["ops", "delivery-shipments"] });
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
+  });
+
+  const statusMut = useMutation({
+    mutationFn: ({ id, st }: { id: string; st: DeliveryShipmentRow["status"] }) =>
+      updateDeliveryShipmentStatus(id, st),
+    onSuccess: () => {
+      toast.success(tr("Statut colis mis à jour", "تم تحديث حالة الطرد"));
+      qc.invalidateQueries({ queryKey: ["ops", "delivery-shipments"] });
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
+  });
+
+  const reconcileMut = useMutation({
+    mutationFn: reconcileCodShipmentRpc,
+    onSuccess: () => {
+      toast.success(tr("COD réconcilié et journalisé !", "تمت تسوية الدفع عند الاستلام!"));
+      qc.invalidateQueries({ queryKey: ["ops", "delivery-shipments"] });
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
+  });
+
+  const providerMut = useMutation({
+    mutationFn: ({
+      id,
+      patch,
+    }: {
+      id: string;
+      patch: Partial<
+        Pick<
+          DeliveryProviderRow,
+          "default_fee_tnd" | "cod_commission_pct" | "return_fee_tnd" | "api_base_url" | "is_active"
+        >
+      >;
+    }) => updateDeliveryProvider(id, patch),
+    onSuccess: () => {
+      toast.success(tr("Transporteur mis à jour", "تم تحديث شركة التوصيل"));
+      qc.invalidateQueries({ queryKey: ["ops", "delivery-providers"] });
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
+  });
+
+  const shipments = useMemo(() => shipmentsQ.data ?? [], [shipmentsQ.data]);
+
+  const codKpis = useMemo(() => {
+    const totalCod = shipments.reduce((s, x) => s + Number(x.cod_amount_tnd), 0);
+    const totalFees = shipments.reduce(
+      (s, x) => s + Number(x.carrier_fee_tnd) + Number(x.carrier_commission_tnd),
+      0,
+    );
+    const reconciledNet = shipments
+      .filter((x) => x.reconciliation_status === "reconciled")
+      .reduce((s, x) => s + Number(x.net_payable_tnd), 0);
+    const pendingNet = shipments
+      .filter((x) => x.reconciliation_status !== "reconciled" && x.status !== "returned_to_origin")
+      .reduce((s, x) => s + Number(x.net_payable_tnd), 0);
+    return { totalCod, totalFees, reconciledNet, pendingNet };
+  }, [shipments]);
+
+  function exportCarrierCsv() {
+    if (!shipments.length) {
+      toast.error(tr("Aucune expédition à exporter.", "لا توجد شحنات للتصدير."));
+      return;
+    }
+    const csv = buildCarrierExportCsv(
+      shipments.map((s) => ({
+        order_reference: s.order_reference,
+        customer_name: s.customer_name,
+        customer_phone: s.customer_phone,
+        city: s.city,
+        address: s.address,
+        cod_amount_tnd: Number(s.cod_amount_tnd),
+        tracking_number: s.tracking_number,
+        provider_name: s.delivery_providers?.name ?? null,
+      })),
+    );
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `bordereau-transporteur-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        icon={Truck}
+        title={tr(
+          "Livraison, Transporteurs & Réconciliation COD",
+          "التوصيل وشركات الشحن وتسوية COD",
+        )}
+        description={tr(
+          "Adaptateurs transporteurs Tunisie (First Delivery, Aramex, Navex), bordereaux CSV et rapprochement des encaissements COD.",
+          "إدارة شركات التوصيل التونسية، تصدير ملفات CSV وتسوية مبالغ الدفع عند الاستلام.",
+        )}
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={exportCarrierCsv}>
+              <Download /> {tr("Export CSV Transporteur", "تصدير CSV للشحن")}
+            </Button>
+            <Button
+              onClick={() => {
+                setProviderId(providersQ.data?.[0]?.id ?? "");
+                setOrderId(ordersQ.data?.[0]?.id ?? "");
+                setCreateOpen(true);
+              }}
+            >
+              <Plus /> {tr("Créer un colis", "إنشاء طرد")}
+            </Button>
+          </div>
+        }
+      />
+
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="rounded-2xl border bg-card p-4 shadow-card">
+          <p className="text-xs text-muted-foreground">{tr("Montant COD total", "إجمالي COD")}</p>
+          <p className="mt-1 text-2xl font-bold tabular-nums">
+            {formatTND(codKpis.totalCod, locale)}
+          </p>
+        </div>
+        <div className="rounded-2xl border bg-card p-4 shadow-card">
+          <p className="text-xs text-muted-foreground">
+            {tr("Frais & commissions transporteurs", "مصاريف وعمولات التوصيل")}
+          </p>
+          <p className="mt-1 text-2xl font-bold tabular-nums text-amber-700">
+            {formatTND(codKpis.totalFees, locale)}
+          </p>
+        </div>
+        <div className="rounded-2xl border bg-card p-4 shadow-card">
+          <p className="text-xs text-muted-foreground">
+            {tr("Net COD réconcilié", "صافي COD المسوّى")}
+          </p>
+          <p className="mt-1 text-2xl font-bold tabular-nums text-emerald-700">
+            {formatTND(codKpis.reconciledNet, locale)}
+          </p>
+        </div>
+        <div className="rounded-2xl border bg-card p-4 shadow-card">
+          <p className="text-xs text-muted-foreground">
+            {tr("En attente de règlement", "في انتظار التحصيل")}
+          </p>
+          <p className="mt-1 text-2xl font-bold tabular-nums text-primary">
+            {formatTND(codKpis.pendingNet, locale)}
+          </p>
+        </div>
+      </div>
+
+      <Tabs defaultValue="shipments" className="space-y-6">
+        <TabsList>
+          <TabsTrigger value="shipments">
+            {tr("Expéditions & Suivi", "الشحنات والتتبع")} ({shipments.length})
+          </TabsTrigger>
+          <TabsTrigger value="cod">{tr("Réconciliation COD", "تسوية COD")}</TabsTrigger>
+          <TabsTrigger value="providers">
+            {tr("Transporteurs Tunisie", "شركات التوصيل")} ({providersQ.data?.length ?? 0})
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="shipments">
+          {shipmentsQ.error ? (
+            <ErrorState error={shipmentsQ.error} onRetry={() => shipmentsQ.refetch()} />
+          ) : shipmentsQ.isLoading ? (
+            <Skeleton className="h-72 rounded-2xl" />
+          ) : !shipments.length ? (
+            <EmptyState
+              icon={Truck}
+              title={tr("Aucun colis expédié", "لا توجد طرود بعد")}
+              description={tr(
+                "Créez un bordereau depuis une commande confirmée et exportez-le vers votre transporteur tunisien.",
+                "أنشئ طرداً من طلبية مؤكدة وصدّره إلى شركة التوصيل.",
+              )}
+              action={
+                <Button onClick={() => setCreateOpen(true)}>
+                  <Plus /> {tr("Créer un colis", "إنشاء طرد")}
+                </Button>
+              }
+            />
+          ) : (
+            <div className="overflow-hidden rounded-2xl border bg-card shadow-card">
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead className="border-b bg-muted/40 text-xs uppercase text-muted-foreground">
+                    <tr>
+                      <th className="px-4 py-3 text-start">
+                        {tr("Commande / Tracking", "الطلبية / التتبع")}
+                      </th>
+                      <th className="px-4 py-3 text-start">
+                        {tr("Client & Ville", "الحريف والمدينة")}
+                      </th>
+                      <th className="px-4 py-3 text-start">{tr("Transporteur", "الناقل")}</th>
+                      <th className="px-4 py-3 text-end">{tr("COD (DT)", "المبلغ")}</th>
+                      <th className="px-4 py-3 text-start">
+                        {tr("Statut livraison", "حالة التوصيل")}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y">
+                    {shipments.map((s) => (
+                      <tr key={s.id} className="hover:bg-muted/20">
+                        <td className="px-4 py-3">
+                          <p className="font-mono font-semibold">{s.order_reference}</p>
+                          <p className="font-mono text-xs text-muted-foreground">
+                            {s.tracking_number || "—"}
+                          </p>
+                        </td>
+                        <td className="px-4 py-3">
+                          <p className="font-medium">{s.customer_name}</p>
+                          <p className="text-xs text-muted-foreground">
+                            {s.city} · <span dir="ltr">{s.customer_phone}</span>
+                          </p>
+                        </td>
+                        <td className="px-4 py-3 text-xs">{s.delivery_providers?.name ?? "—"}</td>
+                        <td className="px-4 py-3 text-end font-semibold tabular-nums">
+                          {formatTND(Number(s.cod_amount_tnd), locale)}
+                        </td>
+                        <td className="px-4 py-3">
+                          <Select
+                            value={s.status}
+                            onValueChange={(v) =>
+                              statusMut.mutate({ id: s.id, st: v as DeliveryShipmentRow["status"] })
+                            }
+                          >
+                            <SelectTrigger className="h-8 w-44 text-xs">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {(
+                                Object.keys(SHIP_STATUS_LABELS) as DeliveryShipmentRow["status"][]
+                              ).map((k) => (
+                                <SelectItem key={k} value={k}>
+                                  {tr(SHIP_STATUS_LABELS[k][0], SHIP_STATUS_LABELS[k][1])}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </TabsContent>
+
+        <TabsContent value="cod">
+          <div className="overflow-hidden rounded-2xl border bg-card shadow-card">
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="border-b bg-muted/40 text-xs uppercase text-muted-foreground">
+                  <tr>
+                    <th className="px-4 py-3 text-start">{tr("Référence", "المرجع")}</th>
+                    <th className="px-4 py-3 text-end">{tr("COD collecté", "المبلغ المحصل")}</th>
+                    <th className="px-4 py-3 text-end">{tr("Frais + Comm.", "المصاريف")}</th>
+                    <th className="px-4 py-3 text-end">{tr("Net payable", "الصافي المستحق")}</th>
+                    <th className="px-4 py-3 text-start">{tr("Rapprochement", "التسوية")}</th>
+                    <th className="px-4 py-3" />
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  {shipments.map((s) => (
+                    <tr key={s.id}>
+                      <td className="px-4 py-3">
+                        <p className="font-mono font-semibold">{s.order_reference}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {s.delivery_providers?.name} · {formatDate(s.created_at, locale)}
+                        </p>
+                      </td>
+                      <td className="px-4 py-3 text-end tabular-nums">
+                        {formatTND(Number(s.cod_amount_tnd), locale)}
+                      </td>
+                      <td className="px-4 py-3 text-end text-xs text-muted-foreground tabular-nums">
+                        {formatTND(
+                          Number(s.carrier_fee_tnd) + Number(s.carrier_commission_tnd),
+                          locale,
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-end font-semibold text-primary tabular-nums">
+                        {formatTND(Number(s.net_payable_tnd), locale)}
+                      </td>
+                      <td className="px-4 py-3">
+                        {s.reconciliation_status === "reconciled" ? (
+                          <Badge className="gap-1 bg-emerald-600">
+                            <CheckCircle2 className="h-3 w-3" />
+                            {tr("Réconcilié", "مسوّى")}
+                          </Badge>
+                        ) : (
+                          <Badge variant="outline">{tr("En attente", "قيد الانتظار")}</Badge>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-end">
+                        {s.reconciliation_status !== "reconciled" && (
+                          <Button
+                            size="sm"
+                            disabled={reconcileMut.isPending}
+                            onClick={() => reconcileMut.mutate(s.id)}
+                          >
+                            <Wallet className="h-3.5 w-3.5" />
+                            {tr("Réconcilier COD", "تسوية COD")}
+                          </Button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                  {!shipments.length && (
+                    <tr>
+                      <td colSpan={6} className="px-4 py-10 text-center text-muted-foreground">
+                        {tr("Aucune expédition COD à réconcilier.", "لا توجد شحنات COD للتسوية.")}
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </TabsContent>
+
+        <TabsContent value="providers">
+          <div className="grid gap-4 md:grid-cols-2">
+            {(providersQ.data ?? []).map((prov) => (
+              <ProviderCard
+                key={prov.id}
+                provider={prov}
+                saving={providerMut.isPending}
+                onSave={(patch) => providerMut.mutate({ id: prov.id, patch })}
+              />
+            ))}
+          </div>
+        </TabsContent>
+      </Tabs>
+
+      {/* Create Shipment Dialog */}
+      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{tr("Créer une expédition transporteur", "إنشاء طرد توصيل")}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="space-y-1">
+              <Label>{tr("Commande client", "طلبية الحريف")}</Label>
+              <Select value={orderId} onValueChange={setOrderId}>
+                <SelectTrigger>
+                  <SelectValue placeholder={tr("Choisir une commande…", "اختر طلبية…")} />
+                </SelectTrigger>
+                <SelectContent>
+                  {(ordersQ.data ?? []).map((o) => (
+                    <SelectItem key={o.id} value={o.id}>
+                      {o.reference} — {o.customer_name} ({o.city} ·{" "}
+                      {formatTND(Number(o.total), locale)})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label>{tr("Transporteur", "شركة التوصيل")}</Label>
+              <Select value={providerId} onValueChange={setProviderId}>
+                <SelectTrigger>
+                  <SelectValue placeholder={tr("Choisir un transporteur…", "اختر شركة…")} />
+                </SelectTrigger>
+                <SelectContent>
+                  {(providersQ.data ?? []).map((p) => (
+                    <SelectItem key={p.id} value={p.id}>
+                      {p.name} ({Number(p.default_fee_tnd).toFixed(3)} DT · {p.cod_commission_pct}%
+                      COD)
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label>
+                {tr("N° de suivi (optionnel, généré auto sinon)", "رقم التتبع (اختياري)")}
+              </Label>
+              <Input dir="ltr" value={tracking} onChange={(e) => setTracking(e.target.value)} />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setCreateOpen(false)}>
+              {tr("Annuler", "إلغاء")}
+            </Button>
+            <Button
+              disabled={createMut.isPending || !orderId || !providerId}
+              onClick={() => createMut.mutate()}
+            >
+              {createMut.isPending && <Loader2 className="animate-spin" />}
+              {tr("Créer le colis", "إنشاء الطرد")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+function ProviderCard({
+  provider,
+  saving,
+  onSave,
+}: {
+  provider: DeliveryProviderRow;
+  saving: boolean;
+  onSave: (
+    patch: Partial<
+      Pick<
+        DeliveryProviderRow,
+        "default_fee_tnd" | "cod_commission_pct" | "return_fee_tnd" | "api_base_url" | "is_active"
+      >
+    >,
+  ) => void;
+}) {
+  const { tr } = useI18n();
+  const [fee, setFee] = useState(String(provider.default_fee_tnd));
+  const [comm, setComm] = useState(String(provider.cod_commission_pct));
+  const [retFee, setRetFee] = useState(String(provider.return_fee_tnd));
+  const [apiUrl, setApiUrl] = useState(provider.api_base_url ?? "");
+
+  return (
+    <div className="space-y-3 rounded-2xl border bg-card p-5 shadow-card">
+      <div className="flex items-center justify-between gap-2">
+        <div>
+          <p className="font-semibold">{provider.name}</p>
+          <div className="mt-1 flex gap-1.5">
+            <Badge variant="outline" className="font-mono text-[10px]">
+              {provider.code}
+            </Badge>
+            <Badge variant="secondary" className="uppercase text-[10px]">
+              {provider.adapter_type}
+            </Badge>
+          </div>
+        </div>
+        <Switch checked={provider.is_active} onCheckedChange={(v) => onSave({ is_active: v })} />
+      </div>
+      <div className="grid grid-cols-3 gap-2">
+        <div className="space-y-1">
+          <Label className="text-xs">{tr("Livraison (DT)", "التوصيل")}</Label>
+          <Input
+            type="number"
+            step="0.001"
+            value={fee}
+            onChange={(e) => setFee(e.target.value)}
+            className="h-8 text-xs"
+          />
+        </div>
+        <div className="space-y-1">
+          <Label className="text-xs">{tr("Comm. COD (%)", "عمولة %")}</Label>
+          <Input
+            type="number"
+            step="0.1"
+            value={comm}
+            onChange={(e) => setComm(e.target.value)}
+            className="h-8 text-xs"
+          />
+        </div>
+        <div className="space-y-1">
+          <Label className="text-xs">{tr("Retour (DT)", "الإرجاع")}</Label>
+          <Input
+            type="number"
+            step="0.001"
+            value={retFee}
+            onChange={(e) => setRetFee(e.target.value)}
+            className="h-8 text-xs"
+          />
+        </div>
+      </div>
+      <div className="space-y-1">
+        <Label className="text-xs">{tr("Endpoint API (optionnel)", "رابط API (اختياري)")}</Label>
+        <Input
+          dir="ltr"
+          placeholder="https://api.transporteur.tn/v1"
+          value={apiUrl}
+          onChange={(e) => setApiUrl(e.target.value)}
+          className="h-8 text-xs"
+        />
+      </div>
+      <div className="flex justify-end">
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={saving}
+          onClick={() =>
+            onSave({
+              default_fee_tnd: Number(fee || 0),
+              cod_commission_pct: Number(comm || 0),
+              return_fee_tnd: Number(retFee || 0),
+              api_base_url: apiUrl.trim() || null,
+            })
+          }
+        >
+          {tr("Enregistrer", "حفظ")}
+        </Button>
+      </div>
+    </div>
+  );
+}

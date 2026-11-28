@@ -2,6 +2,7 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import {
   BarChart3,
+  Bell,
   Boxes,
   ClipboardList,
   ExternalLink,
@@ -18,6 +19,7 @@ import {
   Ship,
   ShoppingBag,
   Sparkles,
+  Truck,
   Users,
   Wallet,
 } from "lucide-react";
@@ -44,10 +46,12 @@ type NavItem = {
     | "/admin/social-studio"
     | "/admin/settings"
     | "/admin/orders"
+    | "/admin/delivery"
     | "/admin/customers"
     | "/admin/returns"
     | "/admin/reviews"
-    | "/admin/finances";
+    | "/admin/finances"
+    | "/admin/notifications";
   icon: typeof LayoutDashboard;
   fr: string;
   ar: string;
@@ -113,10 +117,12 @@ const NAV: { group: [string, string]; items: NavItem[] }[] = [
     group: ["Ventes", "المبيعات"],
     items: [
       { to: "/admin/orders", icon: ShoppingBag, fr: "Commandes", ar: "الطلبات" },
-      { to: "/admin/customers", icon: Users, fr: "Clients", ar: "الحرفاء" },
+      { to: "/admin/delivery", icon: Truck, fr: "Livraison & COD", ar: "التوصيل والتحصيل" },
+      { to: "/admin/customers", icon: Users, fr: "Clients & CRM", ar: "الحرفاء وCRM" },
       { to: "/admin/returns", icon: RotateCcw, fr: "Retours", ar: "الإرجاع" },
       { to: "/admin/reviews", icon: MessageSquareText, fr: "Avis", ar: "التقييمات" },
       { to: "/admin/finances", icon: Wallet, fr: "Finances", ar: "المالية" },
+      { to: "/admin/notifications", icon: Bell, fr: "Notifications", ar: "الإشعارات" },
     ],
   },
   {

@@ -1,0 +1,299 @@
+import { supabase } from "@/integrations/supabase/client";
+import { computeCodSettlement } from "./delivery-crm";
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const sb = () => supabase as any;
+
+export type DeliveryProviderRow = {
+  id: string;
+  code: string;
+  name: string;
+  adapter_type: "api" | "csv" | "manual";
+  api_base_url: string | null;
+  default_fee_tnd: number;
+  cod_commission_pct: number;
+  return_fee_tnd: number;
+  is_active: boolean;
+};
+
+export type DeliveryShipmentRow = {
+  id: string;
+  order_id: string;
+  order_reference: string;
+  customer_name: string;
+  customer_phone: string;
+  city: string;
+  address: string;
+  provider_id: string | null;
+  tracking_number: string | null;
+  status:
+    | "created"
+    | "picked_up"
+    | "in_transit"
+    | "out_for_delivery"
+    | "delivered"
+    | "failed_delivery"
+    | "returned_to_origin";
+  cod_amount_tnd: number;
+  carrier_fee_tnd: number;
+  carrier_commission_tnd: number;
+  net_payable_tnd: number;
+  reconciliation_status: "unreconciled" | "reconciled";
+  reconciled_at: string | null;
+  notes: string | null;
+  created_at: string;
+  delivery_providers?: { name: string; code: string } | null;
+};
+
+export type NotificationTemplateRow = {
+  event_key: string;
+  name_fr: string;
+  name_ar: string;
+  channel: "in_app" | "email" | "sms" | "whatsapp";
+  subject_fr: string;
+  subject_ar: string;
+  body_fr: string;
+  body_ar: string;
+  is_active: boolean;
+};
+
+export type NotificationRow = {
+  id: string;
+  user_id: string;
+  event_key: string | null;
+  channel: string;
+  title: string;
+  title_ar: string | null;
+  body: string | null;
+  body_ar: string | null;
+  link: string | null;
+  read_at: string | null;
+  status: string;
+  created_at: string;
+};
+
+export async function fetchDeliveryProviders(): Promise<DeliveryProviderRow[]> {
+  const { data, error } = await sb().from("delivery_providers").select("*").order("name");
+  if (error) throw error;
+  return (data ?? []) as DeliveryProviderRow[];
+}
+
+export async function updateDeliveryProvider(
+  id: string,
+  patch: Partial<
+    Pick<
+      DeliveryProviderRow,
+      "default_fee_tnd" | "cod_commission_pct" | "return_fee_tnd" | "api_base_url" | "is_active"
+    >
+  >,
+) {
+  const { error } = await sb()
+    .from("delivery_providers")
+    .update({ ...patch, updated_at: new Date().toISOString() })
+    .eq("id", id);
+  if (error) throw error;
+}
+
+export async function fetchDeliveryShipments(): Promise<DeliveryShipmentRow[]> {
+  const { data, error } = await sb()
+    .from("delivery_shipments")
+    .select("*, delivery_providers(name, code)")
+    .order("created_at", { ascending: false })
+    .limit(120);
+  if (error) throw error;
+  return (data ?? []) as DeliveryShipmentRow[];
+}
+
+export async function fetchOrdersForDispatch() {
+  const { data, error } = await supabase
+    .from("orders")
+    .select("id, reference, customer_name, phone, city, address, total, status, created_at")
+    .not("status", "in", "(cancelled,returned)")
+    .order("created_at", { ascending: false })
+    .limit(80);
+  if (error) throw error;
+  return data ?? [];
+}
+
+export async function createDeliveryShipment(input: {
+  order_id: string;
+  order_reference: string;
+  customer_name: string;
+  customer_phone: string;
+  city: string;
+  address: string;
+  provider: DeliveryProviderRow;
+  cod_amount_tnd: number;
+  tracking_number?: string;
+  notes?: string;
+}) {
+  const { commissionTnd, netPayableTnd } = computeCodSettlement(
+    input.cod_amount_tnd,
+    Number(input.provider.default_fee_tnd),
+    Number(input.provider.cod_commission_pct),
+  );
+  const tracking =
+    input.tracking_number?.trim() ||
+    `${input.provider.code.slice(0, 3).toUpperCase()}-${Date.now().toString(36).toUpperCase()}`;
+
+  const { error } = await sb()
+    .from("delivery_shipments")
+    .insert({
+      order_id: input.order_id,
+      order_reference: input.order_reference,
+      customer_name: input.customer_name,
+      customer_phone: input.customer_phone,
+      city: input.city,
+      address: input.address,
+      provider_id: input.provider.id,
+      tracking_number: tracking,
+      cod_amount_tnd: input.cod_amount_tnd,
+      carrier_fee_tnd: Number(input.provider.default_fee_tnd),
+      carrier_commission_tnd: commissionTnd,
+      net_payable_tnd: netPayableTnd,
+      notes: input.notes?.trim() || null,
+    });
+  if (error) throw error;
+}
+
+export async function updateDeliveryShipmentStatus(
+  id: string,
+  status: DeliveryShipmentRow["status"],
+) {
+  const { error } = await sb()
+    .from("delivery_shipments")
+    .update({ status, updated_at: new Date().toISOString() })
+    .eq("id", id);
+  if (error) throw error;
+}
+
+export async function reconcileCodShipmentRpc(id: string) {
+  const { data, error } = await sb().rpc("reconcile_cod_shipment", { _shipment_id: id });
+  if (error) throw error;
+  return data;
+}
+
+export async function fetchCustomerNotes(customerKey: string) {
+  const { data, error } = await sb()
+    .from("customer_notes")
+    .select("*")
+    .eq("customer_key", customerKey)
+    .order("created_at", { ascending: false })
+    .limit(50);
+  if (error) throw error;
+  return (data ?? []) as {
+    id: string;
+    author_email: string | null;
+    channel: string;
+    note: string;
+    created_at: string;
+  }[];
+}
+
+export async function addCustomerNote(input: {
+  customer_key: string;
+  author_id?: string | null;
+  author_email?: string | null;
+  channel: string;
+  note: string;
+}) {
+  const { error } = await sb()
+    .from("customer_notes")
+    .insert({
+      customer_key: input.customer_key,
+      author_id: input.author_id || null,
+      author_email: input.author_email || null,
+      channel: input.channel,
+      note: input.note.trim(),
+    });
+  if (error) throw error;
+}
+
+export async function fetchCustomerConsent(customerKey: string) {
+  const { data } = await sb()
+    .from("customer_consents")
+    .select("*")
+    .eq("customer_key", customerKey)
+    .maybeSingle();
+  return (
+    (data as {
+      email_opt_in: boolean;
+      sms_opt_in: boolean;
+      whatsapp_opt_in: boolean;
+    } | null) ?? { email_opt_in: true, sms_opt_in: true, whatsapp_opt_in: true }
+  );
+}
+
+export async function saveCustomerConsent(
+  customerKey: string,
+  consent: { email_opt_in: boolean; sms_opt_in: boolean; whatsapp_opt_in: boolean },
+) {
+  const { error } = await sb()
+    .from("customer_consents")
+    .upsert(
+      { customer_key: customerKey, ...consent, updated_at: new Date().toISOString() },
+      { onConflict: "customer_key" },
+    );
+  if (error) throw error;
+}
+
+export async function fetchNotificationTemplates(): Promise<NotificationTemplateRow[]> {
+  const { data, error } = await sb().from("notification_templates").select("*").order("event_key");
+  if (error) throw error;
+  return (data ?? []) as NotificationTemplateRow[];
+}
+
+export async function updateNotificationTemplate(
+  eventKey: string,
+  patch: Partial<NotificationTemplateRow>,
+) {
+  const { error } = await sb()
+    .from("notification_templates")
+    .update({ ...patch, updated_at: new Date().toISOString() })
+    .eq("event_key", eventKey);
+  if (error) throw error;
+}
+
+export async function fetchNotifications(): Promise<NotificationRow[]> {
+  const { data, error } = await sb()
+    .from("notifications")
+    .select("*")
+    .order("created_at", { ascending: false })
+    .limit(60);
+  if (error) throw error;
+  return (data ?? []) as NotificationRow[];
+}
+
+export async function createNotificationEntry(input: {
+  user_id: string;
+  event_key: string;
+  channel: string;
+  title: string;
+  title_ar: string;
+  body: string;
+  body_ar: string;
+  link?: string;
+}) {
+  const { error } = await sb()
+    .from("notifications")
+    .insert({
+      user_id: input.user_id,
+      event_key: input.event_key,
+      channel: input.channel,
+      title: input.title,
+      title_ar: input.title_ar,
+      body: input.body,
+      body_ar: input.body_ar,
+      link: input.link ?? null,
+      status: "sent",
+    });
+  if (error) throw error;
+}
+
+export async function markNotificationRead(id: string) {
+  const { error } = await sb()
+    .from("notifications")
+    .update({ read_at: new Date().toISOString() })
+    .eq("id", id);
+  if (error) throw error;
+}
