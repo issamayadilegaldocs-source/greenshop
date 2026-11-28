@@ -1,7 +1,19 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { useEffect, useState, type FormEvent } from "react";
-import { Check, ChevronLeft, ChevronRight, SearchX, SlidersHorizontal, X } from "lucide-react";
+import {
+  Camera,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Loader2,
+  SearchX,
+  SlidersHorizontal,
+  X,
+} from "lucide-react";
+import { toast } from "sonner";
+import { visualSearchProducts, type VisualSearchResult } from "@/lib/ai/visual-search.functions";
+import { formatTND } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -76,6 +88,8 @@ function ShopPage() {
   const search = Route.useSearch();
   const navigate = useNavigate({ from: "/shop" });
   const { tr, locale } = useI18n();
+  const [visualBusy, setVisualBusy] = useState(false);
+  const [visualResult, setVisualResult] = useState<VisualSearchResult | null>(null);
   const { data } = useSuspenseQuery(shopQuery(toShopInput(search)));
   const { data: categories } = useSuspenseQuery(publicCategoriesQuery());
   const filters = parseFilters(search.f);
@@ -200,6 +214,51 @@ function ShopPage() {
               <p className="text-sm text-muted-foreground">
                 {data.total} {data.total > 1 ? tr("produits", "منتجات") : tr("produit", "منتج")}
               </p>
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-primary/40 bg-primary-soft/40 px-3 py-1.5 text-xs font-medium text-primary hover:bg-primary-soft">
+                {visualBusy ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Camera className="h-3.5 w-3.5" />
+                )}
+                {tr("Rechercher par photo IA", "البحث بالصورة IA")}
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    setVisualBusy(true);
+                    try {
+                      const reader = new FileReader();
+                      const dataUrl = await new Promise<string>((resolve, reject) => {
+                        reader.onload = () => resolve(String(reader.result));
+                        reader.onerror = reject;
+                        reader.readAsDataURL(file);
+                      });
+                      const res = await visualSearchProducts({
+                        data: {
+                          imageDataUrl: dataUrl,
+                          filenameHint: file.name,
+                          locale: locale === "ar" ? "ar" : "fr",
+                        },
+                      });
+                      setVisualResult(res);
+                      toast.success(
+                        tr(
+                          `${res.matches.length} produit(s) similaire(s) trouvé(s)`,
+                          `تم العثور على ${res.matches.length} منتج مشابه`,
+                        ),
+                      );
+                    } catch {
+                      toast.error(tr("Erreur analyse image", "خطأ في تحليل الصورة"));
+                    } finally {
+                      setVisualBusy(false);
+                      e.target.value = "";
+                    }
+                  }}
+                />
+              </label>
               {(activeCount > 0 || search.q) && (
                 <Button
                   variant="ghost"
@@ -229,6 +288,49 @@ function ShopPage() {
                 </Select>
               </div>
             </div>
+
+            {visualResult && (
+              <div className="mb-6 rounded-2xl border border-primary/30 bg-primary-soft/30 p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <p className="text-sm font-semibold text-primary">
+                    📷{" "}
+                    {tr("Produits similaires détectés par IA", "منتجات مشابهة بالذكاء الاصطناعي")}
+                    {visualResult.keywords.length > 0 && (
+                      <span className="ms-2 text-xs font-normal text-muted-foreground">
+                        ({visualResult.keywords.join(", ")})
+                      </span>
+                    )}
+                  </p>
+                  <Button size="sm" variant="ghost" onClick={() => setVisualResult(null)}>
+                    <X className="h-4 w-4" />
+                  </Button>
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-4">
+                  {visualResult.matches.map((m) => (
+                    <Link
+                      key={m.id}
+                      to="/product/$slug"
+                      params={{ slug: m.slug }}
+                      className="rounded-xl border bg-background p-2.5 text-xs hover:border-primary"
+                    >
+                      {m.image_url && (
+                        <img
+                          src={m.image_url}
+                          alt={m.name_fr}
+                          className="mb-2 h-28 w-full rounded-lg object-cover"
+                        />
+                      )}
+                      <p className="line-clamp-1 font-semibold">
+                        {locale === "ar" ? m.name_ar : m.name_fr}
+                      </p>
+                      <p className="font-bold text-primary">
+                        {formatTND(m.promo_price ?? m.price, locale)}
+                      </p>
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {data.items.length === 0 ? (
               <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed p-12 text-center">

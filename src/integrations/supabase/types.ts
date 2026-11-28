@@ -391,6 +391,39 @@ export type Database = {
         };
         Relationships: [];
       };
+      carrier_webhook_logs: {
+        Row: {
+          accepted: boolean;
+          created_at: string;
+          id: string;
+          order_reference: string | null;
+          payload: Json;
+          provider_code: string;
+          reported_status: string;
+          tracking_number: string | null;
+        };
+        Insert: {
+          accepted?: boolean;
+          created_at?: string;
+          id?: string;
+          order_reference?: string | null;
+          payload?: Json;
+          provider_code: string;
+          reported_status: string;
+          tracking_number?: string | null;
+        };
+        Update: {
+          accepted?: boolean;
+          created_at?: string;
+          id?: string;
+          order_reference?: string | null;
+          payload?: Json;
+          provider_code?: string;
+          reported_status?: string;
+          tracking_number?: string | null;
+        };
+        Relationships: [];
+      };
       cash_collections: {
         Row: {
           amount_collected: number;
@@ -588,6 +621,81 @@ export type Database = {
           },
         ];
       };
+      cod_phone_blacklist: {
+        Row: {
+          created_at: string;
+          created_by: string | null;
+          id: string;
+          phone_display: string;
+          phone_normalized: string;
+          reason: string;
+          risk_level: string;
+        };
+        Insert: {
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          phone_display: string;
+          phone_normalized: string;
+          reason?: string;
+          risk_level?: string;
+        };
+        Update: {
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          phone_display?: string;
+          phone_normalized?: string;
+          reason?: string;
+          risk_level?: string;
+        };
+        Relationships: [];
+      };
+      crm_contacts: {
+        Row: {
+          address: string | null;
+          city: string | null;
+          created_at: string;
+          created_by: string | null;
+          customer_key: string;
+          email: string | null;
+          full_name: string;
+          id: string;
+          is_archived: boolean;
+          notes: string | null;
+          phone: string | null;
+          updated_at: string;
+        };
+        Insert: {
+          address?: string | null;
+          city?: string | null;
+          created_at?: string;
+          created_by?: string | null;
+          customer_key: string;
+          email?: string | null;
+          full_name: string;
+          id?: string;
+          is_archived?: boolean;
+          notes?: string | null;
+          phone?: string | null;
+          updated_at?: string;
+        };
+        Update: {
+          address?: string | null;
+          city?: string | null;
+          created_at?: string;
+          created_by?: string | null;
+          customer_key?: string;
+          email?: string | null;
+          full_name?: string;
+          id?: string;
+          is_archived?: boolean;
+          notes?: string | null;
+          phone?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       crm_segments: {
         Row: {
           code: string;
@@ -686,6 +794,7 @@ export type Database = {
           name: string;
           return_fee_tnd: number;
           updated_at: string;
+          webhook_secret: string | null;
         };
         Insert: {
           adapter_type?: string;
@@ -700,6 +809,7 @@ export type Database = {
           name: string;
           return_fee_tnd?: number;
           updated_at?: string;
+          webhook_secret?: string | null;
         };
         Update: {
           adapter_type?: string;
@@ -714,6 +824,7 @@ export type Database = {
           name?: string;
           return_fee_tnd?: number;
           updated_at?: string;
+          webhook_secret?: string | null;
         };
         Relationships: [];
       };
@@ -961,6 +1072,87 @@ export type Database = {
             referencedColumns: ["id"];
           },
         ];
+      };
+      flash_sales: {
+        Row: {
+          created_at: string;
+          discount_pct: number;
+          ends_at: string;
+          id: string;
+          is_active: boolean;
+          promo_code: string | null;
+          starts_at: string;
+          subtitle_ar: string | null;
+          subtitle_fr: string | null;
+          title_ar: string;
+          title_fr: string;
+        };
+        Insert: {
+          created_at?: string;
+          discount_pct?: number;
+          ends_at?: string;
+          id?: string;
+          is_active?: boolean;
+          promo_code?: string | null;
+          starts_at?: string;
+          subtitle_ar?: string | null;
+          subtitle_fr?: string | null;
+          title_ar: string;
+          title_fr: string;
+        };
+        Update: {
+          created_at?: string;
+          discount_pct?: number;
+          ends_at?: string;
+          id?: string;
+          is_active?: boolean;
+          promo_code?: string | null;
+          starts_at?: string;
+          subtitle_ar?: string | null;
+          subtitle_fr?: string | null;
+          title_ar?: string;
+          title_fr?: string;
+        };
+        Relationships: [];
+      };
+      gift_cards: {
+        Row: {
+          code: string;
+          created_at: string;
+          created_by: string | null;
+          expires_at: string | null;
+          id: string;
+          initial_balance_tnd: number;
+          is_active: boolean;
+          recipient_email: string | null;
+          recipient_name: string | null;
+          remaining_balance_tnd: number;
+        };
+        Insert: {
+          code: string;
+          created_at?: string;
+          created_by?: string | null;
+          expires_at?: string | null;
+          id?: string;
+          initial_balance_tnd: number;
+          is_active?: boolean;
+          recipient_email?: string | null;
+          recipient_name?: string | null;
+          remaining_balance_tnd: number;
+        };
+        Update: {
+          code?: string;
+          created_at?: string;
+          created_by?: string | null;
+          expires_at?: string | null;
+          id?: string;
+          initial_balance_tnd?: number;
+          is_active?: boolean;
+          recipient_email?: string | null;
+          recipient_name?: string | null;
+          remaining_balance_tnd?: number;
+        };
+        Relationships: [];
       };
       homepage_sections: {
         Row: {
@@ -1326,6 +1518,68 @@ export type Database = {
           },
         ];
       };
+      loyalty_accounts: {
+        Row: {
+          lifetime_points: number;
+          points_balance: number;
+          referral_code: string;
+          referred_by_user_id: string | null;
+          updated_at: string;
+          user_id: string;
+        };
+        Insert: {
+          lifetime_points?: number;
+          points_balance?: number;
+          referral_code: string;
+          referred_by_user_id?: string | null;
+          updated_at?: string;
+          user_id: string;
+        };
+        Update: {
+          lifetime_points?: number;
+          points_balance?: number;
+          referral_code?: string;
+          referred_by_user_id?: string | null;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
+      loyalty_transactions: {
+        Row: {
+          created_at: string;
+          id: string;
+          order_id: string | null;
+          points_delta: number;
+          reason: string;
+          user_id: string;
+        };
+        Insert: {
+          created_at?: string;
+          id?: string;
+          order_id?: string | null;
+          points_delta: number;
+          reason: string;
+          user_id: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          order_id?: string | null;
+          points_delta?: number;
+          reason?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "loyalty_transactions_order_id_fkey";
+            columns: ["order_id"];
+            isOneToOne: false;
+            referencedRelation: "orders";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       marketing_campaigns: {
         Row: {
           budget_tnd: number;
@@ -1386,6 +1640,48 @@ export type Database = {
           status?: string;
           target_segment?: string | null;
           updated_at?: string;
+        };
+        Relationships: [];
+      };
+      messaging_provider_settings: {
+        Row: {
+          id: number;
+          sms_api_key: string | null;
+          sms_enabled: boolean;
+          sms_provider: string;
+          sms_sender_id: string | null;
+          updated_at: string;
+          updated_by: string | null;
+          whatsapp_access_token: string | null;
+          whatsapp_business_account_id: string | null;
+          whatsapp_enabled: boolean;
+          whatsapp_phone_number_id: string | null;
+        };
+        Insert: {
+          id?: number;
+          sms_api_key?: string | null;
+          sms_enabled?: boolean;
+          sms_provider?: string;
+          sms_sender_id?: string | null;
+          updated_at?: string;
+          updated_by?: string | null;
+          whatsapp_access_token?: string | null;
+          whatsapp_business_account_id?: string | null;
+          whatsapp_enabled?: boolean;
+          whatsapp_phone_number_id?: string | null;
+        };
+        Update: {
+          id?: number;
+          sms_api_key?: string | null;
+          sms_enabled?: boolean;
+          sms_provider?: string;
+          sms_sender_id?: string | null;
+          updated_at?: string;
+          updated_by?: string | null;
+          whatsapp_access_token?: string | null;
+          whatsapp_business_account_id?: string | null;
+          whatsapp_enabled?: boolean;
+          whatsapp_phone_number_id?: string | null;
         };
         Relationships: [];
       };
@@ -1892,6 +2188,42 @@ export type Database = {
           },
         ];
       };
+      payment_gateway_settings: {
+        Row: {
+          api_key: string | null;
+          display_name: string;
+          is_enabled: boolean;
+          merchant_or_wallet_id: string | null;
+          mode: string;
+          provider_code: string;
+          updated_at: string;
+          updated_by: string | null;
+          webhook_secret: string | null;
+        };
+        Insert: {
+          api_key?: string | null;
+          display_name: string;
+          is_enabled?: boolean;
+          merchant_or_wallet_id?: string | null;
+          mode?: string;
+          provider_code: string;
+          updated_at?: string;
+          updated_by?: string | null;
+          webhook_secret?: string | null;
+        };
+        Update: {
+          api_key?: string | null;
+          display_name?: string;
+          is_enabled?: boolean;
+          merchant_or_wallet_id?: string | null;
+          mode?: string;
+          provider_code?: string;
+          updated_at?: string;
+          updated_by?: string | null;
+          webhook_secret?: string | null;
+        };
+        Relationships: [];
+      };
       product_attribute_values: {
         Row: {
           attribute_id: string;
@@ -1946,6 +2278,42 @@ export type Database = {
             referencedColumns: ["id"];
           },
         ];
+      };
+      product_bundles: {
+        Row: {
+          bundle_price_tnd: number;
+          compare_price_tnd: number;
+          created_at: string;
+          description_fr: string | null;
+          id: string;
+          is_active: boolean;
+          name_ar: string;
+          name_fr: string;
+          product_ids: string[];
+        };
+        Insert: {
+          bundle_price_tnd: number;
+          compare_price_tnd: number;
+          created_at?: string;
+          description_fr?: string | null;
+          id?: string;
+          is_active?: boolean;
+          name_ar: string;
+          name_fr: string;
+          product_ids?: string[];
+        };
+        Update: {
+          bundle_price_tnd?: number;
+          compare_price_tnd?: number;
+          created_at?: string;
+          description_fr?: string | null;
+          id?: string;
+          is_active?: boolean;
+          name_ar?: string;
+          name_fr?: string;
+          product_ids?: string[];
+        };
+        Relationships: [];
       };
       product_images: {
         Row: {
@@ -3875,9 +4243,74 @@ export type Database = {
           },
         ];
       };
+      warehouse_transfers: {
+        Row: {
+          created_at: string;
+          created_by: string | null;
+          from_warehouse_id: string | null;
+          id: string;
+          note: string | null;
+          product_name: string;
+          quantity: number;
+          sku: string;
+          status: string;
+          to_warehouse_id: string | null;
+          variant_id: string | null;
+        };
+        Insert: {
+          created_at?: string;
+          created_by?: string | null;
+          from_warehouse_id?: string | null;
+          id?: string;
+          note?: string | null;
+          product_name: string;
+          quantity: number;
+          sku: string;
+          status?: string;
+          to_warehouse_id?: string | null;
+          variant_id?: string | null;
+        };
+        Update: {
+          created_at?: string;
+          created_by?: string | null;
+          from_warehouse_id?: string | null;
+          id?: string;
+          note?: string | null;
+          product_name?: string;
+          quantity?: number;
+          sku?: string;
+          status?: string;
+          to_warehouse_id?: string | null;
+          variant_id?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "warehouse_transfers_from_warehouse_id_fkey";
+            columns: ["from_warehouse_id"];
+            isOneToOne: false;
+            referencedRelation: "warehouses";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "warehouse_transfers_to_warehouse_id_fkey";
+            columns: ["to_warehouse_id"];
+            isOneToOne: false;
+            referencedRelation: "warehouses";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "warehouse_transfers_variant_id_fkey";
+            columns: ["variant_id"];
+            isOneToOne: false;
+            referencedRelation: "product_variants";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       warehouses: {
         Row: {
           address: string | null;
+          allow_click_collect: boolean;
           city: string;
           code: string;
           created_at: string;
@@ -3886,9 +4319,11 @@ export type Database = {
           is_default: boolean;
           name_ar: string;
           name_fr: string;
+          phone: string | null;
         };
         Insert: {
           address?: string | null;
+          allow_click_collect?: boolean;
           city?: string;
           code: string;
           created_at?: string;
@@ -3897,9 +4332,11 @@ export type Database = {
           is_default?: boolean;
           name_ar: string;
           name_fr: string;
+          phone?: string | null;
         };
         Update: {
           address?: string | null;
+          allow_click_collect?: boolean;
           city?: string;
           code?: string;
           created_at?: string;
@@ -3908,6 +4345,7 @@ export type Database = {
           is_default?: boolean;
           name_ar?: string;
           name_fr?: string;
+          phone?: string | null;
         };
         Relationships: [];
       };
@@ -4161,6 +4599,7 @@ export type Database = {
           updated_at: string;
         }[];
       };
+      admin_get_messaging_settings: { Args: never; Returns: Json };
       admin_get_meta_settings_status: {
         Args: never;
         Returns: {
@@ -4175,6 +4614,20 @@ export type Database = {
           pixel_enabled: boolean;
           pixel_id: string;
           test_event_code: string;
+        }[];
+      };
+      admin_get_payment_gateways_status: {
+        Args: never;
+        Returns: {
+          api_key_hint: string;
+          display_name: string;
+          has_api_key: boolean;
+          has_webhook_secret: boolean;
+          is_enabled: boolean;
+          merchant_or_wallet_id: string;
+          mode: string;
+          provider_code: string;
+          updated_at: string;
         }[];
       };
       admin_manage_tokens: {
@@ -4207,6 +4660,19 @@ export type Database = {
         };
         Returns: undefined;
       };
+      admin_save_messaging_settings: {
+        Args: {
+          _sms_api_key?: string;
+          _sms_enabled?: boolean;
+          _sms_provider?: string;
+          _sms_sender_id?: string;
+          _whatsapp_access_token?: string;
+          _whatsapp_business_account_id?: string;
+          _whatsapp_enabled: boolean;
+          _whatsapp_phone_number_id?: string;
+        };
+        Returns: undefined;
+      };
       admin_save_meta_settings: {
         Args: {
           _ad_account_id?: string;
@@ -4222,6 +4688,18 @@ export type Database = {
         };
         Returns: undefined;
       };
+      admin_save_payment_gateway: {
+        Args: {
+          _api_key?: string;
+          _clear_api_key?: boolean;
+          _is_enabled: boolean;
+          _merchant_or_wallet_id?: string;
+          _mode: string;
+          _provider_code: string;
+          _webhook_secret?: string;
+        };
+        Returns: undefined;
+      };
       admin_set_seller_commission: {
         Args: {
           _commission_pct: number;
@@ -4229,6 +4707,10 @@ export type Database = {
           _note?: string;
           _seller_id: string;
         };
+        Returns: undefined;
+      };
+      admin_update_customer_profile: {
+        Args: { _full_name: string; _phone?: string; _user_id: string };
         Returns: undefined;
       };
       apply_shipment_landed_cost: {
@@ -4273,6 +4755,17 @@ export type Database = {
         };
         Returns: Json;
       };
+      create_pos_sale: {
+        Args: {
+          _city?: string;
+          _customer_name?: string;
+          _items?: Json;
+          _note?: string;
+          _payment_method?: string;
+          _phone?: string;
+        };
+        Returns: Json;
+      };
       current_seller_id: { Args: never; Returns: string };
       delete_product: { Args: { _product_id: string }; Returns: string };
       get_assistant_public_status: { Args: never; Returns: boolean };
@@ -4303,6 +4796,7 @@ export type Database = {
         }[];
       };
       get_meta_pixel_public_config: { Args: never; Returns: Json };
+      get_my_loyalty_summary: { Args: never; Returns: Json };
       get_my_rbac_profile: { Args: never; Returns: Json };
       get_or_create_token_balance: {
         Args: { _user_id?: string };
@@ -4311,6 +4805,14 @@ export type Database = {
           total_earned: number;
           total_spent: number;
           user_id: string;
+        }[];
+      };
+      get_public_payment_methods: {
+        Args: never;
+        Returns: {
+          display_name: string;
+          mode: string;
+          provider_code: string;
         }[];
       };
       get_seller_shop: { Args: { _slug: string }; Returns: Json };
@@ -4365,6 +4867,7 @@ export type Database = {
         Returns: Json;
       };
       reconcile_cod_shipment: { Args: { _shipment_id: string }; Returns: Json };
+      redeem_loyalty_points: { Args: { _points?: number }; Returns: Json };
       request_return: {
         Args: {
           _description?: string;

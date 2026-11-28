@@ -42,6 +42,7 @@ import type {
   VideoScene,
 } from "@/lib/ai-social.schema";
 import { PromoVideoStudio } from "./PromoVideoStudio";
+import { PromoPosterStudio } from "@/components/admin/social/PromoPosterStudio";
 import { cn } from "@/lib/utils";
 
 type CatalogProductRow = {
@@ -524,6 +525,15 @@ export function SocialMarketingStudio({
                 storeName={storeName}
                 scenes={pack.video_script.scenes}
                 onScenesChange={handleScenesChange}
+              />
+
+              <PromoPosterStudio
+                productName={selectedProduct.name_fr}
+                priceTnd={Number(selectedProduct.price)}
+                promoPriceTnd={
+                  selectedProduct.promo_price == null ? null : Number(selectedProduct.promo_price)
+                }
+                imageUrl={selectedImage}
               />
 
               <div className="grid gap-4 md:grid-cols-2">
