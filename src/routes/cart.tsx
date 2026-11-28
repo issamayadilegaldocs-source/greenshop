@@ -47,6 +47,8 @@ import { storeSettingsQuery } from "@/lib/catalog.functions";
 import { MAX_LINE_QTY, useCart } from "@/lib/cart";
 import { formatTND } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
+import { fetchPublicPaymentMethods } from "@/lib/commerce/conversion-api";
+import { homeProductsQuery } from "@/lib/shop.functions";
 import { computeCartTotals } from "@/lib/cart-totals";
 
 export const Route = createFileRoute("/cart")({
@@ -108,6 +110,14 @@ function CartPage() {
   } | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isCheckingPromo, setIsCheckingPromo] = useState(false);
+  const [paymentChoice, setPaymentChoice] = useState("cod");
+
+  const onlineGatewaysQ = useQuery({
+    queryKey: ["public", "payment-methods"],
+    queryFn: fetchPublicPaymentMethods,
+    staleTime: 60_000,
+  });
+  const upsellQ = useQuery({ ...homeProductsQuery(), enabled: !!orderRef });
 
   // Pre-fill checkout fields from the signed-in client's profile & default address
   useEffect(() => {
@@ -331,6 +341,33 @@ function CartPage() {
               </span>
             </div>
           </div>
+          {(upsellQ.data?.best.items ?? []).length > 0 && (
+            <div className="w-full rounded-2xl border border-primary/25 bg-primary-soft/30 p-4 text-start space-y-2.5">
+              <p className="text-xs font-bold uppercase tracking-wide text-primary">
+                🎁 {tr("Offre spéciale post-commande", "عرض خاص بعد الطلب")}
+              </p>
+              <div className="space-y-2">
+                {(upsellQ.data?.best.items ?? []).slice(0, 2).map((p) => (
+                  <div
+                    key={p.id}
+                    className="flex items-center justify-between gap-2 rounded-xl border bg-background p-2.5 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold">{p.name_fr}</p>
+                      <p className="font-bold text-primary">
+                        {formatTND(p.promo_price ?? p.price, locale)}
+                      </p>
+                    </div>
+                    <Button asChild size="sm" variant="outline">
+                      <Link to="/product/$slug" params={{ slug: p.slug }}>
+                        {tr("Voir", "عرض")}
+                      </Link>
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="flex w-full flex-col gap-2 pt-2">
             {user && (
               <Button asChild size="lg" className="w-full">
@@ -675,13 +712,34 @@ function CartPage() {
                 placeholder="ex: 12 Rue Ibn Khaldoun, Étage 2, Apt 4"
               />
             </div>
-            <div className="rounded-xl border bg-muted/40 p-3 text-xs space-y-1">
+            <div className="rounded-xl border bg-muted/40 p-3 text-xs space-y-2">
               <div className="flex justify-between font-medium">
                 <span>{tr("Total de la commande", "إجمالي الطلب")}</span>
                 <span className="font-bold text-primary">{formatTND(finalTotal, locale)}</span>
               </div>
+              <div className="space-y-1.5 pt-1">
+                <Label className="text-xs">{tr("Mode de paiement (TND)", "طريقة الدفع")}</Label>
+                <Select value={paymentChoice} onValueChange={setPaymentChoice}>
+                  <SelectTrigger className="h-8 bg-background text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="cod">
+                      💵{" "}
+                      {tr("Paiement à la livraison (COD — Espèces)", "الدفع عند الاستلام (نقداً)")}
+                    </SelectItem>
+                    {(onlineGatewaysQ.data ?? []).map((g) => (
+                      <SelectItem key={g.provider_code} value={g.provider_code}>
+                        💳 {g.display_name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
               <p className="text-muted-foreground">
-                ✓ {tr("Paiement à la réception en espèces", "الدفع عند الاستلام نقداً")}
+                {paymentChoice === "cod"
+                  ? `✓ ${tr("Paiement à la réception en espèces", "الدفع عند الاستلام نقداً")}`
+                  : `✓ ${tr("Paiement électronique sécurisé TND (confirmation instantanée)", "دفع إلكتروني آمن بالدينار التونسي")}`}
               </p>
             </div>
             <DialogFooter className="gap-2 sm:gap-0">

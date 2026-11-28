@@ -1,5 +1,5 @@
 import { createFileRoute, Link, notFound, useNavigate } from "@tanstack/react-router";
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
@@ -30,7 +30,12 @@ import {
   type Review,
   type ProductImage,
 } from "@/lib/shop.functions";
-import { publicCategoriesQuery, type PublicCategory } from "@/lib/catalog.functions";
+import {
+  publicCategoriesQuery,
+  storeSettingsQuery,
+  type PublicCategory,
+} from "@/lib/catalog.functions";
+import { buildWhatsappExpressUrl } from "@/lib/commerce/conversion";
 import { MAX_LINE_QTY, useCart } from "@/lib/cart";
 import { recordRecentlyViewed, useWishlist } from "@/lib/wishlist";
 import { pickLocale, useI18n } from "@/lib/i18n";
@@ -102,6 +107,7 @@ function ProductPage() {
 
 function ProductView({ data, categories }: { data: ProductDetail; categories: PublicCategory[] }) {
   const { tr, locale } = useI18n();
+  const { data: settings } = useQuery(storeSettingsQuery());
   const navigate = useNavigate();
   const cart = useCart();
   const wishlist = useWishlist();
@@ -474,6 +480,32 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
               <Link to="/cart" className="block text-sm font-medium text-primary hover:underline">
                 {tr(`Voir mon panier (${cart.count})`, `عرض سلتي (${cart.count})`)} →
               </Link>
+            )}
+            {variant && available > 0 && (
+              <Button
+                asChild
+                variant="outline"
+                className="w-full border-emerald-600/40 text-emerald-700 hover:bg-emerald-50"
+              >
+                <a
+                  href={buildWhatsappExpressUrl({
+                    supportPhone: settings?.support_phone || "22000000",
+                    productName: name,
+                    variantLabel: variant.sku || null,
+                    qty,
+                    unitPriceTnd: promo ?? price,
+                    productUrl:
+                      typeof window !== "undefined"
+                        ? window.location.href
+                        : `https://greenshop-drab.vercel.app/product/${product.slug}`,
+                    locale,
+                  })}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  💬 {tr("Commande Express WhatsApp (1 clic)", "طلب سريع عبر واتساب (ضغطة واحدة)")}
+                </a>
+              </Button>
             )}
 
             <ul className="grid gap-2 rounded-2xl border bg-muted/40 p-4 text-sm sm:grid-cols-3">

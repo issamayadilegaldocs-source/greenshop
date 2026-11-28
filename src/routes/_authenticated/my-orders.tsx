@@ -2,7 +2,8 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
-import { ChevronRight, Package, Loader2 } from "lucide-react";
+import { Award, ChevronRight, Copy, Gift, Loader2, Package } from "lucide-react";
+import { fetchMyLoyaltySummary, redeemMyLoyaltyPoints } from "@/lib/commerce/conversion-api";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
@@ -84,6 +85,26 @@ function MyOrdersPage() {
     },
   });
 
+  const loyalty = useQuery({
+    queryKey: ["my-loyalty", user?.id],
+    enabled: !!user,
+    queryFn: fetchMyLoyaltySummary,
+  });
+
+  const redeemMut = useMutation({
+    mutationFn: () => redeemMyLoyaltyPoints(100),
+    onSuccess: (res) => {
+      toast.success(
+        tr(
+          `Bon fidélité créé : ${res.code} (-${formatTND(res.value_tnd, locale)} à utiliser au panier)`,
+          `تم إنشاء قسيمة ولاء: ${res.code}`,
+        ),
+      );
+      qc.invalidateQueries({ queryKey: ["my-loyalty"] });
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
+  });
+
   const cancel = useMutation({
     mutationFn: async () => {
       if (!cancelId) return;
@@ -120,6 +141,55 @@ function MyOrdersPage() {
             <Link to="/track-order">{t("nav.track")}</Link>
           </Button>
         </div>
+
+        {/* Programme Fidélité & Parrainage */}
+        {loyalty.data && (
+          <div className="rounded-2xl border border-primary/25 bg-primary-soft/30 p-5 shadow-card">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="space-y-1">
+                <p className="flex items-center gap-1.5 text-sm font-bold text-primary">
+                  <Award className="h-4 w-4" />
+                  {tr("Programme Fidélité & Parrainage", "برنامج الولاء والإحالة")}
+                </p>
+                <p className="text-2xl font-bold tabular-nums">
+                  {loyalty.data.points_balance} {tr("points", "نقطة")}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {tr(
+                    "100 points = 10,000 DT en bon d'achat · 1 DT livré = 1 point",
+                    "100 نقطة = قسيمة 10 د.ت · كل 1 د.ت مسلّم = نقطة واحدة",
+                  )}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    navigator.clipboard.writeText(loyalty.data.referral_code);
+                    toast.success(
+                      tr(
+                        `Code parrainage ${loyalty.data.referral_code} copié !`,
+                        `تم نسخ رمز الإحالة ${loyalty.data.referral_code}`,
+                      ),
+                    );
+                  }}
+                >
+                  <Copy className="h-3.5 w-3.5" />
+                  {tr("Parrainage :", "إحالة:")} {loyalty.data.referral_code}
+                </Button>
+                <Button
+                  size="sm"
+                  disabled={redeemMut.isPending || loyalty.data.points_balance < 100}
+                  onClick={() => redeemMut.mutate()}
+                >
+                  <Gift className="h-3.5 w-3.5" />
+                  {tr("Convertir 100 pts → 10 DT", "تحويل 100 نقطة ← 10 د.ت")}
+                </Button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {orders.isLoading ? (
           <div className="space-y-3">

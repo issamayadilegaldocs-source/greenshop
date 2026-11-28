@@ -17,6 +17,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { StoreLayout } from "@/components/store/StoreLayout";
+import { FlashSaleBanner } from "@/components/store/FlashSaleBanner";
 import { CategoryTile } from "@/components/store/CategoryTile";
 import {
   homepageSectionsQuery,
@@ -114,6 +115,7 @@ function Index() {
 
   return (
     <StoreLayout>
+      <FlashSaleBanner />
       {isSectionOn("hero_banner") && (
         <>
           <section className="relative isolate overflow-hidden border-b bg-ink">

@@ -1,0 +1,49 @@
+import { roundTnd } from "@/lib/erp/landed-cost";
+
+/** 1 loyalty point per 1 TND of delivered order value. 100 points = 10.000 TND voucher. */
+export const LOYALTY_POINTS_PER_TND = 1;
+export const LOYALTY_REDEEM_STEP_POINTS = 100;
+export const LOYALTY_REDEEM_VALUE_TND = 10;
+
+export function computeEarnedPoints(deliveredTotalTnd: number): number {
+  return Math.max(0, Math.floor(Number(deliveredTotalTnd || 0) * LOYALTY_POINTS_PER_TND));
+}
+
+export function computeRedeemValueTnd(points: number): number {
+  const blocks = Math.floor(Math.max(0, points) / LOYALTY_REDEEM_STEP_POINTS);
+  return roundTnd(blocks * LOYALTY_REDEEM_VALUE_TND);
+}
+
+export function computeBundleSavings(
+  comparePriceTnd: number,
+  bundlePriceTnd: number,
+): {
+  savingsTnd: number;
+  savingsPct: number;
+} {
+  const compare = Math.max(0, roundTnd(comparePriceTnd));
+  const bundle = Math.max(0, roundTnd(bundlePriceTnd));
+  const savingsTnd = roundTnd(Math.max(0, compare - bundle));
+  const savingsPct = compare > 0 ? Math.round((savingsTnd / compare) * 100) : 0;
+  return { savingsTnd, savingsPct };
+}
+
+export function buildWhatsappExpressUrl(input: {
+  supportPhone: string;
+  productName: string;
+  variantLabel?: string | null;
+  qty: number;
+  unitPriceTnd: number;
+  productUrl: string;
+  locale: "fr" | "ar";
+}): string {
+  const digits = input.supportPhone.replace(/\D/g, "");
+  const tnPhone = digits.startsWith("216") ? digits : `216${digits || "20000000"}`;
+  const total = roundTnd(input.unitPriceTnd * input.qty).toFixed(3);
+  const variantPart = input.variantLabel ? ` (${input.variantLabel})` : "";
+  const msg =
+    input.locale === "ar"
+      ? `مرحباً، أريد طلب المنتج التالي عبر الدفع عند الاستلام:\n• المنتج: ${input.productName}${variantPart}\n• الكمية: ${input.qty}\n• المجموع: ${total} د.ت\n• الرابط: ${input.productUrl}`
+      : `Bonjour, je souhaite commander en paiement à la livraison :\n• Produit : ${input.productName}${variantPart}\n• Quantité : ${input.qty}\n• Total : ${total} DT\n• Lien : ${input.productUrl}`;
+  return `https://wa.me/${tnPhone}?text=${encodeURIComponent(msg)}`;
+}
