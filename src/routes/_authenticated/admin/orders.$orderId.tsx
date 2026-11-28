@@ -6,6 +6,7 @@ import {
   ArrowLeft,
   FileText,
   Loader2,
+  Mail,
   MessageCircle,
   Phone,
   Printer,
@@ -16,6 +17,7 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { fetchTaxSettings } from "@/lib/bi/bi-api";
+import { sendOrderEmailAction } from "@/lib/email/email.functions";
 import { addCodBlacklistEntry, fetchCodBlacklist } from "@/lib/ops/ops-api";
 import {
   buildThermalLabelHtml,
@@ -181,6 +183,37 @@ function AdminOrderDetailPage() {
     onError: (e) => toast.error(dbErrorMessage(e)),
   });
 
+  const emailMut = useMutation({
+    mutationFn: (kind: "confirmation" | "invoice") => {
+      const targetEmail =
+        detail.data?.email ||
+        window.prompt(
+          tr("Adresse e-mail du client :", "البريد الإلكتروني للحريف:"),
+          detail.data?.email ?? "",
+        ) ||
+        "";
+      if (!targetEmail.trim()) throw new Error(tr("Envoi annulé (e-mail manquant)", "تم الإلغاء"));
+      return sendOrderEmailAction({
+        data: { orderId, kind, recipientEmail: targetEmail.trim(), locale },
+      });
+    },
+    onSuccess: (res) => {
+      if (res.sent) {
+        toast.success(
+          tr(`E-mail envoyé à ${res.to} via ${res.provider}`, `تم الإرسال إلى ${res.to}`),
+        );
+      } else {
+        toast.info(
+          tr(
+            `E-mail généré (mode aperçu) : ${res.reason}`,
+            `تم توليد البريد (وضع المعاينة): يرجى ضبط Resend أو Brevo`,
+          ),
+        );
+      }
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
+  });
+
   const updateStatus = useMutation({
     mutationFn: async () => {
       if (!target) return;
@@ -277,6 +310,22 @@ function AdminOrderDetailPage() {
               <a href={wa} target="_blank" rel="noreferrer">
                 <MessageCircle /> WhatsApp
               </a>
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={emailMut.isPending}
+              onClick={() => emailMut.mutate("confirmation")}
+            >
+              <Mail /> {tr("E-mail Confirmation", "بريد التأكيد")}
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={emailMut.isPending}
+              onClick={() => emailMut.mutate("invoice")}
+            >
+              <Mail /> {tr("E-mail Facture", "بريد الفاتورة")}
             </Button>
             <Button
               variant="outline"

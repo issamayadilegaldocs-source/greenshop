@@ -19,6 +19,8 @@ import { Input } from "@/components/ui/input";
 import { StoreLayout } from "@/components/store/StoreLayout";
 import { FlashSaleBanner } from "@/components/store/FlashSaleBanner";
 import { CategoryTile } from "@/components/store/CategoryTile";
+import { JsonLd } from "@/components/store/JsonLd";
+import { buildOrganizationJsonLd, buildWebsiteSearchJsonLd, canonicalUrl } from "@/lib/growth/seo";
 import {
   homepageSectionsQuery,
   publicCategoriesQuery,
@@ -49,8 +51,12 @@ export const Route = createFileRoute("/")({
           "Découvrez nos sélections mode, audio, électroménager et déco, avec livraison partout en Tunisie.",
       },
       { property: "og:type", content: "website" },
+      { property: "og:locale", content: "fr_TN" },
+      { property: "og:site_name", content: "Maison Noura" },
+      { property: "og:url", content: canonicalUrl("/") },
       { name: "twitter:card", content: "summary_large_image" },
     ],
+    links: [{ rel: "canonical", href: canonicalUrl("/") }],
   }),
   loader: async ({ context }) => {
     await Promise.all([
@@ -66,6 +72,7 @@ export const Route = createFileRoute("/")({
 function Index() {
   const { t, tr, locale } = useI18n();
   const { data: categories } = useSuspenseQuery(publicCategoriesQuery());
+  const { data: settings } = useSuspenseQuery(storeSettingsQuery());
   const { data: home } = useSuspenseQuery(homeProductsQuery());
   const { data: cmsSections } = useSuspenseQuery(homepageSectionsQuery());
   const recent = useRecentlyViewed();
@@ -115,6 +122,16 @@ function Index() {
 
   return (
     <StoreLayout>
+      <JsonLd
+        data={[
+          buildOrganizationJsonLd({
+            name: settings.store_name || "Maison Noura",
+            phone: settings.support_phone,
+            email: settings.support_email,
+          }),
+          buildWebsiteSearchJsonLd(settings.store_name || "Maison Noura"),
+        ]}
+      />
       <FlashSaleBanner />
       {isSectionOn("hero_banner") && (
         <>

@@ -30,18 +30,23 @@ import { Route as AuthenticatedMyOrdersRouteImport } from './routes/_authenticat
 import { Route as ApiCarrierWebhookRouteImport } from './routes/api/carrier-webhook'
 import { Route as ApiMetaCatalogDotxmlRouteImport } from './routes/api/meta-catalog[.]xml'
 import { Route as ApiPaymentWebhookRouteImport } from './routes/api/payment-webhook'
+import { Route as BlogIndexRouteImport } from './routes/blog.index'
+import { Route as BlogSlugRouteImport } from './routes/blog.$slug'
+import { Route as PageSlugRouteImport } from './routes/page.$slug'
 import { Route as ProductSlugRouteImport } from './routes/product.$slug'
 import { Route as AuthenticatedAdminIndexRouteImport } from './routes/_authenticated/admin/index'
 import { Route as AuthenticatedAdminAiCenterRouteImport } from './routes/_authenticated/admin/ai-center'
 import { Route as AuthenticatedAdminAiWriterRouteImport } from './routes/_authenticated/admin/ai-writer'
 import { Route as AuthenticatedAdminAnalyticsRouteImport } from './routes/_authenticated/admin/analytics'
 import { Route as AuthenticatedAdminAutomationsRouteImport } from './routes/_authenticated/admin/automations'
+import { Route as AuthenticatedAdminBlogRouteImport } from './routes/_authenticated/admin/blog'
 import { Route as AuthenticatedAdminCategoriesRouteImport } from './routes/_authenticated/admin/categories'
 import { Route as AuthenticatedAdminCustomersRouteImport } from './routes/_authenticated/admin/customers'
 import { Route as AuthenticatedAdminDashboardRouteImport } from './routes/_authenticated/admin/dashboard'
 import { Route as AuthenticatedAdminDeliveryRouteImport } from './routes/_authenticated/admin/delivery'
 import { Route as AuthenticatedAdminFinancesRouteImport } from './routes/_authenticated/admin/finances'
 import { Route as AuthenticatedAdminImportsRouteImport } from './routes/_authenticated/admin/imports'
+import { Route as AuthenticatedAdminInfluencersRouteImport } from './routes/_authenticated/admin/influencers'
 import { Route as AuthenticatedAdminInventoryRouteImport } from './routes/_authenticated/admin/inventory'
 import { Route as AuthenticatedAdminMarketingRouteImport } from './routes/_authenticated/admin/marketing'
 import { Route as AuthenticatedAdminNotificationsRouteImport } from './routes/_authenticated/admin/notifications'
@@ -165,6 +170,21 @@ const ApiPaymentWebhookRoute = ApiPaymentWebhookRouteImport.update({
   path: '/api/payment-webhook',
   getParentRoute: () => rootRouteImport,
 } as any)
+const BlogIndexRoute = BlogIndexRouteImport.update({
+  id: '/blog/',
+  path: '/blog/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BlogSlugRoute = BlogSlugRouteImport.update({
+  id: '/blog/$slug',
+  path: '/blog/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PageSlugRoute = PageSlugRouteImport.update({
+  id: '/page/$slug',
+  path: '/page/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ProductSlugRoute = ProductSlugRouteImport.update({
   id: '/product/$slug',
   path: '/product/$slug',
@@ -199,6 +219,11 @@ const AuthenticatedAdminAutomationsRoute =
     path: '/automations',
     getParentRoute: () => AuthenticatedAdminRouteRoute,
   } as any)
+const AuthenticatedAdminBlogRoute = AuthenticatedAdminBlogRouteImport.update({
+  id: '/blog',
+  path: '/blog',
+  getParentRoute: () => AuthenticatedAdminRouteRoute,
+} as any)
 const AuthenticatedAdminCategoriesRoute =
   AuthenticatedAdminCategoriesRouteImport.update({
     id: '/categories',
@@ -233,6 +258,12 @@ const AuthenticatedAdminImportsRoute =
   AuthenticatedAdminImportsRouteImport.update({
     id: '/imports',
     path: '/imports',
+    getParentRoute: () => AuthenticatedAdminRouteRoute,
+  } as any)
+const AuthenticatedAdminInfluencersRoute =
+  AuthenticatedAdminInfluencersRouteImport.update({
+    id: '/influencers',
+    path: '/influencers',
     getParentRoute: () => AuthenticatedAdminRouteRoute,
   } as any)
 const AuthenticatedAdminInventoryRoute =
@@ -357,17 +388,22 @@ export interface FileRoutesByFullPath {
   '/api/carrier-webhook': typeof ApiCarrierWebhookRoute
   '/api/meta-catalog.xml': typeof ApiMetaCatalogDotxmlRoute
   '/api/payment-webhook': typeof ApiPaymentWebhookRoute
+  '/blog/$slug': typeof BlogSlugRoute
+  '/page/$slug': typeof PageSlugRoute
   '/product/$slug': typeof ProductSlugRoute
+  '/blog/': typeof BlogIndexRoute
   '/admin/ai-center': typeof AuthenticatedAdminAiCenterRoute
   '/admin/ai-writer': typeof AuthenticatedAdminAiWriterRoute
   '/admin/analytics': typeof AuthenticatedAdminAnalyticsRoute
   '/admin/automations': typeof AuthenticatedAdminAutomationsRoute
+  '/admin/blog': typeof AuthenticatedAdminBlogRoute
   '/admin/categories': typeof AuthenticatedAdminCategoriesRoute
   '/admin/customers': typeof AuthenticatedAdminCustomersRoute
   '/admin/dashboard': typeof AuthenticatedAdminDashboardRoute
   '/admin/delivery': typeof AuthenticatedAdminDeliveryRoute
   '/admin/finances': typeof AuthenticatedAdminFinancesRoute
   '/admin/imports': typeof AuthenticatedAdminImportsRoute
+  '/admin/influencers': typeof AuthenticatedAdminInfluencersRoute
   '/admin/inventory': typeof AuthenticatedAdminInventoryRoute
   '/admin/marketing': typeof AuthenticatedAdminMarketingRoute
   '/admin/notifications': typeof AuthenticatedAdminNotificationsRoute
@@ -407,17 +443,22 @@ export interface FileRoutesByTo {
   '/api/carrier-webhook': typeof ApiCarrierWebhookRoute
   '/api/meta-catalog.xml': typeof ApiMetaCatalogDotxmlRoute
   '/api/payment-webhook': typeof ApiPaymentWebhookRoute
+  '/blog/$slug': typeof BlogSlugRoute
+  '/page/$slug': typeof PageSlugRoute
   '/product/$slug': typeof ProductSlugRoute
+  '/blog': typeof BlogIndexRoute
   '/admin/ai-center': typeof AuthenticatedAdminAiCenterRoute
   '/admin/ai-writer': typeof AuthenticatedAdminAiWriterRoute
   '/admin/analytics': typeof AuthenticatedAdminAnalyticsRoute
   '/admin/automations': typeof AuthenticatedAdminAutomationsRoute
+  '/admin/blog': typeof AuthenticatedAdminBlogRoute
   '/admin/categories': typeof AuthenticatedAdminCategoriesRoute
   '/admin/customers': typeof AuthenticatedAdminCustomersRoute
   '/admin/dashboard': typeof AuthenticatedAdminDashboardRoute
   '/admin/delivery': typeof AuthenticatedAdminDeliveryRoute
   '/admin/finances': typeof AuthenticatedAdminFinancesRoute
   '/admin/imports': typeof AuthenticatedAdminImportsRoute
+  '/admin/influencers': typeof AuthenticatedAdminInfluencersRoute
   '/admin/inventory': typeof AuthenticatedAdminInventoryRoute
   '/admin/marketing': typeof AuthenticatedAdminMarketingRoute
   '/admin/notifications': typeof AuthenticatedAdminNotificationsRoute
@@ -460,17 +501,22 @@ export interface FileRoutesById {
   '/api/carrier-webhook': typeof ApiCarrierWebhookRoute
   '/api/meta-catalog.xml': typeof ApiMetaCatalogDotxmlRoute
   '/api/payment-webhook': typeof ApiPaymentWebhookRoute
+  '/blog/$slug': typeof BlogSlugRoute
+  '/page/$slug': typeof PageSlugRoute
   '/product/$slug': typeof ProductSlugRoute
+  '/blog/': typeof BlogIndexRoute
   '/_authenticated/admin/ai-center': typeof AuthenticatedAdminAiCenterRoute
   '/_authenticated/admin/ai-writer': typeof AuthenticatedAdminAiWriterRoute
   '/_authenticated/admin/analytics': typeof AuthenticatedAdminAnalyticsRoute
   '/_authenticated/admin/automations': typeof AuthenticatedAdminAutomationsRoute
+  '/_authenticated/admin/blog': typeof AuthenticatedAdminBlogRoute
   '/_authenticated/admin/categories': typeof AuthenticatedAdminCategoriesRoute
   '/_authenticated/admin/customers': typeof AuthenticatedAdminCustomersRoute
   '/_authenticated/admin/dashboard': typeof AuthenticatedAdminDashboardRoute
   '/_authenticated/admin/delivery': typeof AuthenticatedAdminDeliveryRoute
   '/_authenticated/admin/finances': typeof AuthenticatedAdminFinancesRoute
   '/_authenticated/admin/imports': typeof AuthenticatedAdminImportsRoute
+  '/_authenticated/admin/influencers': typeof AuthenticatedAdminInfluencersRoute
   '/_authenticated/admin/inventory': typeof AuthenticatedAdminInventoryRoute
   '/_authenticated/admin/marketing': typeof AuthenticatedAdminMarketingRoute
   '/_authenticated/admin/notifications': typeof AuthenticatedAdminNotificationsRoute
@@ -513,17 +559,22 @@ export interface FileRouteTypes {
     | '/api/carrier-webhook'
     | '/api/meta-catalog.xml'
     | '/api/payment-webhook'
+    | '/blog/$slug'
+    | '/page/$slug'
     | '/product/$slug'
+    | '/blog/'
     | '/admin/ai-center'
     | '/admin/ai-writer'
     | '/admin/analytics'
     | '/admin/automations'
+    | '/admin/blog'
     | '/admin/categories'
     | '/admin/customers'
     | '/admin/dashboard'
     | '/admin/delivery'
     | '/admin/finances'
     | '/admin/imports'
+    | '/admin/influencers'
     | '/admin/inventory'
     | '/admin/marketing'
     | '/admin/notifications'
@@ -563,17 +614,22 @@ export interface FileRouteTypes {
     | '/api/carrier-webhook'
     | '/api/meta-catalog.xml'
     | '/api/payment-webhook'
+    | '/blog/$slug'
+    | '/page/$slug'
     | '/product/$slug'
+    | '/blog'
     | '/admin/ai-center'
     | '/admin/ai-writer'
     | '/admin/analytics'
     | '/admin/automations'
+    | '/admin/blog'
     | '/admin/categories'
     | '/admin/customers'
     | '/admin/dashboard'
     | '/admin/delivery'
     | '/admin/finances'
     | '/admin/imports'
+    | '/admin/influencers'
     | '/admin/inventory'
     | '/admin/marketing'
     | '/admin/notifications'
@@ -615,17 +671,22 @@ export interface FileRouteTypes {
     | '/api/carrier-webhook'
     | '/api/meta-catalog.xml'
     | '/api/payment-webhook'
+    | '/blog/$slug'
+    | '/page/$slug'
     | '/product/$slug'
+    | '/blog/'
     | '/_authenticated/admin/ai-center'
     | '/_authenticated/admin/ai-writer'
     | '/_authenticated/admin/analytics'
     | '/_authenticated/admin/automations'
+    | '/_authenticated/admin/blog'
     | '/_authenticated/admin/categories'
     | '/_authenticated/admin/customers'
     | '/_authenticated/admin/dashboard'
     | '/_authenticated/admin/delivery'
     | '/_authenticated/admin/finances'
     | '/_authenticated/admin/imports'
+    | '/_authenticated/admin/influencers'
     | '/_authenticated/admin/inventory'
     | '/_authenticated/admin/marketing'
     | '/_authenticated/admin/notifications'
@@ -664,7 +725,10 @@ export interface RootRouteChildren {
   ApiCarrierWebhookRoute: typeof ApiCarrierWebhookRoute
   ApiMetaCatalogDotxmlRoute: typeof ApiMetaCatalogDotxmlRoute
   ApiPaymentWebhookRoute: typeof ApiPaymentWebhookRoute
+  BlogSlugRoute: typeof BlogSlugRoute
+  PageSlugRoute: typeof PageSlugRoute
   ProductSlugRoute: typeof ProductSlugRoute
+  BlogIndexRoute: typeof BlogIndexRoute
   ApiCronDailyOpsRoute: typeof ApiCronDailyOpsRoute
 }
 
@@ -817,6 +881,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPaymentWebhookRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/blog/': {
+      id: '/blog/'
+      path: '/blog'
+      fullPath: '/blog/'
+      preLoaderRoute: typeof BlogIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/blog/$slug': {
+      id: '/blog/$slug'
+      path: '/blog/$slug'
+      fullPath: '/blog/$slug'
+      preLoaderRoute: typeof BlogSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/page/$slug': {
+      id: '/page/$slug'
+      path: '/page/$slug'
+      fullPath: '/page/$slug'
+      preLoaderRoute: typeof PageSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/product/$slug': {
       id: '/product/$slug'
       path: '/product/$slug'
@@ -859,6 +944,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAdminAutomationsRouteImport
       parentRoute: typeof AuthenticatedAdminRouteRoute
     }
+    '/_authenticated/admin/blog': {
+      id: '/_authenticated/admin/blog'
+      path: '/blog'
+      fullPath: '/admin/blog'
+      preLoaderRoute: typeof AuthenticatedAdminBlogRouteImport
+      parentRoute: typeof AuthenticatedAdminRouteRoute
+    }
     '/_authenticated/admin/categories': {
       id: '/_authenticated/admin/categories'
       path: '/categories'
@@ -899,6 +991,13 @@ declare module '@tanstack/react-router' {
       path: '/imports'
       fullPath: '/admin/imports'
       preLoaderRoute: typeof AuthenticatedAdminImportsRouteImport
+      parentRoute: typeof AuthenticatedAdminRouteRoute
+    }
+    '/_authenticated/admin/influencers': {
+      id: '/_authenticated/admin/influencers'
+      path: '/influencers'
+      fullPath: '/admin/influencers'
+      preLoaderRoute: typeof AuthenticatedAdminInfluencersRouteImport
       parentRoute: typeof AuthenticatedAdminRouteRoute
     }
     '/_authenticated/admin/inventory': {
@@ -1028,12 +1127,14 @@ interface AuthenticatedAdminRouteRouteChildren {
   AuthenticatedAdminAiWriterRoute: typeof AuthenticatedAdminAiWriterRoute
   AuthenticatedAdminAnalyticsRoute: typeof AuthenticatedAdminAnalyticsRoute
   AuthenticatedAdminAutomationsRoute: typeof AuthenticatedAdminAutomationsRoute
+  AuthenticatedAdminBlogRoute: typeof AuthenticatedAdminBlogRoute
   AuthenticatedAdminCategoriesRoute: typeof AuthenticatedAdminCategoriesRoute
   AuthenticatedAdminCustomersRoute: typeof AuthenticatedAdminCustomersRoute
   AuthenticatedAdminDashboardRoute: typeof AuthenticatedAdminDashboardRoute
   AuthenticatedAdminDeliveryRoute: typeof AuthenticatedAdminDeliveryRoute
   AuthenticatedAdminFinancesRoute: typeof AuthenticatedAdminFinancesRoute
   AuthenticatedAdminImportsRoute: typeof AuthenticatedAdminImportsRoute
+  AuthenticatedAdminInfluencersRoute: typeof AuthenticatedAdminInfluencersRoute
   AuthenticatedAdminInventoryRoute: typeof AuthenticatedAdminInventoryRoute
   AuthenticatedAdminMarketingRoute: typeof AuthenticatedAdminMarketingRoute
   AuthenticatedAdminNotificationsRoute: typeof AuthenticatedAdminNotificationsRoute
@@ -1059,12 +1160,14 @@ const AuthenticatedAdminRouteRouteChildren: AuthenticatedAdminRouteRouteChildren
     AuthenticatedAdminAiWriterRoute: AuthenticatedAdminAiWriterRoute,
     AuthenticatedAdminAnalyticsRoute: AuthenticatedAdminAnalyticsRoute,
     AuthenticatedAdminAutomationsRoute: AuthenticatedAdminAutomationsRoute,
+    AuthenticatedAdminBlogRoute: AuthenticatedAdminBlogRoute,
     AuthenticatedAdminCategoriesRoute: AuthenticatedAdminCategoriesRoute,
     AuthenticatedAdminCustomersRoute: AuthenticatedAdminCustomersRoute,
     AuthenticatedAdminDashboardRoute: AuthenticatedAdminDashboardRoute,
     AuthenticatedAdminDeliveryRoute: AuthenticatedAdminDeliveryRoute,
     AuthenticatedAdminFinancesRoute: AuthenticatedAdminFinancesRoute,
     AuthenticatedAdminImportsRoute: AuthenticatedAdminImportsRoute,
+    AuthenticatedAdminInfluencersRoute: AuthenticatedAdminInfluencersRoute,
     AuthenticatedAdminInventoryRoute: AuthenticatedAdminInventoryRoute,
     AuthenticatedAdminMarketingRoute: AuthenticatedAdminMarketingRoute,
     AuthenticatedAdminNotificationsRoute: AuthenticatedAdminNotificationsRoute,
@@ -1125,7 +1228,10 @@ const rootRouteChildren: RootRouteChildren = {
   ApiCarrierWebhookRoute: ApiCarrierWebhookRoute,
   ApiMetaCatalogDotxmlRoute: ApiMetaCatalogDotxmlRoute,
   ApiPaymentWebhookRoute: ApiPaymentWebhookRoute,
+  BlogSlugRoute: BlogSlugRoute,
+  PageSlugRoute: PageSlugRoute,
   ProductSlugRoute: ProductSlugRoute,
+  BlogIndexRoute: BlogIndexRoute,
   ApiCronDailyOpsRoute: ApiCronDailyOpsRoute,
 }
 export const routeTree = rootRouteImport

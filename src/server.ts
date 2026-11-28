@@ -44,11 +44,12 @@ function isH3SwallowedErrorBody(body: string): boolean {
   }
 }
 
-const PUBLIC_HTML_PREFIXES = ["/product/"];
+const PUBLIC_HTML_PREFIXES = ["/product/", "/blog/", "/page/"];
 const PUBLIC_HTML_EXACT = new Set([
   "/",
   "/shop",
   "/categories",
+  "/blog",
   "/cgv",
   "/politique-confidentialite",
   "/livraison-retours",

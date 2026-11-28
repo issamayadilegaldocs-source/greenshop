@@ -1,8 +1,17 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { ChevronLeft, ChevronRight, Phone, ScanBarcode, Search, ShoppingBag } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Phone,
+  Plus,
+  ScanBarcode,
+  Search,
+  ShoppingBag,
+} from "lucide-react";
 import { toast } from "sonner";
+import { DraftOrderDialog } from "@/components/admin/orders/DraftOrderDialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -55,6 +64,7 @@ function AdminOrdersPage() {
   const [debounced, setDebounced] = useState("");
   const [status, setStatus] = useState(ALL);
   const [page, setPage] = useState(0);
+  const [draftOpen, setDraftOpen] = useState(false);
 
   useEffect(() => {
     const t = setTimeout(() => setDebounced(q.trim()), 250);
@@ -100,7 +110,14 @@ function AdminOrdersPage() {
           "Confirmez, préparez et suivez les commandes paiement à la livraison.",
           "أكّدوا وحضّروا وتابعوا طلبات الدفع عند الاستلام.",
         )}
+        actions={
+          <Button onClick={() => setDraftOpen(true)}>
+            <Plus className="h-4 w-4" />
+            {tr("Nouvelle commande (WhatsApp / Tél)", "طلبية جديدة (واتساب / هاتف)")}
+          </Button>
+        }
       />
+      <DraftOrderDialog open={draftOpen} onOpenChange={setDraftOpen} />
 
       <div className="mb-4 flex flex-wrap gap-3">
         <form

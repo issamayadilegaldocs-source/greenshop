@@ -2,9 +2,10 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Bell, Bot, Check, MessageCircle, Plus, Send, Trash2 } from "lucide-react";
+import { Bell, Bot, Check, Mail, MessageCircle, Plus, Send, Trash2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchMessagingSettings, saveMessagingSettings } from "@/lib/ops/warehouse-pos-api";
+import { TransactionalEmailTab } from "@/components/admin/notifications/TransactionalEmailTab";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -266,10 +267,18 @@ function NotificationsPage() {
             <MessageCircle className="me-1.5 h-4 w-4" />
             {tr("WhatsApp Cloud, SMS & Agent COD IA", "واتساب Cloud وSMS ووكيل COD")}
           </TabsTrigger>
+          <TabsTrigger value="email">
+            <Mail className="me-1.5 h-4 w-4" />
+            {tr("E-mails (Resend / Brevo)", "البريد (Resend / Brevo)")}
+          </TabsTrigger>
           <TabsTrigger value="inbox">
             {tr("Historique des alertes", "سجل الإشعارات")} ({notifQ.data?.length ?? 0})
           </TabsTrigger>
         </TabsList>
+
+        <TabsContent value="email">
+          <TransactionalEmailTab />
+        </TabsContent>
 
         <TabsContent value="templates">
           {tplQ.error ? (

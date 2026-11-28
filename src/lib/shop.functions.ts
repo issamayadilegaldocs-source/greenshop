@@ -7,6 +7,8 @@ import type { Database, Json } from "@/integrations/supabase/types";
 import { supabasePublishableKey, supabaseUrl } from "@/integrations/supabase/env";
 import { createSupabaseFetch } from "@/integrations/supabase/fetch";
 import { withServerCache } from "./cache/server-cache.server";
+import { buildOrderConfirmationEmail } from "./email/templates";
+import { sendTransactionalEmail } from "./email/transactional.server";
 import { MOCK_CATEGORIES, type PublicCategory } from "./catalog.functions";
 
 /** Read-only client with the publishable key; RLS limits it to published catalog rows. */
@@ -1414,7 +1416,34 @@ export const createStoreOrder = createServerFn({ method: "POST" })
       _save_address: false,
     });
     if (error) throw new Error(error.message);
-    return createOrderResult.parse(result);
+    const parsed = createOrderResult.parse(result);
+    if (data.email?.trim()) {
+      // Best-effort automatic confirmation email via Resend/Brevo when configured.
+      const siteUrl = process.env["VITE_SITE_URL"] || "https://greenshop-drab.vercel.app";
+      const mail = buildOrderConfirmationEmail({
+        storeName: "Maison Noura",
+        siteUrl,
+        supportPhone: "+216 70 000 021",
+        orderReference: parsed.reference,
+        customerName: data.customerName,
+        city: data.city,
+        address: data.address,
+        items: [],
+        subtotalTnd: parsed.total,
+        discountTnd: 0,
+        deliveryFeeTnd: 0,
+        totalTnd: parsed.total,
+      });
+      void sendTransactionalEmail({
+        to: data.email.trim(),
+        subject: mail.subject,
+        html: mail.html,
+        text: mail.text,
+      }).catch(() => {
+        // Non-blocking: order creation never fails on email transport errors.
+      });
+    }
+    return parsed;
   });
 
 const trackOrderInput = z.object({

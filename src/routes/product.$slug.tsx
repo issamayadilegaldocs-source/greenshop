@@ -18,8 +18,15 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { StoreLayout } from "@/components/store/StoreLayout";
+import { JsonLd } from "@/components/store/JsonLd";
 import { PriceTag, discountPercent } from "@/components/store/PriceTag";
 import { ProductGrid } from "@/components/store/ProductCard";
+import {
+  absoluteAssetUrl,
+  buildBreadcrumbJsonLd,
+  buildProductJsonLd,
+  canonicalUrl,
+} from "@/lib/growth/seo";
 import {
   productQuery,
   type ProductDetail,
@@ -50,7 +57,17 @@ export const Route = createFileRoute("/product/$slug")({
     ]);
     if (!data) throw notFound();
     const desc = (data.product.description_fr ?? "").replace(/\s+/g, " ").slice(0, 155);
-    return { name: data.product.name_fr, description: desc };
+    const effectivePrice =
+      data.product.promo_price != null && data.product.promo_price < data.product.price
+        ? data.product.promo_price
+        : data.product.price;
+    return {
+      slug: data.product.slug,
+      name: data.product.name_fr,
+      description: desc,
+      image: absoluteAssetUrl(data.images[0]?.url),
+      price: Number(effectivePrice).toFixed(3),
+    };
   },
   head: ({ loaderData }) => {
     const title = loaderData ? `${loaderData.name} — Maison Noura` : "Produit — Maison Noura";
@@ -64,8 +81,21 @@ export const Route = createFileRoute("/product/$slug")({
         { property: "og:title", content: title },
         { property: "og:description", content: description },
         { property: "og:type", content: "product" },
+        ...(loaderData?.slug
+          ? [{ property: "og:url", content: canonicalUrl(`/product/${loaderData.slug}`) }]
+          : []),
+        ...(loaderData?.image ? [{ property: "og:image", content: loaderData.image }] : []),
+        ...(loaderData?.price
+          ? [
+              { property: "product:price:amount", content: loaderData.price },
+              { property: "product:price:currency", content: "TND" },
+            ]
+          : []),
         { name: "twitter:card", content: "summary_large_image" },
       ],
+      links: loaderData?.slug
+        ? [{ rel: "canonical", href: canonicalUrl(`/product/${loaderData.slug}`) }]
+        : [],
     };
   },
   notFoundComponent: ProductNotFound,
@@ -102,7 +132,34 @@ function ProductPage() {
   const { data } = useSuspenseQuery(productQuery(slug));
   const { data: categories } = useSuspenseQuery(publicCategoriesQuery());
   if (!data) return <ProductNotFound />;
-  return <ProductView key={data.product.id} data={data} categories={categories} />;
+  const inStock = data.variants.some((v) => v.available > 0);
+  return (
+    <>
+      <JsonLd
+        data={[
+          buildProductJsonLd({
+            name: data.product.name_fr,
+            description: data.product.description_fr,
+            sku: data.product.sku,
+            slug: data.product.slug,
+            brand: data.product.brand,
+            images: data.images.map((i) => i.url),
+            priceTnd: data.product.price,
+            promoPriceTnd: data.product.promo_price,
+            inStock,
+            ratingAvg: data.product.rating_avg,
+            ratingCount: data.product.rating_count,
+          }),
+          buildBreadcrumbJsonLd([
+            { name: "Accueil", path: "/" },
+            { name: "Boutique", path: "/shop" },
+            { name: data.product.name_fr, path: `/product/${data.product.slug}` },
+          ]),
+        ]}
+      />
+      <ProductView key={data.product.id} data={data} categories={categories} />
+    </>
+  );
 }
 
 function ProductView({ data, categories }: { data: ProductDetail; categories: PublicCategory[] }) {

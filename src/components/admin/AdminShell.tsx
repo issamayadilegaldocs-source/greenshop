@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import {
   BarChart3,
   Bell,
+  BookOpen,
   Boxes,
   Brain,
   Building2,
@@ -12,6 +13,7 @@ import {
   ExternalLink,
   Factory,
   FolderTree,
+  Instagram,
   LayoutDashboard,
   Loader2,
   LogOut,
@@ -62,6 +64,8 @@ type NavItem = {
     | "/admin/social-studio"
     | "/admin/marketing"
     | "/admin/promos"
+    | "/admin/blog"
+    | "/admin/influencers"
     | "/admin/settings"
     | "/admin/orders"
     | "/admin/delivery"
@@ -130,6 +134,18 @@ const NAV: { group: [string, string]; items: NavItem[] }[] = [
         icon: Tag,
         fr: "Promos, Flash & Fidélité",
         ar: "العروض والولاء والدفع",
+      },
+      {
+        to: "/admin/influencers",
+        icon: Instagram,
+        fr: "Influenceurs & Affiliation",
+        ar: "المؤثرون والعمولات",
+      },
+      {
+        to: "/admin/blog",
+        icon: BookOpen,
+        fr: "Blog SEO & Pages CMS",
+        ar: "المدونة SEO وصفحات CMS",
       },
       {
         to: "/admin/social-studio",

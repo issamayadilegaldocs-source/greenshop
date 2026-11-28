@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { FileText, ShieldCheck } from "lucide-react";
 import { StoreLayout } from "@/components/store/StoreLayout";
+import { canonicalUrl } from "@/lib/growth/seo";
 import { storeSettingsQuery } from "@/lib/catalog.functions";
 import { formatTND } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
@@ -17,6 +18,7 @@ export const Route = createFileRoute("/cgv")({
           "Conditions générales de vente en Tunisie (TND TTC), paiement à la livraison, paiement en ligne sécurisé, livraison 24 gouvernorats et retours.",
       },
     ],
+    links: [{ rel: "canonical", href: canonicalUrl("/cgv") }],
   }),
   component: CgvPage,
 });

@@ -2,6 +2,8 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Banknote, Clock, MapPin, RotateCcw, ShieldCheck, Truck } from "lucide-react";
 import { StoreLayout } from "@/components/store/StoreLayout";
+import { JsonLd } from "@/components/store/JsonLd";
+import { buildFaqJsonLd, canonicalUrl } from "@/lib/growth/seo";
 import {
   Accordion,
   AccordionContent,
@@ -24,6 +26,7 @@ export const Route = createFileRoute("/livraison-retours")({
           "Frais et délais de livraison sur les 24 gouvernorats de Tunisie, paiement à la livraison (COD), retours simples et réponses aux questions fréquentes.",
       },
     ],
+    links: [{ rel: "canonical", href: canonicalUrl("/livraison-retours") }],
   }),
   component: ShippingReturnsFaqPage,
 });
@@ -88,6 +91,7 @@ function ShippingReturnsFaqPage() {
 
   return (
     <StoreLayout>
+      <JsonLd data={buildFaqJsonLd(faqs)} />
       <div className="mx-auto max-w-5xl px-4 py-12">
         <div className="max-w-2xl">
           <h1 className="text-3xl font-bold md:text-4xl">

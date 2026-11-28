@@ -298,6 +298,11 @@ export function StoreLayout({ children }: { children: ReactNode }) {
               </Link>
             </Button>
             <CategoryMenu categories={categories} />
+            <Button asChild variant="ghost" size="sm">
+              <Link to="/blog" activeProps={{ className: "text-primary" }}>
+                {tr("Blog", "المدونة")}
+              </Link>
+            </Button>
           </nav>
           <SearchBox className="mx-auto hidden max-w-sm flex-1 lg:block" />
           <div className="ms-auto flex items-center gap-1.5 lg:ms-0">
@@ -357,6 +362,20 @@ export function StoreLayout({ children }: { children: ReactNode }) {
                 </Link>
               </li>
               <li>
+                <Link to="/blog" className="hover:text-foreground">
+                  {tr("Blog & Guides d'achat", "المدونة وأدلة الشراء")}
+                </Link>
+              </li>
+              <li>
+                <Link
+                  to="/page/$slug"
+                  params={{ slug: "guide-tailles" }}
+                  className="hover:text-foreground"
+                >
+                  {tr("Guide des tailles", "دليل المقاسات")}
+                </Link>
+              </li>
+              <li>
                 <Link to="/contact" className="hover:text-foreground">
                   {tr("Nous contacter", "اتصل بنا")}
                 </Link>
@@ -373,6 +392,15 @@ export function StoreLayout({ children }: { children: ReactNode }) {
               {tr("Informations légales", "معلومات قانونية")}
             </p>
             <ul className="mt-3 space-y-2">
+              <li>
+                <Link
+                  to="/page/$slug"
+                  params={{ slug: "a-propos" }}
+                  className="hover:text-foreground"
+                >
+                  {tr("À propos", "من نحن")}
+                </Link>
+              </li>
               <li>
                 <Link to="/cgv" className="hover:text-foreground">
                   {tr("Conditions Générales de Vente", "الشروط العامة للبيع")}

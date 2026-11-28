@@ -25,7 +25,9 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { StoreLayout } from "@/components/store/StoreLayout";
+import { JsonLd } from "@/components/store/JsonLd";
 import { ProductGrid } from "@/components/store/ProductCard";
+import { buildBreadcrumbJsonLd, canonicalUrl } from "@/lib/growth/seo";
 import { publicCategoriesQuery, type PublicCategory } from "@/lib/catalog.functions";
 import { shopQuery, type Facet, type ShopSort } from "@/lib/shop.functions";
 import {
@@ -70,6 +72,7 @@ export const Route = createFileRoute("/shop")({
         { property: "og:type", content: "website" },
         { name: "twitter:card", content: "summary_large_image" },
       ],
+      links: [{ rel: "canonical", href: canonicalUrl("/shop") }],
     };
   },
   component: ShopPage,
@@ -141,6 +144,12 @@ function ShopPage() {
 
   return (
     <StoreLayout>
+      <JsonLd
+        data={buildBreadcrumbJsonLd([
+          { name: "Accueil", path: "/" },
+          { name: "Boutique", path: "/shop" },
+        ])}
+      />
       <div className="mx-auto max-w-7xl px-4 py-8">
         <nav
           className="mb-3 flex flex-wrap items-center gap-1 text-xs text-muted-foreground"

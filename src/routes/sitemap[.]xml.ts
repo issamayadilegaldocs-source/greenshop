@@ -4,6 +4,7 @@ import type { Database } from "@/integrations/supabase/types";
 import { supabasePublishableKey, supabaseUrl } from "@/integrations/supabase/env";
 import { createSupabaseFetch } from "@/integrations/supabase/fetch";
 import { withServerCache } from "@/lib/cache/server-cache.server";
+import { SEEDED_BLOG_POSTS, SEEDED_CMS_PAGES } from "@/lib/growth/cms-blog.functions";
 
 function escapeXml(str: string): string {
   return str
@@ -29,7 +30,7 @@ export const Route = createFileRoute("/sitemap.xml")({
               global: { fetch: createSupabaseFetch(key) },
             });
 
-            const [catsRes, prodsRes] = await Promise.all([
+            const [catsRes, prodsRes, blogRes, cmsRes] = await Promise.all([
               sb.from("categories").select("slug, updated_at").eq("is_active", true).limit(200),
               sb
                 .from("products")
@@ -37,12 +38,25 @@ export const Route = createFileRoute("/sitemap.xml")({
                 .eq("status", "published")
                 .order("updated_at", { ascending: false })
                 .limit(1000),
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any
+              (sb as any)
+                .from("blog_posts")
+                .select("slug, updated_at")
+                .eq("is_published", true)
+                .limit(500),
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any
+              (sb as any)
+                .from("cms_pages")
+                .select("slug, updated_at")
+                .eq("is_published", true)
+                .limit(100),
             ]);
 
-            const urls: { loc: string; lastmod?: string; priority: string }[] = [
+            const urls: { loc: string; lastmod?: string | undefined; priority: string }[] = [
               { loc: `${origin}/`, priority: "1.0" },
               { loc: `${origin}/shop`, priority: "0.9" },
               { loc: `${origin}/categories`, priority: "0.8" },
+              { loc: `${origin}/blog`, priority: "0.8" },
               { loc: `${origin}/livraison-retours`, priority: "0.7" },
               { loc: `${origin}/contact`, priority: "0.7" },
               { loc: `${origin}/track-order`, priority: "0.6" },
@@ -63,6 +77,30 @@ export const Route = createFileRoute("/sitemap.xml")({
                 loc: `${origin}/product/${encodeURIComponent(p.slug)}`,
                 lastmod: p.updated_at?.slice(0, 10),
                 priority: "0.85",
+              });
+            }
+
+            const blogRows =
+              !blogRes.error && Array.isArray(blogRes.data) && blogRes.data.length > 0
+                ? (blogRes.data as { slug: string; updated_at?: string }[])
+                : SEEDED_BLOG_POSTS;
+            for (const b of blogRows) {
+              urls.push({
+                loc: `${origin}/blog/${encodeURIComponent(b.slug)}`,
+                lastmod: b.updated_at?.slice(0, 10),
+                priority: "0.75",
+              });
+            }
+
+            const cmsRows =
+              !cmsRes.error && Array.isArray(cmsRes.data) && cmsRes.data.length > 0
+                ? (cmsRes.data as { slug: string; updated_at?: string }[])
+                : SEEDED_CMS_PAGES;
+            for (const page of cmsRows) {
+              urls.push({
+                loc: `${origin}/page/${encodeURIComponent(page.slug)}`,
+                lastmod: page.updated_at?.slice(0, 10),
+                priority: "0.65",
               });
             }
 

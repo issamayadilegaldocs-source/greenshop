@@ -1,6 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { createClient } from "@supabase/supabase-js";
 import { invalidateServerCache } from "@/lib/cache/server-cache.server";
+import { buildAbandonedCartEmail } from "@/lib/email/templates";
+import { resolveEnvEmailConfig, sendTransactionalEmail } from "@/lib/email/transactional.server";
 
 /**
  * Scheduled daily operations endpoint (Vercel Schedules / Cron or external scheduler).
@@ -71,9 +73,12 @@ export const Route = createFileRoute("/api/cron/daily-ops")({
             .select("id"),
           admin
             .from("abandoned_carts")
-            .select("id", { count: "exact", head: true })
+            .select("id, customer_email, customer_name, cart_total_tnd, items_json", {
+              count: "exact",
+            })
             .eq("status", "open")
-            .lt("updated_at", cutoff24hIso),
+            .lt("updated_at", cutoff24hIso)
+            .limit(20),
           admin
             .from("inventory")
             .select("variant_id", { count: "exact", head: true })
@@ -85,12 +90,47 @@ export const Route = createFileRoute("/api/cron/daily-ops")({
           await invalidateServerCache(["promos", "home"]);
         }
 
+        // Send abandoned cart recovery emails via Resend/Brevo when configured
+        let recoveryEmailsSent = 0;
+        const emailCfg = resolveEnvEmailConfig();
+        const siteUrl = process.env["VITE_SITE_URL"] || "https://greenshop-drab.vercel.app";
+        if (emailCfg.apiKey && (abandonedRes.data?.length ?? 0) > 0) {
+          for (const cart of abandonedRes.data ?? []) {
+            if (!cart.customer_email) continue;
+            try {
+              const mail = buildAbandonedCartEmail({
+                storeName: "Maison Noura",
+                siteUrl,
+                customerName: cart.customer_name,
+                itemsSummary: "Vos articles sélectionnés",
+                cartTotalTnd: Number(cart.cart_total_tnd ?? 0),
+              });
+              const sent = await sendTransactionalEmail({
+                to: String(cart.customer_email),
+                subject: mail.subject,
+                html: mail.html,
+                text: mail.text,
+              });
+              if (sent.sent) {
+                recoveryEmailsSent += 1;
+                await admin
+                  .from("abandoned_carts")
+                  .update({ status: "reminded", reminded_at: nowIso })
+                  .eq("id", cart.id);
+              }
+            } catch {
+              // Keep iterating remaining carts.
+            }
+          }
+        }
+
         return new Response(
           JSON.stringify({
             ok: true,
             executed_at: nowIso,
             deactivated_flash_sales: deactivatedFlashSales,
             pending_abandoned_carts_24h: abandonedRes.count ?? 0,
+            recovery_emails_sent: recoveryEmailsSent,
             low_stock_variants: lowStockRes.count ?? 0,
           }),
           {
