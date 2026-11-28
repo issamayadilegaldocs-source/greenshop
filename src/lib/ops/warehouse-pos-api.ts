@@ -237,7 +237,7 @@ export async function bulkImportCsvProducts(
           category_id: categoryId,
           price: r.price_tnd,
           status: "published",
-          purchase_cost: r.cost_tnd,
+          purchase_price: r.cost_tnd,
         },
         _attributes: [],
         _variants: [
@@ -247,7 +247,7 @@ export async function bulkImportCsvProducts(
             cost: r.cost_tnd,
             initial_stock: r.stock,
             is_active: true,
-            options: {},
+            options: [],
           },
         ],
         _images: [],
