@@ -218,4 +218,6 @@ const footer = `-- Refresh PostgREST schema cache so the Data API picks up all n
 notify pgrst, 'reload schema';`;
 
 writeFileSync(outFile, `${header}\n${cleanupBlock}\n\n${body}\n\n${footer}\n`, "utf8");
-console.log(`Wrote supabase/bootstrap.sql (${files.length} migrations, ${chunks.length} tx blocks)`);
+console.log(
+  `Wrote supabase/bootstrap.sql (${files.length} migrations, ${chunks.length} tx blocks)`,
+);

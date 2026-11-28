@@ -50,8 +50,7 @@ export default defineConfig(({ command }) => ({
       ? [
           nitro({
             preset:
-              process.env["NITRO_PRESET"] ||
-              (process.env["VERCEL"] ? "vercel" : "node-server"),
+              process.env["NITRO_PRESET"] || (process.env["VERCEL"] ? "vercel" : "node-server"),
           }),
         ]
       : []),

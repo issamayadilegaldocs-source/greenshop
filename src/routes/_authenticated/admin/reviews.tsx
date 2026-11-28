@@ -21,10 +21,7 @@ import type { ReviewStatus } from "@/lib/orders";
 
 export const Route = createFileRoute("/_authenticated/admin/reviews")({
   head: () => ({
-    meta: [
-      { title: "Avis — Maison Noura" },
-      { name: "robots", content: "noindex" },
-    ],
+    meta: [{ title: "Avis — Maison Noura" }, { name: "robots", content: "noindex" }],
   }),
   component: AdminReviewsPage,
 });
@@ -135,9 +132,7 @@ function AdminReviewsPage() {
                       ))}
                     </div>
                     <Badge variant={r.status === "published" ? "default" : "secondary"}>
-                      {r.status === "published"
-                        ? tr("Publié", "منشور")
-                        : tr("Masqué", "مخفي")}
+                      {r.status === "published" ? tr("Publié", "منشور") : tr("Masqué", "مخفي")}
                     </Badge>
                     {r.is_verified && (
                       <Badge variant="outline">{tr("Achat vérifié", "شراء موثّق")}</Badge>

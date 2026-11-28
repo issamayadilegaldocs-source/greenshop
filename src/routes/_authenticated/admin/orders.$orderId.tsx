@@ -43,10 +43,7 @@ import {
 
 export const Route = createFileRoute("/_authenticated/admin/orders/$orderId")({
   head: () => ({
-    meta: [
-      { title: "Détail commande — Maison Noura" },
-      { name: "robots", content: "noindex" },
-    ],
+    meta: [{ title: "Détail commande — Maison Noura" }, { name: "robots", content: "noindex" }],
   }),
   component: AdminOrderDetailPage,
 });
@@ -127,9 +124,7 @@ function AdminOrderDetailPage() {
       if (error) throw error;
       const row = data as unknown as OrderDetail & {
         cash_collections:
-          | OrderDetail["cash_collections"]
-          | OrderDetail["cash_collections"][]
-          | null;
+          OrderDetail["cash_collections"] | OrderDetail["cash_collections"][] | null;
       };
       const cash = Array.isArray(row.cash_collections)
         ? (row.cash_collections[0] ?? null)
@@ -264,10 +259,7 @@ function AdminOrderDetailPage() {
               setNote("");
             }}
           >
-            {tr(
-              ORDER_ACTION_LABELS[s]?.[0] ?? s,
-              ORDER_ACTION_LABELS[s]?.[1] ?? s,
-            )}
+            {tr(ORDER_ACTION_LABELS[s]?.[0] ?? s, ORDER_ACTION_LABELS[s]?.[1] ?? s)}
           </Button>
         ))}
         {o.status === "delivered" && o.payment_status === "unpaid" && (

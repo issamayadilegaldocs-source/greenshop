@@ -8,6 +8,54 @@ export type Database = {
   };
   public: {
     Tables: {
+      abandoned_carts: {
+        Row: {
+          created_at: string;
+          customer_email: string | null;
+          customer_name: string | null;
+          customer_phone: string | null;
+          id: string;
+          items: Json;
+          last_reminded_at: string | null;
+          reminder_count: number;
+          session_key: string;
+          status: string;
+          subtotal_tnd: number;
+          updated_at: string;
+          user_id: string | null;
+        };
+        Insert: {
+          created_at?: string;
+          customer_email?: string | null;
+          customer_name?: string | null;
+          customer_phone?: string | null;
+          id?: string;
+          items?: Json;
+          last_reminded_at?: string | null;
+          reminder_count?: number;
+          session_key: string;
+          status?: string;
+          subtotal_tnd?: number;
+          updated_at?: string;
+          user_id?: string | null;
+        };
+        Update: {
+          created_at?: string;
+          customer_email?: string | null;
+          customer_name?: string | null;
+          customer_phone?: string | null;
+          id?: string;
+          items?: Json;
+          last_reminded_at?: string | null;
+          reminder_count?: number;
+          session_key?: string;
+          status?: string;
+          subtotal_tnd?: number;
+          updated_at?: string;
+          user_id?: string | null;
+        };
+        Relationships: [];
+      };
       addresses: {
         Row: {
           address_line: string;
@@ -47,6 +95,54 @@ export type Database = {
         };
         Relationships: [];
       };
+      ai_approvals: {
+        Row: {
+          action_type: string;
+          created_at: string;
+          entity_id: string | null;
+          entity_type: string | null;
+          id: string;
+          payload: Json;
+          rationale: string;
+          requested_by: string | null;
+          review_note: string | null;
+          reviewed_at: string | null;
+          reviewed_by: string | null;
+          status: string;
+          title: string;
+        };
+        Insert: {
+          action_type: string;
+          created_at?: string;
+          entity_id?: string | null;
+          entity_type?: string | null;
+          id?: string;
+          payload?: Json;
+          rationale: string;
+          requested_by?: string | null;
+          review_note?: string | null;
+          reviewed_at?: string | null;
+          reviewed_by?: string | null;
+          status?: string;
+          title: string;
+        };
+        Update: {
+          action_type?: string;
+          created_at?: string;
+          entity_id?: string | null;
+          entity_type?: string | null;
+          id?: string;
+          payload?: Json;
+          rationale?: string;
+          requested_by?: string | null;
+          review_note?: string | null;
+          reviewed_at?: string | null;
+          reviewed_by?: string | null;
+          status?: string;
+          title?: string;
+        };
+        Relationships: [];
+      };
       ai_provider_settings: {
         Row: {
           ai_model: string;
@@ -80,6 +176,42 @@ export type Database = {
           replicate_api_token?: string | null;
           updated_at?: string;
           updated_by?: string | null;
+        };
+        Relationships: [];
+      };
+      ai_usage_logs: {
+        Row: {
+          created_at: string;
+          created_by: string | null;
+          estimated_cost_usd: number;
+          feature: string;
+          id: string;
+          model: string | null;
+          prompt_summary: string | null;
+          provider: string;
+          tokens_used: number;
+        };
+        Insert: {
+          created_at?: string;
+          created_by?: string | null;
+          estimated_cost_usd?: number;
+          feature: string;
+          id?: string;
+          model?: string | null;
+          prompt_summary?: string | null;
+          provider?: string;
+          tokens_used?: number;
+        };
+        Update: {
+          created_at?: string;
+          created_by?: string | null;
+          estimated_cost_usd?: number;
+          feature?: string;
+          id?: string;
+          model?: string | null;
+          prompt_summary?: string | null;
+          provider?: string;
+          tokens_used?: number;
         };
         Relationships: [];
       };
@@ -119,6 +251,107 @@ export type Database = {
           id?: string;
           module?: string | null;
           summary?: string | null;
+        };
+        Relationships: [];
+      };
+      automation_executions: {
+        Row: {
+          error_message: string | null;
+          executed_at: string;
+          executed_by: string | null;
+          id: string;
+          status: string;
+          steps_executed: Json;
+          trigger_event: string;
+          trigger_payload: Json;
+          workflow_id: string | null;
+          workflow_name: string;
+        };
+        Insert: {
+          error_message?: string | null;
+          executed_at?: string;
+          executed_by?: string | null;
+          id?: string;
+          status: string;
+          steps_executed?: Json;
+          trigger_event: string;
+          trigger_payload?: Json;
+          workflow_id?: string | null;
+          workflow_name: string;
+        };
+        Update: {
+          error_message?: string | null;
+          executed_at?: string;
+          executed_by?: string | null;
+          id?: string;
+          status?: string;
+          steps_executed?: Json;
+          trigger_event?: string;
+          trigger_payload?: Json;
+          workflow_id?: string | null;
+          workflow_name?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "automation_executions_workflow_id_fkey";
+            columns: ["workflow_id"];
+            isOneToOne: false;
+            referencedRelation: "automation_workflows";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      automation_workflows: {
+        Row: {
+          actions: Json;
+          conditions: Json;
+          created_at: string;
+          created_by: string | null;
+          delay_minutes: number;
+          description_fr: string | null;
+          id: string;
+          is_active: boolean;
+          last_run_at: string | null;
+          name_ar: string;
+          name_fr: string;
+          run_count: number;
+          slug: string;
+          trigger_event: string;
+          updated_at: string;
+        };
+        Insert: {
+          actions?: Json;
+          conditions?: Json;
+          created_at?: string;
+          created_by?: string | null;
+          delay_minutes?: number;
+          description_fr?: string | null;
+          id?: string;
+          is_active?: boolean;
+          last_run_at?: string | null;
+          name_ar: string;
+          name_fr: string;
+          run_count?: number;
+          slug: string;
+          trigger_event: string;
+          updated_at?: string;
+        };
+        Update: {
+          actions?: Json;
+          conditions?: Json;
+          created_at?: string;
+          created_by?: string | null;
+          delay_minutes?: number;
+          description_fr?: string | null;
+          id?: string;
+          is_active?: boolean;
+          last_run_at?: string | null;
+          name_ar?: string;
+          name_fr?: string;
+          run_count?: number;
+          slug?: string;
+          trigger_event?: string;
+          updated_at?: string;
         };
         Relationships: [];
       };
@@ -355,6 +588,219 @@ export type Database = {
           },
         ];
       };
+      crm_segments: {
+        Row: {
+          code: string;
+          description_ar: string;
+          description_fr: string;
+          display_order: number;
+          name_ar: string;
+          name_fr: string;
+          segment_type: string;
+        };
+        Insert: {
+          code: string;
+          description_ar: string;
+          description_fr: string;
+          display_order?: number;
+          name_ar: string;
+          name_fr: string;
+          segment_type?: string;
+        };
+        Update: {
+          code?: string;
+          description_ar?: string;
+          description_fr?: string;
+          display_order?: number;
+          name_ar?: string;
+          name_fr?: string;
+          segment_type?: string;
+        };
+        Relationships: [];
+      };
+      customer_consents: {
+        Row: {
+          customer_key: string;
+          email_opt_in: boolean;
+          sms_opt_in: boolean;
+          updated_at: string;
+          whatsapp_opt_in: boolean;
+        };
+        Insert: {
+          customer_key: string;
+          email_opt_in?: boolean;
+          sms_opt_in?: boolean;
+          updated_at?: string;
+          whatsapp_opt_in?: boolean;
+        };
+        Update: {
+          customer_key?: string;
+          email_opt_in?: boolean;
+          sms_opt_in?: boolean;
+          updated_at?: string;
+          whatsapp_opt_in?: boolean;
+        };
+        Relationships: [];
+      };
+      customer_notes: {
+        Row: {
+          author_email: string | null;
+          author_id: string | null;
+          channel: string;
+          created_at: string;
+          customer_key: string;
+          id: string;
+          note: string;
+        };
+        Insert: {
+          author_email?: string | null;
+          author_id?: string | null;
+          channel?: string;
+          created_at?: string;
+          customer_key: string;
+          id?: string;
+          note: string;
+        };
+        Update: {
+          author_email?: string | null;
+          author_id?: string | null;
+          channel?: string;
+          created_at?: string;
+          customer_key?: string;
+          id?: string;
+          note?: string;
+        };
+        Relationships: [];
+      };
+      delivery_providers: {
+        Row: {
+          adapter_type: string;
+          api_base_url: string | null;
+          cod_commission_pct: number;
+          code: string;
+          config: Json;
+          created_at: string;
+          default_fee_tnd: number;
+          id: string;
+          is_active: boolean;
+          name: string;
+          return_fee_tnd: number;
+          updated_at: string;
+        };
+        Insert: {
+          adapter_type?: string;
+          api_base_url?: string | null;
+          cod_commission_pct?: number;
+          code: string;
+          config?: Json;
+          created_at?: string;
+          default_fee_tnd?: number;
+          id?: string;
+          is_active?: boolean;
+          name: string;
+          return_fee_tnd?: number;
+          updated_at?: string;
+        };
+        Update: {
+          adapter_type?: string;
+          api_base_url?: string | null;
+          cod_commission_pct?: number;
+          code?: string;
+          config?: Json;
+          created_at?: string;
+          default_fee_tnd?: number;
+          id?: string;
+          is_active?: boolean;
+          name?: string;
+          return_fee_tnd?: number;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      delivery_shipments: {
+        Row: {
+          address: string;
+          carrier_commission_tnd: number;
+          carrier_fee_tnd: number;
+          city: string;
+          cod_amount_tnd: number;
+          created_at: string;
+          created_by: string | null;
+          customer_name: string;
+          customer_phone: string;
+          id: string;
+          net_payable_tnd: number;
+          notes: string | null;
+          order_id: string;
+          order_reference: string;
+          provider_id: string | null;
+          reconciled_at: string | null;
+          reconciliation_status: string;
+          status: string;
+          tracking_number: string | null;
+          updated_at: string;
+        };
+        Insert: {
+          address: string;
+          carrier_commission_tnd?: number;
+          carrier_fee_tnd?: number;
+          city: string;
+          cod_amount_tnd?: number;
+          created_at?: string;
+          created_by?: string | null;
+          customer_name: string;
+          customer_phone: string;
+          id?: string;
+          net_payable_tnd?: number;
+          notes?: string | null;
+          order_id: string;
+          order_reference: string;
+          provider_id?: string | null;
+          reconciled_at?: string | null;
+          reconciliation_status?: string;
+          status?: string;
+          tracking_number?: string | null;
+          updated_at?: string;
+        };
+        Update: {
+          address?: string;
+          carrier_commission_tnd?: number;
+          carrier_fee_tnd?: number;
+          city?: string;
+          cod_amount_tnd?: number;
+          created_at?: string;
+          created_by?: string | null;
+          customer_name?: string;
+          customer_phone?: string;
+          id?: string;
+          net_payable_tnd?: number;
+          notes?: string | null;
+          order_id?: string;
+          order_reference?: string;
+          provider_id?: string | null;
+          reconciled_at?: string | null;
+          reconciliation_status?: string;
+          status?: string;
+          tracking_number?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "delivery_shipments_order_id_fkey";
+            columns: ["order_id"];
+            isOneToOne: false;
+            referencedRelation: "orders";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "delivery_shipments_provider_id_fkey";
+            columns: ["provider_id"];
+            isOneToOne: false;
+            referencedRelation: "delivery_providers";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       description_templates: {
         Row: {
           created_at: string;
@@ -388,6 +834,36 @@ export type Database = {
           summary?: string | null;
           target_length?: string;
           updated_at?: string;
+        };
+        Relationships: [];
+      };
+      exchange_rates: {
+        Row: {
+          created_at: string;
+          created_by: string | null;
+          currency_code: string;
+          effective_date: string;
+          id: string;
+          notes: string | null;
+          rate_to_tnd: number;
+        };
+        Insert: {
+          created_at?: string;
+          created_by?: string | null;
+          currency_code: string;
+          effective_date?: string;
+          id?: string;
+          notes?: string | null;
+          rate_to_tnd: number;
+        };
+        Update: {
+          created_at?: string;
+          created_by?: string | null;
+          currency_code?: string;
+          effective_date?: string;
+          id?: string;
+          notes?: string | null;
+          rate_to_tnd?: number;
         };
         Relationships: [];
       };
@@ -525,6 +1001,131 @@ export type Database = {
         };
         Relationships: [];
       };
+      import_expenses: {
+        Row: {
+          amount_foreign: number;
+          amount_tnd: number;
+          created_at: string;
+          currency: string;
+          exchange_rate: number;
+          expense_type: string;
+          id: string;
+          label: string;
+          shipment_id: string;
+        };
+        Insert: {
+          amount_foreign: number;
+          amount_tnd: number;
+          created_at?: string;
+          currency?: string;
+          exchange_rate?: number;
+          expense_type: string;
+          id?: string;
+          label: string;
+          shipment_id: string;
+        };
+        Update: {
+          amount_foreign?: number;
+          amount_tnd?: number;
+          created_at?: string;
+          currency?: string;
+          exchange_rate?: number;
+          expense_type?: string;
+          id?: string;
+          label?: string;
+          shipment_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "import_expenses_shipment_id_fkey";
+            columns: ["shipment_id"];
+            isOneToOne: false;
+            referencedRelation: "import_shipments";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      import_shipments: {
+        Row: {
+          actual_arrival: string | null;
+          allocation_method: string;
+          created_at: string;
+          created_by: string | null;
+          destination_city: string;
+          estimated_arrival: string | null;
+          id: string;
+          notes: string | null;
+          origin_country: string;
+          purchase_order_id: string | null;
+          reference: string;
+          shipped_at: string | null;
+          shipping_company: string | null;
+          status: string;
+          supplier_id: string | null;
+          total_expenses_tnd: number;
+          tracking_number: string | null;
+          transport_method: string;
+          updated_at: string;
+        };
+        Insert: {
+          actual_arrival?: string | null;
+          allocation_method?: string;
+          created_at?: string;
+          created_by?: string | null;
+          destination_city?: string;
+          estimated_arrival?: string | null;
+          id?: string;
+          notes?: string | null;
+          origin_country?: string;
+          purchase_order_id?: string | null;
+          reference: string;
+          shipped_at?: string | null;
+          shipping_company?: string | null;
+          status?: string;
+          supplier_id?: string | null;
+          total_expenses_tnd?: number;
+          tracking_number?: string | null;
+          transport_method?: string;
+          updated_at?: string;
+        };
+        Update: {
+          actual_arrival?: string | null;
+          allocation_method?: string;
+          created_at?: string;
+          created_by?: string | null;
+          destination_city?: string;
+          estimated_arrival?: string | null;
+          id?: string;
+          notes?: string | null;
+          origin_country?: string;
+          purchase_order_id?: string | null;
+          reference?: string;
+          shipped_at?: string | null;
+          shipping_company?: string | null;
+          status?: string;
+          supplier_id?: string | null;
+          total_expenses_tnd?: number;
+          tracking_number?: string | null;
+          transport_method?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "import_shipments_purchase_order_id_fkey";
+            columns: ["purchase_order_id"];
+            isOneToOne: false;
+            referencedRelation: "purchase_orders";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "import_shipments_supplier_id_fkey";
+            columns: ["supplier_id"];
+            isOneToOne: false;
+            referencedRelation: "suppliers";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       inventory: {
         Row: {
           available: number;
@@ -616,6 +1217,80 @@ export type Database = {
           },
         ];
       };
+      landed_cost_allocations: {
+        Row: {
+          allocated_expenses_tnd: number;
+          allocation_method: string;
+          base_purchase_tnd: number;
+          calculated_at: string;
+          id: string;
+          product_id: string;
+          purchase_order_item_id: string;
+          quantity: number;
+          shipment_id: string;
+          total_landed_tnd: number;
+          unit_landed_cost_tnd: number;
+          variant_id: string;
+        };
+        Insert: {
+          allocated_expenses_tnd: number;
+          allocation_method: string;
+          base_purchase_tnd: number;
+          calculated_at?: string;
+          id?: string;
+          product_id: string;
+          purchase_order_item_id: string;
+          quantity: number;
+          shipment_id: string;
+          total_landed_tnd: number;
+          unit_landed_cost_tnd: number;
+          variant_id: string;
+        };
+        Update: {
+          allocated_expenses_tnd?: number;
+          allocation_method?: string;
+          base_purchase_tnd?: number;
+          calculated_at?: string;
+          id?: string;
+          product_id?: string;
+          purchase_order_item_id?: string;
+          quantity?: number;
+          shipment_id?: string;
+          total_landed_tnd?: number;
+          unit_landed_cost_tnd?: number;
+          variant_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "landed_cost_allocations_product_id_fkey";
+            columns: ["product_id"];
+            isOneToOne: false;
+            referencedRelation: "products";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "landed_cost_allocations_purchase_order_item_id_fkey";
+            columns: ["purchase_order_item_id"];
+            isOneToOne: false;
+            referencedRelation: "purchase_order_items";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "landed_cost_allocations_shipment_id_fkey";
+            columns: ["shipment_id"];
+            isOneToOne: false;
+            referencedRelation: "import_shipments";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "landed_cost_allocations_variant_id_fkey";
+            columns: ["variant_id"];
+            isOneToOne: false;
+            referencedRelation: "product_variants";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       listing_moderation_history: {
         Row: {
           action: Database["public"]["Enums"]["moderation_action"];
@@ -651,6 +1326,153 @@ export type Database = {
           },
         ];
       };
+      marketing_campaigns: {
+        Row: {
+          budget_tnd: number;
+          campaign_type: string;
+          channel: string;
+          clicks: number;
+          conversions: number;
+          created_at: string;
+          created_by: string | null;
+          ends_at: string | null;
+          id: string;
+          impressions: number;
+          name: string;
+          notes: string | null;
+          revenue_tnd: number;
+          spend_tnd: number;
+          starts_at: string | null;
+          status: string;
+          target_segment: string | null;
+          updated_at: string;
+        };
+        Insert: {
+          budget_tnd?: number;
+          campaign_type?: string;
+          channel?: string;
+          clicks?: number;
+          conversions?: number;
+          created_at?: string;
+          created_by?: string | null;
+          ends_at?: string | null;
+          id?: string;
+          impressions?: number;
+          name: string;
+          notes?: string | null;
+          revenue_tnd?: number;
+          spend_tnd?: number;
+          starts_at?: string | null;
+          status?: string;
+          target_segment?: string | null;
+          updated_at?: string;
+        };
+        Update: {
+          budget_tnd?: number;
+          campaign_type?: string;
+          channel?: string;
+          clicks?: number;
+          conversions?: number;
+          created_at?: string;
+          created_by?: string | null;
+          ends_at?: string | null;
+          id?: string;
+          impressions?: number;
+          name?: string;
+          notes?: string | null;
+          revenue_tnd?: number;
+          spend_tnd?: number;
+          starts_at?: string | null;
+          status?: string;
+          target_segment?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      meta_events_log: {
+        Row: {
+          created_at: string;
+          currency: string;
+          error_message: string | null;
+          event_id: string;
+          event_name: string;
+          id: string;
+          source: string;
+          status: string;
+          value_tnd: number | null;
+        };
+        Insert: {
+          created_at?: string;
+          currency?: string;
+          error_message?: string | null;
+          event_id: string;
+          event_name: string;
+          id?: string;
+          source?: string;
+          status?: string;
+          value_tnd?: number | null;
+        };
+        Update: {
+          created_at?: string;
+          currency?: string;
+          error_message?: string | null;
+          event_id?: string;
+          event_name?: string;
+          id?: string;
+          source?: string;
+          status?: string;
+          value_tnd?: number | null;
+        };
+        Relationships: [];
+      };
+      meta_integration_settings: {
+        Row: {
+          ad_account_id: string | null;
+          capi_access_token: string | null;
+          capi_enabled: boolean;
+          catalog_id: string | null;
+          connection_status: string;
+          id: boolean;
+          last_error: string | null;
+          last_sync_at: string | null;
+          pixel_enabled: boolean;
+          pixel_id: string | null;
+          test_event_code: string | null;
+          updated_at: string;
+          updated_by: string | null;
+        };
+        Insert: {
+          ad_account_id?: string | null;
+          capi_access_token?: string | null;
+          capi_enabled?: boolean;
+          catalog_id?: string | null;
+          connection_status?: string;
+          id?: boolean;
+          last_error?: string | null;
+          last_sync_at?: string | null;
+          pixel_enabled?: boolean;
+          pixel_id?: string | null;
+          test_event_code?: string | null;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Update: {
+          ad_account_id?: string | null;
+          capi_access_token?: string | null;
+          capi_enabled?: boolean;
+          catalog_id?: string | null;
+          connection_status?: string;
+          id?: boolean;
+          last_error?: string | null;
+          last_sync_at?: string | null;
+          pixel_enabled?: boolean;
+          pixel_id?: string | null;
+          test_event_code?: string | null;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Relationships: [];
+      };
       newsletter_subscribers: {
         Row: {
           email: string;
@@ -678,33 +1500,120 @@ export type Database = {
         };
         Relationships: [];
       };
+      notification_templates: {
+        Row: {
+          body_ar: string;
+          body_fr: string;
+          channel: string;
+          event_key: string;
+          is_active: boolean;
+          name_ar: string;
+          name_fr: string;
+          subject_ar: string;
+          subject_fr: string;
+          updated_at: string;
+        };
+        Insert: {
+          body_ar: string;
+          body_fr: string;
+          channel?: string;
+          event_key: string;
+          is_active?: boolean;
+          name_ar: string;
+          name_fr: string;
+          subject_ar: string;
+          subject_fr: string;
+          updated_at?: string;
+        };
+        Update: {
+          body_ar?: string;
+          body_fr?: string;
+          channel?: string;
+          event_key?: string;
+          is_active?: boolean;
+          name_ar?: string;
+          name_fr?: string;
+          subject_ar?: string;
+          subject_fr?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       notifications: {
         Row: {
           body: string | null;
+          body_ar: string | null;
+          channel: string;
           created_at: string;
+          event_key: string | null;
           id: string;
           link: string | null;
           read_at: string | null;
+          status: string;
           title: string;
+          title_ar: string | null;
           user_id: string;
         };
         Insert: {
           body?: string | null;
+          body_ar?: string | null;
+          channel?: string;
           created_at?: string;
+          event_key?: string | null;
           id?: string;
           link?: string | null;
           read_at?: string | null;
+          status?: string;
           title: string;
+          title_ar?: string | null;
           user_id: string;
         };
         Update: {
           body?: string | null;
+          body_ar?: string | null;
+          channel?: string;
           created_at?: string;
+          event_key?: string | null;
           id?: string;
           link?: string | null;
           read_at?: string | null;
+          status?: string;
           title?: string;
+          title_ar?: string | null;
           user_id?: string;
+        };
+        Relationships: [];
+      };
+      operating_expenses: {
+        Row: {
+          amount_tnd: number;
+          category: string;
+          created_at: string;
+          created_by: string | null;
+          expense_date: string;
+          id: string;
+          label: string;
+          notes: string | null;
+        };
+        Insert: {
+          amount_tnd: number;
+          category: string;
+          created_at?: string;
+          created_by?: string | null;
+          expense_date?: string;
+          id?: string;
+          label: string;
+          notes?: string | null;
+        };
+        Update: {
+          amount_tnd?: number;
+          category?: string;
+          created_at?: string;
+          created_by?: string | null;
+          expense_date?: string;
+          id?: string;
+          label?: string;
+          notes?: string | null;
         };
         Relationships: [];
       };
@@ -1396,6 +2305,151 @@ export type Database = {
           value?: number;
         };
         Relationships: [];
+      };
+      purchase_order_items: {
+        Row: {
+          created_at: string;
+          id: string;
+          landed_unit_cost_tnd: number | null;
+          product_id: string;
+          product_name: string;
+          purchase_order_id: string;
+          quantity_ordered: number;
+          quantity_received: number;
+          sku: string;
+          unit_cost_foreign: number;
+          unit_volume_cm3: number;
+          unit_weight_grams: number;
+          variant_id: string;
+        };
+        Insert: {
+          created_at?: string;
+          id?: string;
+          landed_unit_cost_tnd?: number | null;
+          product_id: string;
+          product_name: string;
+          purchase_order_id: string;
+          quantity_ordered: number;
+          quantity_received?: number;
+          sku: string;
+          unit_cost_foreign: number;
+          unit_volume_cm3?: number;
+          unit_weight_grams?: number;
+          variant_id: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          landed_unit_cost_tnd?: number | null;
+          product_id?: string;
+          product_name?: string;
+          purchase_order_id?: string;
+          quantity_ordered?: number;
+          quantity_received?: number;
+          sku?: string;
+          unit_cost_foreign?: number;
+          unit_volume_cm3?: number;
+          unit_weight_grams?: number;
+          variant_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "purchase_order_items_product_id_fkey";
+            columns: ["product_id"];
+            isOneToOne: false;
+            referencedRelation: "products";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "purchase_order_items_purchase_order_id_fkey";
+            columns: ["purchase_order_id"];
+            isOneToOne: false;
+            referencedRelation: "purchase_orders";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "purchase_order_items_variant_id_fkey";
+            columns: ["variant_id"];
+            isOneToOne: false;
+            referencedRelation: "product_variants";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      purchase_orders: {
+        Row: {
+          created_at: string;
+          created_by: string | null;
+          currency: string;
+          discount_foreign: number;
+          exchange_rate: number;
+          expected_at: string | null;
+          id: string;
+          notes: string | null;
+          payment_status: string;
+          po_number: string;
+          status: string;
+          subtotal_foreign: number;
+          supplier_id: string;
+          total_foreign: number;
+          total_tnd: number;
+          updated_at: string;
+          warehouse_id: string | null;
+        };
+        Insert: {
+          created_at?: string;
+          created_by?: string | null;
+          currency?: string;
+          discount_foreign?: number;
+          exchange_rate: number;
+          expected_at?: string | null;
+          id?: string;
+          notes?: string | null;
+          payment_status?: string;
+          po_number: string;
+          status?: string;
+          subtotal_foreign?: number;
+          supplier_id: string;
+          total_foreign?: number;
+          total_tnd?: number;
+          updated_at?: string;
+          warehouse_id?: string | null;
+        };
+        Update: {
+          created_at?: string;
+          created_by?: string | null;
+          currency?: string;
+          discount_foreign?: number;
+          exchange_rate?: number;
+          expected_at?: string | null;
+          id?: string;
+          notes?: string | null;
+          payment_status?: string;
+          po_number?: string;
+          status?: string;
+          subtotal_foreign?: number;
+          supplier_id?: string;
+          total_foreign?: number;
+          total_tnd?: number;
+          updated_at?: string;
+          warehouse_id?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "purchase_orders_supplier_id_fkey";
+            columns: ["supplier_id"];
+            isOneToOne: false;
+            referencedRelation: "suppliers";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "purchase_orders_warehouse_id_fkey";
+            columns: ["warehouse_id"];
+            isOneToOne: false;
+            referencedRelation: "warehouses";
+            referencedColumns: ["id"];
+          },
+        ];
       };
       rbac_permissions: {
         Row: {
@@ -2340,6 +3394,84 @@ export type Database = {
           },
         ];
       };
+      stock_batches: {
+        Row: {
+          batch_code: string;
+          id: string;
+          product_id: string;
+          purchase_order_id: string | null;
+          quantity_initial: number;
+          quantity_remaining: number;
+          received_at: string;
+          shipment_id: string | null;
+          unit_landed_cost_tnd: number;
+          variant_id: string;
+          warehouse_id: string | null;
+        };
+        Insert: {
+          batch_code: string;
+          id?: string;
+          product_id: string;
+          purchase_order_id?: string | null;
+          quantity_initial: number;
+          quantity_remaining: number;
+          received_at?: string;
+          shipment_id?: string | null;
+          unit_landed_cost_tnd: number;
+          variant_id: string;
+          warehouse_id?: string | null;
+        };
+        Update: {
+          batch_code?: string;
+          id?: string;
+          product_id?: string;
+          purchase_order_id?: string | null;
+          quantity_initial?: number;
+          quantity_remaining?: number;
+          received_at?: string;
+          shipment_id?: string | null;
+          unit_landed_cost_tnd?: number;
+          variant_id?: string;
+          warehouse_id?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "stock_batches_product_id_fkey";
+            columns: ["product_id"];
+            isOneToOne: false;
+            referencedRelation: "products";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "stock_batches_purchase_order_id_fkey";
+            columns: ["purchase_order_id"];
+            isOneToOne: false;
+            referencedRelation: "purchase_orders";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "stock_batches_shipment_id_fkey";
+            columns: ["shipment_id"];
+            isOneToOne: false;
+            referencedRelation: "import_shipments";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "stock_batches_variant_id_fkey";
+            columns: ["variant_id"];
+            isOneToOne: false;
+            referencedRelation: "product_variants";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "stock_batches_warehouse_id_fkey";
+            columns: ["warehouse_id"];
+            isOneToOne: false;
+            referencedRelation: "warehouses";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       store_settings: {
         Row: {
           announcement_ar: string | null;
@@ -2403,6 +3535,156 @@ export type Database = {
           support_email?: string | null;
           support_phone?: string | null;
           updated_at?: string;
+        };
+        Relationships: [];
+      };
+      supplier_payments: {
+        Row: {
+          amount_foreign: number;
+          amount_tnd: number;
+          created_by: string | null;
+          currency: string;
+          exchange_rate: number;
+          id: string;
+          notes: string | null;
+          paid_at: string;
+          payment_method: string;
+          purchase_order_id: string | null;
+          reference: string | null;
+          supplier_id: string;
+        };
+        Insert: {
+          amount_foreign: number;
+          amount_tnd: number;
+          created_by?: string | null;
+          currency?: string;
+          exchange_rate: number;
+          id?: string;
+          notes?: string | null;
+          paid_at?: string;
+          payment_method?: string;
+          purchase_order_id?: string | null;
+          reference?: string | null;
+          supplier_id: string;
+        };
+        Update: {
+          amount_foreign?: number;
+          amount_tnd?: number;
+          created_by?: string | null;
+          currency?: string;
+          exchange_rate?: number;
+          id?: string;
+          notes?: string | null;
+          paid_at?: string;
+          payment_method?: string;
+          purchase_order_id?: string | null;
+          reference?: string | null;
+          supplier_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "supplier_payments_purchase_order_id_fkey";
+            columns: ["purchase_order_id"];
+            isOneToOne: false;
+            referencedRelation: "purchase_orders";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "supplier_payments_supplier_id_fkey";
+            columns: ["supplier_id"];
+            isOneToOne: false;
+            referencedRelation: "suppliers";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      suppliers: {
+        Row: {
+          address: string | null;
+          company_name: string | null;
+          contact_person: string | null;
+          country: string;
+          created_at: string;
+          currency: string;
+          email: string | null;
+          id: string;
+          is_active: boolean;
+          lead_time_days: number;
+          name: string;
+          notes: string | null;
+          payment_terms: string | null;
+          phone: string | null;
+          rating: number;
+          updated_at: string;
+          website: string | null;
+        };
+        Insert: {
+          address?: string | null;
+          company_name?: string | null;
+          contact_person?: string | null;
+          country?: string;
+          created_at?: string;
+          currency?: string;
+          email?: string | null;
+          id?: string;
+          is_active?: boolean;
+          lead_time_days?: number;
+          name: string;
+          notes?: string | null;
+          payment_terms?: string | null;
+          phone?: string | null;
+          rating?: number;
+          updated_at?: string;
+          website?: string | null;
+        };
+        Update: {
+          address?: string | null;
+          company_name?: string | null;
+          contact_person?: string | null;
+          country?: string;
+          created_at?: string;
+          currency?: string;
+          email?: string | null;
+          id?: string;
+          is_active?: boolean;
+          lead_time_days?: number;
+          name?: string;
+          notes?: string | null;
+          payment_terms?: string | null;
+          phone?: string | null;
+          rating?: number;
+          updated_at?: string;
+          website?: string | null;
+        };
+        Relationships: [];
+      };
+      tax_settings: {
+        Row: {
+          fiscal_id: string;
+          id: number;
+          stamp_duty_tnd: number;
+          updated_at: string;
+          updated_by: string | null;
+          vat_included_in_prices: boolean;
+          vat_rate_pct: number;
+        };
+        Insert: {
+          fiscal_id?: string;
+          id?: number;
+          stamp_duty_tnd?: number;
+          updated_at?: string;
+          updated_by?: string | null;
+          vat_included_in_prices?: boolean;
+          vat_rate_pct?: number;
+        };
+        Update: {
+          fiscal_id?: string;
+          id?: number;
+          stamp_duty_tnd?: number;
+          updated_at?: string;
+          updated_by?: string | null;
+          vat_included_in_prices?: boolean;
+          vat_rate_pct?: number;
         };
         Relationships: [];
       };
@@ -2592,6 +3874,42 @@ export type Database = {
             referencedColumns: ["id"];
           },
         ];
+      };
+      warehouses: {
+        Row: {
+          address: string | null;
+          city: string;
+          code: string;
+          created_at: string;
+          id: string;
+          is_active: boolean;
+          is_default: boolean;
+          name_ar: string;
+          name_fr: string;
+        };
+        Insert: {
+          address?: string | null;
+          city?: string;
+          code: string;
+          created_at?: string;
+          id?: string;
+          is_active?: boolean;
+          is_default?: boolean;
+          name_ar: string;
+          name_fr: string;
+        };
+        Update: {
+          address?: string | null;
+          city?: string;
+          code?: string;
+          created_at?: string;
+          id?: string;
+          is_active?: boolean;
+          is_default?: boolean;
+          name_ar?: string;
+          name_fr?: string;
+        };
+        Relationships: [];
       };
       wishlists: {
         Row: {
@@ -2843,6 +4161,22 @@ export type Database = {
           updated_at: string;
         }[];
       };
+      admin_get_meta_settings_status: {
+        Args: never;
+        Returns: {
+          access_token_hint: string;
+          ad_account_id: string;
+          capi_enabled: boolean;
+          catalog_id: string;
+          connection_status: string;
+          has_access_token: boolean;
+          last_error: string;
+          last_sync_at: string;
+          pixel_enabled: boolean;
+          pixel_id: string;
+          test_event_code: string;
+        }[];
+      };
       admin_manage_tokens: {
         Args: { _amount: number; _note?: string; _target_user_id: string };
         Returns: Json;
@@ -2873,6 +4207,21 @@ export type Database = {
         };
         Returns: undefined;
       };
+      admin_save_meta_settings: {
+        Args: {
+          _ad_account_id?: string;
+          _capi_access_token?: string;
+          _capi_enabled?: boolean;
+          _catalog_id?: string;
+          _clear_token?: boolean;
+          _connection_status?: string;
+          _last_error?: string;
+          _pixel_enabled?: boolean;
+          _pixel_id?: string;
+          _test_event_code?: string;
+        };
+        Returns: undefined;
+      };
       admin_set_seller_commission: {
         Args: {
           _commission_pct: number;
@@ -2881,6 +4230,14 @@ export type Database = {
           _seller_id: string;
         };
         Returns: undefined;
+      };
+      apply_shipment_landed_cost: {
+        Args: {
+          _allocation_method: string;
+          _allocations: Json;
+          _shipment_id: string;
+        };
+        Returns: number;
       };
       boost_product: {
         Args: { _days?: number; _product_id: string; _tier: string };
@@ -2945,6 +4302,7 @@ export type Database = {
           unit: string;
         }[];
       };
+      get_meta_pixel_public_config: { Args: never; Returns: Json };
       get_my_rbac_profile: { Args: never; Returns: Json };
       get_or_create_token_balance: {
         Args: { _user_id?: string };
@@ -3002,6 +4360,11 @@ export type Database = {
         Args: { _items: Json; _note?: string; _return_id: string };
         Returns: Json;
       };
+      receive_purchase_order_item: {
+        Args: { _po_item_id: string; _qty: number; _shipment_id?: string };
+        Returns: Json;
+      };
+      reconcile_cod_shipment: { Args: { _shipment_id: string }; Returns: Json };
       request_return: {
         Args: {
           _description?: string;
@@ -3043,6 +4406,10 @@ export type Database = {
           isOneToOne: true;
           isSetofReturn: false;
         };
+      };
+      resolve_ai_approval: {
+        Args: { _approval_id: string; _decision: string; _note?: string };
+        Returns: Json;
       };
       save_product: {
         Args: {
@@ -3118,6 +4485,17 @@ export type Database = {
           replicate_api_token: string;
         }[];
       };
+      staff_get_meta_runtime_secrets: {
+        Args: never;
+        Returns: {
+          ad_account_id: string;
+          capi_access_token: string;
+          capi_enabled: boolean;
+          catalog_id: string;
+          pixel_id: string;
+          test_event_code: string;
+        }[];
+      };
       submit_listing: { Args: { _product_id: string }; Returns: undefined };
       submit_seller_application: { Args: { _payload: Json }; Returns: Json };
       subscribe_newsletter: {
@@ -3153,6 +4531,17 @@ export type Database = {
         Returns: undefined;
       };
       update_seller_profile: { Args: { _payload: Json }; Returns: undefined };
+      upsert_abandoned_cart: {
+        Args: {
+          _customer_email: string;
+          _customer_name: string;
+          _customer_phone: string;
+          _items: Json;
+          _session_key: string;
+          _subtotal_tnd: number;
+        };
+        Returns: undefined;
+      };
     };
     Enums: {
       app_role: "admin" | "staff";

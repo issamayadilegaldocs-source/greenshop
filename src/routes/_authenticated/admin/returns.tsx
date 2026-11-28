@@ -31,10 +31,7 @@ import { RETURN_STATUS_LABELS, type ReturnStatus } from "@/lib/orders";
 
 export const Route = createFileRoute("/_authenticated/admin/returns")({
   head: () => ({
-    meta: [
-      { title: "Retours — Maison Noura" },
-      { name: "robots", content: "noindex" },
-    ],
+    meta: [{ title: "Retours — Maison Noura" }, { name: "robots", content: "noindex" }],
   }),
   component: AdminReturnsPage,
 });
@@ -107,7 +104,8 @@ function AdminReturnsPage() {
 
   const filtered = (list.data ?? []).filter((r) => {
     if (!debounced) return true;
-    const hay = `${r.reference} ${r.orders?.reference ?? ""} ${r.orders?.customer_name ?? ""} ${r.reason}`.toLowerCase();
+    const hay =
+      `${r.reference} ${r.orders?.reference ?? ""} ${r.orders?.customer_name ?? ""} ${r.reason}`.toLowerCase();
     return hay.includes(debounced.toLowerCase());
   });
 
@@ -306,9 +304,7 @@ function AdminReturnsPage() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>
-              {target
-                ? tr(RETURN_STATUS_LABELS[target][0], RETURN_STATUS_LABELS[target][1])
-                : ""}
+              {target ? tr(RETURN_STATUS_LABELS[target][0], RETURN_STATUS_LABELS[target][1]) : ""}
             </DialogTitle>
           </DialogHeader>
           <div className="space-y-1.5">
@@ -358,7 +354,9 @@ function AdminReturnsPage() {
                         {tr("Remettre en stock", "إعادة للمخزون")}
                       </SelectItem>
                       <SelectItem value="damaged">{tr("Endommagé", "تالف")}</SelectItem>
-                      <SelectItem value="unsellable">{tr("Invendable", "غير قابل للبيع")}</SelectItem>
+                      <SelectItem value="unsellable">
+                        {tr("Invendable", "غير قابل للبيع")}
+                      </SelectItem>
                     </SelectContent>
                   </Select>
                 </div>

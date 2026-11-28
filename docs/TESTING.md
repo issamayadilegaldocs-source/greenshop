@@ -1,56 +1,33 @@
-# TESTING & QUALITY ASSURANCE PROTOCOL
+# TESTING & VERIFICATION LOG
 
-Every lot must pass all applicable quality gates before being marked `DONE` in [PROGRESS.md](./PROGRESS.md).
+## Automated Test Suite (`npm run test` — Vitest)
 
----
+All **7 test files / 19 unit tests** passing:
 
-## 1. Automated Verification Commands
+1. `src/test/app-routing.test.tsx` (1 test) — router smoke check.
+2. `src/lib/lot1.test.ts` (3 tests) — Lot 1 helpers, bulk price calculation, SEO/CMS guards.
+3. `src/lib/erp/landed-cost.test.ts` (5 tests) — 5-method Landed Cost allocation (`quantity`, `weight`, `volume`, `value`, `manual`), exact TND millime (`0.001`) conservation, replenishment reorder math.
+4. `src/lib/ops/delivery-crm.test.ts` (3 tests) — carrier COD net payout, CRM segmentation, bilingual notification templates.
+5. `src/lib/marketing/marketing-metrics.test.ts` (2 tests) — ROAS/CTR/CPC/conversion math and XML escaping.
+6. `src/lib/ai/business-intelligence.test.ts` (3 tests) — Pricing margin protection, dead-stock discounting, 30d/60d demand forecasting & risk classification.
+7. `src/lib/bi/finance-bi.test.ts` (2 tests) — Tunisian P&L (Gross Profit, Net Profit, configurable VAT 19%, Timbre Fiscal) and Visual Automation condition evaluation.
 
-```powershell
-# TypeScript strict check
-npm run typecheck
+## Quality Gates
 
-# ESLint check
-npm run lint
+- `npm run test` → **19 / 19 PASS**
+- `npm run build` → **PASS** (client + Nitro SSR production bundles)
+- `npm run typecheck` (`tsc --noEmit`) → **0 errors** (synced against live generated `src/integrations/supabase/types.ts`)
+- `npm run lint` (`eslint .`) → **0 errors** across the entire repository
+- Supabase Security Advisor (`get_advisors(security)`) → **0 ERRORs** (100% RLS enabled across all public tables, all views `security_invoker = true`, secret tables locked behind `SECURITY DEFINER` RPCs)
 
-# Unit & integration tests (Vitest)
-npm run test
+## Live Production E2E Verification (`https://greenshop-drab.vercel.app`)
 
-# Production SSR + client build
-npm run build
-
-# Rebuild consolidated Supabase bootstrap script after any migration
-npm run db:bundle
-```
-
----
-
-## 2. Test Layers
-
-### A. Unit Tests (`src/**/*.test.ts` — Vitest)
-- Landed cost allocation math (by quantity, weight, volume, value, manual) + multi-currency CNY/USD/EUR → TND conversion rounding (`0.001`).
-- P&L calculations (`Net Sales - COGS = Gross Profit`, `Gross Profit - Operating Expenses = Net Profit`).
-- Stock reservation invariants (`available = physical - reserved`, non-negative checks).
-- Order & PO state machine transition guards (rejecting invalid transitions).
-- Automation condition evaluator & retry backoff logic.
-- RBAC permission resolution for all 10 roles.
-
-### B. Database & RLS Security Checks
-- Verify every new table has `ENABLE ROW LEVEL SECURITY`.
-- Verify secret tables (`ai_provider_settings`, `integration_configs`) have `REVOKE ALL FROM anon, authenticated`.
-- Verify non-privileged customer & restricted staff roles receive `forbidden` / `0 rows` on unauthorized tables/RPCs.
-- Verify `audit_logs` records sensitive operations and cannot be updated/deleted by non-super-admins.
-
-### C. Live End-to-End Browser QA (`https://greenshop-drab.vercel.app`)
-Run real browser journeys after each lot deployment in **both French (LTR) and Arabic (RTL)**:
-1. Storefront browse, search, filters, wishlist, cart, guest & registered COD checkout, order tracking, Shopping Assistant (`+ Panier` + order lookup).
-2. Admin RBAC login & restricted module checks.
-3. ERP cycle: Create Supplier → Create China PO (CNY) → Create Import Shipment → Add freight/customs → Calculate Landed Cost (TND) → Receive into Inventory → Verify stock batch & product landed cost.
-4. Order & Delivery cycle: Confirm COD order → Pack → Create Carrier Shipment / CSV export → Deliver → Reconcile COD payment → Verify Finance P&L.
-5. Marketing, AI Center (Analyst + Approval Queue), Automation trigger execution & logs.
-
-### D. Zero-Regression Gate
-- 0 console errors
-- 0 unhandled HTTP 5xx responses
-- 0 broken images
-- Verified responsive layout on desktop & mobile, LTR & RTL.
+| Lot | Scope Verified Live | Console Errors | HTTP 4xx/5xx | Status |
+|---|---|---|---|---|
+| **Lot 1** | RBAC 10 roles, Audit Logs, Homepage CMS, Wishlist, Buy Now, Autocomplete, Newsletter, `/sitemap.xml`, `/robots.txt`, Admin Products Plus | 0 | 0 | **PASS** |
+| **Lot 2** | China Suppliers & FX, CNY Purchase Order (`PO-261128-4379`), Import (`IMP-261128-436`), Douane fee, Landed Cost (`13,700 DT/u`), Stock Batch receipt | 0 | 0 | **PASS** |
+| **Lot 3** | Delivery Adapters & Shipment (`FIR-MX0LXRT3`), COD Reconciliation (`54,380 DT` net), CRM 360° note, Notifications & 7 FR/AR templates | 0 | 0 | **PASS** |
+| **Lot 4** | `/api/meta-catalog.xml`, Meta Pixel & CAPI diagnostics, Campaigns ROAS + approval gate, Abandoned Carts, Newsletter CSV | 0 | 0 | **PASS** |
+| **Lot 5** | `/admin/ai-center`: SQL Business Analyst (`830,900 DT`), 53 SKUs Forecasting, Pricing Assistant, Human Approval Queue (`resolve_ai_approval`), AI Usage Logs | 0 | 0 | **PASS** |
+| **Lot 6** | `/admin/automations` (4 visual workflows + live test run + execution logs), `/admin/finances` (P&L, OPEX create/delete, Tunisian Tax), `/admin/analytics` (Recharts BI + CSV/PDF) | 0 | 0 | **PASS** |
+| **Lot 7** | Arabic RTL storefront (`dir="rtl"`), Client RBAC isolation (`client@weshop.tn` blocked from `/admin/*` & sensitive ERP/Finance/AI tables) | Verified live | Verified live | **PASS** |

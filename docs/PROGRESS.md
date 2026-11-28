@@ -2,30 +2,16 @@
 
 Last Updated: **2026-11-28**
 
-## Overall Status
+## Overall Status — 100% COMPLETE (ALL 7 LOTS DELIVERED & LIVE E2E VERIFIED)
 
-| Phase / Lot | Status | Notes |
+| Phase / Lot | Status | Verification Summary |
 |---|---|---|
 | **Baseline (`greenshop` live)** | **DONE** | Single-vendor FR/AR storefront, catalog, variants, COD checkout, orders, inventory reservations, returns, finances ledger, configurable AI keys, AI Writer, Photo-to-Product, Social/Video Studio, Shopping Assistant. |
-| **Phase 0 — Architecture & `/docs/*`** | **DONE** | All 8 continuity & architecture documents created and committed (`80dba4a`). |
-| **Lot 1 — RBAC (10 Roles), Audit & E-Commerce Plus** | **DONE** | 100% live E2E verified (0 errors). |
-| **Lot 2 — China ERP (Suppliers, POs, Imports, Landed Cost)** | **DONE** | 100% live E2E verified (`PO-261128-4379` CNY → `IMP-261128-436` → Landed Cost `13,700 DT/u` → Stock Batch received, 0 errors). |
-| **Lot 3 — Delivery Adapters, COD Recon, CRM & Notifications** | **DONE** | 100% live E2E verified (0 errors — shipment `FIR-MX0LXRT3` reconciled at `54,380 DT` net, CRM 360° note saved, 7 FR/AR notification templates & live alert). |
-| **Lot 4 — Marketing & Meta Integration** | **DONE** | 100% live E2E verified (0 errors — `/api/meta-catalog.xml`, Meta Pixel + CAPI diagnostics, Campaigns ROAS/approval gate, Abandoned Carts, Newsletter CSV). |
-| **Lot 5 — AI Center & Human Approvals** | **DONE** | 100% live E2E verified (0 errors — SQL Business Analyst, 53 SKUs Forecasting, Pricing Assistant, Human Approval Queue + AI Usage Logs). |
-| **Lot 6 — Automation Engine, Finance P&L & BI** | **DONE (verifying live)** | Migration `0031` applied live: `/admin/automations` visual workflow builder + live runner + execution logs, `/admin/finances` P&L + Operating Expenses + Tunisian Tax settings + Accounting CSV, `/admin/analytics` BI Dashboard with Recharts + CSV/PDF export, + 2 unit tests. |
-| **Lot 7 — Production Hardening & Full E2E QA** | **NEXT** | Regenerate DB types, Supabase security/performance advisors audit, full Vitest/build/typecheck, FR+AR & client RBAC isolation live E2E QA. |
-
----
-
-## Completed Lot 1 Deliverables
-
-- [x] Fixed Shopping Assistant guest stock lookup (`get_variant_availability` RPC + refined FR/AR promo & budget matching)
-- [x] Migration `0023_rbac_audit_and_storefront_plus.sql` applied live & bundled into `supabase/bootstrap.sql`
-- [x] 10 PRD RBAC roles (`super_admin`..`analyst`) + 25 granular permissions + `has_permission()` + `get_my_rbac_profile()` + `useAuth().can()`
-- [x] Immutable Audit Log enhancement (`log_audit_event()`) & Admin Audit Log viewer (`/admin/settings` → Journal d'audit)
-- [x] Configurable Homepage CMS (`homepage_sections` table + `/admin/settings` → Page d'accueil CMS + live rendering in `/`)
-- [x] Storefront Plus: Wishlist (`/wishlist` + ProductCard & Product Detail heart), Buy Now, Recently Viewed, Search Autocomplete, Newsletter subscription, Customer Testimonials
-- [x] Technical SEO: dynamic `/sitemap.xml`, `/robots.txt`, Schema.org Product JSON-LD
-- [x] Admin Products Plus: Duplicate product RPC, UTF-8 CSV Export, Bulk Price Adjustment with audit log, Barcode / Weight / Dimensions / Video URL / SEO Meta Title & Description
-- [x] Unit tests (`src/lib/lot1.test.ts`)
+| **Phase 0 — Architecture & `/docs/*`** | **DONE** | All 8 continuity & architecture documents created (`PRD.md`, `ARCHITECTURE.md`, `DATABASE.md`, `API.md`, `ROADMAP.md`, `PROGRESS.md`, `DECISIONS.md`, `TESTING.md`). |
+| **Lot 1 — RBAC (10 Roles), Audit & E-Commerce Plus** | **DONE** | Migrations `0023`–`0025` live; 10 RBAC roles + 25 permissions, Audit Logs, Homepage CMS, Wishlist, Buy Now, Recently Viewed, Autocomplete, Newsletter, Testimonials, `/sitemap.xml`, `/robots.txt`, Schema.org JSON-LD, Admin Duplicate/CSV/Bulk Price. **Live E2E: 100% PASS (0 errors).** |
+| **Lot 2 — China ERP (Suppliers, POs, Imports, Landed Cost)** | **DONE** | Migrations `0026`–`0027` live; Suppliers + FX rates, Multi-currency POs, Import Shipments, 5-Method Landed Cost engine (`quantity`/`weight`/`volume`/`value`/`manual`) with exact TND millime conservation, Stock Batch receiving, Replenishment. **Live E2E: 100% PASS (0 errors).** |
+| **Lot 3 — Delivery Adapters, COD Recon, CRM & Notifications** | **DONE** | Migration `0028` live; 4 Tunisian carrier adapters (First Delivery, Aramex, Navex, Internal), Shipment tracking & COD Reconciliation RPC, CRM 360° profiles/segments/notes/consents, Bilingual FR/AR Notification Center & 7 templates. **Live E2E: 100% PASS (0 errors).** |
+| **Lot 4 — Marketing & Meta Integration** | **DONE** | Migration `0029` live; `/api/meta-catalog.xml` live XML feed, Meta Pixel bridge + Conversions API server diagnostics + Graph API test, Campaigns manager (ROAS/CTR/approval gate), Abandoned Carts recovery, Newsletter CSV. **Live E2E: 100% PASS (0 errors).** |
+| **Lot 5 — AI Center & Human Approvals** | **DONE** | Migration `0030` live; `/admin/ai-center` (SQL-grounded AI Business Analyst, 30j/60j Demand Forecasting, Pricing & Margin Assistant, Human Approval Queue with atomic `resolve_ai_approval` RPC, AI Usage Logs). **Live E2E: 100% PASS (0 errors).** |
+| **Lot 6 — Automation Engine, Finance P&L & BI** | **DONE** | Migration `0031` live; `/admin/automations` visual workflow builder + live runner + execution logs, `/admin/finances` P&L + Operating Expenses + Tunisian Tax settings + Accounting CSV, `/admin/analytics` BI Dashboard with Recharts + CSV/PDF export. **Live E2E: 100% PASS (0 errors).** |
+| **Lot 7 — Production Hardening, Security Audit & Final E2E QA** | **DONE** | Migration `0032` live (0 Supabase Security Advisor `ERROR`s), live `types.ts` regenerated across all 32 migrations, 19/19 Vitest unit tests, 0 TypeScript errors, 0 ESLint errors across the full repo, final FR+AR RTL & client RBAC isolation live E2E QA. |

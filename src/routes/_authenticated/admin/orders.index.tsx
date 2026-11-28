@@ -17,11 +17,7 @@ import { OrderStatusBadge, PaymentStatusBadge } from "@/components/store/OrderSt
 import { supabase } from "@/integrations/supabase/client";
 import { useI18n } from "@/lib/i18n";
 import { formatDate, formatTND } from "@/lib/format";
-import {
-  ORDER_STATUS_LABELS,
-  type OrderStatus,
-  type PaymentStatus,
-} from "@/lib/orders";
+import { ORDER_STATUS_LABELS, type OrderStatus, type PaymentStatus } from "@/lib/orders";
 
 export const Route = createFileRoute("/_authenticated/admin/orders/")({
   head: () => ({
@@ -182,7 +178,10 @@ function AdminOrdersPage() {
                     </td>
                     <td className="hidden px-4 py-3 md:table-cell">
                       <p className="font-medium">{o.customer_name}</p>
-                      <p className="flex items-center gap-1 text-xs text-muted-foreground" dir="ltr">
+                      <p
+                        className="flex items-center gap-1 text-xs text-muted-foreground"
+                        dir="ltr"
+                      >
                         <Phone className="h-3 w-3" /> {o.phone} · {o.city}
                       </p>
                     </td>
@@ -192,9 +191,7 @@ function AdminOrdersPage() {
                     <td className="hidden px-4 py-3 sm:table-cell">
                       <PaymentStatusBadge status={o.payment_status} />
                     </td>
-                    <td className="px-4 py-3 text-end font-medium">
-                      {formatTND(o.total, locale)}
-                    </td>
+                    <td className="px-4 py-3 text-end font-medium">{formatTND(o.total, locale)}</td>
                     <td className="hidden px-4 py-3 text-muted-foreground lg:table-cell">
                       {formatDate(o.created_at, locale, true)}
                     </td>
@@ -206,10 +203,7 @@ function AdminOrdersPage() {
 
           <div className="mt-4 flex items-center justify-between gap-3">
             <p className="text-xs text-muted-foreground">
-              {tr(
-                `${list.data.total} commande(s)`,
-                `${list.data.total} طلب`,
-              )}
+              {tr(`${list.data.total} commande(s)`, `${list.data.total} طلب`)}
             </p>
             <div className="flex items-center gap-2">
               <Button

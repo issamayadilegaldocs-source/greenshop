@@ -50,7 +50,9 @@ export function OrderTimeline({
       <div className="rounded-xl border bg-muted/40 px-4 py-3 text-sm">
         <OrderStatusBadge status={current} />
         {byStatus.get(current) && (
-          <p className="mt-1 text-muted-foreground">{formatDate(byStatus.get(current), locale, true)}</p>
+          <p className="mt-1 text-muted-foreground">
+            {formatDate(byStatus.get(current), locale, true)}
+          </p>
         )}
       </div>
     );
