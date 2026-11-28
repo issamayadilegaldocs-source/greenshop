@@ -19,6 +19,7 @@ import {
   Ship,
   ShoppingBag,
   Sparkles,
+  Target,
   Truck,
   Users,
   Wallet,
@@ -44,6 +45,7 @@ type NavItem = {
     | "/admin/imports"
     | "/admin/ai-writer"
     | "/admin/social-studio"
+    | "/admin/marketing"
     | "/admin/settings"
     | "/admin/orders"
     | "/admin/delivery"
@@ -81,6 +83,12 @@ const NAV: { group: [string, string]; items: NavItem[] }[] = [
         icon: Sparkles,
         fr: "Rédaction IA",
         ar: "التحرير بالذكاء الاصطناعي",
+      },
+      {
+        to: "/admin/marketing",
+        icon: Target,
+        fr: "Marketing & Meta",
+        ar: "التسويق وMeta",
       },
       {
         to: "/admin/social-studio",

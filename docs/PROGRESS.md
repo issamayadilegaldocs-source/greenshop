@@ -10,9 +10,9 @@ Last Updated: **2026-11-28**
 | **Phase 0 — Architecture & `/docs/*`** | **DONE** | All 8 continuity & architecture documents created and committed (`80dba4a`). |
 | **Lot 1 — RBAC (10 Roles), Audit & E-Commerce Plus** | **DONE** | 100% live E2E verified (0 errors). |
 | **Lot 2 — China ERP (Suppliers, POs, Imports, Landed Cost)** | **DONE** | 100% live E2E verified (`PO-261128-4379` CNY → `IMP-261128-436` → Landed Cost `13,700 DT/u` → Stock Batch received, 0 errors). |
-| **Lot 3 — Delivery Adapters, COD Recon, CRM & Notifications** | **DONE (verifying live)** | Migration `0028` applied live: Tunisian carrier adapters (First Delivery, Aramex, Navex, Internal) + CSV export + COD reconciliation RPC (`/admin/delivery`), CRM 360° with auto-segmentation + timeline + notes + consents (`/admin/customers`), Bilingual FR/AR Notifications & Templates (`/admin/notifications`), + 3 unit tests. |
-| **Lot 4 — Marketing & Meta Integration** | **NEXT** | Migration `0029`, Meta Pixel + CAPI + Catalog XML feed + Ads stats, Campaigns, Abandoned Cart recovery. |
-| **Lot 5 — AI Center & Human Approvals** | Pending | Migration `0027`, AI Center dashboard, AI Business Analyst (real SQL), Demand Forecasting, Pricing Assistant, Approval Queue. |
+| **Lot 3 — Delivery Adapters, COD Recon, CRM & Notifications** | **DONE** | 100% live E2E verified (0 errors — shipment `FIR-MX0LXRT3` reconciled at `54,380 DT` net, CRM 360° note saved, 7 FR/AR notification templates & live alert). |
+| **Lot 4 — Marketing & Meta Integration** | **DONE (verifying live)** | Migration `0029` applied live: `/api/meta-catalog.xml` live XML feed, Meta Pixel bridge + Conversions API server diagnostics + Graph API test, Campaigns manager with ROAS/CTR/approval gate, Abandoned Carts recovery, Newsletter subscribers CSV (`/admin/marketing`), + 2 unit tests. |
+| **Lot 5 — AI Center & Human Approvals** | **NEXT** | Migration `0030`, AI Center dashboard, AI Business Analyst (real SQL), Demand Forecasting, Pricing Assistant, Approval Queue. |
 | **Lot 6 — Automation Engine, Finance P&L & BI** | Pending | Migration `0028`, Visual Automation Builder + logs, Operating Expenses + P&L + Tax, BI Dashboard + Exports. |
 | **Lot 7 — Production Hardening & Full E2E QA** | Pending | Full Vitest suite, RLS security audit, full FR/AR E2E verification, deployment sign-off. |
 

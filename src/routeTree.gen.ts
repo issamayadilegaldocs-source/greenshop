@@ -23,6 +23,7 @@ import { Route as AuthenticatedAdminRouteRouteImport } from './routes/_authentic
 import { Route as AuthenticatedAdminSetupRouteImport } from './routes/_authenticated/admin-setup'
 import { Route as AuthenticatedMyAccountRouteImport } from './routes/_authenticated/my-account'
 import { Route as AuthenticatedMyOrdersRouteImport } from './routes/_authenticated/my-orders'
+import { Route as ApiMetaCatalogDotxmlRouteImport } from './routes/api/meta-catalog[.]xml'
 import { Route as ProductSlugRouteImport } from './routes/product.$slug'
 import { Route as AuthenticatedAdminIndexRouteImport } from './routes/_authenticated/admin/index'
 import { Route as AuthenticatedAdminAiWriterRouteImport } from './routes/_authenticated/admin/ai-writer'
@@ -33,6 +34,7 @@ import { Route as AuthenticatedAdminDeliveryRouteImport } from './routes/_authen
 import { Route as AuthenticatedAdminFinancesRouteImport } from './routes/_authenticated/admin/finances'
 import { Route as AuthenticatedAdminImportsRouteImport } from './routes/_authenticated/admin/imports'
 import { Route as AuthenticatedAdminInventoryRouteImport } from './routes/_authenticated/admin/inventory'
+import { Route as AuthenticatedAdminMarketingRouteImport } from './routes/_authenticated/admin/marketing'
 import { Route as AuthenticatedAdminNotificationsRouteImport } from './routes/_authenticated/admin/notifications'
 import { Route as AuthenticatedAdminPurchasesRouteImport } from './routes/_authenticated/admin/purchases'
 import { Route as AuthenticatedAdminReturnsRouteImport } from './routes/_authenticated/admin/returns'
@@ -114,6 +116,11 @@ const AuthenticatedMyOrdersRoute = AuthenticatedMyOrdersRouteImport.update({
   path: '/my-orders',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const ApiMetaCatalogDotxmlRoute = ApiMetaCatalogDotxmlRouteImport.update({
+  id: '/api/meta-catalog.xml',
+  path: '/api/meta-catalog.xml',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ProductSlugRoute = ProductSlugRouteImport.update({
   id: '/product/$slug',
   path: '/product/$slug',
@@ -170,6 +177,12 @@ const AuthenticatedAdminInventoryRoute =
   AuthenticatedAdminInventoryRouteImport.update({
     id: '/inventory',
     path: '/inventory',
+    getParentRoute: () => AuthenticatedAdminRouteRoute,
+  } as any)
+const AuthenticatedAdminMarketingRoute =
+  AuthenticatedAdminMarketingRouteImport.update({
+    id: '/marketing',
+    path: '/marketing',
     getParentRoute: () => AuthenticatedAdminRouteRoute,
   } as any)
 const AuthenticatedAdminNotificationsRoute =
@@ -253,6 +266,7 @@ export interface FileRoutesByFullPath {
   '/admin-setup': typeof AuthenticatedAdminSetupRoute
   '/my-account': typeof AuthenticatedMyAccountRoute
   '/my-orders': typeof AuthenticatedMyOrdersRoute
+  '/api/meta-catalog.xml': typeof ApiMetaCatalogDotxmlRoute
   '/product/$slug': typeof ProductSlugRoute
   '/admin/ai-writer': typeof AuthenticatedAdminAiWriterRoute
   '/admin/categories': typeof AuthenticatedAdminCategoriesRoute
@@ -262,6 +276,7 @@ export interface FileRoutesByFullPath {
   '/admin/finances': typeof AuthenticatedAdminFinancesRoute
   '/admin/imports': typeof AuthenticatedAdminImportsRoute
   '/admin/inventory': typeof AuthenticatedAdminInventoryRoute
+  '/admin/marketing': typeof AuthenticatedAdminMarketingRoute
   '/admin/notifications': typeof AuthenticatedAdminNotificationsRoute
   '/admin/purchases': typeof AuthenticatedAdminPurchasesRoute
   '/admin/returns': typeof AuthenticatedAdminReturnsRoute
@@ -288,6 +303,7 @@ export interface FileRoutesByTo {
   '/admin-setup': typeof AuthenticatedAdminSetupRoute
   '/my-account': typeof AuthenticatedMyAccountRoute
   '/my-orders': typeof AuthenticatedMyOrdersRoute
+  '/api/meta-catalog.xml': typeof ApiMetaCatalogDotxmlRoute
   '/product/$slug': typeof ProductSlugRoute
   '/admin/ai-writer': typeof AuthenticatedAdminAiWriterRoute
   '/admin/categories': typeof AuthenticatedAdminCategoriesRoute
@@ -297,6 +313,7 @@ export interface FileRoutesByTo {
   '/admin/finances': typeof AuthenticatedAdminFinancesRoute
   '/admin/imports': typeof AuthenticatedAdminImportsRoute
   '/admin/inventory': typeof AuthenticatedAdminInventoryRoute
+  '/admin/marketing': typeof AuthenticatedAdminMarketingRoute
   '/admin/notifications': typeof AuthenticatedAdminNotificationsRoute
   '/admin/purchases': typeof AuthenticatedAdminPurchasesRoute
   '/admin/returns': typeof AuthenticatedAdminReturnsRoute
@@ -326,6 +343,7 @@ export interface FileRoutesById {
   '/_authenticated/admin-setup': typeof AuthenticatedAdminSetupRoute
   '/_authenticated/my-account': typeof AuthenticatedMyAccountRoute
   '/_authenticated/my-orders': typeof AuthenticatedMyOrdersRoute
+  '/api/meta-catalog.xml': typeof ApiMetaCatalogDotxmlRoute
   '/product/$slug': typeof ProductSlugRoute
   '/_authenticated/admin/ai-writer': typeof AuthenticatedAdminAiWriterRoute
   '/_authenticated/admin/categories': typeof AuthenticatedAdminCategoriesRoute
@@ -335,6 +353,7 @@ export interface FileRoutesById {
   '/_authenticated/admin/finances': typeof AuthenticatedAdminFinancesRoute
   '/_authenticated/admin/imports': typeof AuthenticatedAdminImportsRoute
   '/_authenticated/admin/inventory': typeof AuthenticatedAdminInventoryRoute
+  '/_authenticated/admin/marketing': typeof AuthenticatedAdminMarketingRoute
   '/_authenticated/admin/notifications': typeof AuthenticatedAdminNotificationsRoute
   '/_authenticated/admin/purchases': typeof AuthenticatedAdminPurchasesRoute
   '/_authenticated/admin/returns': typeof AuthenticatedAdminReturnsRoute
@@ -364,6 +383,7 @@ export interface FileRouteTypes {
     | '/admin-setup'
     | '/my-account'
     | '/my-orders'
+    | '/api/meta-catalog.xml'
     | '/product/$slug'
     | '/admin/ai-writer'
     | '/admin/categories'
@@ -373,6 +393,7 @@ export interface FileRouteTypes {
     | '/admin/finances'
     | '/admin/imports'
     | '/admin/inventory'
+    | '/admin/marketing'
     | '/admin/notifications'
     | '/admin/purchases'
     | '/admin/returns'
@@ -399,6 +420,7 @@ export interface FileRouteTypes {
     | '/admin-setup'
     | '/my-account'
     | '/my-orders'
+    | '/api/meta-catalog.xml'
     | '/product/$slug'
     | '/admin/ai-writer'
     | '/admin/categories'
@@ -408,6 +430,7 @@ export interface FileRouteTypes {
     | '/admin/finances'
     | '/admin/imports'
     | '/admin/inventory'
+    | '/admin/marketing'
     | '/admin/notifications'
     | '/admin/purchases'
     | '/admin/returns'
@@ -436,6 +459,7 @@ export interface FileRouteTypes {
     | '/_authenticated/admin-setup'
     | '/_authenticated/my-account'
     | '/_authenticated/my-orders'
+    | '/api/meta-catalog.xml'
     | '/product/$slug'
     | '/_authenticated/admin/ai-writer'
     | '/_authenticated/admin/categories'
@@ -445,6 +469,7 @@ export interface FileRouteTypes {
     | '/_authenticated/admin/finances'
     | '/_authenticated/admin/imports'
     | '/_authenticated/admin/inventory'
+    | '/_authenticated/admin/marketing'
     | '/_authenticated/admin/notifications'
     | '/_authenticated/admin/purchases'
     | '/_authenticated/admin/returns'
@@ -470,6 +495,7 @@ export interface RootRouteChildren {
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   TrackOrderRoute: typeof TrackOrderRoute
   WishlistRoute: typeof WishlistRoute
+  ApiMetaCatalogDotxmlRoute: typeof ApiMetaCatalogDotxmlRoute
   ProductSlugRoute: typeof ProductSlugRoute
 }
 
@@ -573,6 +599,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedMyOrdersRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/api/meta-catalog.xml': {
+      id: '/api/meta-catalog.xml'
+      path: '/api/meta-catalog.xml'
+      fullPath: '/api/meta-catalog.xml'
+      preLoaderRoute: typeof ApiMetaCatalogDotxmlRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/product/$slug': {
       id: '/product/$slug'
       path: '/product/$slug'
@@ -641,6 +674,13 @@ declare module '@tanstack/react-router' {
       path: '/inventory'
       fullPath: '/admin/inventory'
       preLoaderRoute: typeof AuthenticatedAdminInventoryRouteImport
+      parentRoute: typeof AuthenticatedAdminRouteRoute
+    }
+    '/_authenticated/admin/marketing': {
+      id: '/_authenticated/admin/marketing'
+      path: '/marketing'
+      fullPath: '/admin/marketing'
+      preLoaderRoute: typeof AuthenticatedAdminMarketingRouteImport
       parentRoute: typeof AuthenticatedAdminRouteRoute
     }
     '/_authenticated/admin/notifications': {
@@ -732,6 +772,7 @@ interface AuthenticatedAdminRouteRouteChildren {
   AuthenticatedAdminFinancesRoute: typeof AuthenticatedAdminFinancesRoute
   AuthenticatedAdminImportsRoute: typeof AuthenticatedAdminImportsRoute
   AuthenticatedAdminInventoryRoute: typeof AuthenticatedAdminInventoryRoute
+  AuthenticatedAdminMarketingRoute: typeof AuthenticatedAdminMarketingRoute
   AuthenticatedAdminNotificationsRoute: typeof AuthenticatedAdminNotificationsRoute
   AuthenticatedAdminPurchasesRoute: typeof AuthenticatedAdminPurchasesRoute
   AuthenticatedAdminReturnsRoute: typeof AuthenticatedAdminReturnsRoute
@@ -756,6 +797,7 @@ const AuthenticatedAdminRouteRouteChildren: AuthenticatedAdminRouteRouteChildren
     AuthenticatedAdminFinancesRoute: AuthenticatedAdminFinancesRoute,
     AuthenticatedAdminImportsRoute: AuthenticatedAdminImportsRoute,
     AuthenticatedAdminInventoryRoute: AuthenticatedAdminInventoryRoute,
+    AuthenticatedAdminMarketingRoute: AuthenticatedAdminMarketingRoute,
     AuthenticatedAdminNotificationsRoute: AuthenticatedAdminNotificationsRoute,
     AuthenticatedAdminPurchasesRoute: AuthenticatedAdminPurchasesRoute,
     AuthenticatedAdminReturnsRoute: AuthenticatedAdminReturnsRoute,
@@ -804,6 +846,7 @@ const rootRouteChildren: RootRouteChildren = {
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   TrackOrderRoute: TrackOrderRoute,
   WishlistRoute: WishlistRoute,
+  ApiMetaCatalogDotxmlRoute: ApiMetaCatalogDotxmlRoute,
   ProductSlugRoute: ProductSlugRoute,
 }
 export const routeTree = rootRouteImport

@@ -1,0 +1,780 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
+import {
+  CheckCircle2,
+  Copy,
+  Download,
+  ExternalLink,
+  Loader2,
+  Mail,
+  Megaphone,
+  Plus,
+  Send,
+  ShoppingCart,
+  Target,
+  Zap,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { EmptyState, ErrorState, PageHeader } from "@/components/admin/AdminShell";
+import { useI18n } from "@/lib/i18n";
+import { dbErrorMessage, formatDate, formatTND } from "@/lib/format";
+import { computeCampaignKpis } from "@/lib/marketing/marketing-metrics";
+import {
+  getMetaAdminStatus,
+  saveMetaAdminSettings,
+  sendMetaCapiTestEvent,
+  testMetaGraphConnection,
+} from "@/lib/marketing/meta.functions";
+import {
+  createMarketingCampaign,
+  fetchAbandonedCarts,
+  fetchMarketingCampaigns,
+  fetchMetaEventsLog,
+  fetchNewsletterSubscribers,
+  markCartRecovered,
+  markCartReminded,
+  updateCampaignMetricsOrStatus,
+  type MarketingCampaignRow,
+} from "@/lib/marketing/marketing-api";
+
+export const Route = createFileRoute("/_authenticated/admin/marketing")({
+  head: () => ({
+    meta: [
+      { title: "Marketing & Meta Business — Maison Noura" },
+      { name: "robots", content: "noindex" },
+    ],
+  }),
+  component: MarketingCenterPage,
+});
+
+function MarketingCenterPage() {
+  const { tr, locale } = useI18n();
+  const qc = useQueryClient();
+
+  const [campOpen, setCampOpen] = useState(false);
+  const [campForm, setCampForm] = useState({
+    name: "",
+    campaign_type: "promo" as MarketingCampaignRow["campaign_type"],
+    channel: "meta_ads" as MarketingCampaignRow["channel"],
+    target_segment: "all",
+    budget_tnd: "200",
+    starts_at: new Date().toISOString().slice(0, 10),
+    ends_at: "",
+    notes: "",
+  });
+
+  // Meta settings state
+  const [metaForm, setMetaForm] = useState({
+    pixelId: "",
+    adAccountId: "",
+    catalogId: "",
+    capiAccessToken: "",
+    testEventCode: "",
+    pixelEnabled: false,
+    capiEnabled: false,
+  });
+
+  const campaignsQ = useQuery({ queryKey: ["mkt", "campaigns"], queryFn: fetchMarketingCampaigns });
+  const metaQ = useQuery({ queryKey: ["mkt", "meta-status"], queryFn: () => getMetaAdminStatus() });
+  const eventsQ = useQuery({ queryKey: ["mkt", "meta-events"], queryFn: fetchMetaEventsLog });
+  const cartsQ = useQuery({ queryKey: ["mkt", "abandoned-carts"], queryFn: fetchAbandonedCarts });
+  const newsQ = useQuery({ queryKey: ["mkt", "newsletter"], queryFn: fetchNewsletterSubscribers });
+
+  useEffect(() => {
+    if (!metaQ.data) return;
+    setMetaForm({
+      pixelId: metaQ.data.pixelId,
+      adAccountId: metaQ.data.adAccountId,
+      catalogId: metaQ.data.catalogId,
+      capiAccessToken: "",
+      testEventCode: metaQ.data.testEventCode,
+      pixelEnabled: metaQ.data.pixelEnabled,
+      capiEnabled: metaQ.data.capiEnabled,
+    });
+  }, [metaQ.data]);
+
+  const createCampMut = useMutation({
+    mutationFn: () =>
+      createMarketingCampaign({
+        name: campForm.name,
+        campaign_type: campForm.campaign_type,
+        channel: campForm.channel,
+        target_segment: campForm.target_segment,
+        budget_tnd: Number(campForm.budget_tnd || 0),
+        starts_at: campForm.starts_at || null,
+        ends_at: campForm.ends_at || null,
+        notes: campForm.notes,
+      }),
+    onSuccess: () => {
+      setCampOpen(false);
+      setCampForm({ ...campForm, name: "", notes: "" });
+      toast.success(
+        tr(
+          "Campagne créée en attente d'approbation humaine",
+          "تم إنشاء الحملة في انتظار الاعتماد البشري",
+        ),
+      );
+      qc.invalidateQueries({ queryKey: ["mkt", "campaigns"] });
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
+  });
+
+  const statusMut = useMutation({
+    mutationFn: ({ id, status }: { id: string; status: MarketingCampaignRow["status"] }) =>
+      updateCampaignMetricsOrStatus(id, { status }),
+    onSuccess: () => {
+      toast.success(tr("Statut de campagne mis à jour", "تم تحديث حالة الحملة"));
+      qc.invalidateQueries({ queryKey: ["mkt", "campaigns"] });
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
+  });
+
+  const saveMetaMut = useMutation({
+    mutationFn: () =>
+      saveMetaAdminSettings({
+        data: {
+          pixelId: metaForm.pixelId,
+          adAccountId: metaForm.adAccountId,
+          catalogId: metaForm.catalogId,
+          ...(metaForm.capiAccessToken.trim()
+            ? { capiAccessToken: metaForm.capiAccessToken.trim() }
+            : {}),
+          testEventCode: metaForm.testEventCode,
+          pixelEnabled: metaForm.pixelEnabled,
+          capiEnabled: metaForm.capiEnabled,
+        },
+      }),
+    onSuccess: () => {
+      setMetaForm((f) => ({ ...f, capiAccessToken: "" }));
+      toast.success(tr("Configuration Meta Business enregistrée", "تم حفظ إعدادات Meta Business"));
+      qc.invalidateQueries({ queryKey: ["mkt", "meta-status"] });
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
+  });
+
+  const testMetaMut = useMutation({
+    mutationFn: () => testMetaGraphConnection(),
+    onSuccess: (res) => {
+      qc.invalidateQueries({ queryKey: ["mkt", "meta-status"] });
+      if (res.ok)
+        toast.success(
+          tr(`Connecté à Meta (${res.accountName})`, `متصل بـ Meta (${res.accountName})`),
+        );
+      else toast.error(res.error);
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
+  });
+
+  const testCapiMut = useMutation({
+    mutationFn: () => sendMetaCapiTestEvent({ data: { eventName: "ViewContent", valueTnd: 129 } }),
+    onSuccess: (res) => {
+      qc.invalidateQueries({ queryKey: ["mkt", "meta-events"] });
+      if (res.ok) toast.success(res.message);
+      else toast.info(res.message);
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
+  });
+
+  const remindMut = useMutation({
+    mutationFn: ({ id, count }: { id: string; count: number }) => markCartReminded(id, count),
+    onSuccess: () => {
+      toast.success(tr("Relance panier enregistrée", "تم تسجيل التذكير بالسلة"));
+      qc.invalidateQueries({ queryKey: ["mkt", "abandoned-carts"] });
+    },
+  });
+
+  const recoverMut = useMutation({
+    mutationFn: markCartRecovered,
+    onSuccess: () => {
+      toast.success(tr("Panier marqué comme récupéré", "تم تعليم السلة كمسترجعة"));
+      qc.invalidateQueries({ queryKey: ["mkt", "abandoned-carts"] });
+    },
+  });
+
+  const catalogFeedUrl =
+    typeof window !== "undefined"
+      ? `${window.location.origin}/api/meta-catalog.xml`
+      : "https://greenshop-drab.vercel.app/api/meta-catalog.xml";
+
+  function exportNewsletterCsv() {
+    const subs = newsQ.data ?? [];
+    if (!subs.length) return;
+    const csv =
+      "\uFEFFEmail,Locale,Date\n" +
+      subs.map((s) => `"${s.email}","${s.locale}","${s.subscribed_at}"`).join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `newsletter-maison-noura-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        icon={Target}
+        title={tr("Marketing Center & Meta Business", "مركز التسويق وMeta Business")}
+        description={tr(
+          "Campagnes publicitaires, Meta Pixel & Conversions API, flux Catalogue XML, paniers abandonnés et newsletter.",
+          "الحملات الإعلانية، Meta Pixel وCAPI، كتالوج XML، السلات المتروكة والنشرة البريدية.",
+        )}
+        actions={
+          <Button onClick={() => setCampOpen(true)}>
+            <Plus /> {tr("Nouvelle campagne", "حملة جديدة")}
+          </Button>
+        }
+      />
+
+      <Tabs defaultValue="campaigns" className="space-y-6">
+        <TabsList className="flex h-auto flex-wrap justify-start gap-1">
+          <TabsTrigger value="campaigns">
+            {tr("Campagnes", "الحملات")} ({campaignsQ.data?.length ?? 0})
+          </TabsTrigger>
+          <TabsTrigger value="meta">
+            {tr("Meta Pixel, CAPI & Catalogue", "Meta وكتالوج XML")}
+          </TabsTrigger>
+          <TabsTrigger value="carts">
+            {tr("Paniers abandonnés", "السلات المتروكة")} ({cartsQ.data?.length ?? 0})
+          </TabsTrigger>
+          <TabsTrigger value="newsletter">
+            {tr("Newsletter", "النشرة البريدية")} ({newsQ.data?.length ?? 0})
+          </TabsTrigger>
+        </TabsList>
+
+        {/* Tab 1: Marketing Campaigns */}
+        <TabsContent value="campaigns">
+          {campaignsQ.error ? (
+            <ErrorState error={campaignsQ.error} onRetry={() => campaignsQ.refetch()} />
+          ) : campaignsQ.isLoading ? (
+            <Skeleton className="h-72 rounded-2xl" />
+          ) : !(campaignsQ.data ?? []).length ? (
+            <EmptyState
+              icon={Megaphone}
+              title={tr("Aucune campagne marketing", "لا توجد حملات تسويقية بعد")}
+              description={tr(
+                "Planifiez une campagne Meta Ads, WhatsApp ou Promo Flash — toute activation de budget nécessite une approbation humaine.",
+                "أنشئ حملة إعلانية مع متابعة العائد ROAS والموافقة البشرية على الميزانية.",
+              )}
+              action={
+                <Button onClick={() => setCampOpen(true)}>
+                  <Plus /> {tr("Créer une campagne", "إنشاء حملة")}
+                </Button>
+              }
+            />
+          ) : (
+            <div className="overflow-hidden rounded-2xl border bg-card shadow-card">
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead className="border-b bg-muted/40 text-xs uppercase text-muted-foreground">
+                    <tr>
+                      <th className="px-4 py-3 text-start">{tr("Campagne", "الحملة")}</th>
+                      <th className="px-4 py-3 text-end">{tr("Budget / Dépensé", "الميزانية")}</th>
+                      <th className="px-4 py-3 text-end">ROAS / CTR</th>
+                      <th className="px-4 py-3 text-start">{tr("Statut", "الحالة")}</th>
+                      <th className="px-4 py-3" />
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y">
+                    {(campaignsQ.data ?? []).map((c) => {
+                      const kpi = computeCampaignKpis({
+                        spendTnd: Number(c.spend_tnd),
+                        revenueTnd: Number(c.revenue_tnd),
+                        impressions: c.impressions,
+                        clicks: c.clicks,
+                        conversions: c.conversions,
+                      });
+                      return (
+                        <tr key={c.id}>
+                          <td className="px-4 py-3">
+                            <p className="font-semibold">{c.name}</p>
+                            <p className="text-xs text-muted-foreground">
+                              {c.channel.toUpperCase()} · {c.campaign_type} ·{" "}
+                              {tr("Segment:", "الفئة:")} {c.target_segment || "all"}
+                            </p>
+                          </td>
+                          <td className="px-4 py-3 text-end tabular-nums">
+                            <p className="font-medium">{formatTND(Number(c.budget_tnd), locale)}</p>
+                            <p className="text-xs text-muted-foreground">
+                              {tr("Dépensé:", "المصروف:")} {formatTND(Number(c.spend_tnd), locale)}
+                            </p>
+                          </td>
+                          <td className="px-4 py-3 text-end text-xs tabular-nums">
+                            <p className="font-semibold text-primary">ROAS {kpi.roas}x</p>
+                            <p className="text-muted-foreground">CTR {kpi.ctrPct}%</p>
+                          </td>
+                          <td className="px-4 py-3">
+                            <Badge variant={c.status === "active" ? "default" : "secondary"}>
+                              {c.status}
+                            </Badge>
+                          </td>
+                          <td className="px-4 py-3 text-end">
+                            <div className="flex justify-end gap-1">
+                              {c.status !== "active" && (
+                                <Button
+                                  size="sm"
+                                  onClick={() => statusMut.mutate({ id: c.id, status: "active" })}
+                                >
+                                  <CheckCircle2 className="h-3.5 w-3.5" />
+                                  {tr("Approuver & Activer", "اعتماد وتفعيل")}
+                                </Button>
+                              )}
+                              {c.status === "active" && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => statusMut.mutate({ id: c.id, status: "paused" })}
+                                >
+                                  {tr("Pause", "إيقاف")}
+                                </Button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </TabsContent>
+
+        {/* Tab 2: Meta Business (Pixel, CAPI & XML Catalog) */}
+        <TabsContent value="meta" className="space-y-6">
+          {/* Live XML Feed Card */}
+          <div className="rounded-2xl border border-primary/25 bg-primary-soft/40 p-5 shadow-card">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="font-semibold">
+                  {tr(
+                    "Flux Catalogue Meta Commerce (XML en direct)",
+                    "رابط كتالوج Meta Commerce (XML مباشر)",
+                  )}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {tr(
+                    "Collez cette URL dans Meta Commerce Manager → Sources de données pour synchroniser automatiquement vos produits, prix TND, promos et stock réel.",
+                    "الصق هذا الرابط في Meta Commerce Manager لمزامنة منتجاتك وأسعارك ومخزونك تلقائياً.",
+                  )}
+                </p>
+              </div>
+              <div className="flex gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    navigator.clipboard.writeText(catalogFeedUrl);
+                    toast.success(tr("URL du flux copiée", "تم نسخ الرابط"));
+                  }}
+                >
+                  <Copy className="h-3.5 w-3.5" /> {tr("Copier l'URL", "نسخ الرابط")}
+                </Button>
+                <Button asChild size="sm">
+                  <a href="/api/meta-catalog.xml" target="_blank" rel="noreferrer">
+                    <ExternalLink className="h-3.5 w-3.5" /> {tr("Ouvrir XML", "فتح XML")}
+                  </a>
+                </Button>
+              </div>
+            </div>
+            <code className="mt-3 block overflow-x-auto rounded-lg border bg-background px-3 py-2 text-xs">
+              {catalogFeedUrl}
+            </code>
+          </div>
+
+          {/* Meta Credentials Form */}
+          <div className="rounded-2xl border bg-card p-5 shadow-card">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <p className="font-semibold">
+                {tr(
+                  "Connexion Meta Business Suite (Pixel & Conversions API)",
+                  "إعدادات Meta Pixel وConversions API",
+                )}
+              </p>
+              <Badge
+                variant={metaQ.data?.connectionStatus === "connected" ? "default" : "secondary"}
+              >
+                {metaQ.data?.connectionStatus === "connected"
+                  ? tr("Connecté", "متصل")
+                  : metaQ.data?.connectionStatus === "error"
+                    ? tr("Erreur API", "خطأ اتصال")
+                    : tr("Non configuré", "غير مُعدّ")}
+              </Badge>
+            </div>
+
+            <div className="grid gap-4 md:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label>Meta Pixel ID</Label>
+                <Input
+                  dir="ltr"
+                  placeholder="123456789012345"
+                  value={metaForm.pixelId}
+                  onChange={(e) => setMetaForm({ ...metaForm, pixelId: e.target.value })}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Meta Ad Account ID</Label>
+                <Input
+                  dir="ltr"
+                  placeholder="act_123456789"
+                  value={metaForm.adAccountId}
+                  onChange={(e) => setMetaForm({ ...metaForm, adAccountId: e.target.value })}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Meta Catalog ID</Label>
+                <Input
+                  dir="ltr"
+                  placeholder="9876543210"
+                  value={metaForm.catalogId}
+                  onChange={(e) => setMetaForm({ ...metaForm, catalogId: e.target.value })}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Test Event Code (CAPI Diagnostics)</Label>
+                <Input
+                  dir="ltr"
+                  placeholder="TEST12345"
+                  value={metaForm.testEventCode}
+                  onChange={(e) => setMetaForm({ ...metaForm, testEventCode: e.target.value })}
+                />
+              </div>
+              <div className="space-y-1.5 md:col-span-2">
+                <Label>Meta System User Access Token (server-only)</Label>
+                <Input
+                  type="password"
+                  dir="ltr"
+                  autoComplete="new-password"
+                  placeholder={
+                    metaQ.data?.hasAccessToken
+                      ? `${metaQ.data.accessTokenHint} (${tr("enregistré", "محفوظ")})`
+                      : "EAAB..."
+                  }
+                  value={metaForm.capiAccessToken}
+                  onChange={(e) => setMetaForm({ ...metaForm, capiAccessToken: e.target.value })}
+                />
+              </div>
+              <label className="flex items-center justify-between rounded-xl border p-3 text-sm">
+                <span>{tr("Activer Meta Pixel navigateur", "تفعيل Meta Pixel")}</span>
+                <Switch
+                  checked={metaForm.pixelEnabled}
+                  onCheckedChange={(v) => setMetaForm({ ...metaForm, pixelEnabled: v })}
+                />
+              </label>
+              <label className="flex items-center justify-between rounded-xl border p-3 text-sm">
+                <span>{tr("Activer Conversions API serveur (CAPI)", "تفعيل Conversions API")}</span>
+                <Switch
+                  checked={metaForm.capiEnabled}
+                  onCheckedChange={(v) => setMetaForm({ ...metaForm, capiEnabled: v })}
+                />
+              </label>
+            </div>
+
+            {metaQ.data?.lastError && (
+              <p className="mt-3 rounded-lg bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                {metaQ.data.lastError}
+              </p>
+            )}
+
+            <div className="mt-4 flex flex-wrap justify-between gap-2 border-t pt-4">
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={testMetaMut.isPending}
+                  onClick={() => testMetaMut.mutate()}
+                >
+                  <Zap className="h-4 w-4" />
+                  {tr("Tester Meta Graph API", "اختبار اتصال Meta")}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={testCapiMut.isPending}
+                  onClick={() => testCapiMut.mutate()}
+                >
+                  <Send className="h-4 w-4" />
+                  {tr("Émettre événement CAPI test", "اختبار حدث CAPI")}
+                </Button>
+              </div>
+              <Button disabled={saveMetaMut.isPending} onClick={() => saveMetaMut.mutate()}>
+                {saveMetaMut.isPending && <Loader2 className="animate-spin" />}
+                {tr("Enregistrer Meta", "حفظ إعدادات Meta")}
+              </Button>
+            </div>
+          </div>
+
+          {/* CAPI Diagnostics Log */}
+          <div className="overflow-hidden rounded-2xl border bg-card shadow-card">
+            <div className="border-b px-5 py-3 text-sm font-semibold">
+              {tr("Journal des événements Conversions API / Pixel", "سجل أحداث Meta CAPI")}
+            </div>
+            <table className="w-full text-xs">
+              <thead className="border-b bg-muted/40 text-muted-foreground">
+                <tr>
+                  <th className="px-4 py-2 text-start">Date</th>
+                  <th className="px-4 py-2 text-start">Event</th>
+                  <th className="px-4 py-2 text-start">Event ID (Dedup)</th>
+                  <th className="px-4 py-2 text-start">Status</th>
+                  <th className="px-4 py-2 text-start">Info</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {(eventsQ.data ?? []).map((ev) => (
+                  <tr key={ev.id}>
+                    <td className="px-4 py-2 text-muted-foreground">
+                      {formatDate(ev.created_at, locale)}
+                    </td>
+                    <td className="px-4 py-2 font-semibold">{ev.event_name}</td>
+                    <td className="px-4 py-2 font-mono">{ev.event_id}</td>
+                    <td className="px-4 py-2">
+                      <Badge variant={ev.status === "sent" ? "default" : "outline"}>
+                        {ev.status}
+                      </Badge>
+                    </td>
+                    <td className="px-4 py-2 text-muted-foreground">{ev.error_message || "OK"}</td>
+                  </tr>
+                ))}
+                {!(eventsQ.data ?? []).length && (
+                  <tr>
+                    <td colSpan={5} className="px-4 py-8 text-center text-muted-foreground">
+                      {tr("Aucun événement CAPI journalisé.", "لا توجد أحداث مسجلة بعد.")}
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </TabsContent>
+
+        {/* Tab 3: Abandoned Carts */}
+        <TabsContent value="carts">
+          {!(cartsQ.data ?? []).length ? (
+            <EmptyState
+              icon={ShoppingCart}
+              title={tr("Aucun panier abandonné détecté", "لا توجد سلات متروكة حالياً")}
+              description={tr(
+                "Dès qu'un visiteur saisit ses coordonnées au panier sans finaliser sa commande, son panier apparaît ici pour une relance WhatsApp/SMS en 1 clic.",
+                "عندما يترك حريف سلته قبل إتمام الطلب تظهر هنا لإعادة التذكير بضغطة واحدة.",
+              )}
+            />
+          ) : (
+            <div className="overflow-hidden rounded-2xl border bg-card shadow-card">
+              <table className="w-full text-sm">
+                <thead className="border-b bg-muted/40 text-xs text-muted-foreground">
+                  <tr>
+                    <th className="px-4 py-3 text-start">{tr("Client", "الحريف")}</th>
+                    <th className="px-4 py-3 text-end">{tr("Montant", "المبلغ")}</th>
+                    <th className="px-4 py-3 text-start">{tr("Statut", "الحالة")}</th>
+                    <th className="px-4 py-3" />
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  {(cartsQ.data ?? []).map((cart) => (
+                    <tr key={cart.id}>
+                      <td className="px-4 py-3">
+                        <p className="font-medium">
+                          {cart.customer_name || cart.customer_email || "Visiteur"}
+                        </p>
+                        <p className="text-xs text-muted-foreground" dir="ltr">
+                          {cart.customer_phone || "—"} · {formatDate(cart.updated_at, locale)}
+                        </p>
+                      </td>
+                      <td className="px-4 py-3 text-end font-semibold text-primary">
+                        {formatTND(Number(cart.subtotal_tnd), locale)}
+                      </td>
+                      <td className="px-4 py-3">
+                        <Badge variant={cart.status === "recovered" ? "default" : "secondary"}>
+                          {cart.status} ({cart.reminder_count})
+                        </Badge>
+                      </td>
+                      <td className="px-4 py-3 text-end">
+                        <div className="flex justify-end gap-1.5">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() =>
+                              remindMut.mutate({ id: cart.id, count: cart.reminder_count })
+                            }
+                          >
+                            {tr("Relancer", "تذكير")}
+                          </Button>
+                          {cart.status !== "recovered" && (
+                            <Button size="sm" onClick={() => recoverMut.mutate(cart.id)}>
+                              {tr("Récupéré", "تم الاسترجاع")}
+                            </Button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </TabsContent>
+
+        {/* Tab 4: Newsletter Subscribers */}
+        <TabsContent value="newsletter">
+          <div className="overflow-hidden rounded-2xl border bg-card shadow-card">
+            <div className="flex items-center justify-between border-b px-5 py-3">
+              <p className="flex items-center gap-2 text-sm font-semibold">
+                <Mail className="h-4 w-4 text-primary" />
+                {tr("Abonnés Newsletter", "المشتركون في النشرة البريدية")} (
+                {newsQ.data?.length ?? 0})
+              </p>
+              <Button size="sm" variant="outline" onClick={exportNewsletterCsv}>
+                <Download className="h-3.5 w-3.5" /> CSV
+              </Button>
+            </div>
+            <table className="w-full text-sm">
+              <thead className="border-b bg-muted/40 text-xs text-muted-foreground">
+                <tr>
+                  <th className="px-4 py-2.5 text-start">Email</th>
+                  <th className="px-4 py-2.5 text-start">{tr("Langue", "اللغة")}</th>
+                  <th className="px-4 py-2.5 text-start">{tr("Inscription", "التاريخ")}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {(newsQ.data ?? []).map((s) => (
+                  <tr key={s.id}>
+                    <td className="px-4 py-2.5 font-medium" dir="ltr">
+                      {s.email}
+                    </td>
+                    <td className="px-4 py-2.5 uppercase text-xs">{s.locale}</td>
+                    <td className="px-4 py-2.5 text-xs text-muted-foreground">
+                      {formatDate(s.subscribed_at, locale)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </TabsContent>
+      </Tabs>
+
+      {/* New Campaign Dialog */}
+      <Dialog open={campOpen} onOpenChange={setCampOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{tr("Nouvelle campagne marketing", "حملة تسويقية جديدة")}</DialogTitle>
+          </DialogHeader>
+          <div className="grid gap-3 md:grid-cols-2">
+            <div className="space-y-1 md:col-span-2">
+              <Label>{tr("Nom de la campagne *", "اسم الحملة *")}</Label>
+              <Input
+                value={campForm.name}
+                onChange={(e) => setCampForm({ ...campForm, name: e.target.value })}
+                placeholder="Ex. Promo Flash Automne — Audio & Cuisine"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label>{tr("Type", "النوع")}</Label>
+              <Select
+                value={campForm.campaign_type}
+                onValueChange={(v) =>
+                  setCampForm({
+                    ...campForm,
+                    campaign_type: v as MarketingCampaignRow["campaign_type"],
+                  })
+                }
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="promo">Promo</SelectItem>
+                  <SelectItem value="flash_sale">Flash Sale</SelectItem>
+                  <SelectItem value="launch">Nouveau produit</SelectItem>
+                  <SelectItem value="retargeting">Retargeting</SelectItem>
+                  <SelectItem value="seasonal">Saisonnière</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label>{tr("Canal", "القناة")}</Label>
+              <Select
+                value={campForm.channel}
+                onValueChange={(v) =>
+                  setCampForm({ ...campForm, channel: v as MarketingCampaignRow["channel"] })
+                }
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="meta_ads">Meta Ads (FB + IG)</SelectItem>
+                  <SelectItem value="facebook">Facebook</SelectItem>
+                  <SelectItem value="instagram">Instagram</SelectItem>
+                  <SelectItem value="whatsapp">WhatsApp</SelectItem>
+                  <SelectItem value="email">Email</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label>{tr("Budget (DT)", "الميزانية (د.ت)")}</Label>
+              <Input
+                type="number"
+                min="0"
+                value={campForm.budget_tnd}
+                onChange={(e) => setCampForm({ ...campForm, budget_tnd: e.target.value })}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label>{tr("Segment cible", "الشريحة المستهدفة")}</Label>
+              <Select
+                value={campForm.target_segment}
+                onValueChange={(v) => setCampForm({ ...campForm, target_segment: v })}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">{tr("Tous les clients", "جميع الحرفاء")}</SelectItem>
+                  <SelectItem value="vip">Clients VIP</SelectItem>
+                  <SelectItem value="returning">Clients fidèles</SelectItem>
+                  <SelectItem value="inactive">Inactifs (+60j)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setCampOpen(false)}>
+              {tr("Annuler", "إلغاء")}
+            </Button>
+            <Button
+              disabled={createCampMut.isPending || !campForm.name.trim()}
+              onClick={() => createCampMut.mutate()}
+            >
+              {createCampMut.isPending && <Loader2 className="animate-spin" />}
+              {tr("Créer (soumis à approbation)", "إنشاء للموافقة")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

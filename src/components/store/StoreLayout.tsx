@@ -25,6 +25,7 @@ import { Logo } from "./Logo";
 import { LanguageToggle } from "./LanguageToggle";
 import { AccountMenu } from "./AccountMenu";
 import { ShoppingAssistant } from "./ShoppingAssistant";
+import { MetaPixelBridge } from "./MetaPixelBridge";
 
 function CategoryMenu({ categories }: { categories: PublicCategory[] }) {
   const { t, locale } = useI18n();
@@ -340,6 +341,7 @@ export function StoreLayout({ children }: { children: ReactNode }) {
         </div>
       </footer>
       <ShoppingAssistant />
+      <MetaPixelBridge />
     </div>
   );
 }
