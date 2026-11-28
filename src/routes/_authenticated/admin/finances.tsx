@@ -1,7 +1,16 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
-import { Download, Plus, Receipt, Settings2, Trash2, TrendingUp, Wallet } from "lucide-react";
+import {
+  Download,
+  Pencil,
+  Plus,
+  Receipt,
+  Settings2,
+  Trash2,
+  TrendingUp,
+  Wallet,
+} from "lucide-react";
 import { toast } from "sonner";
 import { EmptyState, ErrorState, PageHeader } from "@/components/admin/AdminShell";
 import { Badge } from "@/components/ui/badge";
@@ -28,6 +37,7 @@ import {
   fetchOperatingExpenses,
   fetchTaxSettings,
   saveTaxSettings,
+  updateOperatingExpense,
   type OperatingExpenseRow,
 } from "@/lib/bi/bi-api";
 import { computePnlReport } from "@/lib/bi/finance-bi";
@@ -86,6 +96,7 @@ function AdminFinancesPage() {
   const canView = isAdmin || can("finances.read");
 
   // Operating expense form
+  const [editingExpId, setEditingExpId] = useState<string | null>(null);
   const [expCat, setExpCat] = useState<OperatingExpenseRow["category"]>("marketing");
   const [expLabel, setExpLabel] = useState("");
   const [expAmount, setExpAmount] = useState("");
@@ -162,10 +173,21 @@ function AdminFinancesPage() {
   }, [taxQ.data]);
 
   const addExpenseM = useMutation({
-    mutationFn: createOperatingExpense,
+    mutationFn: async (payload: Parameters<typeof createOperatingExpense>[0]) => {
+      if (editingExpId) {
+        await updateOperatingExpense(editingExpId, payload);
+        return;
+      }
+      await createOperatingExpense(payload);
+    },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["admin", "finances", "expenses"] });
-      toast.success(tr("Charge enregistrée dans le P&L.", "تم تسجيل المصروف."));
+      toast.success(
+        editingExpId
+          ? tr("Charge mise à jour dans le P&L.", "تم تحديث المصروف.")
+          : tr("Charge enregistrée dans le P&L.", "تم تسجيل المصروف."),
+      );
+      setEditingExpId(null);
       setExpLabel("");
       setExpAmount("");
     },
@@ -515,13 +537,30 @@ function AdminFinancesPage() {
                               {formatTND(x.amount_tnd, locale)}
                             </td>
                             <td className="py-2.5 text-end">
-                              <Button
-                                size="icon"
-                                variant="ghost"
-                                onClick={() => deleteExpenseM.mutate(x.id)}
-                              >
-                                <Trash2 className="h-4 w-4 text-destructive" />
-                              </Button>
+                              <div className="flex items-center justify-end gap-1">
+                                <Button
+                                  size="icon"
+                                  variant="ghost"
+                                  aria-label={tr("Modifier", "تعديل")}
+                                  onClick={() => {
+                                    setEditingExpId(x.id);
+                                    setExpCat(x.category);
+                                    setExpLabel(x.label);
+                                    setExpAmount(String(x.amount_tnd));
+                                    setExpDate(x.expense_date);
+                                  }}
+                                >
+                                  <Pencil className="h-4 w-4" />
+                                </Button>
+                                <Button
+                                  size="icon"
+                                  variant="ghost"
+                                  aria-label={tr("Supprimer", "حذف")}
+                                  onClick={() => deleteExpenseM.mutate(x.id)}
+                                >
+                                  <Trash2 className="h-4 w-4 text-destructive" />
+                                </Button>
+                              </div>
                             </td>
                           </tr>
                         ))}

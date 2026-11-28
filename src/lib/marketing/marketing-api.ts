@@ -97,6 +97,10 @@ export async function updateCampaignMetricsOrStatus(
   patch: Partial<
     Pick<
       MarketingCampaignRow,
+      | "name"
+      | "campaign_type"
+      | "channel"
+      | "target_segment"
       | "status"
       | "spend_tnd"
       | "impressions"
@@ -104,6 +108,7 @@ export async function updateCampaignMetricsOrStatus(
       | "conversions"
       | "revenue_tnd"
       | "budget_tnd"
+      | "notes"
     >
   >,
 ) {
@@ -111,6 +116,21 @@ export async function updateCampaignMetricsOrStatus(
     .from("marketing_campaigns")
     .update({ ...patch, updated_at: new Date().toISOString() })
     .eq("id", id);
+  if (error) throw error;
+}
+
+export async function deleteMarketingCampaign(id: string) {
+  const { error } = await sb().from("marketing_campaigns").delete().eq("id", id);
+  if (error) throw error;
+}
+
+export async function deleteAbandonedCart(id: string) {
+  const { error } = await sb().from("abandoned_carts").delete().eq("id", id);
+  if (error) throw error;
+}
+
+export async function deleteNewsletterSubscriber(id: string) {
+  const { error } = await sb().from("newsletter_subscribers").delete().eq("id", id);
   if (error) throw error;
 }
 

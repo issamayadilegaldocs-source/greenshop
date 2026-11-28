@@ -45,6 +45,7 @@ import { dbErrorMessage, formatDate, formatTND } from "@/lib/format";
 import { roundTnd } from "@/lib/erp/landed-cost";
 import {
   createPurchaseOrder,
+  deletePurchaseOrder,
   fetchCatalogVariantsForPo,
   fetchPurchaseOrders,
   fetchReplenishmentSuggestions,
@@ -193,6 +194,16 @@ function PurchasesPage() {
     onError: (e) => toast.error(dbErrorMessage(e)),
   });
 
+  const deletePoMut = useMutation({
+    mutationFn: deletePurchaseOrder,
+    onSuccess: (_d, deletedId) => {
+      if (activePoId === deletedId) setActivePoId(null);
+      toast.success(tr("Bon de commande supprimé", "تم حذف أمر الشراء"));
+      qc.invalidateQueries({ queryKey: ["erp", "purchase-orders"] });
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
+  });
+
   const draftTotalTnd = roundTnd(
     lines.reduce(
       (s, l) => s + (Number(l.quantity_ordered) || 0) * (Number(l.unit_cost_tnd) || 0),
@@ -294,13 +305,37 @@ function PurchasesPage() {
                             </Badge>
                           </td>
                           <td className="px-4 py-3 text-end">
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => setActivePoId(po.id)}
-                            >
-                              {tr("Gérer / Réceptionner", "إدارة واستلام")}
-                            </Button>
+                            <div className="flex items-center justify-end gap-1">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => setActivePoId(po.id)}
+                              >
+                                {tr("Gérer / Réceptionner", "إدارة واستلام")}
+                              </Button>
+                              {(po.status === "DRAFT" || po.status === "CANCELLED") && (
+                                <Button
+                                  size="icon"
+                                  variant="ghost"
+                                  className="h-8 w-8 text-destructive"
+                                  aria-label={tr("Supprimer", "حذف")}
+                                  onClick={() => {
+                                    if (
+                                      window.confirm(
+                                        tr(
+                                          `Supprimer le bon de commande ${po.po_number} ?`,
+                                          `حذف أمر الشراء ${po.po_number}؟`,
+                                        ),
+                                      )
+                                    ) {
+                                      deletePoMut.mutate(po.id);
+                                    }
+                                  }}
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                </Button>
+                              )}
+                            </div>
                           </td>
                         </tr>
                       );

@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { CheckCircle2, Download, Loader2, Plus, Truck, Wallet } from "lucide-react";
+import { CheckCircle2, Download, Loader2, Plus, Trash2, Truck, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -29,7 +29,10 @@ import { useI18n } from "@/lib/i18n";
 import { dbErrorMessage, formatDate, formatTND } from "@/lib/format";
 import { buildCarrierExportCsv } from "@/lib/ops/delivery-crm";
 import {
+  createDeliveryProvider,
   createDeliveryShipment,
+  deleteDeliveryProvider,
+  deleteDeliveryShipment,
   fetchDeliveryProviders,
   fetchDeliveryShipments,
   fetchOrdersForDispatch,
@@ -65,6 +68,16 @@ function DeliveryPage() {
   const qc = useQueryClient();
 
   const [createOpen, setCreateOpen] = useState(false);
+  const [providerOpen, setProviderOpen] = useState(false);
+  const [newProv, setNewProv] = useState({
+    code: "",
+    name: "",
+    adapter_type: "csv" as DeliveryProviderRow["adapter_type"],
+    default_fee_tnd: "7.000",
+    cod_commission_pct: "1",
+    return_fee_tnd: "5.000",
+    api_base_url: "",
+  });
   const [orderId, setOrderId] = useState("");
   const [providerId, setProviderId] = useState("");
   const [tracking, setTracking] = useState("");
@@ -152,6 +165,52 @@ function DeliveryPage() {
     onSuccess: () => {
       toast.success(tr("Transporteur mis à jour", "تم تحديث شركة التوصيل"));
       qc.invalidateQueries({ queryKey: ["ops", "delivery-providers"] });
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
+  });
+
+  const createProvMut = useMutation({
+    mutationFn: () =>
+      createDeliveryProvider({
+        code: newProv.code || newProv.name,
+        name: newProv.name,
+        adapter_type: newProv.adapter_type,
+        default_fee_tnd: Number(newProv.default_fee_tnd || 0),
+        cod_commission_pct: Number(newProv.cod_commission_pct || 0),
+        return_fee_tnd: Number(newProv.return_fee_tnd || 0),
+        api_base_url: newProv.api_base_url || null,
+      }),
+    onSuccess: () => {
+      setProviderOpen(false);
+      setNewProv({
+        code: "",
+        name: "",
+        adapter_type: "csv",
+        default_fee_tnd: "7.000",
+        cod_commission_pct: "1",
+        return_fee_tnd: "5.000",
+        api_base_url: "",
+      });
+      toast.success(tr("Transporteur ajouté", "تمت إضافة شركة التوصيل"));
+      qc.invalidateQueries({ queryKey: ["ops", "delivery-providers"] });
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
+  });
+
+  const delProvMut = useMutation({
+    mutationFn: deleteDeliveryProvider,
+    onSuccess: () => {
+      toast.success(tr("Transporteur supprimé", "تم حذف شركة التوصيل"));
+      qc.invalidateQueries({ queryKey: ["ops", "delivery-providers"] });
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
+  });
+
+  const delShipMut = useMutation({
+    mutationFn: deleteDeliveryShipment,
+    onSuccess: () => {
+      toast.success(tr("Colis supprimé", "تم حذف الطرد"));
+      qc.invalidateQueries({ queryKey: ["ops", "delivery-shipments"] });
     },
     onError: (e) => toast.error(dbErrorMessage(e)),
   });
@@ -309,6 +368,7 @@ function DeliveryPage() {
                       <th className="px-4 py-3 text-start">
                         {tr("Statut livraison", "حالة التوصيل")}
                       </th>
+                      <th className="px-4 py-3 text-end" />
                     </tr>
                   </thead>
                   <tbody className="divide-y">
@@ -350,6 +410,28 @@ function DeliveryPage() {
                               ))}
                             </SelectContent>
                           </Select>
+                        </td>
+                        <td className="px-4 py-3 text-end">
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            className="h-8 w-8 text-destructive"
+                            aria-label={tr("Supprimer", "حذف")}
+                            onClick={() => {
+                              if (
+                                window.confirm(
+                                  tr(
+                                    `Supprimer l'expédition ${s.order_reference} ?`,
+                                    `حذف الطرد ${s.order_reference}؟`,
+                                  ),
+                                )
+                              ) {
+                                delShipMut.mutate(s.id);
+                              }
+                            }}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
                         </td>
                       </tr>
                     ))}
@@ -432,7 +514,12 @@ function DeliveryPage() {
           </div>
         </TabsContent>
 
-        <TabsContent value="providers">
+        <TabsContent value="providers" className="space-y-4">
+          <div className="flex justify-end">
+            <Button size="sm" onClick={() => setProviderOpen(true)}>
+              <Plus className="h-4 w-4" /> {tr("Nouveau transporteur", "شركة توصيل جديدة")}
+            </Button>
+          </div>
           <div className="grid gap-4 md:grid-cols-2">
             {(providersQ.data ?? []).map((prov) => (
               <ProviderCard
@@ -440,6 +527,18 @@ function DeliveryPage() {
                 provider={prov}
                 saving={providerMut.isPending}
                 onSave={(patch) => providerMut.mutate({ id: prov.id, patch })}
+                onDelete={() => {
+                  if (
+                    window.confirm(
+                      tr(
+                        `Supprimer le transporteur « ${prov.name} » ?`,
+                        `حذف شركة التوصيل « ${prov.name} »؟`,
+                      ),
+                    )
+                  ) {
+                    delProvMut.mutate(prov.id);
+                  }
+                }}
               />
             ))}
           </div>
@@ -506,6 +605,81 @@ function DeliveryPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {/* Create Provider Dialog */}
+      <Dialog open={providerOpen} onOpenChange={setProviderOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{tr("Nouveau transporteur Tunisie", "إضافة شركة توصيل")}</DialogTitle>
+          </DialogHeader>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1 sm:col-span-2">
+              <Label>{tr("Nom *", "الاسم *")}</Label>
+              <Input
+                value={newProv.name}
+                onChange={(e) => setNewProv({ ...newProv, name: e.target.value })}
+                placeholder="Ex: Droppex / Best Delivery"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label>Code</Label>
+              <Input
+                dir="ltr"
+                value={newProv.code}
+                onChange={(e) => setNewProv({ ...newProv, code: e.target.value })}
+                placeholder="droppex"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label>{tr("Type", "النوع")}</Label>
+              <Select
+                value={newProv.adapter_type}
+                onValueChange={(v) =>
+                  setNewProv({ ...newProv, adapter_type: v as DeliveryProviderRow["adapter_type"] })
+                }
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="csv">CSV</SelectItem>
+                  <SelectItem value="api">API</SelectItem>
+                  <SelectItem value="manual">Manuel</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label>{tr("Frais livraison (DT)", "رسوم التوصيل")}</Label>
+              <Input
+                type="number"
+                step="0.001"
+                value={newProv.default_fee_tnd}
+                onChange={(e) => setNewProv({ ...newProv, default_fee_tnd: e.target.value })}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label>{tr("Frais retour (DT)", "رسوم الإرجاع")}</Label>
+              <Input
+                type="number"
+                step="0.001"
+                value={newProv.return_fee_tnd}
+                onChange={(e) => setNewProv({ ...newProv, return_fee_tnd: e.target.value })}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setProviderOpen(false)}>
+              {tr("Annuler", "إلغاء")}
+            </Button>
+            <Button
+              disabled={createProvMut.isPending || !newProv.name.trim()}
+              onClick={() => createProvMut.mutate()}
+            >
+              {createProvMut.isPending && <Loader2 className="animate-spin" />}
+              {tr("Enregistrer", "حفظ")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -514,6 +688,7 @@ function ProviderCard({
   provider,
   saving,
   onSave,
+  onDelete,
 }: {
   provider: DeliveryProviderRow;
   saving: boolean;
@@ -525,6 +700,7 @@ function ProviderCard({
       >
     >,
   ) => void;
+  onDelete: () => void;
 }) {
   const { tr } = useI18n();
   const [fee, setFee] = useState(String(provider.default_fee_tnd));
@@ -590,7 +766,10 @@ function ProviderCard({
           className="h-8 text-xs"
         />
       </div>
-      <div className="flex justify-end">
+      <div className="flex justify-between">
+        <Button size="sm" variant="ghost" className="text-destructive" onClick={onDelete}>
+          <Trash2 className="h-3.5 w-3.5" /> {tr("Supprimer", "حذف")}
+        </Button>
         <Button
           size="sm"
           variant="outline"

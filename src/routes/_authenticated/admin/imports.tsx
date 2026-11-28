@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Calculator, Loader2, Plus, Ship, Trash2 } from "lucide-react";
+import { Calculator, Loader2, Pencil, Plus, Ship, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -43,8 +43,10 @@ import {
   applyShipmentLandedCostRpc,
   createImportShipment,
   deleteImportExpense,
+  deleteImportShipment,
   fetchImportShipments,
   fetchPurchaseOrders,
+  updateImportShipment,
   updateShipmentStatus,
   type ImportExpenseRow,
   type ImportShipmentRow,
@@ -83,6 +85,7 @@ function ImportsPage() {
   const qc = useQueryClient();
 
   const [createOpen, setCreateOpen] = useState(false);
+  const [editingShipId, setEditingShipId] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [shipForm, setShipForm] = useState({
     purchase_order_id: "",
@@ -108,7 +111,18 @@ function ImportsPage() {
   const activeShipment = (shipQ.data ?? []).find((s) => s.id === activeId) ?? null;
 
   const createMut = useMutation({
-    mutationFn: () => {
+    mutationFn: async () => {
+      if (editingShipId) {
+        await updateImportShipment(editingShipId, {
+          shipping_company: shipForm.shipping_company.trim() || null,
+          origin_country: shipForm.origin_country.trim() || "Chine",
+          destination_city: shipForm.destination_city.trim() || "Tunis",
+          transport_method: shipForm.transport_method,
+          tracking_number: shipForm.tracking_number.trim() || null,
+          estimated_arrival: shipForm.estimated_arrival || null,
+        });
+        return editingShipId;
+      }
       const po = posQ.data?.find((p) => p.id === shipForm.purchase_order_id);
       return createImportShipment({
         purchase_order_id: shipForm.purchase_order_id || null,
@@ -123,8 +137,23 @@ function ImportsPage() {
     },
     onSuccess: (id) => {
       setCreateOpen(false);
-      setActiveId(id);
-      toast.success(tr("Expédition d'import créée", "تم إنشاء شحنة الاستيراد"));
+      setEditingShipId(null);
+      if (!editingShipId) setActiveId(id);
+      toast.success(
+        editingShipId
+          ? tr("Expédition mise à jour", "تم تحديث الشحنة")
+          : tr("Expédition d'import créée", "تم إنشاء شحنة الاستيراد"),
+      );
+      qc.invalidateQueries({ queryKey: ["erp", "import-shipments"] });
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
+  });
+
+  const deleteShipMut = useMutation({
+    mutationFn: deleteImportShipment,
+    onSuccess: (_d, deletedId) => {
+      if (activeId === deletedId) setActiveId(null);
+      toast.success(tr("Expédition supprimée", "تم حذف الشحنة"));
       qc.invalidateQueries({ queryKey: ["erp", "import-shipments"] });
     },
     onError: (e) => toast.error(dbErrorMessage(e)),
@@ -297,17 +326,60 @@ function ImportsPage() {
                         </Badge>
                       </td>
                       <td className="px-4 py-3 text-end">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => {
-                            setMethod(s.allocation_method);
-                            setActiveId(s.id);
-                          }}
-                        >
-                          <Calculator className="h-3.5 w-3.5" />
-                          {tr("Frais & Landed Cost", "المصاريف وتكلفة الهبوط")}
-                        </Button>
+                        <div className="flex items-center justify-end gap-1">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => {
+                              setMethod(s.allocation_method);
+                              setActiveId(s.id);
+                            }}
+                          >
+                            <Calculator className="h-3.5 w-3.5" />
+                            {tr("Frais & Landed Cost", "المصاريف وتكلفة الهبوط")}
+                          </Button>
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            className="h-8 w-8"
+                            aria-label={tr("Modifier", "تعديل")}
+                            onClick={() => {
+                              setEditingShipId(s.id);
+                              setShipForm({
+                                purchase_order_id: s.purchase_order_id ?? "",
+                                shipping_company: s.shipping_company ?? "",
+                                origin_country: s.origin_country,
+                                destination_city: s.destination_city,
+                                transport_method: s.transport_method,
+                                tracking_number: s.tracking_number ?? "",
+                                estimated_arrival: s.estimated_arrival ?? "",
+                              });
+                              setCreateOpen(true);
+                            }}
+                          >
+                            <Pencil className="h-4 w-4" />
+                          </Button>
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            className="h-8 w-8 text-destructive"
+                            aria-label={tr("Supprimer", "حذف")}
+                            onClick={() => {
+                              if (
+                                window.confirm(
+                                  tr(
+                                    `Supprimer l'expédition ${s.reference} ?`,
+                                    `حذف الشحنة ${s.reference}؟`,
+                                  ),
+                                )
+                              ) {
+                                deleteShipMut.mutate(s.id);
+                              }
+                            }}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -319,10 +391,20 @@ function ImportsPage() {
       )}
 
       {/* Create Shipment Dialog */}
-      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+      <Dialog
+        open={createOpen}
+        onOpenChange={(o) => {
+          setCreateOpen(o);
+          if (!o) setEditingShipId(null);
+        }}
+      >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{tr("Nouvelle expédition d'import", "شحنة استيراد جديدة")}</DialogTitle>
+            <DialogTitle>
+              {editingShipId
+                ? tr("Modifier l'expédition d'import", "تعديل شحنة الاستيراد")
+                : tr("Nouvelle expédition d'import", "شحنة استيراد جديدة")}
+            </DialogTitle>
           </DialogHeader>
           <div className="grid gap-3 md:grid-cols-2">
             <div className="space-y-1 md:col-span-2">
@@ -397,7 +479,7 @@ function ImportsPage() {
             </Button>
             <Button disabled={createMut.isPending} onClick={() => createMut.mutate()}>
               {createMut.isPending && <Loader2 className="animate-spin" />}
-              {tr("Créer l'expédition", "إنشاء الشحنة")}
+              {editingShipId ? tr("Enregistrer", "حفظ") : tr("Créer l'expédition", "إنشاء الشحنة")}
             </Button>
           </DialogFooter>
         </DialogContent>

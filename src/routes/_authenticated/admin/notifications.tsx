@@ -2,20 +2,38 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Bell, Check, Send } from "lucide-react";
+import { Bell, Check, Plus, Send, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { EmptyState, ErrorState, PageHeader } from "@/components/admin/AdminShell";
 import { useAuth } from "@/hooks/use-auth";
 import { useI18n } from "@/lib/i18n";
 import { dbErrorMessage, formatDate } from "@/lib/format";
 import {
   createNotificationEntry,
+  createNotificationTemplate,
+  deleteNotification,
+  deleteNotificationTemplate,
   fetchNotifications,
   fetchNotificationTemplates,
   markNotificationRead,
@@ -38,6 +56,17 @@ function NotificationsPage() {
   const { user } = useAuth();
   const qc = useQueryClient();
 
+  const [newTplOpen, setNewTplOpen] = useState(false);
+  const [newTpl, setNewTpl] = useState({
+    event_key: "",
+    name_fr: "",
+    name_ar: "",
+    channel: "whatsapp" as NotificationTemplateRow["channel"],
+    subject_fr: "",
+    body_fr: "",
+    body_ar: "",
+  });
+
   const notifQ = useQuery({ queryKey: ["ops", "notifications"], queryFn: fetchNotifications });
   const tplQ = useQuery({
     queryKey: ["ops", "notification-templates"],
@@ -47,6 +76,53 @@ function NotificationsPage() {
   const markMut = useMutation({
     mutationFn: markNotificationRead,
     onSuccess: () => qc.invalidateQueries({ queryKey: ["ops", "notifications"] }),
+  });
+
+  const delNotifMut = useMutation({
+    mutationFn: deleteNotification,
+    onSuccess: () => {
+      toast.success(tr("Notification supprimée", "تم حذف الإشعار"));
+      qc.invalidateQueries({ queryKey: ["ops", "notifications"] });
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
+  });
+
+  const createTplMut = useMutation({
+    mutationFn: () =>
+      createNotificationTemplate({
+        event_key: newTpl.event_key || newTpl.name_fr,
+        name_fr: newTpl.name_fr,
+        name_ar: newTpl.name_ar || newTpl.name_fr,
+        channel: newTpl.channel,
+        subject_fr: newTpl.subject_fr || newTpl.name_fr,
+        subject_ar: newTpl.name_ar || newTpl.name_fr,
+        body_fr: newTpl.body_fr,
+        body_ar: newTpl.body_ar || newTpl.body_fr,
+      }),
+    onSuccess: () => {
+      setNewTplOpen(false);
+      setNewTpl({
+        event_key: "",
+        name_fr: "",
+        name_ar: "",
+        channel: "whatsapp",
+        subject_fr: "",
+        body_fr: "",
+        body_ar: "",
+      });
+      toast.success(tr("Modèle créé", "تم إنشاء القالب"));
+      qc.invalidateQueries({ queryKey: ["ops", "notification-templates"] });
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
+  });
+
+  const delTplMut = useMutation({
+    mutationFn: deleteNotificationTemplate,
+    onSuccess: () => {
+      toast.success(tr("Modèle supprimé", "تم حذف القالب"));
+      qc.invalidateQueries({ queryKey: ["ops", "notification-templates"] });
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
   });
 
   const testMut = useMutation({
@@ -88,14 +164,20 @@ function NotificationsPage() {
           "تنبيهات داخلية فورية وقوالب رسائل ثنائية اللغة.",
         )}
         actions={
-          <Button
-            variant="outline"
-            disabled={testMut.isPending || !user}
-            onClick={() => testMut.mutate()}
-          >
-            <Send className="h-4 w-4" />
-            {tr("Envoyer une alerte test", "إرسال تنبيه تجريبي")}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="outline"
+              disabled={testMut.isPending || !user}
+              onClick={() => testMut.mutate()}
+            >
+              <Send className="h-4 w-4" />
+              {tr("Envoyer une alerte test", "إرسال تنبيه تجريبي")}
+            </Button>
+            <Button onClick={() => setNewTplOpen(true)}>
+              <Plus className="h-4 w-4" />
+              {tr("Nouveau modèle", "قالب جديد")}
+            </Button>
+          </div>
         }
       />
 
@@ -122,6 +204,18 @@ function NotificationsPage() {
                   tpl={tpl}
                   saving={saveTplMut.isPending}
                   onSave={(patch) => saveTplMut.mutate({ key: tpl.event_key, patch })}
+                  onDelete={() => {
+                    if (
+                      window.confirm(
+                        tr(
+                          `Supprimer le modèle « ${tpl.name_fr} » ?`,
+                          `حذف القالب « ${tpl.name_ar} »؟`,
+                        ),
+                      )
+                    ) {
+                      delTplMut.mutate(tpl.event_key);
+                    }
+                  }}
                 />
               ))}
             </div>
@@ -161,17 +255,100 @@ function NotificationsPage() {
                       {formatDate(n.created_at, locale)}
                     </p>
                   </div>
-                  {!n.read_at && (
-                    <Button size="sm" variant="ghost" onClick={() => markMut.mutate(n.id)}>
-                      <Check className="h-4 w-4" />
+                  <div className="flex items-center gap-1">
+                    {!n.read_at && (
+                      <Button size="sm" variant="ghost" onClick={() => markMut.mutate(n.id)}>
+                        <Check className="h-4 w-4" />
+                      </Button>
+                    )}
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      className="h-8 w-8 text-destructive"
+                      aria-label={tr("Supprimer", "حذف")}
+                      onClick={() => delNotifMut.mutate(n.id)}
+                    >
+                      <Trash2 className="h-4 w-4" />
                     </Button>
-                  )}
+                  </div>
                 </div>
               ))}
             </div>
           )}
         </TabsContent>
       </Tabs>
+
+      <Dialog open={newTplOpen} onOpenChange={setNewTplOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{tr("Nouveau modèle de notification", "قالب إشعار جديد")}</DialogTitle>
+          </DialogHeader>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1">
+              <Label>{tr("Nom FR *", "الاسم بالفرنسية *")}</Label>
+              <Input
+                value={newTpl.name_fr}
+                onChange={(e) => setNewTpl({ ...newTpl, name_fr: e.target.value })}
+                placeholder="Ex: Relance VIP"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label>{tr("Canal", "القناة")}</Label>
+              <Select
+                value={newTpl.channel}
+                onValueChange={(v) =>
+                  setNewTpl({ ...newTpl, channel: v as NotificationTemplateRow["channel"] })
+                }
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="whatsapp">WhatsApp</SelectItem>
+                  <SelectItem value="sms">SMS</SelectItem>
+                  <SelectItem value="email">Email</SelectItem>
+                  <SelectItem value="in_app">In-App</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1 sm:col-span-2">
+              <Label>{tr("Objet FR", "الموضوع")}</Label>
+              <Input
+                value={newTpl.subject_fr}
+                onChange={(e) => setNewTpl({ ...newTpl, subject_fr: e.target.value })}
+              />
+            </div>
+            <div className="space-y-1 sm:col-span-2">
+              <Label>{tr("Message FR *", "الرسالة بالفرنسية *")}</Label>
+              <Textarea
+                rows={2}
+                value={newTpl.body_fr}
+                onChange={(e) => setNewTpl({ ...newTpl, body_fr: e.target.value })}
+              />
+            </div>
+            <div className="space-y-1 sm:col-span-2">
+              <Label>{tr("Message AR", "الرسالة بالعربية")}</Label>
+              <Textarea
+                dir="rtl"
+                rows={2}
+                value={newTpl.body_ar}
+                onChange={(e) => setNewTpl({ ...newTpl, body_ar: e.target.value })}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setNewTplOpen(false)}>
+              {tr("Annuler", "إلغاء")}
+            </Button>
+            <Button
+              disabled={createTplMut.isPending || !newTpl.name_fr.trim() || !newTpl.body_fr.trim()}
+              onClick={() => createTplMut.mutate()}
+            >
+              {tr("Enregistrer", "حفظ")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -180,10 +357,12 @@ function TemplateEditorCard({
   tpl,
   saving,
   onSave,
+  onDelete,
 }: {
   tpl: NotificationTemplateRow;
   saving: boolean;
   onSave: (patch: Partial<NotificationTemplateRow>) => void;
+  onDelete: () => void;
 }) {
   const { tr, locale } = useI18n();
   const [bodyFr, setBodyFr] = useState(tpl.body_fr);
@@ -203,7 +382,18 @@ function TemplateEditorCard({
             {tpl.channel}
           </Badge>
         </div>
-        <Switch checked={tpl.is_active} onCheckedChange={(v) => onSave({ is_active: v })} />
+        <div className="flex items-center gap-2">
+          <Switch checked={tpl.is_active} onCheckedChange={(v) => onSave({ is_active: v })} />
+          <Button
+            size="icon"
+            variant="ghost"
+            className="h-8 w-8 text-destructive"
+            aria-label={tr("Supprimer", "حذف")}
+            onClick={onDelete}
+          >
+            <Trash2 className="h-4 w-4" />
+          </Button>
+        </div>
       </div>
       <Input value={subjFr} onChange={(e) => setSubjFr(e.target.value)} className="h-8 text-xs" />
       <div className="grid gap-3 md:grid-cols-2">

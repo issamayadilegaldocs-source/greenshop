@@ -297,3 +297,180 @@ export async function markNotificationRead(id: string) {
     .eq("id", id);
   if (error) throw error;
 }
+
+export async function deleteNotification(id: string) {
+  const { error } = await sb().from("notifications").delete().eq("id", id);
+  if (error) throw error;
+}
+
+export async function createNotificationTemplate(input: {
+  event_key: string;
+  name_fr: string;
+  name_ar: string;
+  channel: NotificationTemplateRow["channel"];
+  subject_fr: string;
+  subject_ar: string;
+  body_fr: string;
+  body_ar: string;
+}) {
+  const { error } = await sb()
+    .from("notification_templates")
+    .insert({
+      event_key: input.event_key
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9_]+/g, "_"),
+      name_fr: input.name_fr.trim(),
+      name_ar: input.name_ar.trim() || input.name_fr.trim(),
+      channel: input.channel,
+      subject_fr: input.subject_fr.trim(),
+      subject_ar: input.subject_ar.trim() || input.subject_fr.trim(),
+      body_fr: input.body_fr.trim(),
+      body_ar: input.body_ar.trim() || input.body_fr.trim(),
+      is_active: true,
+    });
+  if (error) throw error;
+}
+
+export async function deleteNotificationTemplate(eventKey: string) {
+  const { error } = await sb().from("notification_templates").delete().eq("event_key", eventKey);
+  if (error) throw error;
+}
+
+export async function createDeliveryProvider(input: {
+  code: string;
+  name: string;
+  adapter_type: DeliveryProviderRow["adapter_type"];
+  default_fee_tnd: number;
+  cod_commission_pct: number;
+  return_fee_tnd: number;
+  api_base_url?: string | null;
+}) {
+  const { error } = await sb()
+    .from("delivery_providers")
+    .insert({
+      code: input.code
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9_]+/g, "_"),
+      name: input.name.trim(),
+      adapter_type: input.adapter_type,
+      default_fee_tnd: input.default_fee_tnd,
+      cod_commission_pct: input.cod_commission_pct,
+      return_fee_tnd: input.return_fee_tnd,
+      api_base_url: input.api_base_url?.trim() || null,
+      is_active: true,
+    });
+  if (error) throw error;
+}
+
+export async function deleteDeliveryProvider(id: string) {
+  const { error } = await sb().from("delivery_providers").delete().eq("id", id);
+  if (error) throw error;
+}
+
+export async function deleteDeliveryShipment(id: string) {
+  const { error } = await sb().from("delivery_shipments").delete().eq("id", id);
+  if (error) throw error;
+}
+
+export type CrmContactRow = {
+  id: string;
+  customer_key: string;
+  full_name: string;
+  phone: string | null;
+  email: string | null;
+  city: string | null;
+  address: string | null;
+  notes: string | null;
+  is_archived: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export async function fetchCrmContacts(): Promise<CrmContactRow[]> {
+  const { data, error } = await sb()
+    .from("crm_contacts")
+    .select("*")
+    .order("created_at", { ascending: false })
+    .limit(500);
+  if (error) throw error;
+  return (data ?? []) as CrmContactRow[];
+}
+
+export async function upsertCrmContact(input: {
+  customer_key?: string;
+  user_id?: string | null;
+  full_name: string;
+  phone?: string | null;
+  email?: string | null;
+  city?: string | null;
+  address?: string | null;
+  notes?: string | null;
+}) {
+  const digits = (input.phone ?? "").replace(/\D/g, "");
+  const key =
+    input.customer_key ||
+    (digits
+      ? `phone:${digits}`
+      : `crm:${Date.now().toString(36)}-${Math.floor(100 + Math.random() * 900)}`);
+
+  if (input.user_id) {
+    const { error: profErr } = await sb().rpc("admin_update_customer_profile", {
+      _user_id: input.user_id,
+      _full_name: input.full_name.trim(),
+      _phone: input.phone?.trim() || null,
+    });
+    if (profErr) throw profErr;
+  }
+
+  const { error } = await sb()
+    .from("crm_contacts")
+    .upsert(
+      {
+        customer_key: key,
+        full_name: input.full_name.trim(),
+        phone: input.phone?.trim() || null,
+        email: input.email?.trim() || null,
+        city: input.city?.trim() || null,
+        address: input.address?.trim() || null,
+        notes: input.notes?.trim() || null,
+        is_archived: false,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "customer_key" },
+    );
+  if (error) throw error;
+  return key;
+}
+
+export async function deleteOrArchiveCustomer(input: {
+  customer_key: string;
+  hasOrdersOrAccount: boolean;
+  full_name: string;
+}) {
+  if (!input.hasOrdersOrAccount) {
+    const { error } = await sb()
+      .from("crm_contacts")
+      .delete()
+      .eq("customer_key", input.customer_key);
+    if (error) throw error;
+    return "deleted";
+  }
+  const { error } = await sb().from("crm_contacts").upsert(
+    {
+      customer_key: input.customer_key,
+      full_name: input.full_name,
+      is_archived: true,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "customer_key" },
+  );
+  if (error) throw error;
+  return "archived";
+}
+
+export async function deleteCustomerNote(id: string) {
+  const { error } = await sb().from("customer_notes").delete().eq("id", id);
+  if (error) throw error;
+}

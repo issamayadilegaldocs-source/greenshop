@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Banknote, Factory, Loader2, Pencil, Plus, Search, Star } from "lucide-react";
+import { Banknote, Factory, Loader2, Pencil, Plus, Search, Star, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -28,6 +28,8 @@ import { EmptyState, ErrorState, PageHeader } from "@/components/admin/AdminShel
 import { useI18n } from "@/lib/i18n";
 import { dbErrorMessage, formatDate, formatTND } from "@/lib/format";
 import {
+  deleteSupplier,
+  deleteSupplierPayment,
   fetchPurchaseOrders,
   fetchSupplierPayments,
   fetchSuppliers,
@@ -125,6 +127,24 @@ function SuppliersPage() {
     onSuccess: () => {
       setPayOpen(false);
       toast.success(tr("Paiement fournisseur enregistré en TND", "تم تسجيل دفعة المورد بالدينار"));
+      qc.invalidateQueries({ queryKey: ["erp", "supplier-payments"] });
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
+  });
+
+  const delSupMut = useMutation({
+    mutationFn: deleteSupplier,
+    onSuccess: () => {
+      toast.success(tr("Fournisseur supprimé", "تم حذف المورد"));
+      qc.invalidateQueries({ queryKey: ["erp", "suppliers"] });
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
+  });
+
+  const delPayMut = useMutation({
+    mutationFn: deleteSupplierPayment,
+    onSuccess: () => {
+      toast.success(tr("Paiement supprimé", "تم حذف الدفعة"));
       qc.invalidateQueries({ queryKey: ["erp", "supplier-payments"] });
     },
     onError: (e) => toast.error(dbErrorMessage(e)),
@@ -258,6 +278,26 @@ function SuppliersPage() {
                       >
                         <Pencil className="h-4 w-4" />
                       </Button>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        className="h-8 w-8 text-destructive"
+                        aria-label={tr("Supprimer", "حذف")}
+                        onClick={() => {
+                          if (
+                            window.confirm(
+                              tr(
+                                `Supprimer le fournisseur « ${s.name} » ?`,
+                                `حذف المورد « ${s.name} »؟`,
+                              ),
+                            )
+                          ) {
+                            delSupMut.mutate(s.id);
+                          }
+                        }}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
                     </div>
                   </div>
 
@@ -318,6 +358,7 @@ function SuppliersPage() {
                     <th className="px-4 py-3 text-start">{tr("Fournisseur", "المورد")}</th>
                     <th className="px-4 py-3 text-end">{tr("Montant (TND)", "المبلغ (د.ت)")}</th>
                     <th className="px-4 py-3 text-start">{tr("Réf. / Méthode", "المرجع")}</th>
+                    <th className="px-4 py-3 text-end" />
                   </tr>
                 </thead>
                 <tbody className="divide-y">
@@ -335,12 +376,29 @@ function SuppliersPage() {
                           {formatTND(Number(p.amount_tnd), locale)}
                         </td>
                         <td className="px-4 py-3 text-xs">{p.reference || p.payment_method}</td>
+                        <td className="px-4 py-3 text-end">
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            className="h-7 w-7 text-destructive"
+                            aria-label={tr("Supprimer", "حذف")}
+                            onClick={() => {
+                              if (
+                                window.confirm(tr("Supprimer ce paiement ?", "حذف هذه الدفعة؟"))
+                              ) {
+                                delPayMut.mutate(p.id);
+                              }
+                            }}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        </td>
                       </tr>
                     );
                   })}
                   {!(paymentsQ.data ?? []).length && (
                     <tr>
-                      <td colSpan={4} className="px-4 py-10 text-center text-muted-foreground">
+                      <td colSpan={5} className="px-4 py-10 text-center text-muted-foreground">
                         {tr("Aucun paiement fournisseur enregistré.", "لا توجد مدفوعات مسجلة بعد.")}
                       </td>
                     </tr>

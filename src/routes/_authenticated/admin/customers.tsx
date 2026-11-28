@@ -2,13 +2,30 @@ import { createFileRoute } from "@tanstack/react-router";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { MessageSquarePlus, Search, Send, Users } from "lucide-react";
+import {
+  Loader2,
+  MessageSquarePlus,
+  Pencil,
+  Plus,
+  Search,
+  Send,
+  Trash2,
+  Users,
+} from "lucide-react";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   Select,
   SelectContent,
@@ -33,9 +50,13 @@ import type { OrderStatus } from "@/lib/orders";
 import { classifyCustomerSegments, type SegmentCode } from "@/lib/ops/delivery-crm";
 import {
   addCustomerNote,
+  deleteCustomerNote,
+  deleteOrArchiveCustomer,
+  fetchCrmContacts,
   fetchCustomerConsent,
   fetchCustomerNotes,
   saveCustomerConsent,
+  upsertCrmContact,
 } from "@/lib/ops/ops-api";
 
 export const Route = createFileRoute("/_authenticated/admin/customers")({
@@ -74,6 +95,8 @@ type CrmCustomer = {
   email: string | null;
   phone: string | null;
   city: string | null;
+  address: string | null;
+  notes: string | null;
   orders: OrderSummary[];
   validOrders: number;
   totalSpent: number;
@@ -81,6 +104,17 @@ type CrmCustomer = {
   cancelledOrReturned: number;
   lastOrderAt: string | null;
   segments: SegmentCode[];
+};
+
+const EMPTY_CUSTOMER_FORM = {
+  customer_key: "",
+  user_id: "" as string,
+  full_name: "",
+  phone: "",
+  email: "",
+  city: "Tunis",
+  address: "",
+  notes: "",
 };
 
 function AdminCustomersPage() {
@@ -94,6 +128,10 @@ function AdminCustomersPage() {
   const [activeKey, setActiveKey] = useState<string | null>(null);
   const [noteText, setNoteText] = useState("");
   const [noteChannel, setNoteChannel] = useState("whatsapp");
+
+  // Create / Edit Customer Dialog
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [form, setForm] = useState(EMPTY_CUSTOMER_FORM);
 
   useEffect(() => {
     const t = setTimeout(() => setDebounced(q.trim().toLowerCase()), 200);
@@ -129,8 +167,14 @@ function AdminCustomersPage() {
     },
   });
 
+  const crmContactsQ = useQuery({
+    queryKey: ["crm", "contacts"],
+    queryFn: fetchCrmContacts,
+  });
+
   const customers = useMemo<CrmCustomer[]>(() => {
     const map = new Map<string, CrmCustomer>();
+    const archivedKeys = new Set<string>();
     const now = Date.now();
 
     for (const p of profilesQ.data ?? []) {
@@ -142,6 +186,8 @@ function AdminCustomersPage() {
         email: p.email,
         phone: p.phone,
         city: null,
+        address: null,
+        notes: null,
         orders: [],
         validOrders: 0,
         totalSpent: 0,
@@ -163,6 +209,8 @@ function AdminCustomersPage() {
           email: o.email,
           phone: o.phone,
           city: o.city,
+          address: null,
+          notes: null,
           orders: [],
           validOrders: 0,
           totalSpent: 0,
@@ -185,7 +233,43 @@ function AdminCustomersPage() {
       if (!c.lastOrderAt || o.created_at > c.lastOrderAt) c.lastOrderAt = o.created_at;
     }
 
+    // Overlay manual CRM contacts (created/edited/archived via Admin CRUD)
+    for (const cc of crmContactsQ.data ?? []) {
+      if (cc.is_archived) {
+        archivedKeys.add(cc.customer_key);
+        continue;
+      }
+      const existing = map.get(cc.customer_key);
+      if (existing) {
+        existing.name = cc.full_name || existing.name;
+        existing.phone = cc.phone ?? existing.phone;
+        existing.email = cc.email ?? existing.email;
+        existing.city = cc.city ?? existing.city;
+        existing.address = cc.address ?? existing.address;
+        existing.notes = cc.notes ?? existing.notes;
+      } else {
+        map.set(cc.customer_key, {
+          key: cc.customer_key,
+          user_id: null,
+          name: cc.full_name,
+          email: cc.email,
+          phone: cc.phone,
+          city: cc.city,
+          address: cc.address,
+          notes: cc.notes,
+          orders: [],
+          validOrders: 0,
+          totalSpent: 0,
+          aov: 0,
+          cancelledOrReturned: 0,
+          lastOrderAt: null,
+          segments: [],
+        });
+      }
+    }
+
     return [...map.values()]
+      .filter((c) => !archivedKeys.has(c.key))
       .map((c) => {
         const aov = c.validOrders > 0 ? c.totalSpent / c.validOrders : 0;
         const daysSince = c.lastOrderAt
@@ -204,7 +288,7 @@ function AdminCustomersPage() {
         };
       })
       .sort((a, b) => b.totalSpent - a.totalSpent || b.orders.length - a.orders.length);
-  }, [profilesQ.data, ordersQ.data]);
+  }, [profilesQ.data, ordersQ.data, crmContactsQ.data]);
 
   const activeCustomer = customers.find((c) => c.key === activeKey) ?? null;
 
@@ -218,6 +302,53 @@ function AdminCustomersPage() {
     queryKey: ["crm", "consent", activeKey],
     enabled: !!activeKey,
     queryFn: () => fetchCustomerConsent(activeKey!),
+  });
+
+  const saveCustomerMut = useMutation({
+    mutationFn: () =>
+      upsertCrmContact({
+        ...(form.customer_key ? { customer_key: form.customer_key } : {}),
+        user_id: form.user_id || null,
+        full_name: form.full_name,
+        phone: form.phone || null,
+        email: form.email || null,
+        city: form.city || null,
+        address: form.address || null,
+        notes: form.notes || null,
+      }),
+    onSuccess: () => {
+      setDialogOpen(false);
+      toast.success(
+        form.customer_key
+          ? tr("Fiche client mise à jour", "تم تحديث بيانات الحريف")
+          : tr("Nouveau client créé", "تم إنشاء الحريف بنجاح"),
+      );
+      qc.invalidateQueries({ queryKey: ["crm", "contacts"] });
+      qc.invalidateQueries({ queryKey: ["admin", "customers"] });
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
+  });
+
+  const deleteCustomerMut = useMutation({
+    mutationFn: (c: CrmCustomer) =>
+      deleteOrArchiveCustomer({
+        customer_key: c.key,
+        hasOrdersOrAccount: Boolean(c.user_id || c.orders.length > 0),
+        full_name: c.name,
+      }),
+    onSuccess: (mode, c) => {
+      if (activeKey === c.key) setActiveKey(null);
+      toast.success(
+        mode === "deleted"
+          ? tr("Client supprimé définitivement", "تم حذف الحريف نهائياً")
+          : tr(
+              "Client archivé du CRM (commandes conservées pour la comptabilité)",
+              "تمت أرشفة الحريف مع حفظ طلباته للمحاسبة",
+            ),
+      );
+      qc.invalidateQueries({ queryKey: ["crm", "contacts"] });
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
   });
 
   const addNoteMut = useMutation({
@@ -237,6 +368,15 @@ function AdminCustomersPage() {
     onError: (e) => toast.error(dbErrorMessage(e)),
   });
 
+  const deleteNoteMut = useMutation({
+    mutationFn: deleteCustomerNote,
+    onSuccess: () => {
+      toast.success(tr("Note supprimée", "تم حذف الملاحظة"));
+      qc.invalidateQueries({ queryKey: ["crm", "notes", activeKey] });
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
+  });
+
   const consentMut = useMutation({
     mutationFn: (patch: { email_opt_in: boolean; sms_opt_in: boolean; whatsapp_opt_in: boolean }) =>
       saveCustomerConsent(activeKey!, patch),
@@ -246,6 +386,25 @@ function AdminCustomersPage() {
     },
     onError: (e) => toast.error(dbErrorMessage(e)),
   });
+
+  function openCreate() {
+    setForm(EMPTY_CUSTOMER_FORM);
+    setDialogOpen(true);
+  }
+
+  function openEdit(c: CrmCustomer) {
+    setForm({
+      customer_key: c.key,
+      user_id: c.user_id ?? "",
+      full_name: c.name,
+      phone: c.phone ?? "",
+      email: c.email ?? "",
+      city: c.city ?? "",
+      address: c.address ?? "",
+      notes: c.notes ?? "",
+    });
+    setDialogOpen(true);
+  }
 
   const filtered = useMemo(() => {
     return customers.filter((c) => {
@@ -263,9 +422,14 @@ function AdminCustomersPage() {
         icon={Users}
         title={tr("Clients & CRM 360°", "الحرفاء وإدارة العلاقات CRM")}
         description={tr(
-          "Segmentation automatique (VIP, fidèles, retours), valeur vie client (LTV), timeline et consentements.",
-          "تصنيف تلقائي للحرفاء، قيمة الحريف، السجل الزمني الكامل وتفضيلات التواصل.",
+          "Créez, modifiez ou archivez vos clients, segmentez automatiquement (VIP, fidèles, retours) et suivez la timeline 360°.",
+          "إنشاء وتعديل وحذف الحرفاء، تصنيف تلقائي، السجل الزمني الكامل وتفضيلات التواصل.",
         )}
+        actions={
+          <Button onClick={openCreate}>
+            <Plus /> {tr("Nouveau client", "حريف جديد")}
+          </Button>
+        }
       />
 
       {/* Segment Filter Pills */}
@@ -313,6 +477,11 @@ function AdminCustomersPage() {
         <EmptyState
           icon={Users}
           title={tr("Aucun client dans ce segment", "لا يوجد حرفاء في هذه الفئة")}
+          action={
+            <Button onClick={openCreate}>
+              <Plus /> {tr("Ajouter un client", "إضافة حريف")}
+            </Button>
+          }
         />
       ) : (
         <div className="overflow-hidden rounded-2xl border bg-card shadow-card">
@@ -325,7 +494,7 @@ function AdminCustomersPage() {
                   <th className="px-4 py-3 text-end">{tr("Commandes", "الطلبات")}</th>
                   <th className="px-4 py-3 text-end">{tr("LTV (DT)", "القيمة الإجمالية")}</th>
                   <th className="px-4 py-3 text-end">{tr("Panier moyen", "متوسط السلة")}</th>
-                  <th className="px-4 py-3" />
+                  <th className="px-4 py-3 text-end">{tr("Actions", "إجراءات")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y">
@@ -362,9 +531,41 @@ function AdminCustomersPage() {
                       {formatTND(c.aov, locale)}
                     </td>
                     <td className="px-4 py-3 text-end">
-                      <Button size="sm" variant="outline" onClick={() => setActiveKey(c.key)}>
-                        {tr("Fiche 360°", "ملف 360°")}
-                      </Button>
+                      <div className="flex items-center justify-end gap-1">
+                        <Button size="sm" variant="outline" onClick={() => setActiveKey(c.key)}>
+                          {tr("Fiche 360°", "ملف 360°")}
+                        </Button>
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="h-8 w-8"
+                          aria-label={tr("Modifier", "تعديل")}
+                          onClick={() => openEdit(c)}
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="h-8 w-8 text-destructive"
+                          aria-label={tr("Supprimer", "حذف")}
+                          disabled={deleteCustomerMut.isPending}
+                          onClick={() => {
+                            if (
+                              window.confirm(
+                                tr(
+                                  `Supprimer / archiver le client « ${c.name} » ?`,
+                                  `حذف / أرشفة الحريف « ${c.name} »؟`,
+                                ),
+                              )
+                            ) {
+                              deleteCustomerMut.mutate(c);
+                            }
+                          }}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -374,17 +575,107 @@ function AdminCustomersPage() {
         </div>
       )}
 
+      {/* Create / Edit Customer Dialog */}
+      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>
+              {form.customer_key
+                ? tr("Modifier la fiche client", "تعديل بيانات الحريف")
+                : tr("Nouveau client CRM", "إضافة حريف جديد")}
+            </DialogTitle>
+          </DialogHeader>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!form.full_name.trim()) return;
+              saveCustomerMut.mutate();
+            }}
+            className="grid gap-3 md:grid-cols-2"
+          >
+            <div className="space-y-1 md:col-span-2">
+              <Label>{tr("Nom complet *", "الاسم الكامل *")}</Label>
+              <Input
+                required
+                value={form.full_name}
+                onChange={(e) => setForm({ ...form, full_name: e.target.value })}
+                placeholder="Ex: Amira Ben Salah"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label>{tr("Téléphone", "الهاتف")}</Label>
+              <Input
+                dir="ltr"
+                value={form.phone}
+                onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                placeholder="22 123 456"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label>Email</Label>
+              <Input
+                dir="ltr"
+                type="email"
+                value={form.email}
+                onChange={(e) => setForm({ ...form, email: e.target.value })}
+                placeholder="client@exemple.tn"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label>{tr("Gouvernorat / Ville", "الولاية / المدينة")}</Label>
+              <Input
+                value={form.city}
+                onChange={(e) => setForm({ ...form, city: e.target.value })}
+                placeholder="Tunis, Sfax, Sousse..."
+              />
+            </div>
+            <div className="space-y-1">
+              <Label>{tr("Adresse", "العنوان")}</Label>
+              <Input
+                value={form.address}
+                onChange={(e) => setForm({ ...form, address: e.target.value })}
+                placeholder="Rue, résidence..."
+              />
+            </div>
+            <div className="space-y-1 md:col-span-2">
+              <Label>{tr("Notes CRM", "ملاحظات")}</Label>
+              <Textarea
+                rows={2}
+                value={form.notes}
+                onChange={(e) => setForm({ ...form, notes: e.target.value })}
+              />
+            </div>
+            <DialogFooter className="md:col-span-2">
+              <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>
+                {tr("Annuler", "إلغاء")}
+              </Button>
+              <Button type="submit" disabled={saveCustomerMut.isPending}>
+                {saveCustomerMut.isPending && <Loader2 className="animate-spin" />}
+                {tr("Enregistrer", "حفظ")}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
       {/* Customer 360° Sheet */}
       <Sheet open={!!activeCustomer} onOpenChange={(o) => !o && setActiveKey(null)}>
         <SheetContent className="w-full overflow-y-auto sm:max-w-xl">
           {activeCustomer && (
             <div className="space-y-5 p-2">
               <SheetHeader>
-                <SheetTitle>{activeCustomer.name}</SheetTitle>
-                <SheetDescription dir="ltr">
-                  {activeCustomer.email || "Invité"} · {activeCustomer.phone || "—"} ·{" "}
-                  {activeCustomer.city || "Tunisie"}
-                </SheetDescription>
+                <div className="flex items-start justify-between gap-2 pe-6">
+                  <div>
+                    <SheetTitle>{activeCustomer.name}</SheetTitle>
+                    <SheetDescription dir="ltr">
+                      {activeCustomer.email || "Invité"} · {activeCustomer.phone || "—"} ·{" "}
+                      {activeCustomer.city || "Tunisie"}
+                    </SheetDescription>
+                  </div>
+                  <Button size="sm" variant="outline" onClick={() => openEdit(activeCustomer)}>
+                    <Pencil className="h-3.5 w-3.5" /> {tr("Modifier", "تعديل")}
+                  </Button>
+                </div>
               </SheetHeader>
 
               <div className="grid grid-cols-3 gap-2">
@@ -405,6 +696,12 @@ function AdminCustomersPage() {
                   <p className="text-lg font-bold">{formatTND(activeCustomer.aov, locale)}</p>
                 </div>
               </div>
+
+              {activeCustomer.address && (
+                <p className="rounded-xl border bg-muted/20 px-3 py-2 text-xs text-muted-foreground">
+                  <strong>{tr("Adresse :", "العنوان:")}</strong> {activeCustomer.address}
+                </p>
+              )}
 
               {/* Consents */}
               {consentQ.data && (
@@ -478,13 +775,23 @@ function AdminCustomersPage() {
                 </p>
                 {(notesQ.data ?? []).map((n) => (
                   <div key={n.id} className="rounded-xl border bg-muted/20 p-3 text-xs">
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2">
                       <Badge variant="outline" className="uppercase text-[10px]">
                         {n.channel}
                       </Badge>
-                      <span className="text-muted-foreground">
-                        {formatDate(n.created_at, locale)}
-                      </span>
+                      <div className="flex items-center gap-2">
+                        <span className="text-muted-foreground">
+                          {formatDate(n.created_at, locale)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => deleteNoteMut.mutate(n.id)}
+                          className="text-destructive hover:opacity-75"
+                          aria-label={tr("Supprimer note", "حذف الملاحظة")}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
                     </div>
                     <p className="mt-1.5">{n.note}</p>
                   </div>

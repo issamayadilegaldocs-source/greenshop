@@ -1,7 +1,17 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { ArrowRight, Clock, History, Play, Plus, Workflow, Zap } from "lucide-react";
+import {
+  ArrowRight,
+  Clock,
+  History,
+  Pencil,
+  Play,
+  Plus,
+  Trash2,
+  Workflow,
+  Zap,
+} from "lucide-react";
 import { toast } from "sonner";
 import { EmptyState, ErrorState, PageHeader } from "@/components/admin/AdminShell";
 import { Badge } from "@/components/ui/badge";
@@ -20,10 +30,12 @@ import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   createWorkflow,
+  deleteWorkflow,
   fetchExecutions,
   fetchWorkflows,
   testRunWorkflow,
   toggleWorkflow,
+  updateWorkflow,
   type AutomationWorkflowRow,
 } from "@/lib/bi/bi-api";
 import type { WorkflowCondition } from "@/lib/bi/finance-bi";
@@ -47,6 +59,7 @@ function AdminAutomationsPage() {
   const qc = useQueryClient();
 
   const [showBuilder, setShowBuilder] = useState(false);
+  const [editingWfId, setEditingWfId] = useState<string | null>(null);
   const [nameFr, setNameFr] = useState("");
   const [descriptionFr, setDescriptionFr] = useState("");
   const [triggerEvent, setTriggerEvent] =
@@ -93,13 +106,48 @@ function AdminAutomationsPage() {
   });
 
   const createM = useMutation({
-    mutationFn: createWorkflow,
+    mutationFn: async (payload: Parameters<typeof createWorkflow>[0]) => {
+      if (editingWfId) {
+        const numVal = Number(payload.conditionValue);
+        const parsedVal =
+          payload.conditionValue.trim() !== "" && Number.isFinite(numVal)
+            ? numVal
+            : payload.conditionValue.trim();
+        await updateWorkflow(editingWfId, {
+          name_fr: payload.name_fr,
+          name_ar: payload.name_ar,
+          description_fr: payload.description_fr,
+          trigger_event: payload.trigger_event,
+          conditions: payload.conditionField.trim()
+            ? [{ field: payload.conditionField.trim(), op: payload.conditionOp, value: parsedVal }]
+            : [],
+          actions: [{ type: "notify_admin", label: payload.actionLabel }],
+          delay_minutes: payload.delay_minutes,
+        });
+        return;
+      }
+      await createWorkflow(payload);
+    },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["admin", "automations", "workflows"] });
-      toast.success(tr("Workflow d'automatisation créé.", "تم إنشاء سير العمل بنجاح."));
+      toast.success(
+        editingWfId
+          ? tr("Workflow mis à jour.", "تم تحديث سير العمل.")
+          : tr("Workflow d'automatisation créé.", "تم إنشاء سير العمل بنجاح."),
+      );
       setNameFr("");
       setDescriptionFr("");
+      setEditingWfId(null);
       setShowBuilder(false);
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
+  });
+
+  const deleteM = useMutation({
+    mutationFn: deleteWorkflow,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["admin", "automations", "workflows"] });
+      toast.success(tr("Workflow supprimé.", "تم حذف سير العمل."));
     },
     onError: (e) => toast.error(dbErrorMessage(e)),
   });
@@ -280,7 +328,7 @@ function AdminAutomationsPage() {
                           <p className="mt-1 text-xs text-muted-foreground">{wf.description_fr}</p>
                         )}
                       </div>
-                      <div className="flex items-center gap-3">
+                      <div className="flex items-center gap-2">
                         <Switch
                           checked={wf.is_active}
                           onCheckedChange={(checked) =>
@@ -295,6 +343,47 @@ function AdminAutomationsPage() {
                         >
                           <Play className="h-3.5 w-3.5" />
                           {tr("Exécuter test", "تشغيل تجريبي")}
+                        </Button>
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="h-8 w-8"
+                          aria-label={tr("Modifier", "تعديل")}
+                          onClick={() => {
+                            const c0 = wf.conditions?.[0];
+                            setEditingWfId(wf.id);
+                            setNameFr(wf.name_fr);
+                            setDescriptionFr(wf.description_fr ?? "");
+                            setTriggerEvent(wf.trigger_event);
+                            setCondField(c0?.field ?? "");
+                            setCondOp(c0?.op ?? "gte");
+                            setCondValue(c0 ? String(c0.value) : "");
+                            setDelayMinutes(wf.delay_minutes ?? 0);
+                            setActionLabel(wf.actions?.[0]?.label ?? "Notifier l'équipe");
+                            setShowBuilder(true);
+                          }}
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="h-8 w-8 text-destructive"
+                          aria-label={tr("Supprimer", "حذف")}
+                          onClick={() => {
+                            if (
+                              window.confirm(
+                                tr(
+                                  `Supprimer le workflow « ${wf.name_fr} » ?`,
+                                  `حذف سير العمل « ${wf.name_ar} »؟`,
+                                ),
+                              )
+                            ) {
+                              deleteM.mutate(wf.id);
+                            }
+                          }}
+                        >
+                          <Trash2 className="h-4 w-4" />
                         </Button>
                       </div>
                     </div>

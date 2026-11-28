@@ -439,6 +439,48 @@ export async function deleteImportExpense(expenseId: string) {
   if (error) throw error;
 }
 
+export async function deleteSupplier(id: string) {
+  const { error } = await sb().from("suppliers").delete().eq("id", id);
+  if (error) throw error;
+}
+
+export async function deleteSupplierPayment(id: string) {
+  const { error } = await sb().from("supplier_payments").delete().eq("id", id);
+  if (error) throw error;
+}
+
+export async function deletePurchaseOrder(id: string) {
+  const { error } = await sb().from("purchase_orders").delete().eq("id", id);
+  if (error) throw error;
+}
+
+export async function updateImportShipment(
+  id: string,
+  patch: Partial<
+    Pick<
+      ImportShipmentRow,
+      | "shipping_company"
+      | "origin_country"
+      | "destination_city"
+      | "transport_method"
+      | "tracking_number"
+      | "estimated_arrival"
+      | "notes"
+    >
+  >,
+) {
+  const { error } = await sb()
+    .from("import_shipments")
+    .update({ ...patch, updated_at: new Date().toISOString() })
+    .eq("id", id);
+  if (error) throw error;
+}
+
+export async function deleteImportShipment(id: string) {
+  const { error } = await sb().from("import_shipments").delete().eq("id", id);
+  if (error) throw error;
+}
+
 export async function applyShipmentLandedCostRpc(
   shipmentId: string,
   method: string,

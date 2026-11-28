@@ -10,10 +10,12 @@ import {
   Loader2,
   Mail,
   Megaphone,
+  Pencil,
   Plus,
   Send,
   ShoppingCart,
   Target,
+  Trash2,
   Zap,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -49,6 +51,9 @@ import {
 } from "@/lib/marketing/meta.functions";
 import {
   createMarketingCampaign,
+  deleteAbandonedCart,
+  deleteMarketingCampaign,
+  deleteNewsletterSubscriber,
   fetchAbandonedCarts,
   fetchMarketingCampaigns,
   fetchMetaEventsLog,
@@ -74,12 +79,15 @@ function MarketingCenterPage() {
   const qc = useQueryClient();
 
   const [campOpen, setCampOpen] = useState(false);
+  const [editingCampId, setEditingCampId] = useState<string | null>(null);
   const [campForm, setCampForm] = useState({
     name: "",
     campaign_type: "promo" as MarketingCampaignRow["campaign_type"],
     channel: "meta_ads" as MarketingCampaignRow["channel"],
     target_segment: "all",
     budget_tnd: "200",
+    spend_tnd: "0",
+    revenue_tnd: "0",
     starts_at: new Date().toISOString().slice(0, 10),
     ends_at: "",
     notes: "",
@@ -116,8 +124,20 @@ function MarketingCenterPage() {
   }, [metaQ.data]);
 
   const createCampMut = useMutation({
-    mutationFn: () =>
-      createMarketingCampaign({
+    mutationFn: () => {
+      if (editingCampId) {
+        return updateCampaignMetricsOrStatus(editingCampId, {
+          name: campForm.name.trim(),
+          campaign_type: campForm.campaign_type,
+          channel: campForm.channel,
+          target_segment: campForm.target_segment,
+          budget_tnd: Number(campForm.budget_tnd || 0),
+          spend_tnd: Number(campForm.spend_tnd || 0),
+          revenue_tnd: Number(campForm.revenue_tnd || 0),
+          notes: campForm.notes.trim() || null,
+        });
+      }
+      return createMarketingCampaign({
         name: campForm.name,
         campaign_type: campForm.campaign_type,
         channel: campForm.channel,
@@ -126,17 +146,49 @@ function MarketingCenterPage() {
         starts_at: campForm.starts_at || null,
         ends_at: campForm.ends_at || null,
         notes: campForm.notes,
-      }),
+      });
+    },
     onSuccess: () => {
       setCampOpen(false);
-      setCampForm({ ...campForm, name: "", notes: "" });
+      const wasEdit = Boolean(editingCampId);
+      setEditingCampId(null);
+      setCampForm({ ...campForm, name: "", spend_tnd: "0", revenue_tnd: "0", notes: "" });
       toast.success(
-        tr(
-          "Campagne créée en attente d'approbation humaine",
-          "تم إنشاء الحملة في انتظار الاعتماد البشري",
-        ),
+        wasEdit
+          ? tr("Campagne mise à jour", "تم تحديث الحملة")
+          : tr(
+              "Campagne créée en attente d'approbation humaine",
+              "تم إنشاء الحملة في انتظار الاعتماد البشري",
+            ),
       );
       qc.invalidateQueries({ queryKey: ["mkt", "campaigns"] });
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
+  });
+
+  const delCampMut = useMutation({
+    mutationFn: deleteMarketingCampaign,
+    onSuccess: () => {
+      toast.success(tr("Campagne supprimée", "تم حذف الحملة"));
+      qc.invalidateQueries({ queryKey: ["mkt", "campaigns"] });
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
+  });
+
+  const delCartMut = useMutation({
+    mutationFn: deleteAbandonedCart,
+    onSuccess: () => {
+      toast.success(tr("Panier supprimé", "تم حذف السلة"));
+      qc.invalidateQueries({ queryKey: ["mkt", "abandoned-carts"] });
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
+  });
+
+  const delSubMut = useMutation({
+    mutationFn: deleteNewsletterSubscriber,
+    onSuccess: () => {
+      toast.success(tr("Abonné supprimé", "تم حذف المشترك"));
+      qc.invalidateQueries({ queryKey: ["mkt", "newsletter"] });
     },
     onError: (e) => toast.error(dbErrorMessage(e)),
   });
@@ -351,6 +403,50 @@ function MarketingCenterPage() {
                                   {tr("Pause", "إيقاف")}
                                 </Button>
                               )}
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                className="h-8 w-8"
+                                aria-label={tr("Modifier", "تعديل")}
+                                onClick={() => {
+                                  setEditingCampId(c.id);
+                                  setCampForm({
+                                    name: c.name,
+                                    campaign_type: c.campaign_type,
+                                    channel: c.channel,
+                                    target_segment: c.target_segment ?? "all",
+                                    budget_tnd: String(c.budget_tnd),
+                                    spend_tnd: String(c.spend_tnd),
+                                    revenue_tnd: String(c.revenue_tnd),
+                                    starts_at: c.starts_at ?? "",
+                                    ends_at: c.ends_at ?? "",
+                                    notes: c.notes ?? "",
+                                  });
+                                  setCampOpen(true);
+                                }}
+                              >
+                                <Pencil className="h-4 w-4" />
+                              </Button>
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                className="h-8 w-8 text-destructive"
+                                aria-label={tr("Supprimer", "حذف")}
+                                onClick={() => {
+                                  if (
+                                    window.confirm(
+                                      tr(
+                                        `Supprimer la campagne « ${c.name} » ?`,
+                                        `حذف الحملة « ${c.name} »؟`,
+                                      ),
+                                    )
+                                  ) {
+                                    delCampMut.mutate(c.id);
+                                  }
+                                }}
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
                             </div>
                           </td>
                         </tr>
@@ -627,6 +723,15 @@ function MarketingCenterPage() {
                               {tr("Récupéré", "تم الاسترجاع")}
                             </Button>
                           )}
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            className="h-8 w-8 text-destructive"
+                            aria-label={tr("Supprimer", "حذف")}
+                            onClick={() => delCartMut.mutate(cart.id)}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
                         </div>
                       </td>
                     </tr>
@@ -656,6 +761,7 @@ function MarketingCenterPage() {
                   <th className="px-4 py-2.5 text-start">Email</th>
                   <th className="px-4 py-2.5 text-start">{tr("Langue", "اللغة")}</th>
                   <th className="px-4 py-2.5 text-start">{tr("Inscription", "التاريخ")}</th>
+                  <th className="px-4 py-2.5 text-end" />
                 </tr>
               </thead>
               <tbody className="divide-y">
@@ -668,6 +774,17 @@ function MarketingCenterPage() {
                     <td className="px-4 py-2.5 text-xs text-muted-foreground">
                       {formatDate(s.subscribed_at, locale)}
                     </td>
+                    <td className="px-4 py-2.5 text-end">
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        className="h-7 w-7 text-destructive"
+                        aria-label={tr("Supprimer", "حذف")}
+                        onClick={() => delSubMut.mutate(s.id)}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -676,11 +793,21 @@ function MarketingCenterPage() {
         </TabsContent>
       </Tabs>
 
-      {/* New Campaign Dialog */}
-      <Dialog open={campOpen} onOpenChange={setCampOpen}>
+      {/* New / Edit Campaign Dialog */}
+      <Dialog
+        open={campOpen}
+        onOpenChange={(o) => {
+          setCampOpen(o);
+          if (!o) setEditingCampId(null);
+        }}
+      >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{tr("Nouvelle campagne marketing", "حملة تسويقية جديدة")}</DialogTitle>
+            <DialogTitle>
+              {editingCampId
+                ? tr("Modifier la campagne", "تعديل الحملة")
+                : tr("Nouvelle campagne marketing", "حملة تسويقية جديدة")}
+            </DialogTitle>
           </DialogHeader>
           <div className="grid gap-3 md:grid-cols-2">
             <div className="space-y-1 md:col-span-2">
@@ -760,6 +887,30 @@ function MarketingCenterPage() {
                 </SelectContent>
               </Select>
             </div>
+            {editingCampId && (
+              <>
+                <div className="space-y-1">
+                  <Label>{tr("Dépensé (DT)", "المصروف (د.ت)")}</Label>
+                  <Input
+                    type="number"
+                    step="0.001"
+                    min="0"
+                    value={campForm.spend_tnd}
+                    onChange={(e) => setCampForm({ ...campForm, spend_tnd: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label>{tr("Revenu attribué (DT)", "العائد (د.ت)")}</Label>
+                  <Input
+                    type="number"
+                    step="0.001"
+                    min="0"
+                    value={campForm.revenue_tnd}
+                    onChange={(e) => setCampForm({ ...campForm, revenue_tnd: e.target.value })}
+                  />
+                </div>
+              </>
+            )}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setCampOpen(false)}>
@@ -770,7 +921,9 @@ function MarketingCenterPage() {
               onClick={() => createCampMut.mutate()}
             >
               {createCampMut.isPending && <Loader2 className="animate-spin" />}
-              {tr("Créer (soumis à approbation)", "إنشاء للموافقة")}
+              {editingCampId
+                ? tr("Enregistrer", "حفظ")
+                : tr("Créer (soumis à approbation)", "إنشاء للموافقة")}
             </Button>
           </DialogFooter>
         </DialogContent>

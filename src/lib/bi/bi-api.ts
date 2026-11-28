@@ -69,6 +69,63 @@ export async function toggleWorkflow(id: string, isActive: boolean): Promise<voi
   if (error) throw error;
 }
 
+export async function updateWorkflow(
+  id: string,
+  input: {
+    name_fr: string;
+    name_ar?: string;
+    description_fr: string;
+    trigger_event: AutomationWorkflowRow["trigger_event"];
+    conditions: WorkflowCondition[];
+    actions: { type: string; label: string }[];
+    delay_minutes: number;
+  },
+): Promise<void> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { error } = await (supabase as any)
+    .from("automation_workflows")
+    .update({
+      name_fr: input.name_fr.trim(),
+      name_ar: (input.name_ar || input.name_fr).trim(),
+      description_fr: input.description_fr.trim() || null,
+      trigger_event: input.trigger_event,
+      conditions: input.conditions,
+      actions: input.actions,
+      delay_minutes: Math.max(0, input.delay_minutes),
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", id);
+  if (error) throw error;
+}
+
+export async function deleteWorkflow(id: string): Promise<void> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { error } = await (supabase as any).from("automation_workflows").delete().eq("id", id);
+  if (error) throw error;
+}
+
+export async function updateOperatingExpense(
+  id: string,
+  input: {
+    category: OperatingExpenseRow["category"];
+    label: string;
+    amount_tnd: number;
+    expense_date: string;
+  },
+): Promise<void> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { error } = await (supabase as any)
+    .from("operating_expenses")
+    .update({
+      category: input.category,
+      label: input.label.trim(),
+      amount_tnd: roundTnd(input.amount_tnd),
+      expense_date: input.expense_date,
+    })
+    .eq("id", id);
+  if (error) throw error;
+}
+
 export async function createWorkflow(input: {
   name_fr: string;
   name_ar: string;
