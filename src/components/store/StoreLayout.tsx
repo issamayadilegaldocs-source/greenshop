@@ -1,6 +1,6 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronDown, Heart, Menu, Search, ShoppingBag, Truck } from "lucide-react";
+import { ChevronDown, Heart, Menu, MessageCircle, Search, ShoppingBag, Truck } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Input } from "@/components/ui/input";
 import { useCart } from "@/lib/cart";
@@ -20,6 +20,7 @@ import {
   type PublicCategory,
 } from "@/lib/catalog.functions";
 import { formatTND } from "@/lib/format";
+import { buildWhatsappDirectUrl } from "@/lib/commerce/conversion";
 import { pickLocale, useI18n } from "@/lib/i18n";
 import { Logo } from "./Logo";
 import { LanguageToggle } from "./LanguageToggle";
@@ -202,7 +203,7 @@ function CartButton() {
 }
 
 export function StoreLayout({ children }: { children: ReactNode }) {
-  const { t, locale } = useI18n();
+  const { t, tr, locale } = useI18n();
   const categoriesQuery = useQuery(publicCategoriesQuery());
   const categories = categoriesQuery.data ?? [];
   const { data: settings } = useQuery(storeSettingsQuery());
@@ -312,10 +313,20 @@ export function StoreLayout({ children }: { children: ReactNode }) {
       </header>
       <main className="flex-1">{children}</main>
       <footer className="mt-16 border-t bg-muted/50">
-        <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 md:grid-cols-3">
+        <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 sm:grid-cols-2 lg:grid-cols-4">
           <div className="space-y-3">
             <Logo />
             <p className="max-w-xs text-sm text-muted-foreground">{t("brand.tagline")}</p>
+            {settings?.support_phone && (
+              <p dir="ltr" className="text-start text-sm font-medium text-foreground">
+                {settings.support_phone}
+              </p>
+            )}
+            {settings?.support_email && (
+              <p dir="ltr" className="text-start text-xs text-muted-foreground">
+                {settings.support_email}
+              </p>
+            )}
           </div>
           <div className="text-sm">
             <p className="font-semibold">{t("nav.categories")}</p>
@@ -332,23 +343,70 @@ export function StoreLayout({ children }: { children: ReactNode }) {
                 ))}
             </ul>
           </div>
+          <div className="text-sm">
+            <p className="font-semibold">{tr("Aide & Service client", "المساعدة وخدمة الحرفاء")}</p>
+            <ul className="mt-3 space-y-2 text-muted-foreground">
+              <li>
+                <Link to="/track-order" className="hover:text-foreground">
+                  {t("nav.track")}
+                </Link>
+              </li>
+              <li>
+                <Link to="/livraison-retours" className="hover:text-foreground">
+                  {tr("Livraison, Retours & FAQ", "التوصيل، الإرجاع والأسئلة الشائعة")}
+                </Link>
+              </li>
+              <li>
+                <Link to="/contact" className="hover:text-foreground">
+                  {tr("Nous contacter", "اتصل بنا")}
+                </Link>
+              </li>
+              <li>
+                <Link to="/my-orders" className="hover:text-foreground">
+                  {tr("Mes commandes & Fidélité", "طلبياتي ونقاط الولاء")}
+                </Link>
+              </li>
+            </ul>
+          </div>
           <div className="space-y-2 text-sm text-muted-foreground">
-            <p className="font-semibold text-foreground">{t("home.perk.cod")}</p>
-            <p>{t("footer.cod")}</p>
-            <Link to="/track-order" className="block hover:text-foreground">
-              {t("nav.track")}
-            </Link>
-            {settings?.support_phone && (
-              <p dir="ltr" className="text-start">
-                {settings.support_phone}
-              </p>
-            )}
+            <p className="font-semibold text-foreground">
+              {tr("Informations légales", "معلومات قانونية")}
+            </p>
+            <ul className="mt-3 space-y-2">
+              <li>
+                <Link to="/cgv" className="hover:text-foreground">
+                  {tr("Conditions Générales de Vente", "الشروط العامة للبيع")}
+                </Link>
+              </li>
+              <li>
+                <Link to="/politique-confidentialite" className="hover:text-foreground">
+                  {tr("Politique de confidentialité", "سياسة الخصوصية")}
+                </Link>
+              </li>
+            </ul>
+            <p className="pt-2 text-xs">{t("footer.cod")}</p>
           </div>
         </div>
         <div className="border-t py-4 text-center text-xs text-muted-foreground">
-          © {new Date().getFullYear()} Maison Noura. {t("footer.rights")}
+          © {new Date().getFullYear()} {settings?.store_name || "Maison Noura"}.{" "}
+          {t("footer.rights")}
         </div>
       </footer>
+      {hydrated && settings?.support_phone && (
+        <a
+          href={buildWhatsappDirectUrl({
+            supportPhone: settings.support_phone,
+            locale,
+          })}
+          target="_blank"
+          rel="noreferrer"
+          aria-label={tr("Contacter sur WhatsApp", "التواصل عبر واتساب")}
+          className="fixed bottom-5 start-5 z-40 inline-flex h-12 items-center gap-2 rounded-full bg-emerald-600 px-4 text-sm font-semibold text-white shadow-lg transition hover:scale-[1.02] hover:bg-emerald-700"
+        >
+          <MessageCircle className="h-5 w-5" />
+          <span className="hidden sm:inline">WhatsApp</span>
+        </a>
+      )}
       {hydrated && (
         <Suspense fallback={null}>
           <LazyShoppingAssistant />

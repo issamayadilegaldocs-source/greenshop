@@ -14,6 +14,10 @@ import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as CartRouteImport } from './routes/cart'
 import { Route as CategoriesRouteImport } from './routes/categories'
+import { Route as CgvRouteImport } from './routes/cgv'
+import { Route as ContactRouteImport } from './routes/contact'
+import { Route as LivraisonRetoursRouteImport } from './routes/livraison-retours'
+import { Route as PolitiqueConfidentialiteRouteImport } from './routes/politique-confidentialite'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as ShopRouteImport } from './routes/shop'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
@@ -50,6 +54,7 @@ import { Route as AuthenticatedAdminSettingsRouteImport } from './routes/_authen
 import { Route as AuthenticatedAdminSocialStudioRouteImport } from './routes/_authenticated/admin/social-studio'
 import { Route as AuthenticatedAdminSuppliersRouteImport } from './routes/_authenticated/admin/suppliers'
 import { Route as AuthenticatedAdminWarehousesRouteImport } from './routes/_authenticated/admin/warehouses'
+import { Route as ApiCronDailyOpsRouteImport } from './routes/api/cron/daily-ops'
 import { Route as AuthenticatedAdminOrdersIndexRouteImport } from './routes/_authenticated/admin/orders.index'
 import { Route as AuthenticatedAdminOrdersOrderIdRouteImport } from './routes/_authenticated/admin/orders.$orderId'
 import { Route as AuthenticatedAdminProductsIndexRouteImport } from './routes/_authenticated/admin/products.index'
@@ -79,6 +84,27 @@ const CategoriesRoute = CategoriesRouteImport.update({
   path: '/categories',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CgvRoute = CgvRouteImport.update({
+  id: '/cgv',
+  path: '/cgv',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ContactRoute = ContactRouteImport.update({
+  id: '/contact',
+  path: '/contact',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LivraisonRetoursRoute = LivraisonRetoursRouteImport.update({
+  id: '/livraison-retours',
+  path: '/livraison-retours',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PolitiqueConfidentialiteRoute =
+  PolitiqueConfidentialiteRouteImport.update({
+    id: '/politique-confidentialite',
+    path: '/politique-confidentialite',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ResetPasswordRoute = ResetPasswordRouteImport.update({
   id: '/reset-password',
   path: '/reset-password',
@@ -280,6 +306,11 @@ const AuthenticatedAdminWarehousesRoute =
     path: '/warehouses',
     getParentRoute: () => AuthenticatedAdminRouteRoute,
   } as any)
+const ApiCronDailyOpsRoute = ApiCronDailyOpsRouteImport.update({
+  id: '/api/cron/daily-ops',
+  path: '/api/cron/daily-ops',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AuthenticatedAdminOrdersIndexRoute =
   AuthenticatedAdminOrdersIndexRouteImport.update({
     id: '/orders/',
@@ -310,6 +341,10 @@ export interface FileRoutesByFullPath {
   '/auth': typeof AuthRoute
   '/cart': typeof CartRoute
   '/categories': typeof CategoriesRoute
+  '/cgv': typeof CgvRoute
+  '/contact': typeof ContactRoute
+  '/livraison-retours': typeof LivraisonRetoursRoute
+  '/politique-confidentialite': typeof PolitiqueConfidentialiteRoute
   '/reset-password': typeof ResetPasswordRoute
   '/shop': typeof ShopRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
@@ -345,6 +380,7 @@ export interface FileRoutesByFullPath {
   '/admin/social-studio': typeof AuthenticatedAdminSocialStudioRoute
   '/admin/suppliers': typeof AuthenticatedAdminSuppliersRoute
   '/admin/warehouses': typeof AuthenticatedAdminWarehousesRoute
+  '/api/cron/daily-ops': typeof ApiCronDailyOpsRoute
   '/admin/': typeof AuthenticatedAdminIndexRoute
   '/admin/orders/$orderId': typeof AuthenticatedAdminOrdersOrderIdRoute
   '/admin/products/$productId': typeof AuthenticatedAdminProductsProductIdRoute
@@ -356,6 +392,10 @@ export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
   '/cart': typeof CartRoute
   '/categories': typeof CategoriesRoute
+  '/cgv': typeof CgvRoute
+  '/contact': typeof ContactRoute
+  '/livraison-retours': typeof LivraisonRetoursRoute
+  '/politique-confidentialite': typeof PolitiqueConfidentialiteRoute
   '/reset-password': typeof ResetPasswordRoute
   '/shop': typeof ShopRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
@@ -390,6 +430,7 @@ export interface FileRoutesByTo {
   '/admin/social-studio': typeof AuthenticatedAdminSocialStudioRoute
   '/admin/suppliers': typeof AuthenticatedAdminSuppliersRoute
   '/admin/warehouses': typeof AuthenticatedAdminWarehousesRoute
+  '/api/cron/daily-ops': typeof ApiCronDailyOpsRoute
   '/admin': typeof AuthenticatedAdminIndexRoute
   '/admin/orders/$orderId': typeof AuthenticatedAdminOrdersOrderIdRoute
   '/admin/products/$productId': typeof AuthenticatedAdminProductsProductIdRoute
@@ -403,6 +444,10 @@ export interface FileRoutesById {
   '/auth': typeof AuthRoute
   '/cart': typeof CartRoute
   '/categories': typeof CategoriesRoute
+  '/cgv': typeof CgvRoute
+  '/contact': typeof ContactRoute
+  '/livraison-retours': typeof LivraisonRetoursRoute
+  '/politique-confidentialite': typeof PolitiqueConfidentialiteRoute
   '/reset-password': typeof ResetPasswordRoute
   '/shop': typeof ShopRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
@@ -438,6 +483,7 @@ export interface FileRoutesById {
   '/_authenticated/admin/social-studio': typeof AuthenticatedAdminSocialStudioRoute
   '/_authenticated/admin/suppliers': typeof AuthenticatedAdminSuppliersRoute
   '/_authenticated/admin/warehouses': typeof AuthenticatedAdminWarehousesRoute
+  '/api/cron/daily-ops': typeof ApiCronDailyOpsRoute
   '/_authenticated/admin/': typeof AuthenticatedAdminIndexRoute
   '/_authenticated/admin/orders/$orderId': typeof AuthenticatedAdminOrdersOrderIdRoute
   '/_authenticated/admin/products/$productId': typeof AuthenticatedAdminProductsProductIdRoute
@@ -451,6 +497,10 @@ export interface FileRouteTypes {
     | '/auth'
     | '/cart'
     | '/categories'
+    | '/cgv'
+    | '/contact'
+    | '/livraison-retours'
+    | '/politique-confidentialite'
     | '/reset-password'
     | '/shop'
     | '/sitemap.xml'
@@ -486,6 +536,7 @@ export interface FileRouteTypes {
     | '/admin/social-studio'
     | '/admin/suppliers'
     | '/admin/warehouses'
+    | '/api/cron/daily-ops'
     | '/admin/'
     | '/admin/orders/$orderId'
     | '/admin/products/$productId'
@@ -497,6 +548,10 @@ export interface FileRouteTypes {
     | '/auth'
     | '/cart'
     | '/categories'
+    | '/cgv'
+    | '/contact'
+    | '/livraison-retours'
+    | '/politique-confidentialite'
     | '/reset-password'
     | '/shop'
     | '/sitemap.xml'
@@ -531,6 +586,7 @@ export interface FileRouteTypes {
     | '/admin/social-studio'
     | '/admin/suppliers'
     | '/admin/warehouses'
+    | '/api/cron/daily-ops'
     | '/admin'
     | '/admin/orders/$orderId'
     | '/admin/products/$productId'
@@ -543,6 +599,10 @@ export interface FileRouteTypes {
     | '/auth'
     | '/cart'
     | '/categories'
+    | '/cgv'
+    | '/contact'
+    | '/livraison-retours'
+    | '/politique-confidentialite'
     | '/reset-password'
     | '/shop'
     | '/sitemap.xml'
@@ -578,6 +638,7 @@ export interface FileRouteTypes {
     | '/_authenticated/admin/social-studio'
     | '/_authenticated/admin/suppliers'
     | '/_authenticated/admin/warehouses'
+    | '/api/cron/daily-ops'
     | '/_authenticated/admin/'
     | '/_authenticated/admin/orders/$orderId'
     | '/_authenticated/admin/products/$productId'
@@ -591,6 +652,10 @@ export interface RootRouteChildren {
   AuthRoute: typeof AuthRoute
   CartRoute: typeof CartRoute
   CategoriesRoute: typeof CategoriesRoute
+  CgvRoute: typeof CgvRoute
+  ContactRoute: typeof ContactRoute
+  LivraisonRetoursRoute: typeof LivraisonRetoursRoute
+  PolitiqueConfidentialiteRoute: typeof PolitiqueConfidentialiteRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   ShopRoute: typeof ShopRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
@@ -600,6 +665,7 @@ export interface RootRouteChildren {
   ApiMetaCatalogDotxmlRoute: typeof ApiMetaCatalogDotxmlRoute
   ApiPaymentWebhookRoute: typeof ApiPaymentWebhookRoute
   ProductSlugRoute: typeof ProductSlugRoute
+  ApiCronDailyOpsRoute: typeof ApiCronDailyOpsRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -637,6 +703,34 @@ declare module '@tanstack/react-router' {
       path: '/categories'
       fullPath: '/categories'
       preLoaderRoute: typeof CategoriesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/cgv': {
+      id: '/cgv'
+      path: '/cgv'
+      fullPath: '/cgv'
+      preLoaderRoute: typeof CgvRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/contact': {
+      id: '/contact'
+      path: '/contact'
+      fullPath: '/contact'
+      preLoaderRoute: typeof ContactRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/livraison-retours': {
+      id: '/livraison-retours'
+      path: '/livraison-retours'
+      fullPath: '/livraison-retours'
+      preLoaderRoute: typeof LivraisonRetoursRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/politique-confidentialite': {
+      id: '/politique-confidentialite'
+      path: '/politique-confidentialite'
+      fullPath: '/politique-confidentialite'
+      preLoaderRoute: typeof PolitiqueConfidentialiteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/reset-password': {
@@ -891,6 +985,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAdminWarehousesRouteImport
       parentRoute: typeof AuthenticatedAdminRouteRoute
     }
+    '/api/cron/daily-ops': {
+      id: '/api/cron/daily-ops'
+      path: '/api/cron/daily-ops'
+      fullPath: '/api/cron/daily-ops'
+      preLoaderRoute: typeof ApiCronDailyOpsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_authenticated/admin/orders/': {
       id: '/_authenticated/admin/orders/'
       path: '/orders'
@@ -1012,6 +1113,10 @@ const rootRouteChildren: RootRouteChildren = {
   AuthRoute: AuthRoute,
   CartRoute: CartRoute,
   CategoriesRoute: CategoriesRoute,
+  CgvRoute: CgvRoute,
+  ContactRoute: ContactRoute,
+  LivraisonRetoursRoute: LivraisonRetoursRoute,
+  PolitiqueConfidentialiteRoute: PolitiqueConfidentialiteRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   ShopRoute: ShopRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
@@ -1021,6 +1126,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiMetaCatalogDotxmlRoute: ApiMetaCatalogDotxmlRoute,
   ApiPaymentWebhookRoute: ApiPaymentWebhookRoute,
   ProductSlugRoute: ProductSlugRoute,
+  ApiCronDailyOpsRoute: ApiCronDailyOpsRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

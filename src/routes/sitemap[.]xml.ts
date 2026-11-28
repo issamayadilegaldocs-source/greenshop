@@ -43,7 +43,11 @@ export const Route = createFileRoute("/sitemap.xml")({
               { loc: `${origin}/`, priority: "1.0" },
               { loc: `${origin}/shop`, priority: "0.9" },
               { loc: `${origin}/categories`, priority: "0.8" },
+              { loc: `${origin}/livraison-retours`, priority: "0.7" },
+              { loc: `${origin}/contact`, priority: "0.7" },
               { loc: `${origin}/track-order`, priority: "0.6" },
+              { loc: `${origin}/cgv`, priority: "0.5" },
+              { loc: `${origin}/politique-confidentialite`, priority: "0.5" },
             ];
 
             for (const c of catsRes.data ?? []) {

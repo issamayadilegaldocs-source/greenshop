@@ -28,6 +28,21 @@ export function computeBundleSavings(
   return { savingsTnd, savingsPct };
 }
 
+export function buildWhatsappDirectUrl(input: {
+  supportPhone: string;
+  message?: string | undefined;
+  locale: "fr" | "ar";
+}): string {
+  const digits = input.supportPhone.replace(/\D/g, "");
+  const tnPhone = digits.startsWith("216") ? digits : `216${digits || "20000000"}`;
+  const text =
+    input.message?.trim() ||
+    (input.locale === "ar"
+      ? "مرحباً دار نورة، لدي استفسار حول منتجاتكم وطلباتي."
+      : "Bonjour Maison Noura, j'ai une question concernant vos produits / ma commande.");
+  return `https://wa.me/${tnPhone}?text=${encodeURIComponent(text)}`;
+}
+
 export function buildWhatsappExpressUrl(input: {
   supportPhone: string;
   productName: string;

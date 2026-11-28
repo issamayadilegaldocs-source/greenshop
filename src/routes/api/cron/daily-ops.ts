@@ -1,0 +1,107 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { createClient } from "@supabase/supabase-js";
+import { invalidateServerCache } from "@/lib/cache/server-cache.server";
+
+/**
+ * Scheduled daily operations endpoint (Vercel Schedules / Cron or external scheduler).
+ * Requires `Authorization: Bearer <CRON_SECRET>` on POST.
+ * Tasks:
+ *  1) Deactivate expired flash sales
+ *  2) Count abandoned carts ready for recovery (> 24h)
+ *  3) Count low-stock variants for operational digest
+ */
+export const Route = createFileRoute("/api/cron/daily-ops")({
+  server: {
+    handlers: {
+      GET: async () =>
+        new Response(
+          JSON.stringify({
+            ok: true,
+            endpoint: "/api/cron/daily-ops",
+            method: "POST with Authorization: Bearer <CRON_SECRET>",
+            tasks: ["deactivate_expired_flash_sales", "abandoned_carts_scan", "low_stock_scan"],
+          }),
+          {
+            status: 200,
+            headers: {
+              "Content-Type": "application/json",
+              "Cache-Control": "private, no-store",
+            },
+          },
+        ),
+      POST: async ({ request }) => {
+        const expectedSecret = process.env["CRON_SECRET"];
+        const url = process.env["VITE_SUPABASE_URL"] || process.env["NEXT_PUBLIC_SUPABASE_URL"];
+        const serviceKey = process.env["SUPABASE_SERVICE_ROLE_KEY"];
+
+        if (!expectedSecret || !url || !serviceKey) {
+          return new Response(
+            JSON.stringify({ ok: false, error: "cron_or_supabase_not_configured" }),
+            {
+              status: 503,
+              headers: {
+                "Content-Type": "application/json",
+                "Cache-Control": "private, no-store",
+              },
+            },
+          );
+        }
+
+        const auth = request.headers.get("authorization") ?? "";
+        if (auth !== `Bearer ${expectedSecret}`) {
+          return new Response(JSON.stringify({ ok: false, error: "unauthorized" }), {
+            status: 401,
+            headers: {
+              "Content-Type": "application/json",
+              "Cache-Control": "private, no-store",
+            },
+          });
+        }
+
+        const admin = createClient(url, serviceKey, { auth: { persistSession: false } });
+        const nowIso = new Date().toISOString();
+        const cutoff24hIso = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+
+        const [expiredSalesRes, abandonedRes, lowStockRes] = await Promise.all([
+          admin
+            .from("flash_sales")
+            .update({ is_active: false })
+            .eq("is_active", true)
+            .lt("ends_at", nowIso)
+            .select("id"),
+          admin
+            .from("abandoned_carts")
+            .select("id", { count: "exact", head: true })
+            .eq("status", "open")
+            .lt("updated_at", cutoff24hIso),
+          admin
+            .from("inventory")
+            .select("variant_id", { count: "exact", head: true })
+            .lte("quantity_on_hand", 5),
+        ]);
+
+        const deactivatedFlashSales = expiredSalesRes.data?.length ?? 0;
+        if (deactivatedFlashSales > 0) {
+          await invalidateServerCache(["promos", "home"]);
+        }
+
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            executed_at: nowIso,
+            deactivated_flash_sales: deactivatedFlashSales,
+            pending_abandoned_carts_24h: abandonedRes.count ?? 0,
+            low_stock_variants: lowStockRes.count ?? 0,
+          }),
+          {
+            status: 200,
+            headers: {
+              "Content-Type": "application/json",
+              "Cache-Control": "private, no-store",
+            },
+          },
+        );
+      },
+    },
+  },
+});

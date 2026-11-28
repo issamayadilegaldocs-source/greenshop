@@ -45,7 +45,15 @@ function isH3SwallowedErrorBody(body: string): boolean {
 }
 
 const PUBLIC_HTML_PREFIXES = ["/product/"];
-const PUBLIC_HTML_EXACT = new Set(["/", "/shop", "/categories"]);
+const PUBLIC_HTML_EXACT = new Set([
+  "/",
+  "/shop",
+  "/categories",
+  "/cgv",
+  "/politique-confidentialite",
+  "/livraison-retours",
+  "/contact",
+]);
 const PRIVATE_PREFIXES = [
   "/admin",
   "/auth",

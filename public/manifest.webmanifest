@@ -1,0 +1,42 @@
+{
+  "name": "Maison Noura — Boutique Tunisie",
+  "short_name": "Maison Noura",
+  "description": "Mode, audio, petit électroménager et maison en Tunisie (TND) — paiement à la livraison et en ligne.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "theme_color": "#154734",
+  "background_color": "#faf8f5",
+  "lang": "fr-TN",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Boutique",
+      "short_name": "Boutique",
+      "url": "/shop"
+    },
+    {
+      "name": "Mon panier",
+      "short_name": "Panier",
+      "url": "/cart"
+    },
+    {
+      "name": "Suivre ma commande",
+      "short_name": "Suivi",
+      "url": "/track-order"
+    },
+    {
+      "name": "Caisse Magasin (POS)",
+      "short_name": "POS",
+      "url": "/admin/pos"
+    }
+  ]
+}

@@ -1,0 +1,282 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
+import { useState, type FormEvent } from "react";
+import { toast } from "sonner";
+import {
+  CheckCircle2,
+  Clock,
+  Loader2,
+  Mail,
+  MapPin,
+  MessageCircle,
+  Phone,
+  Send,
+} from "lucide-react";
+import { StoreLayout } from "@/components/store/StoreLayout";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { storeSettingsQuery, submitContactInquiry } from "@/lib/catalog.functions";
+import { buildWhatsappDirectUrl } from "@/lib/commerce/conversion";
+import { dbErrorMessage } from "@/lib/format";
+import { useI18n } from "@/lib/i18n";
+
+export const Route = createFileRoute("/contact")({
+  loader: ({ context }) => context.queryClient.ensureQueryData(storeSettingsQuery()),
+  head: () => ({
+    meta: [
+      { title: "Contact & Service Client — Maison Noura" },
+      {
+        name: "description",
+        content:
+          "Contactez l'équipe Maison Noura en Tunisie par WhatsApp, téléphone ou formulaire pour toute question produit, livraison ou SAV.",
+      },
+    ],
+  }),
+  component: ContactPage,
+});
+
+function ContactPage() {
+  const { tr, locale } = useI18n();
+  const { data: settings } = useSuspenseQuery(storeSettingsQuery());
+
+  const [fullName, setFullName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
+  const [subject, setSubject] = useState("");
+  const [orderRef, setOrderRef] = useState("");
+  const [message, setMessage] = useState("");
+  const [sentRef, setSentRef] = useState<string | null>(null);
+
+  const sendMut = useMutation({
+    mutationFn: () =>
+      submitContactInquiry({
+        data: {
+          fullName,
+          phone,
+          email,
+          subject: subject || tr("Demande client", "استفسار حريف"),
+          orderRef,
+          message,
+        },
+      }),
+    onSuccess: (res) => {
+      setSentRef(res.reference);
+      toast.success(
+        tr(
+          `Message envoyé (Réf. ${res.reference}) ! Notre équipe vous répondra rapidement.`,
+          `تم إرسال رسالتك (المرجع ${res.reference})! سنرد عليك قريباً.`,
+        ),
+      );
+      setMessage("");
+      setSubject("");
+      setOrderRef("");
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
+  });
+
+  function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    sendMut.mutate();
+  }
+
+  const whatsappUrl = buildWhatsappDirectUrl({
+    supportPhone: settings.support_phone || "+216 70 000 021",
+    message: message.trim()
+      ? `${tr("Bonjour", "مرحباً")} ${settings.store_name}, ${subject ? `[${subject}] ` : ""}${message.trim()}`
+      : undefined,
+    locale,
+  });
+
+  return (
+    <StoreLayout>
+      <div className="mx-auto max-w-5xl px-4 py-12">
+        <div className="max-w-2xl">
+          <h1 className="text-3xl font-bold md:text-4xl">
+            {tr("Contact & Service Client", "اتصل بنا وخدمة الحرفاء")}
+          </h1>
+          <p className="mt-2 text-muted-foreground">
+            {tr(
+              "Une question sur un produit, une commande ou un retour ? Contactez notre équipe en Tunisie.",
+              "هل لديك استفسار حول منتج أو طلبية أو إرجاع؟ تواصل مع فريقنا في تونس.",
+            )}
+          </p>
+        </div>
+
+        <div className="mt-8 grid gap-8 lg:grid-cols-[1fr_1.35fr]">
+          <div className="space-y-4">
+            <div className="rounded-2xl border bg-card p-6 shadow-card">
+              <h2 className="text-lg font-semibold">{tr("Nos coordonnées", "بيانات التواصل")}</h2>
+              <ul className="mt-4 space-y-4 text-sm">
+                <li className="flex items-start gap-3">
+                  <Phone className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                  <div>
+                    <p className="font-medium">{tr("Téléphone", "الهاتف")}</p>
+                    <a
+                      href={`tel:${(settings.support_phone || "").replace(/\s+/g, "")}`}
+                      dir="ltr"
+                      className="text-muted-foreground hover:text-primary"
+                    >
+                      {settings.support_phone}
+                    </a>
+                  </div>
+                </li>
+                <li className="flex items-start gap-3">
+                  <Mail className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                  <div>
+                    <p className="font-medium">{tr("E-mail", "البريد الإلكتروني")}</p>
+                    <a
+                      href={`mailto:${settings.support_email}`}
+                      dir="ltr"
+                      className="text-muted-foreground hover:text-primary"
+                    >
+                      {settings.support_email}
+                    </a>
+                  </div>
+                </li>
+                <li className="flex items-start gap-3">
+                  <Clock className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                  <div>
+                    <p className="font-medium">{tr("Horaires d'ouverture", "أوقات العمل")}</p>
+                    <p className="text-muted-foreground">
+                      {tr("Lundi – Samedi : 09h00 – 19h00", "الإثنين – السبت: 09:00 – 19:00")}
+                    </p>
+                  </div>
+                </li>
+                <li className="flex items-start gap-3">
+                  <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                  <div>
+                    <p className="font-medium">{tr("Zone de livraison", "مناطق التوصيل")}</p>
+                    <p className="text-muted-foreground">
+                      {tr(
+                        "Partout en Tunisie (24 gouvernorats)",
+                        "كامل تراب الجمهورية التونسية (24 ولاية)",
+                      )}
+                    </p>
+                  </div>
+                </li>
+              </ul>
+
+              <div className="mt-6 border-t pt-5">
+                <Button
+                  asChild
+                  className="w-full gap-2 bg-emerald-600 text-white hover:bg-emerald-700"
+                >
+                  <a href={whatsappUrl} target="_blank" rel="noreferrer">
+                    <MessageCircle className="h-4 w-4" />
+                    {tr("Discuter sur WhatsApp maintenant", "تحدث معنا على واتساب الآن")}
+                  </a>
+                </Button>
+              </div>
+            </div>
+          </div>
+
+          <div className="rounded-2xl border bg-card p-6 shadow-card md:p-8">
+            <h2 className="text-lg font-semibold">{tr("Envoyer un message", "أرسل لنا رسالة")}</h2>
+            {sentRef && (
+              <div className="mt-4 flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-50 p-3 text-sm text-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200">
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+                <span>
+                  {tr(
+                    `Votre demande (${sentRef}) a bien été enregistrée.`,
+                    `تم تسجيل طلبك بنجاح (${sentRef}).`,
+                  )}
+                </span>
+              </div>
+            )}
+
+            <form onSubmit={onSubmit} className="mt-5 space-y-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="contact-name">{tr("Nom complet *", "الاسم الكامل *")}</Label>
+                  <Input
+                    id="contact-name"
+                    required
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    placeholder={tr("Ex. Amira Ben Ali", "مثال: أميرة بن علي")}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="contact-phone">{tr("Téléphone *", "رقم الهاتف *")}</Label>
+                  <Input
+                    id="contact-phone"
+                    required
+                    dir="ltr"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder="+216 20 000 000"
+                  />
+                </div>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="contact-email">
+                    {tr("E-mail (facultatif)", "البريد الإلكتروني (اختياري)")}
+                  </Label>
+                  <Input
+                    id="contact-email"
+                    type="email"
+                    dir="ltr"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="client@email.tn"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="contact-order">
+                    {tr("N° commande (facultatif)", "رقم الطلبية (اختياري)")}
+                  </Label>
+                  <Input
+                    id="contact-order"
+                    dir="ltr"
+                    value={orderRef}
+                    onChange={(e) => setOrderRef(e.target.value)}
+                    placeholder="MN-..."
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="contact-subject">{tr("Sujet *", "الموضوع *")}</Label>
+                <Input
+                  id="contact-subject"
+                  required
+                  value={subject}
+                  onChange={(e) => setSubject(e.target.value)}
+                  placeholder={tr(
+                    "Question produit, suivi livraison, SAV...",
+                    "سؤال عن منتج، توصيل، خدمة ما بعد البيع...",
+                  )}
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="contact-message">{tr("Message *", "الرسالة *")}</Label>
+                <Textarea
+                  id="contact-message"
+                  required
+                  rows={4}
+                  value={message}
+                  onChange={(e) => setMessage(e.target.value)}
+                  placeholder={tr("Décrivez votre besoin...", "اكتب استفسارك هنا...")}
+                />
+              </div>
+
+              <Button type="submit" disabled={sendMut.isPending} className="w-full sm:w-auto">
+                {sendMut.isPending ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Send className="h-4 w-4" />
+                )}
+                {tr("Envoyer le message", "إرسال الرسالة")}
+              </Button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </StoreLayout>
+  );
+}
