@@ -2,7 +2,24 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { CheckCircle2, Download, Loader2, Plus, Trash2, Truck, Wallet } from "lucide-react";
+import {
+  CheckCircle2,
+  Copy,
+  Download,
+  Loader2,
+  Plus,
+  Printer,
+  ShieldAlert,
+  Trash2,
+  Truck,
+  Wallet,
+  Webhook,
+} from "lucide-react";
+import {
+  buildThermalLabelHtml,
+  normalizeTunisianPhone,
+  openPrintableWindow,
+} from "@/lib/ops/tunisia-ops";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -29,10 +46,14 @@ import { useI18n } from "@/lib/i18n";
 import { dbErrorMessage, formatDate, formatTND } from "@/lib/format";
 import { buildCarrierExportCsv } from "@/lib/ops/delivery-crm";
 import {
+  addCodBlacklistEntry,
   createDeliveryProvider,
   createDeliveryShipment,
+  deleteCodBlacklistEntry,
   deleteDeliveryProvider,
   deleteDeliveryShipment,
+  fetchCarrierWebhookLogs,
+  fetchCodBlacklist,
   fetchDeliveryProviders,
   fetchDeliveryShipments,
   fetchOrdersForDispatch,
@@ -82,6 +103,9 @@ function DeliveryPage() {
   const [providerId, setProviderId] = useState("");
   const [tracking, setTracking] = useState("");
   const [notes, setNotes] = useState("");
+  const [blPhone, setBlPhone] = useState("");
+  const [blReason, setBlReason] = useState("Refus répétés COD");
+  const [blLevel, setBlLevel] = useState<"blocked" | "caution">("blocked");
 
   const providersQ = useQuery({
     queryKey: ["ops", "delivery-providers"],
@@ -94,6 +118,39 @@ function DeliveryPage() {
   const ordersQ = useQuery({
     queryKey: ["ops", "orders-for-dispatch"],
     queryFn: fetchOrdersForDispatch,
+  });
+  const blacklistQ = useQuery({
+    queryKey: ["ops", "cod-blacklist"],
+    queryFn: fetchCodBlacklist,
+  });
+  const webhookLogsQ = useQuery({
+    queryKey: ["ops", "carrier-webhook-logs"],
+    queryFn: fetchCarrierWebhookLogs,
+  });
+
+  const addBlMut = useMutation({
+    mutationFn: () =>
+      addCodBlacklistEntry({
+        phone_normalized: normalizeTunisianPhone(blPhone),
+        phone_display: blPhone,
+        risk_level: blLevel,
+        reason: blReason,
+      }),
+    onSuccess: () => {
+      setBlPhone("");
+      toast.success(tr("Numéro ajouté à la liste noire COD", "تمت إضافة الرقم للقائمة السوداء"));
+      qc.invalidateQueries({ queryKey: ["ops", "cod-blacklist"] });
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
+  });
+
+  const delBlMut = useMutation({
+    mutationFn: deleteCodBlacklistEntry,
+    onSuccess: () => {
+      toast.success(tr("Numéro retiré de la liste noire", "تمت إزالة الرقم"));
+      qc.invalidateQueries({ queryKey: ["ops", "cod-blacklist"] });
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
   });
 
   const createMut = useMutation({
@@ -322,13 +379,21 @@ function DeliveryPage() {
       </div>
 
       <Tabs defaultValue="shipments" className="space-y-6">
-        <TabsList>
+        <TabsList className="flex h-auto flex-wrap justify-start gap-1">
           <TabsTrigger value="shipments">
             {tr("Expéditions & Suivi", "الشحنات والتتبع")} ({shipments.length})
           </TabsTrigger>
           <TabsTrigger value="cod">{tr("Réconciliation COD", "تسوية COD")}</TabsTrigger>
           <TabsTrigger value="providers">
             {tr("Transporteurs Tunisie", "شركات التوصيل")} ({providersQ.data?.length ?? 0})
+          </TabsTrigger>
+          <TabsTrigger value="blacklist">
+            <ShieldAlert className="me-1 h-3.5 w-3.5" />
+            {tr("Anti-Retour COD", "القائمة السوداء COD")} ({blacklistQ.data?.length ?? 0})
+          </TabsTrigger>
+          <TabsTrigger value="webhooks">
+            <Webhook className="me-1 h-3.5 w-3.5" />
+            {tr("Webhooks API", "روابط Webhook")} ({webhookLogsQ.data?.length ?? 0})
           </TabsTrigger>
         </TabsList>
 
@@ -412,26 +477,51 @@ function DeliveryPage() {
                           </Select>
                         </td>
                         <td className="px-4 py-3 text-end">
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className="h-8 w-8 text-destructive"
-                            aria-label={tr("Supprimer", "حذف")}
-                            onClick={() => {
-                              if (
-                                window.confirm(
-                                  tr(
-                                    `Supprimer l'expédition ${s.order_reference} ?`,
-                                    `حذف الطرد ${s.order_reference}؟`,
-                                  ),
+                          <div className="flex items-center justify-end gap-1">
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              className="h-8 w-8"
+                              aria-label={tr("Étiquette 10×15", "ملصق 10×15")}
+                              onClick={() =>
+                                openPrintableWindow(
+                                  buildThermalLabelHtml({
+                                    storeName: "Maison Noura",
+                                    orderReference: s.order_reference,
+                                    trackingNumber: s.tracking_number,
+                                    carrierName: s.delivery_providers?.name ?? null,
+                                    customerName: s.customer_name,
+                                    phone: s.customer_phone,
+                                    city: s.city,
+                                    address: s.address,
+                                    codAmountTnd: Number(s.cod_amount_tnd),
+                                  }),
                                 )
-                              ) {
-                                delShipMut.mutate(s.id);
                               }
-                            }}
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
+                            >
+                              <Printer className="h-4 w-4" />
+                            </Button>
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              className="h-8 w-8 text-destructive"
+                              aria-label={tr("Supprimer", "حذف")}
+                              onClick={() => {
+                                if (
+                                  window.confirm(
+                                    tr(
+                                      `Supprimer l'expédition ${s.order_reference} ?`,
+                                      `حذف الطرد ${s.order_reference}؟`,
+                                    ),
+                                  )
+                                ) {
+                                  delShipMut.mutate(s.id);
+                                }
+                              }}
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -541,6 +631,154 @@ function DeliveryPage() {
                 }}
               />
             ))}
+          </div>
+        </TabsContent>
+
+        <TabsContent value="blacklist" className="space-y-4">
+          <form
+            className="grid gap-3 rounded-2xl border bg-card p-4 sm:grid-cols-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!normalizeTunisianPhone(blPhone)) return;
+              addBlMut.mutate();
+            }}
+          >
+            <Input
+              required
+              dir="ltr"
+              placeholder="+216 22 000 000"
+              value={blPhone}
+              onChange={(e) => setBlPhone(e.target.value)}
+            />
+            <Select value={blLevel} onValueChange={(v) => setBlLevel(v as "blocked" | "caution")}>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="blocked">{tr("Bloqué (Liste Noire)", "محظور")}</SelectItem>
+                <SelectItem value="caution">{tr("Sous surveillance", "تحت المراقبة")}</SelectItem>
+              </SelectContent>
+            </Select>
+            <Input
+              value={blReason}
+              onChange={(e) => setBlReason(e.target.value)}
+              placeholder={tr("Motif (ex. 3 refus COD)", "السبب")}
+            />
+            <Button type="submit" disabled={addBlMut.isPending}>
+              <Plus className="h-4 w-4" /> {tr("Ajouter à la liste", "إضافة للقائمة")}
+            </Button>
+          </form>
+
+          <div className="overflow-hidden rounded-2xl border bg-card shadow-card">
+            <table className="w-full text-sm">
+              <thead className="border-b bg-muted/40 text-xs text-muted-foreground">
+                <tr>
+                  <th className="px-4 py-3 text-start">{tr("Téléphone", "الهاتف")}</th>
+                  <th className="px-4 py-3 text-start">{tr("Niveau", "المستوى")}</th>
+                  <th className="px-4 py-3 text-start">{tr("Motif", "السبب")}</th>
+                  <th className="px-4 py-3 text-end" />
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {(blacklistQ.data ?? []).map((b) => (
+                  <tr key={b.id}>
+                    <td className="px-4 py-3 font-mono font-semibold" dir="ltr">
+                      {b.phone_display}
+                    </td>
+                    <td className="px-4 py-3">
+                      <Badge variant={b.risk_level === "blocked" ? "destructive" : "outline"}>
+                        {b.risk_level === "blocked"
+                          ? tr("Bloqué", "محظور")
+                          : tr("Surveillance", "مراقبة")}
+                      </Badge>
+                    </td>
+                    <td className="px-4 py-3 text-xs text-muted-foreground">{b.reason}</td>
+                    <td className="px-4 py-3 text-end">
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        className="h-8 w-8 text-destructive"
+                        onClick={() => delBlMut.mutate(b.id)}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+                {!(blacklistQ.data ?? []).length && (
+                  <tr>
+                    <td colSpan={4} className="px-4 py-8 text-center text-muted-foreground">
+                      {tr("Aucun numéro en liste noire COD.", "لا توجد أرقام في القائمة السوداء.")}
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </TabsContent>
+
+        <TabsContent value="webhooks" className="space-y-4">
+          <div className="rounded-2xl border border-primary/25 bg-primary-soft/30 p-4 text-xs space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="font-semibold text-sm">
+                {tr("Endpoint Webhook Transporteurs Tunisie", "رابط Webhook لشركات التوصيل")}
+              </p>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  const url = `${window.location.origin}/api/carrier-webhook`;
+                  navigator.clipboard.writeText(url);
+                  toast.success(tr("URL Webhook copiée", "تم نسخ الرابط"));
+                }}
+              >
+                <Copy className="h-3.5 w-3.5" /> {tr("Copier URL", "نسخ الرابط")}
+              </Button>
+            </div>
+            <code className="block overflow-x-auto rounded bg-background px-3 py-1.5">
+              {typeof window !== "undefined"
+                ? `${window.location.origin}/api/carrier-webhook`
+                : "https://greenshop-drab.vercel.app/api/carrier-webhook"}
+            </code>
+          </div>
+          <div className="overflow-hidden rounded-2xl border bg-card shadow-card">
+            <table className="w-full text-xs">
+              <thead className="border-b bg-muted/40 text-muted-foreground">
+                <tr>
+                  <th className="px-4 py-2.5 text-start">Date</th>
+                  <th className="px-4 py-2.5 text-start">{tr("Transporteur", "الناقل")}</th>
+                  <th className="px-4 py-2.5 text-start">Tracking / Réf</th>
+                  <th className="px-4 py-2.5 text-start">Statut</th>
+                  <th className="px-4 py-2.5 text-end">Auth</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {(webhookLogsQ.data ?? []).map((w) => (
+                  <tr key={w.id}>
+                    <td className="px-4 py-2 text-muted-foreground">
+                      {formatDate(w.created_at, locale, true)}
+                    </td>
+                    <td className="px-4 py-2 font-mono">{w.provider_code}</td>
+                    <td className="px-4 py-2 font-mono">
+                      {w.tracking_number || w.order_reference || "—"}
+                    </td>
+                    <td className="px-4 py-2">{w.reported_status}</td>
+                    <td className="px-4 py-2 text-end">
+                      <Badge variant={w.accepted ? "secondary" : "destructive"}>
+                        {w.accepted ? "OK" : "Rejeté"}
+                      </Badge>
+                    </td>
+                  </tr>
+                ))}
+                {!(webhookLogsQ.data ?? []).length && (
+                  <tr>
+                    <td colSpan={5} className="px-4 py-8 text-center text-muted-foreground">
+                      {tr("Aucun événement webhook reçu.", "لم يتم استلام أي إشعار Webhook بعد.")}
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
           </div>
         </TabsContent>
       </Tabs>

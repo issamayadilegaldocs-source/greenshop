@@ -4,13 +4,26 @@ import { useState } from "react";
 import { toast } from "sonner";
 import {
   ArrowLeft,
+  FileText,
   Loader2,
   MessageCircle,
   Phone,
   Printer,
+  ShieldAlert,
   ShoppingBag,
+  Tag,
   Wallet,
 } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { fetchTaxSettings } from "@/lib/bi/bi-api";
+import { addCodBlacklistEntry, fetchCodBlacklist } from "@/lib/ops/ops-api";
+import {
+  buildThermalLabelHtml,
+  buildTunisianInvoiceHtml,
+  computeCodTrustScore,
+  normalizeTunisianPhone,
+  openPrintableWindow,
+} from "@/lib/ops/tunisia-ops";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -139,6 +152,35 @@ function AdminOrderDetailPage() {
     },
   });
 
+  const taxQ = useQuery({
+    queryKey: ["admin", "finances", "tax-settings"],
+    queryFn: fetchTaxSettings,
+  });
+  const blacklistQ = useQuery({ queryKey: ["ops", "cod-blacklist"], queryFn: fetchCodBlacklist });
+  const phoneHistoryQ = useQuery({
+    queryKey: ["admin", "phone-history", detail.data?.phone],
+    enabled: Boolean(detail.data?.phone),
+    queryFn: async () => {
+      const norm = normalizeTunisianPhone(detail.data!.phone);
+      const { data } = await supabase.from("orders").select("id, status, phone").limit(500);
+      return (data ?? []).filter((r) => normalizeTunisianPhone(r.phone) === norm);
+    },
+  });
+  const blacklistMut = useMutation({
+    mutationFn: () =>
+      addCodBlacklistEntry({
+        phone_normalized: normalizeTunisianPhone(detail.data!.phone),
+        phone_display: detail.data!.phone,
+        risk_level: "blocked",
+        reason: `Signalé depuis commande ${detail.data!.reference}`,
+      }),
+    onSuccess: () => {
+      toast.success(tr("Numéro ajouté à la liste noire COD", "تمت إضافة الرقم للقائمة السوداء"));
+      qc.invalidateQueries({ queryKey: ["ops", "cod-blacklist"] });
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
+  });
+
   const updateStatus = useMutation({
     mutationFn: async () => {
       if (!target) return;
@@ -236,8 +278,90 @@ function AdminOrderDetailPage() {
                 <MessageCircle /> WhatsApp
               </a>
             </Button>
-            <Button variant="outline" size="sm" onClick={() => window.print()}>
-              <Printer /> {tr("Imprimer", "طباعة")}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                openPrintableWindow(
+                  buildTunisianInvoiceHtml({
+                    mode: "invoice",
+                    storeName: "Maison Noura",
+                    fiscalId: taxQ.data?.fiscal_id ?? "",
+                    supportPhone: "+216",
+                    orderReference: o.reference,
+                    orderDate: formatDate(o.created_at, "fr"),
+                    customerName: o.customer_name,
+                    phone: o.phone,
+                    city: o.city,
+                    address: o.address,
+                    items: o.order_items.map((i) => ({
+                      name: i.product_name,
+                      qty: i.quantity,
+                      unitPrice: Number(i.unit_price),
+                      lineTotal: Number(i.line_total),
+                    })),
+                    deliveryFee: Number(o.delivery_fee),
+                    discountTotal: Number(o.discount_total),
+                    totalTtc: Number(o.total),
+                    vatRatePct: Number(taxQ.data?.vat_rate_pct ?? 19),
+                    stampDutyTnd: Number(taxQ.data?.stamp_duty_tnd ?? 1),
+                  }),
+                )
+              }
+            >
+              <FileText /> {tr("Facture PDF TN", "فاتورة PDF")}
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                openPrintableWindow(
+                  buildTunisianInvoiceHtml({
+                    mode: "delivery_note",
+                    storeName: "Maison Noura",
+                    fiscalId: taxQ.data?.fiscal_id ?? "",
+                    supportPhone: "+216",
+                    orderReference: o.reference,
+                    orderDate: formatDate(o.created_at, "fr"),
+                    customerName: o.customer_name,
+                    phone: o.phone,
+                    city: o.city,
+                    address: o.address,
+                    items: o.order_items.map((i) => ({
+                      name: i.product_name,
+                      qty: i.quantity,
+                      unitPrice: Number(i.unit_price),
+                      lineTotal: Number(i.line_total),
+                    })),
+                    deliveryFee: Number(o.delivery_fee),
+                    discountTotal: Number(o.discount_total),
+                    totalTtc: Number(o.total),
+                    vatRatePct: Number(taxQ.data?.vat_rate_pct ?? 19),
+                    stampDutyTnd: 0,
+                  }),
+                )
+              }
+            >
+              <Printer /> {tr("Bon de livraison", "وصل تسليم")}
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                openPrintableWindow(
+                  buildThermalLabelHtml({
+                    storeName: "Maison Noura",
+                    orderReference: o.reference,
+                    customerName: o.customer_name,
+                    phone: o.phone,
+                    city: o.city,
+                    address: o.address,
+                    codAmountTnd: Number(o.total),
+                  }),
+                )
+              }
+            >
+              <Tag /> {tr("Étiquette 10×15", "ملصق 10×15")}
             </Button>
           </div>
         }
@@ -246,6 +370,56 @@ function AdminOrderDetailPage() {
       <div className="mb-6 flex flex-wrap items-center gap-2">
         <OrderStatusBadge status={o.status} />
         <PaymentStatusBadge status={o.payment_status} />
+        {(() => {
+          const norm = normalizeTunisianPhone(o.phone);
+          const bl = (blacklistQ.data ?? []).find((b) => b.phone_normalized === norm);
+          const hist = phoneHistoryQ.data ?? [];
+          const trust = computeCodTrustScore({
+            deliveredCount: hist.filter((x) => x.status === "delivered").length,
+            cancelledCount: hist.filter((x) => x.status === "cancelled").length,
+            returnedCount: hist.filter((x) => x.status === "returned").length,
+            isBlacklisted: Boolean(bl),
+            ...(bl ? { blacklistLevel: bl.risk_level } : {}),
+          });
+          return (
+            <>
+              <Badge
+                variant={
+                  trust.tier === "blocked" || trust.tier === "high_risk"
+                    ? "destructive"
+                    : trust.tier === "caution"
+                      ? "outline"
+                      : "secondary"
+                }
+              >
+                <ShieldAlert className="me-1 h-3.5 w-3.5" />
+                Score COD: {trust.score}/100 · {locale === "ar" ? trust.labelAr : trust.labelFr}
+              </Badge>
+              {!bl && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-7 text-xs text-destructive"
+                  disabled={blacklistMut.isPending}
+                  onClick={() => {
+                    if (
+                      window.confirm(
+                        tr(
+                          `Ajouter ${o.phone} à la liste noire anti-faux COD ?`,
+                          `إضافة ${o.phone} إلى القائمة السوداء؟`,
+                        ),
+                      )
+                    ) {
+                      blacklistMut.mutate();
+                    }
+                  }}
+                >
+                  {tr("Mettre en liste noire", "حظر الرقم")}
+                </Button>
+              )}
+            </>
+          );
+        })()}
       </div>
 
       <div className="mb-6 flex flex-wrap gap-2 print:hidden">

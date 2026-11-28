@@ -23,6 +23,7 @@ import { Route as AuthenticatedAdminRouteRouteImport } from './routes/_authentic
 import { Route as AuthenticatedAdminSetupRouteImport } from './routes/_authenticated/admin-setup'
 import { Route as AuthenticatedMyAccountRouteImport } from './routes/_authenticated/my-account'
 import { Route as AuthenticatedMyOrdersRouteImport } from './routes/_authenticated/my-orders'
+import { Route as ApiCarrierWebhookRouteImport } from './routes/api/carrier-webhook'
 import { Route as ApiMetaCatalogDotxmlRouteImport } from './routes/api/meta-catalog[.]xml'
 import { Route as ApiPaymentWebhookRouteImport } from './routes/api/payment-webhook'
 import { Route as ProductSlugRouteImport } from './routes/product.$slug'
@@ -120,6 +121,11 @@ const AuthenticatedMyOrdersRoute = AuthenticatedMyOrdersRouteImport.update({
   id: '/my-orders',
   path: '/my-orders',
   getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const ApiCarrierWebhookRoute = ApiCarrierWebhookRouteImport.update({
+  id: '/api/carrier-webhook',
+  path: '/api/carrier-webhook',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const ApiMetaCatalogDotxmlRoute = ApiMetaCatalogDotxmlRouteImport.update({
   id: '/api/meta-catalog.xml',
@@ -300,6 +306,7 @@ export interface FileRoutesByFullPath {
   '/admin-setup': typeof AuthenticatedAdminSetupRoute
   '/my-account': typeof AuthenticatedMyAccountRoute
   '/my-orders': typeof AuthenticatedMyOrdersRoute
+  '/api/carrier-webhook': typeof ApiCarrierWebhookRoute
   '/api/meta-catalog.xml': typeof ApiMetaCatalogDotxmlRoute
   '/api/payment-webhook': typeof ApiPaymentWebhookRoute
   '/product/$slug': typeof ProductSlugRoute
@@ -342,6 +349,7 @@ export interface FileRoutesByTo {
   '/admin-setup': typeof AuthenticatedAdminSetupRoute
   '/my-account': typeof AuthenticatedMyAccountRoute
   '/my-orders': typeof AuthenticatedMyOrdersRoute
+  '/api/carrier-webhook': typeof ApiCarrierWebhookRoute
   '/api/meta-catalog.xml': typeof ApiMetaCatalogDotxmlRoute
   '/api/payment-webhook': typeof ApiPaymentWebhookRoute
   '/product/$slug': typeof ProductSlugRoute
@@ -387,6 +395,7 @@ export interface FileRoutesById {
   '/_authenticated/admin-setup': typeof AuthenticatedAdminSetupRoute
   '/_authenticated/my-account': typeof AuthenticatedMyAccountRoute
   '/_authenticated/my-orders': typeof AuthenticatedMyOrdersRoute
+  '/api/carrier-webhook': typeof ApiCarrierWebhookRoute
   '/api/meta-catalog.xml': typeof ApiMetaCatalogDotxmlRoute
   '/api/payment-webhook': typeof ApiPaymentWebhookRoute
   '/product/$slug': typeof ProductSlugRoute
@@ -432,6 +441,7 @@ export interface FileRouteTypes {
     | '/admin-setup'
     | '/my-account'
     | '/my-orders'
+    | '/api/carrier-webhook'
     | '/api/meta-catalog.xml'
     | '/api/payment-webhook'
     | '/product/$slug'
@@ -474,6 +484,7 @@ export interface FileRouteTypes {
     | '/admin-setup'
     | '/my-account'
     | '/my-orders'
+    | '/api/carrier-webhook'
     | '/api/meta-catalog.xml'
     | '/api/payment-webhook'
     | '/product/$slug'
@@ -518,6 +529,7 @@ export interface FileRouteTypes {
     | '/_authenticated/admin-setup'
     | '/_authenticated/my-account'
     | '/_authenticated/my-orders'
+    | '/api/carrier-webhook'
     | '/api/meta-catalog.xml'
     | '/api/payment-webhook'
     | '/product/$slug'
@@ -559,6 +571,7 @@ export interface RootRouteChildren {
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   TrackOrderRoute: typeof TrackOrderRoute
   WishlistRoute: typeof WishlistRoute
+  ApiCarrierWebhookRoute: typeof ApiCarrierWebhookRoute
   ApiMetaCatalogDotxmlRoute: typeof ApiMetaCatalogDotxmlRoute
   ApiPaymentWebhookRoute: typeof ApiPaymentWebhookRoute
   ProductSlugRoute: typeof ProductSlugRoute
@@ -663,6 +676,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/my-orders'
       preLoaderRoute: typeof AuthenticatedMyOrdersRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/api/carrier-webhook': {
+      id: '/api/carrier-webhook'
+      path: '/api/carrier-webhook'
+      fullPath: '/api/carrier-webhook'
+      preLoaderRoute: typeof ApiCarrierWebhookRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/api/meta-catalog.xml': {
       id: '/api/meta-catalog.xml'
@@ -954,6 +974,7 @@ const rootRouteChildren: RootRouteChildren = {
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   TrackOrderRoute: TrackOrderRoute,
   WishlistRoute: WishlistRoute,
+  ApiCarrierWebhookRoute: ApiCarrierWebhookRoute,
   ApiMetaCatalogDotxmlRoute: ApiMetaCatalogDotxmlRoute,
   ApiPaymentWebhookRoute: ApiPaymentWebhookRoute,
   ProductSlugRoute: ProductSlugRoute,

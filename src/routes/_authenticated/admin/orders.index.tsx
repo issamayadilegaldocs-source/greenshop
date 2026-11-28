@@ -1,7 +1,8 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { ChevronLeft, ChevronRight, Phone, Search, ShoppingBag } from "lucide-react";
+import { ChevronLeft, ChevronRight, Phone, ScanBarcode, Search, ShoppingBag } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -48,7 +49,9 @@ type OrderRow = {
 
 function AdminOrdersPage() {
   const { tr, locale } = useI18n();
+  const navigate = useNavigate();
   const [q, setQ] = useState("");
+  const [scanCode, setScanCode] = useState("");
   const [debounced, setDebounced] = useState("");
   const [status, setStatus] = useState(ALL);
   const [page, setPage] = useState(0);
@@ -100,6 +103,34 @@ function AdminOrdersPage() {
       />
 
       <div className="mb-4 flex flex-wrap gap-3">
+        <form
+          className="relative w-full sm:w-64"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const code = scanCode.trim();
+            if (!code) return;
+            const { data } = await supabase
+              .from("orders")
+              .select("id")
+              .ilike("reference", code)
+              .maybeSingle();
+            if (data?.id) {
+              setScanCode("");
+              void navigate({ to: "/admin/orders/$orderId", params: { orderId: data.id } });
+            } else {
+              setQ(code);
+              toast.info(tr("Recherche filtrée par code scanné", "تمت التصفية حسب الرمز"));
+            }
+          }}
+        >
+          <ScanBarcode className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-primary" />
+          <Input
+            value={scanCode}
+            onChange={(e) => setScanCode(e.target.value)}
+            placeholder={tr("Scan douchette / Réf. + Entrée", "مسح الباركود + Enter")}
+            className="border-primary/40 ps-9"
+          />
+        </form>
         <div className="relative min-w-[220px] flex-1">
           <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input

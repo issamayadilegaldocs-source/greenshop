@@ -474,3 +474,67 @@ export async function deleteCustomerNote(id: string) {
   const { error } = await sb().from("customer_notes").delete().eq("id", id);
   if (error) throw error;
 }
+
+export type CodBlacklistRow = {
+  id: string;
+  phone_normalized: string;
+  phone_display: string;
+  risk_level: "blocked" | "caution";
+  reason: string;
+  created_at: string;
+};
+
+export type CarrierWebhookLogRow = {
+  id: string;
+  provider_code: string;
+  tracking_number: string | null;
+  order_reference: string | null;
+  reported_status: string;
+  accepted: boolean;
+  created_at: string;
+};
+
+export async function fetchCodBlacklist(): Promise<CodBlacklistRow[]> {
+  const { data, error } = await sb()
+    .from("cod_phone_blacklist")
+    .select("*")
+    .order("created_at", { ascending: false })
+    .limit(200);
+  if (error) throw error;
+  return (data ?? []) as CodBlacklistRow[];
+}
+
+export async function addCodBlacklistEntry(input: {
+  phone_normalized: string;
+  phone_display: string;
+  risk_level: "blocked" | "caution";
+  reason: string;
+}) {
+  const { error } = await sb()
+    .from("cod_phone_blacklist")
+    .upsert(
+      {
+        phone_normalized: input.phone_normalized,
+        phone_display: input.phone_display.trim(),
+        risk_level: input.risk_level,
+        reason: input.reason.trim() || "Refus répétés COD",
+      },
+      { onConflict: "phone_normalized" },
+    );
+  if (error) throw error;
+}
+
+export async function deleteCodBlacklistEntry(id: string) {
+  const { error } = await sb().from("cod_phone_blacklist").delete().eq("id", id);
+  if (error) throw error;
+}
+
+export async function fetchCarrierWebhookLogs(): Promise<CarrierWebhookLogRow[]> {
+  const { data, error } = await sb()
+    .from("carrier_webhook_logs")
+    .select("*")
+    .order("created_at", { ascending: false })
+    .limit(60);
+  if (error) throw error;
+  return (data ?? []) as CarrierWebhookLogRow[];
+}

@@ -2,7 +2,15 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { AlertTriangle, Boxes, History, Loader2, Search, SlidersHorizontal } from "lucide-react";
+import {
+  AlertTriangle,
+  Boxes,
+  History,
+  Loader2,
+  ScanBarcode,
+  Search,
+  SlidersHorizontal,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -210,6 +218,25 @@ function InventoryPage() {
       />
 
       <div className="flex flex-wrap items-center gap-3">
+        <form
+          className="relative w-full sm:w-64"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const exact = rows.find((r) => r.sku.toLowerCase() === q.trim().toLowerCase());
+            if (exact) {
+              setAdjust(exact);
+              toast.success(`SKU ${exact.sku} scanné`);
+            }
+          }}
+        >
+          <ScanBarcode className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-primary" />
+          <Input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder={tr("Scan code-barres / SKU + Entrée", "مسح الباركود / SKU")}
+            className="border-primary/40 ps-9"
+          />
+        </form>
         <div className="relative min-w-60 flex-1">
           <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
