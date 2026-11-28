@@ -43,12 +43,9 @@ import {
   applyShipmentLandedCostRpc,
   createImportShipment,
   deleteImportExpense,
-  fetchExchangeRates,
   fetchImportShipments,
   fetchPurchaseOrders,
-  latestRateMap,
   updateShipmentStatus,
-  type CurrencyCode,
   type ImportExpenseRow,
   type ImportShipmentRow,
 } from "@/lib/erp/erp-api";
@@ -65,7 +62,7 @@ export const Route = createFileRoute("/_authenticated/admin/imports")({
 
 const SHIPMENT_STATUSES: { value: ImportShipmentRow["status"]; fr: string; ar: string }[] = [
   { value: "PREPARING", fr: "Préparation", ar: "قيد التحضير" },
-  { value: "SHIPPED", fr: "Expédié Chine", ar: "تم الشحن" },
+  { value: "SHIPPED", fr: "Expédié", ar: "تم الشحن" },
   { value: "IN_TRANSIT", fr: "En transit", ar: "في الطريق" },
   { value: "CUSTOMS_CLEARANCE", fr: "Dédouanement", ar: "التخليص الجمركي" },
   { value: "ARRIVED", fr: "Arrivé Tunis", ar: "وصل تونس" },
@@ -73,7 +70,7 @@ const SHIPMENT_STATUSES: { value: ImportShipmentRow["status"]; fr: string; ar: s
 ];
 
 const EXPENSE_TYPES: { value: ImportExpenseRow["expense_type"]; fr: string; ar: string }[] = [
-  { value: "shipping", fr: "Fret international", ar: "الشحن الدولي" },
+  { value: "shipping", fr: "Fret & transport", ar: "الشحن والنقل" },
   { value: "customs", fr: "Droits de douane", ar: "الجمارك" },
   { value: "insurance", fr: "Assurance", ar: "التأمين" },
   { value: "taxes", fr: "Taxes & frais portuaires", ar: "الضرائب والميناء" },
@@ -90,7 +87,7 @@ function ImportsPage() {
   const [shipForm, setShipForm] = useState({
     purchase_order_id: "",
     shipping_company: "",
-    origin_country: "China",
+    origin_country: "Chine",
     destination_city: "Tunis",
     transport_method: "sea" as ImportShipmentRow["transport_method"],
     tracking_number: "",
@@ -100,18 +97,14 @@ function ImportsPage() {
   const [expForm, setExpForm] = useState({
     expense_type: "shipping" as ImportExpenseRow["expense_type"],
     label: "",
-    amount_foreign: "",
-    currency: "TND" as CurrencyCode,
-    exchange_rate: "1",
+    amount_tnd: "",
   });
   const [method, setMethod] = useState<AllocationMethod>("value");
   const [manualShares, setManualShares] = useState<Record<string, string>>({});
 
   const shipQ = useQuery({ queryKey: ["erp", "import-shipments"], queryFn: fetchImportShipments });
   const posQ = useQuery({ queryKey: ["erp", "purchase-orders"], queryFn: fetchPurchaseOrders });
-  const ratesQ = useQuery({ queryKey: ["erp", "exchange-rates"], queryFn: fetchExchangeRates });
 
-  const rateMap = latestRateMap(ratesQ.data ?? []);
   const activeShipment = (shipQ.data ?? []).find((s) => s.id === activeId) ?? null;
 
   const createMut = useMutation({
@@ -154,14 +147,12 @@ function ImportsPage() {
         shipment_id: activeShipment.id,
         expense_type: expForm.expense_type,
         label: expForm.label || expForm.expense_type,
-        amount_foreign: Number(expForm.amount_foreign),
-        currency: expForm.currency,
-        exchange_rate: Number(expForm.exchange_rate),
+        amount_tnd: Number(expForm.amount_tnd),
       });
     },
     onSuccess: () => {
-      setExpForm({ ...expForm, label: "", amount_foreign: "" });
-      toast.success(tr("Frais d'import ajouté", "تمت إضافة المصروف"));
+      setExpForm({ ...expForm, label: "", amount_tnd: "" });
+      toast.success(tr("Frais d'import ajouté en TND", "تمت إضافة المصروف بالدينار"));
       qc.invalidateQueries({ queryKey: ["erp", "import-shipments"] });
     },
     onError: (e) => toast.error(dbErrorMessage(e)),
@@ -190,7 +181,7 @@ function ImportsPage() {
       product_name: i.product_name,
       quantity: i.quantity_ordered,
       unit_cost_foreign: Number(i.unit_cost_foreign),
-      po_exchange_rate: Number(po.exchange_rate),
+      po_exchange_rate: Number(po.exchange_rate || 1),
       unit_weight_grams: Number(i.unit_weight_grams ?? 0),
       unit_volume_cm3: Number(i.unit_volume_cm3 ?? 0),
       manual_expense_tnd: Number(manualShares[i.id] ?? 0),
@@ -223,8 +214,8 @@ function ImportsPage() {
         icon={Ship}
         title={tr("Expéditions d'Import & Landed Cost", "شحنات الاستيراد وتكلفة الهبوط")}
         description={tr(
-          "Suivez vos conteneurs/colis depuis la Chine, saisissez fret & douane et calculez le coût de revient réel en TND.",
-          "تتبع شحناتك من الصين، سجّل الشحن والجمارك واحسب التكلفة الحقيقية بالدينار التونسي.",
+          "Suivez vos arrivages, saisissez vos frais (transport, douane, manutention) en TND et calculez le coût de revient réel.",
+          "تتبع شحناتك، سجّل مصاريف الشحن والجمارك بالدينار التونسي واحسب التكلفة الحقيقية.",
         )}
         actions={
           <Button onClick={() => setCreateOpen(true)}>
@@ -242,7 +233,7 @@ function ImportsPage() {
           icon={Ship}
           title={tr("Aucune expédition d'import", "لا توجد شحنات استيراد بعد")}
           description={tr(
-            "Liez un bon de commande Chine à une expédition pour saisir les frais (fret, douane, assurance) et calculer le Landed Cost.",
+            "Liez un bon de commande à une expédition pour saisir les frais en TND et calculer le Landed Cost.",
             "اربط أمر شراء بشحنة استيراد لحساب التكلفة النهائية للمنتجات بالدينار.",
           )}
           action={
@@ -262,7 +253,9 @@ function ImportsPage() {
                   <th className="px-4 py-3 text-start">
                     {tr("Trajet & Transport", "المسار والنقل")}
                   </th>
-                  <th className="px-4 py-3 text-end">{tr("Frais import", "مصاريف الاستيراد")}</th>
+                  <th className="px-4 py-3 text-end">
+                    {tr("Frais import (TND)", "مصاريف الاستيراد")}
+                  </th>
                   <th className="px-4 py-3 text-start">{tr("Statut", "الحالة")}</th>
                   <th className="px-4 py-3" />
                 </tr>
@@ -354,7 +347,7 @@ function ImportsPage() {
             <div className="space-y-1">
               <Label>{tr("Transporteur / Transitaire", "شركة الشحن")}</Label>
               <Input
-                placeholder="CMA CGM / DHL / MSC..."
+                placeholder="Transitaire / Transporteur..."
                 value={shipForm.shipping_company}
                 onChange={(e) => setShipForm({ ...shipForm, shipping_company: e.target.value })}
               />
@@ -376,7 +369,7 @@ function ImportsPage() {
                 <SelectContent>
                   <SelectItem value="sea">{tr("Maritime (FCL/LCL)", "بحري")}</SelectItem>
                   <SelectItem value="air">{tr("Aérien", "جوي")}</SelectItem>
-                  <SelectItem value="express">{tr("Express (DHL/FedEx)", "سريع")}</SelectItem>
+                  <SelectItem value="express">{tr("Express", "سريع")}</SelectItem>
                   <SelectItem value="land">{tr("Terrestre", "بري")}</SelectItem>
                 </SelectContent>
               </Select>
@@ -440,10 +433,13 @@ function ImportsPage() {
                 ))}
               </div>
 
-              {/* Add import expense */}
+              {/* Add import expense (TND only) */}
               <div className="space-y-3 rounded-xl border bg-muted/30 p-4">
                 <p className="text-sm font-semibold">
-                  {tr("1. Frais d'importation (fret, douane, assurance…)", "1. مصاريف الاستيراد")}
+                  {tr(
+                    "1. Frais d'importation en TND (fret, douane, assurance…)",
+                    "1. مصاريف الاستيراد بالدينار",
+                  )}
                 </p>
                 <div className="grid gap-2 sm:grid-cols-2">
                   <Select
@@ -471,36 +467,17 @@ function ImportsPage() {
                     value={expForm.label}
                     onChange={(e) => setExpForm({ ...expForm, label: e.target.value })}
                   />
-                  <div className="flex gap-2">
-                    <Input
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      placeholder={tr("Montant", "المبلغ")}
-                      value={expForm.amount_foreign}
-                      onChange={(e) => setExpForm({ ...expForm, amount_foreign: e.target.value })}
-                    />
-                    <Select
-                      value={expForm.currency}
-                      onValueChange={(v) => {
-                        const c = v as CurrencyCode;
-                        setExpForm({ ...expForm, currency: c, exchange_rate: String(rateMap[c]) });
-                      }}
-                    >
-                      <SelectTrigger className="w-24">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="TND">TND</SelectItem>
-                        <SelectItem value="USD">USD</SelectItem>
-                        <SelectItem value="EUR">EUR</SelectItem>
-                        <SelectItem value="CNY">CNY</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
+                  <Input
+                    type="number"
+                    step="0.001"
+                    min="0"
+                    placeholder={tr("Montant (DT)", "المبلغ (د.ت)")}
+                    value={expForm.amount_tnd}
+                    onChange={(e) => setExpForm({ ...expForm, amount_tnd: e.target.value })}
+                  />
                   <Button
                     type="button"
-                    disabled={addExpMut.isPending || !expForm.amount_foreign}
+                    disabled={addExpMut.isPending || !expForm.amount_tnd}
                     onClick={() => addExpMut.mutate()}
                   >
                     <Plus className="h-4 w-4" /> {tr("Ajouter ce frais", "إضافة المصروف")}
@@ -511,12 +488,7 @@ function ImportsPage() {
                   <ul className="divide-y rounded-lg border bg-background text-xs">
                     {(activeShipment.import_expenses ?? []).map((e) => (
                       <li key={e.id} className="flex items-center justify-between gap-2 px-3 py-2">
-                        <div>
-                          <span className="font-medium">{e.label}</span>{" "}
-                          <span className="text-muted-foreground">
-                            ({Number(e.amount_foreign).toFixed(2)} {e.currency})
-                          </span>
-                        </div>
+                        <span className="font-medium">{e.label}</span>
                         <div className="flex items-center gap-2">
                           <span className="font-semibold tabular-nums">
                             {formatTND(Number(e.amount_tnd), locale)}
@@ -575,7 +547,7 @@ function ImportsPage() {
                           <tr>
                             <th className="px-2 py-2 text-start">SKU</th>
                             <th className="px-2 py-2 text-end">Qté</th>
-                            <th className="px-2 py-2 text-end">{tr("Base/u", "الشراء/و")}</th>
+                            <th className="px-2 py-2 text-end">{tr("Base/u (DT)", "الشراء/و")}</th>
                             <th className="px-2 py-2 text-end">
                               {tr("Frais alloués", "المصاريف")}
                             </th>

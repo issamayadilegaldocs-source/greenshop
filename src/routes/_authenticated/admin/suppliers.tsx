@@ -1,17 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
-import {
-  ArrowLeftRight,
-  Banknote,
-  Factory,
-  Loader2,
-  Pencil,
-  Plus,
-  Search,
-  Star,
-} from "lucide-react";
+import { Banknote, Factory, Loader2, Pencil, Plus, Search, Star } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -37,22 +28,18 @@ import { EmptyState, ErrorState, PageHeader } from "@/components/admin/AdminShel
 import { useI18n } from "@/lib/i18n";
 import { dbErrorMessage, formatDate, formatTND } from "@/lib/format";
 import {
-  addExchangeRate,
-  fetchExchangeRates,
   fetchPurchaseOrders,
   fetchSupplierPayments,
   fetchSuppliers,
-  latestRateMap,
   recordSupplierPayment,
   saveSupplier,
-  type CurrencyCode,
   type SupplierRow,
 } from "@/lib/erp/erp-api";
 
 export const Route = createFileRoute("/_authenticated/admin/suppliers")({
   head: () => ({
     meta: [
-      { title: "Fournisseurs & Devises — Maison Noura" },
+      { title: "Fournisseurs & Paiements — Maison Noura" },
       { name: "robots", content: "noindex" },
     ],
   }),
@@ -63,15 +50,14 @@ const EMPTY_SUPPLIER = {
   id: "",
   name: "",
   company_name: "",
-  country: "China",
+  country: "Tunisie",
   contact_person: "",
   email: "",
   phone: "",
   address: "",
   website: "",
-  payment_terms: "30% TT / 70% avant expédition",
-  currency: "CNY" as CurrencyCode,
-  lead_time_days: "25",
+  payment_terms: "Paiement à la livraison / 30 jours",
+  lead_time_days: "7",
   rating: "4.5",
   notes: "",
 };
@@ -83,36 +69,22 @@ function SuppliersPage() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [form, setForm] = useState(EMPTY_SUPPLIER);
 
-  // Payment form state
   const [payOpen, setPayOpen] = useState(false);
   const [payForm, setPayForm] = useState({
     supplier_id: "",
     purchase_order_id: "",
-    amount_foreign: "",
-    currency: "CNY" as CurrencyCode,
-    exchange_rate: "0.435",
+    amount_tnd: "",
     payment_method: "wire_transfer",
     reference: "",
     notes: "",
   });
 
-  // Exchange rate form
-  const [rateForm, setRateForm] = useState({
-    currency_code: "CNY" as CurrencyCode,
-    rate_to_tnd: "",
-    effective_date: new Date().toISOString().slice(0, 10),
-    notes: "",
-  });
-
   const suppliersQ = useQuery({ queryKey: ["erp", "suppliers"], queryFn: fetchSuppliers });
-  const ratesQ = useQuery({ queryKey: ["erp", "exchange-rates"], queryFn: fetchExchangeRates });
   const paymentsQ = useQuery({
     queryKey: ["erp", "supplier-payments"],
     queryFn: fetchSupplierPayments,
   });
   const posQ = useQuery({ queryKey: ["erp", "purchase-orders"], queryFn: fetchPurchaseOrders });
-
-  const rateMap = latestRateMap(ratesQ.data ?? []);
 
   const saveMut = useMutation({
     mutationFn: () =>
@@ -127,8 +99,8 @@ function SuppliersPage() {
         address: form.address,
         website: form.website,
         payment_terms: form.payment_terms,
-        currency: form.currency,
-        lead_time_days: Number(form.lead_time_days || 25),
+        currency: "TND",
+        lead_time_days: Number(form.lead_time_days || 7),
         rating: Number(form.rating || 4.5),
         notes: form.notes,
       }),
@@ -145,33 +117,15 @@ function SuppliersPage() {
       recordSupplierPayment({
         supplier_id: payForm.supplier_id,
         purchase_order_id: payForm.purchase_order_id || null,
-        amount_foreign: Number(payForm.amount_foreign),
-        currency: payForm.currency,
-        exchange_rate: Number(payForm.exchange_rate),
+        amount_tnd: Number(payForm.amount_tnd),
         payment_method: payForm.payment_method,
         reference: payForm.reference,
         notes: payForm.notes,
       }),
     onSuccess: () => {
       setPayOpen(false);
-      toast.success(tr("Paiement fournisseur enregistré", "تم تسجيل دفعة المورد"));
+      toast.success(tr("Paiement fournisseur enregistré en TND", "تم تسجيل دفعة المورد بالدينار"));
       qc.invalidateQueries({ queryKey: ["erp", "supplier-payments"] });
-    },
-    onError: (e) => toast.error(dbErrorMessage(e)),
-  });
-
-  const rateMut = useMutation({
-    mutationFn: () =>
-      addExchangeRate({
-        currency_code: rateForm.currency_code,
-        rate_to_tnd: Number(rateForm.rate_to_tnd),
-        effective_date: rateForm.effective_date,
-        notes: rateForm.notes,
-      }),
-    onSuccess: () => {
-      setRateForm({ ...rateForm, rate_to_tnd: "", notes: "" });
-      toast.success(tr("Nouveau taux enregistré (historique conservé)", "تم حفظ سعر الصرف الجديد"));
-      qc.invalidateQueries({ queryKey: ["erp", "exchange-rates"] });
     },
     onError: (e) => toast.error(dbErrorMessage(e)),
   });
@@ -193,7 +147,6 @@ function SuppliersPage() {
       address: s.address ?? "",
       website: s.website ?? "",
       payment_terms: s.payment_terms ?? "",
-      currency: s.currency,
       lead_time_days: String(s.lead_time_days),
       rating: String(s.rating),
       notes: s.notes ?? "",
@@ -202,13 +155,10 @@ function SuppliersPage() {
   }
 
   function openPayment(supplier?: SupplierRow) {
-    const curr = supplier?.currency ?? "CNY";
     setPayForm({
       supplier_id: supplier?.id ?? suppliersQ.data?.[0]?.id ?? "",
       purchase_order_id: "",
-      amount_foreign: "",
-      currency: curr,
-      exchange_rate: String(rateMap[curr]),
+      amount_tnd: "",
       payment_method: "wire_transfer",
       reference: "",
       notes: "",
@@ -229,10 +179,10 @@ function SuppliersPage() {
     <div className="space-y-6">
       <PageHeader
         icon={Factory}
-        title={tr("Fournisseurs & Devises", "الموردون وأسعار الصرف")}
+        title={tr("Fournisseurs & Paiements", "الموردون والمدفوعات")}
         description={tr(
-          "Base fournisseurs Chine / local, paiements internationaux et taux de change historiques.",
-          "قاعدة موردي الصين والمحليين، المدفوعات الدولية وأسعار الصرف التاريخية.",
+          "Base fournisseurs et suivi des règlements en Dinar Tunisien (TND).",
+          "قاعدة الموردين ومتابعة المدفوعات بالدينار التونسي (د.ت).",
         )}
         actions={
           <div className="flex flex-wrap gap-2">
@@ -252,9 +202,8 @@ function SuppliersPage() {
             {tr("Fournisseurs", "الموردون")} ({suppliersQ.data?.length ?? 0})
           </TabsTrigger>
           <TabsTrigger value="payments">
-            {tr("Paiements", "المدفوعات")} ({paymentsQ.data?.length ?? 0})
+            {tr("Paiements (TND)", "المدفوعات (د.ت)")} ({paymentsQ.data?.length ?? 0})
           </TabsTrigger>
-          <TabsTrigger value="rates">{tr("Taux de change (FX)", "أسعار الصرف")}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="suppliers" className="space-y-4">
@@ -289,7 +238,7 @@ function SuppliersPage() {
                       <div className="flex flex-wrap items-center gap-2">
                         <h3 className="font-semibold">{s.name}</h3>
                         <Badge variant="outline">{s.country}</Badge>
-                        <Badge variant="secondary">{s.currency}</Badge>
+                        <Badge variant="secondary">TND</Badge>
                       </div>
                       {s.company_name && (
                         <p className="mt-0.5 text-xs text-muted-foreground">{s.company_name}</p>
@@ -367,10 +316,8 @@ function SuppliersPage() {
                   <tr>
                     <th className="px-4 py-3 text-start">{tr("Date", "التاريخ")}</th>
                     <th className="px-4 py-3 text-start">{tr("Fournisseur", "المورد")}</th>
-                    <th className="px-4 py-3 text-end">{tr("Montant devise", "المبلغ بالعملة")}</th>
-                    <th className="px-4 py-3 text-end">{tr("Taux", "السعر")}</th>
-                    <th className="px-4 py-3 text-end">{tr("Équiv. TND", "المقابل د.ت")}</th>
-                    <th className="px-4 py-3 text-start">{tr("Réf.", "المرجع")}</th>
+                    <th className="px-4 py-3 text-end">{tr("Montant (TND)", "المبلغ (د.ت)")}</th>
+                    <th className="px-4 py-3 text-start">{tr("Réf. / Méthode", "المرجع")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y">
@@ -384,12 +331,6 @@ function SuppliersPage() {
                         <td className="px-4 py-3 font-medium">
                           {sup?.name ?? p.supplier_id.slice(0, 8)}
                         </td>
-                        <td className="px-4 py-3 text-end tabular-nums">
-                          {Number(p.amount_foreign).toFixed(2)} {p.currency}
-                        </td>
-                        <td className="px-4 py-3 text-end text-xs text-muted-foreground tabular-nums">
-                          {Number(p.exchange_rate).toFixed(4)}
-                        </td>
                         <td className="px-4 py-3 text-end font-semibold text-primary tabular-nums">
                           {formatTND(Number(p.amount_tnd), locale)}
                         </td>
@@ -399,7 +340,7 @@ function SuppliersPage() {
                   })}
                   {!(paymentsQ.data ?? []).length && (
                     <tr>
-                      <td colSpan={6} className="px-4 py-10 text-center text-muted-foreground">
+                      <td colSpan={4} className="px-4 py-10 text-center text-muted-foreground">
                         {tr("Aucun paiement fournisseur enregistré.", "لا توجد مدفوعات مسجلة بعد.")}
                       </td>
                     </tr>
@@ -407,109 +348,6 @@ function SuppliersPage() {
                 </tbody>
               </table>
             </div>
-          </div>
-        </TabsContent>
-
-        <TabsContent value="rates" className="space-y-6">
-          <div className="grid gap-3 sm:grid-cols-4">
-            {(["CNY", "USD", "EUR", "TND"] as CurrencyCode[]).map((curr) => (
-              <div key={curr} className="rounded-2xl border bg-card p-4 shadow-card">
-                <p className="text-xs font-medium text-muted-foreground">1 {curr} → TND</p>
-                <p className="mt-1 text-2xl font-bold tabular-nums text-primary">
-                  {rateMap[curr].toFixed(4)} DT
-                </p>
-              </div>
-            ))}
-          </div>
-
-          <form
-            onSubmit={(e: FormEvent) => {
-              e.preventDefault();
-              rateMut.mutate();
-            }}
-            className="grid gap-3 rounded-2xl border bg-card p-5 shadow-card md:grid-cols-5"
-          >
-            <div className="space-y-1.5">
-              <Label>{tr("Devise", "العملة")}</Label>
-              <Select
-                value={rateForm.currency_code}
-                onValueChange={(v) =>
-                  setRateForm({ ...rateForm, currency_code: v as CurrencyCode })
-                }
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="CNY">CNY (Yuan Chine)</SelectItem>
-                  <SelectItem value="USD">USD (Dollar)</SelectItem>
-                  <SelectItem value="EUR">EUR (Euro)</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <Label>{tr("Taux (1 unité en DT)", "السعر بالدينار")}</Label>
-              <Input
-                type="number"
-                step="0.0001"
-                min="0.0001"
-                required
-                placeholder="0.4350"
-                value={rateForm.rate_to_tnd}
-                onChange={(e) => setRateForm({ ...rateForm, rate_to_tnd: e.target.value })}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label>{tr("Date d'effet", "تاريخ السريان")}</Label>
-              <Input
-                type="date"
-                required
-                value={rateForm.effective_date}
-                onChange={(e) => setRateForm({ ...rateForm, effective_date: e.target.value })}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label>{tr("Note", "ملاحظة")}</Label>
-              <Input
-                placeholder={tr("Ex. taux BCT", "مثال: سعر البنك المركزي")}
-                value={rateForm.notes}
-                onChange={(e) => setRateForm({ ...rateForm, notes: e.target.value })}
-              />
-            </div>
-            <div className="flex items-end">
-              <Button type="submit" className="w-full" disabled={rateMut.isPending}>
-                <ArrowLeftRight className="h-4 w-4" />
-                {tr("Ajouter taux", "حفظ السعر")}
-              </Button>
-            </div>
-          </form>
-
-          <div className="overflow-hidden rounded-2xl border bg-card shadow-card">
-            <div className="border-b px-5 py-3 text-sm font-semibold">
-              {tr("Historique immuable des taux de change", "سجل أسعار الصرف التاريخية")}
-            </div>
-            <table className="w-full text-sm">
-              <thead className="border-b bg-muted/40 text-xs text-muted-foreground">
-                <tr>
-                  <th className="px-4 py-2.5 text-start">{tr("Date", "التاريخ")}</th>
-                  <th className="px-4 py-2.5 text-start">{tr("Devise", "العملة")}</th>
-                  <th className="px-4 py-2.5 text-end">{tr("Taux TND", "السعر د.ت")}</th>
-                  <th className="px-4 py-2.5 text-start">{tr("Note", "ملاحظة")}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {(ratesQ.data ?? []).map((r) => (
-                  <tr key={r.id}>
-                    <td className="px-4 py-2.5 text-xs">{r.effective_date}</td>
-                    <td className="px-4 py-2.5 font-mono font-semibold">{r.currency_code}</td>
-                    <td className="px-4 py-2.5 text-end font-semibold tabular-nums">
-                      {Number(r.rate_to_tnd).toFixed(4)} DT
-                    </td>
-                    <td className="px-4 py-2.5 text-xs text-muted-foreground">{r.notes || "—"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
           </div>
         </TabsContent>
       </Tabs>
@@ -547,51 +385,10 @@ function SuppliersPage() {
               />
             </div>
             <div className="space-y-1">
-              <Label>{tr("Pays", "البلد")}</Label>
+              <Label>{tr("Pays / Ville", "البلد / المدينة")}</Label>
               <Input
                 value={form.country}
                 onChange={(e) => setForm({ ...form, country: e.target.value })}
-              />
-            </div>
-            <div className="space-y-1">
-              <Label>{tr("Devise principale", "العملة الأساسية")}</Label>
-              <Select
-                value={form.currency}
-                onValueChange={(v) => setForm({ ...form, currency: v as CurrencyCode })}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="CNY">CNY (Yuan)</SelectItem>
-                  <SelectItem value="USD">USD (Dollar)</SelectItem>
-                  <SelectItem value="EUR">EUR (Euro)</SelectItem>
-                  <SelectItem value="TND">TND (Dinar)</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1">
-              <Label>{tr("Contact", "الشخص المسؤول")}</Label>
-              <Input
-                value={form.contact_person}
-                onChange={(e) => setForm({ ...form, contact_person: e.target.value })}
-              />
-            </div>
-            <div className="space-y-1">
-              <Label>{tr("Téléphone / WeChat", "الهاتف")}</Label>
-              <Input
-                dir="ltr"
-                value={form.phone}
-                onChange={(e) => setForm({ ...form, phone: e.target.value })}
-              />
-            </div>
-            <div className="space-y-1">
-              <Label>Email</Label>
-              <Input
-                dir="ltr"
-                type="email"
-                value={form.email}
-                onChange={(e) => setForm({ ...form, email: e.target.value })}
               />
             </div>
             <div className="space-y-1">
@@ -603,8 +400,32 @@ function SuppliersPage() {
                 onChange={(e) => setForm({ ...form, lead_time_days: e.target.value })}
               />
             </div>
+            <div className="space-y-1">
+              <Label>{tr("Contact", "الشخص المسؤول")}</Label>
+              <Input
+                value={form.contact_person}
+                onChange={(e) => setForm({ ...form, contact_person: e.target.value })}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label>{tr("Téléphone", "الهاتف")}</Label>
+              <Input
+                dir="ltr"
+                value={form.phone}
+                onChange={(e) => setForm({ ...form, phone: e.target.value })}
+              />
+            </div>
             <div className="space-y-1 md:col-span-2">
-              <Label>{tr("Conditions de paiement", "شروط الدفع")}</Label>
+              <Label>Email</Label>
+              <Input
+                dir="ltr"
+                type="email"
+                value={form.email}
+                onChange={(e) => setForm({ ...form, email: e.target.value })}
+              />
+            </div>
+            <div className="space-y-1 md:col-span-2">
+              <Label>{tr("Conditions de paiement (TND)", "شروط الدفع (د.ت)")}</Label>
               <Input
                 value={form.payment_terms}
                 onChange={(e) => setForm({ ...form, payment_terms: e.target.value })}
@@ -636,7 +457,7 @@ function SuppliersPage() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>
-              {tr("Enregistrer un paiement fournisseur", "تسجيل دفعة لمورد")}
+              {tr("Enregistrer un paiement fournisseur (TND)", "تسجيل دفعة لمورد (د.ت)")}
             </DialogTitle>
           </DialogHeader>
           <form
@@ -658,7 +479,7 @@ function SuppliersPage() {
                 <SelectContent>
                   {(suppliersQ.data ?? []).map((s) => (
                     <SelectItem key={s.id} value={s.id}>
-                      {s.name} ({s.currency})
+                      {s.name} ({s.country})
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -679,58 +500,26 @@ function SuppliersPage() {
                   <SelectItem value="__none__">{tr("Aucun", "بدون")}</SelectItem>
                   {(posQ.data ?? []).map((po) => (
                     <SelectItem key={po.id} value={po.id}>
-                      {po.po_number} ({Number(po.total_foreign).toFixed(2)} {po.currency})
+                      {po.po_number} ({formatTND(Number(po.total_tnd), locale)})
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </div>
-            <div className="grid grid-cols-3 gap-2">
-              <div className="space-y-1">
-                <Label>{tr("Montant", "المبلغ")}</Label>
-                <Input
-                  type="number"
-                  step="0.01"
-                  min="0.01"
-                  required
-                  value={payForm.amount_foreign}
-                  onChange={(e) => setPayForm({ ...payForm, amount_foreign: e.target.value })}
-                />
-              </div>
-              <div className="space-y-1">
-                <Label>{tr("Devise", "العملة")}</Label>
-                <Select
-                  value={payForm.currency}
-                  onValueChange={(v) => {
-                    const c = v as CurrencyCode;
-                    setPayForm({ ...payForm, currency: c, exchange_rate: String(rateMap[c]) });
-                  }}
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="CNY">CNY</SelectItem>
-                    <SelectItem value="USD">USD</SelectItem>
-                    <SelectItem value="EUR">EUR</SelectItem>
-                    <SelectItem value="TND">TND</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-1">
-                <Label>{tr("Taux → DT", "السعر")}</Label>
-                <Input
-                  type="number"
-                  step="0.0001"
-                  min="0.0001"
-                  required
-                  value={payForm.exchange_rate}
-                  onChange={(e) => setPayForm({ ...payForm, exchange_rate: e.target.value })}
-                />
-              </div>
+            <div className="space-y-1">
+              <Label>{tr("Montant payé (DT)", "المبلغ المدفوع (د.ت)")}</Label>
+              <Input
+                type="number"
+                step="0.001"
+                min="0.001"
+                required
+                placeholder="Ex: 1250.000"
+                value={payForm.amount_tnd}
+                onChange={(e) => setPayForm({ ...payForm, amount_tnd: e.target.value })}
+              />
             </div>
             <div className="space-y-1">
-              <Label>{tr("Référence virement / SWIFT", "مرجع التحويل")}</Label>
+              <Label>{tr("Référence virement / chèque / espèces", "مرجع الدفع")}</Label>
               <Input
                 value={payForm.reference}
                 onChange={(e) => setPayForm({ ...payForm, reference: e.target.value })}

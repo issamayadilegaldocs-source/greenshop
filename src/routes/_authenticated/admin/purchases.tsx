@@ -46,14 +46,11 @@ import { roundTnd } from "@/lib/erp/landed-cost";
 import {
   createPurchaseOrder,
   fetchCatalogVariantsForPo,
-  fetchExchangeRates,
   fetchPurchaseOrders,
   fetchReplenishmentSuggestions,
   fetchSuppliers,
-  latestRateMap,
   receivePoItem,
   updatePurchaseOrderStatus,
-  type CurrencyCode,
   type PurchaseOrderRow,
   type ReplenishmentSuggestionRow,
 } from "@/lib/erp/erp-api";
@@ -84,7 +81,7 @@ type DraftLine = {
   sku: string;
   product_name: string;
   quantity_ordered: string;
-  unit_cost_foreign: string;
+  unit_cost_tnd: string;
   unit_weight_grams: string;
 };
 
@@ -95,8 +92,6 @@ function PurchasesPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [activePoId, setActivePoId] = useState<string | null>(null);
   const [supplierId, setSupplierId] = useState("");
-  const [currency, setCurrency] = useState<CurrencyCode>("CNY");
-  const [exchangeRate, setExchangeRate] = useState("0.435");
   const [expectedAt, setExpectedAt] = useState("");
   const [notes, setNotes] = useState("");
   const [lines, setLines] = useState<DraftLine[]>([]);
@@ -105,7 +100,6 @@ function PurchasesPage() {
 
   const posQ = useQuery({ queryKey: ["erp", "purchase-orders"], queryFn: fetchPurchaseOrders });
   const suppliersQ = useQuery({ queryKey: ["erp", "suppliers"], queryFn: fetchSuppliers });
-  const ratesQ = useQuery({ queryKey: ["erp", "exchange-rates"], queryFn: fetchExchangeRates });
   const variantsQ = useQuery({
     queryKey: ["erp", "variants-for-po"],
     queryFn: fetchCatalogVariantsForPo,
@@ -115,15 +109,11 @@ function PurchasesPage() {
     queryFn: () => fetchReplenishmentSuggestions(25),
   });
 
-  const rateMap = latestRateMap(ratesQ.data ?? []);
   const activePo = (posQ.data ?? []).find((p) => p.id === activePoId) ?? null;
 
   function openNewPo(prefillLines?: DraftLine[]) {
     const firstSup = suppliersQ.data?.[0];
-    const curr = firstSup?.currency ?? "CNY";
     setSupplierId(firstSup?.id ?? "");
-    setCurrency(curr);
-    setExchangeRate(String(rateMap[curr]));
     setExpectedAt("");
     setNotes("");
     setLines(prefillLines ?? []);
@@ -145,7 +135,7 @@ function PurchasesPage() {
         sku: v.sku,
         product_name: v.products?.name_fr ?? v.sku,
         quantity_ordered: "20",
-        unit_cost_foreign: "20",
+        unit_cost_tnd: "25.000",
         unit_weight_grams: String(v.products?.weight_grams ?? 400),
       },
     ]);
@@ -156,8 +146,6 @@ function PurchasesPage() {
     mutationFn: () =>
       createPurchaseOrder({
         supplier_id: supplierId,
-        currency,
-        exchange_rate: Number(exchangeRate),
         expected_at: expectedAt || null,
         notes,
         items: lines.map((l) => ({
@@ -166,14 +154,14 @@ function PurchasesPage() {
           sku: l.sku,
           product_name: l.product_name,
           quantity_ordered: Math.max(1, Math.floor(Number(l.quantity_ordered))),
-          unit_cost_foreign: Math.max(0, Number(l.unit_cost_foreign)),
+          unit_cost_tnd: Math.max(0, Number(l.unit_cost_tnd)),
           unit_weight_grams: Math.max(0, Math.floor(Number(l.unit_weight_grams || 0))),
         })),
       }),
     onSuccess: (newId) => {
       setCreateOpen(false);
       setActivePoId(newId);
-      toast.success(tr("Bon de commande créé en brouillon", "تم إنشاء أمر الشراء كمسودة"));
+      toast.success(tr("Bon de commande créé en brouillon (TND)", "تم إنشاء أمر الشراء كمسودة"));
       qc.invalidateQueries({ queryKey: ["erp", "purchase-orders"] });
     },
     onError: (e) => toast.error(dbErrorMessage(e)),
@@ -205,11 +193,12 @@ function PurchasesPage() {
     onError: (e) => toast.error(dbErrorMessage(e)),
   });
 
-  const draftSubtotalForeign = lines.reduce(
-    (s, l) => s + (Number(l.quantity_ordered) || 0) * (Number(l.unit_cost_foreign) || 0),
-    0,
+  const draftTotalTnd = roundTnd(
+    lines.reduce(
+      (s, l) => s + (Number(l.quantity_ordered) || 0) * (Number(l.unit_cost_tnd) || 0),
+      0,
+    ),
   );
-  const draftTotalTnd = roundTnd(draftSubtotalForeign * (Number(exchangeRate) || 0));
 
   function draftPoFromReplenishment(row: ReplenishmentSuggestionRow) {
     openNewPo([
@@ -219,7 +208,7 @@ function PurchasesPage() {
         sku: row.sku,
         product_name: row.product_name,
         quantity_ordered: String(Math.max(10, row.suggested_qty)),
-        unit_cost_foreign: "20",
+        unit_cost_tnd: "25.000",
         unit_weight_grams: String(row.weight_grams || 400),
       },
     ]);
@@ -229,10 +218,10 @@ function PurchasesPage() {
     <div className="space-y-6">
       <PageHeader
         icon={ClipboardList}
-        title={tr("Achats Internationaux (PO) & Réapprovisionnement", "أوامر الشراء والتموين")}
+        title={tr("Achats (PO) & Réapprovisionnement", "أوامر الشراء والتموين")}
         description={tr(
-          "Commandes fournisseurs multi-devises (CNY/USD/EUR), réception en stock par lot et suggestions de réapprovisionnement.",
-          "أوامر شراء بعملات متعددة، استلام جزئي أو كلي في المخزون واقتراحات إعادة التموين.",
+          "Commandes fournisseurs en Dinar Tunisien (TND), réception en stock par lot et suggestions de réapprovisionnement.",
+          "أوامر شراء بالدينار التونسي، استلام جزئي أو كلي في المخزون واقتراحات إعادة التموين.",
         )}
         actions={
           <Button onClick={() => openNewPo()}>
@@ -262,8 +251,8 @@ function PurchasesPage() {
               icon={ClipboardList}
               title={tr("Aucun bon de commande fournisseur", "لا توجد أوامر شراء بعد")}
               description={tr(
-                "Créez un bon de commande en CNY/USD/EUR pour suivre vos achats Chine et calculer le Landed Cost.",
-                "أنشئ أمر شراء لتتبع مشترياتك من الصين وحساب التكلفة الحقيقية.",
+                "Créez un bon de commande en TND pour suivre vos achats et calculer le coût de revient (Landed Cost).",
+                "أنشئ أمر شراء بالدينار التونسي لتتبع مشترياتك وحساب التكلفة الحقيقية.",
               )}
               action={
                 <Button onClick={() => openNewPo()}>
@@ -279,9 +268,7 @@ function PurchasesPage() {
                     <tr>
                       <th className="px-4 py-3 text-start">{tr("Réf. PO", "المرجع")}</th>
                       <th className="px-4 py-3 text-start">{tr("Fournisseur", "المورد")}</th>
-                      <th className="px-4 py-3 text-end">{tr("Total devise", "المبلغ بالعملة")}</th>
-                      <th className="px-4 py-3 text-end">{tr("Taux figé", "السعر")}</th>
-                      <th className="px-4 py-3 text-end">{tr("Base TND", "المقابل د.ت")}</th>
+                      <th className="px-4 py-3 text-end">{tr("Total (TND)", "المجموع (د.ت)")}</th>
                       <th className="px-4 py-3 text-start">{tr("Statut", "الحالة")}</th>
                       <th className="px-4 py-3" />
                     </tr>
@@ -297,12 +284,6 @@ function PurchasesPage() {
                             <p className="text-xs text-muted-foreground">
                               {formatDate(po.created_at, locale)}
                             </p>
-                          </td>
-                          <td className="px-4 py-3 text-end tabular-nums">
-                            {Number(po.total_foreign).toFixed(2)} {po.currency}
-                          </td>
-                          <td className="px-4 py-3 text-end text-xs text-muted-foreground tabular-nums">
-                            {Number(po.exchange_rate).toFixed(4)}
                           </td>
                           <td className="px-4 py-3 text-end font-semibold text-primary tabular-nums">
                             {formatTND(Number(po.total_tnd), locale)}
@@ -337,8 +318,8 @@ function PurchasesPage() {
               <div>
                 <p className="font-semibold">
                   {tr(
-                    "Suggestions intelligentes de réapprovisionnement (délai Chine 25j)",
-                    "اقتراحات إعادة التموين الذكية (مدة التوريد 25 يوماً)",
+                    "Suggestions intelligentes de réapprovisionnement",
+                    "اقتراحات إعادة التموين الذكية",
                   )}
                 </p>
                 <p className="text-xs text-muted-foreground">
@@ -411,36 +392,28 @@ function PurchasesPage() {
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
         <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>{tr("Nouveau bon de commande fournisseur", "أمر شراء جديد")}</DialogTitle>
+            <DialogTitle>
+              {tr("Nouveau bon de commande fournisseur (TND)", "أمر شراء جديد (د.ت)")}
+            </DialogTitle>
             <DialogDescription>
               {tr(
-                "Le taux de change est figé sur ce bon de commande pour préserver l'historique comptable.",
-                "يتم تثبيت سعر الصرف في أمر الشراء للحفاظ على دقة السجل المالي.",
+                "Saisissez vos coûts d'achat directement en Dinar Tunisien (TND).",
+                "أدخل أسعار الشراء مباشرة بالدينار التونسي (د.ت).",
               )}
             </DialogDescription>
           </DialogHeader>
 
-          <div className="grid gap-3 md:grid-cols-3">
-            <div className="space-y-1 md:col-span-2">
+          <div className="grid gap-3 md:grid-cols-2">
+            <div className="space-y-1">
               <Label>{tr("Fournisseur", "المورد")}</Label>
-              <Select
-                value={supplierId}
-                onValueChange={(v) => {
-                  setSupplierId(v);
-                  const sup = suppliersQ.data?.find((s) => s.id === v);
-                  if (sup) {
-                    setCurrency(sup.currency);
-                    setExchangeRate(String(rateMap[sup.currency]));
-                  }
-                }}
-              >
+              <Select value={supplierId} onValueChange={setSupplierId}>
                 <SelectTrigger>
                   <SelectValue placeholder={tr("Choisir un fournisseur", "اختر مورداً")} />
                 </SelectTrigger>
                 <SelectContent>
                   {(suppliersQ.data ?? []).map((s) => (
                     <SelectItem key={s.id} value={s.id}>
-                      {s.name} ({s.country} · {s.currency})
+                      {s.name} ({s.country})
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -454,37 +427,7 @@ function PurchasesPage() {
                 onChange={(e) => setExpectedAt(e.target.value)}
               />
             </div>
-            <div className="space-y-1">
-              <Label>{tr("Devise", "العملة")}</Label>
-              <Select
-                value={currency}
-                onValueChange={(v) => {
-                  const c = v as CurrencyCode;
-                  setCurrency(c);
-                  setExchangeRate(String(rateMap[c]));
-                }}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="CNY">CNY (Yuan)</SelectItem>
-                  <SelectItem value="USD">USD (Dollar)</SelectItem>
-                  <SelectItem value="EUR">EUR (Euro)</SelectItem>
-                  <SelectItem value="TND">TND (Dinar)</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1">
-              <Label>{tr(`Taux (1 ${currency} → DT)`, "سعر الصرف")}</Label>
-              <Input
-                type="number"
-                step="0.0001"
-                value={exchangeRate}
-                onChange={(e) => setExchangeRate(e.target.value)}
-              />
-            </div>
-            <div className="space-y-1">
+            <div className="space-y-1 md:col-span-2">
               <Label>{tr("Notes", "ملاحظات")}</Label>
               <Input value={notes} onChange={(e) => setNotes(e.target.value)} />
             </div>
@@ -520,7 +463,7 @@ function PurchasesPage() {
                 {lines.map((l, idx) => (
                   <div
                     key={l.variant_id}
-                    className="grid items-center gap-2 rounded-lg border bg-background p-2.5 sm:grid-cols-[1fr_80px_100px_80px_32px]"
+                    className="grid items-center gap-2 rounded-lg border bg-background p-2.5 sm:grid-cols-[1fr_80px_110px_80px_32px]"
                   >
                     <div className="min-w-0">
                       <p className="truncate text-xs font-medium">{l.product_name}</p>
@@ -542,17 +485,17 @@ function PurchasesPage() {
                     />
                     <Input
                       type="number"
-                      step="0.01"
+                      step="0.001"
                       min="0"
-                      value={l.unit_cost_foreign}
+                      value={l.unit_cost_tnd}
                       onChange={(e) =>
                         setLines((arr) =>
                           arr.map((x, i) =>
-                            i === idx ? { ...x, unit_cost_foreign: e.target.value } : x,
+                            i === idx ? { ...x, unit_cost_tnd: e.target.value } : x,
                           ),
                         )
                       }
-                      placeholder={`Coût ${currency}`}
+                      placeholder="Coût DT"
                       className="h-8 text-xs"
                     />
                     <Input
@@ -581,10 +524,8 @@ function PurchasesPage() {
                   </div>
                 ))}
                 <div className="flex items-center justify-between pt-2 text-sm font-semibold">
-                  <span>
-                    {tr("Total achat :", "المجموع:")} {draftSubtotalForeign.toFixed(2)} {currency}
-                  </span>
-                  <span className="text-primary">≈ {formatTND(draftTotalTnd, locale)}</span>
+                  <span>{tr("Total achat :", "المجموع:")}</span>
+                  <span className="text-primary">{formatTND(draftTotalTnd, locale)}</span>
                 </div>
               </div>
             )}
@@ -613,9 +554,7 @@ function PurchasesPage() {
               <SheetHeader>
                 <SheetTitle className="font-mono">{activePo.po_number}</SheetTitle>
                 <SheetDescription>
-                  {activePo.suppliers?.name} · {Number(activePo.total_foreign).toFixed(2)}{" "}
-                  {activePo.currency} ({formatTND(Number(activePo.total_tnd), locale)} @{" "}
-                  {Number(activePo.exchange_rate).toFixed(4)})
+                  {activePo.suppliers?.name} · {formatTND(Number(activePo.total_tnd), locale)}
                 </SheetDescription>
               </SheetHeader>
 
@@ -640,6 +579,9 @@ function PurchasesPage() {
                 {(activePo.purchase_order_items ?? []).map((item) => {
                   const remaining = item.quantity_ordered - item.quantity_received;
                   const qtyInput = receiveQtys[item.id] ?? String(Math.max(1, remaining));
+                  const unitTnd = roundTnd(
+                    Number(item.unit_cost_foreign) * Number(activePo.exchange_rate || 1),
+                  );
                   return (
                     <div key={item.id} className="space-y-2 rounded-xl border p-3.5 text-sm">
                       <div className="flex items-start justify-between gap-2">
@@ -653,8 +595,7 @@ function PurchasesPage() {
                       </div>
                       <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
                         <span>
-                          {tr("Coût achat :", "سعر الشراء:")}{" "}
-                          {Number(item.unit_cost_foreign).toFixed(2)} {activePo.currency}
+                          {tr("Coût achat :", "سعر الشراء:")} {formatTND(unitTnd, locale)}
                         </span>
                         {item.landed_unit_cost_tnd != null && (
                           <span className="font-semibold text-primary">

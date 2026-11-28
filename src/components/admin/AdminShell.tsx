@@ -122,8 +122,8 @@ const NAV: { group: [string, string]; items: NavItem[] }[] = [
       {
         to: "/admin/suppliers",
         icon: Factory,
-        fr: "Fournisseurs & Devises",
-        ar: "الموردون والعملات",
+        fr: "Fournisseurs & Paiements",
+        ar: "الموردون والمدفوعات",
       },
       {
         to: "/admin/purchases",

@@ -179,15 +179,15 @@ export async function saveSupplier(input: Partial<SupplierRow> & { name: string 
   const payload = {
     name: input.name.trim(),
     company_name: input.company_name?.trim() || null,
-    country: input.country?.trim() || "China",
+    country: input.country?.trim() || "Tunisie",
     contact_person: input.contact_person?.trim() || null,
     email: input.email?.trim() || null,
     phone: input.phone?.trim() || null,
     address: input.address?.trim() || null,
     website: input.website?.trim() || null,
     payment_terms: input.payment_terms?.trim() || null,
-    currency: input.currency ?? "CNY",
-    lead_time_days: Number(input.lead_time_days ?? 25),
+    currency: "TND",
+    lead_time_days: Number(input.lead_time_days ?? 7),
     rating: Number(input.rating ?? 4.5),
     notes: input.notes?.trim() || null,
     is_active: input.is_active ?? true,
@@ -216,22 +216,20 @@ export async function fetchSupplierPayments(): Promise<SupplierPaymentRow[]> {
 export async function recordSupplierPayment(input: {
   supplier_id: string;
   purchase_order_id?: string | null;
-  amount_foreign: number;
-  currency: CurrencyCode;
-  exchange_rate: number;
+  amount_tnd: number;
   payment_method: string;
   reference?: string;
   notes?: string;
 }) {
-  const amount_tnd = roundTnd(input.amount_foreign * input.exchange_rate);
+  const amount_tnd = roundTnd(input.amount_tnd);
   const { error } = await sb()
     .from("supplier_payments")
     .insert({
       supplier_id: input.supplier_id,
       purchase_order_id: input.purchase_order_id || null,
-      amount_foreign: input.amount_foreign,
-      currency: input.currency,
-      exchange_rate: input.exchange_rate,
+      amount_foreign: amount_tnd,
+      currency: "TND",
+      exchange_rate: 1,
       amount_tnd,
       payment_method: input.payment_method,
       reference: input.reference?.trim() || null,
@@ -275,9 +273,7 @@ export async function fetchCatalogVariantsForPo() {
 
 export async function createPurchaseOrder(input: {
   supplier_id: string;
-  currency: CurrencyCode;
-  exchange_rate: number;
-  discount_foreign?: number;
+  discount_tnd?: number;
   expected_at?: string | null;
   notes?: string;
   items: {
@@ -286,16 +282,17 @@ export async function createPurchaseOrder(input: {
     sku: string;
     product_name: string;
     quantity_ordered: number;
-    unit_cost_foreign: number;
+    unit_cost_tnd: number;
     unit_weight_grams?: number;
     unit_volume_cm3?: number;
   }[];
 }) {
   if (!input.items.length) throw new Error("Ajoutez au moins un article au bon de commande.");
-  const subtotal = input.items.reduce((s, i) => s + i.quantity_ordered * i.unit_cost_foreign, 0);
-  const discount = Math.max(0, input.discount_foreign ?? 0);
-  const totalForeign = Math.max(0, subtotal - discount);
-  const totalTnd = roundTnd(totalForeign * input.exchange_rate);
+  const subtotal = roundTnd(
+    input.items.reduce((s, i) => s + i.quantity_ordered * i.unit_cost_tnd, 0),
+  );
+  const discount = roundTnd(Math.max(0, input.discount_tnd ?? 0));
+  const totalTnd = roundTnd(Math.max(0, subtotal - discount));
   const poNumber = `PO-${new Date().toISOString().slice(2, 10).replace(/-/g, "")}-${Math.floor(1000 + Math.random() * 9000)}`;
 
   const { data: po, error } = await sb()
@@ -304,11 +301,11 @@ export async function createPurchaseOrder(input: {
       po_number: poNumber,
       supplier_id: input.supplier_id,
       status: "DRAFT",
-      currency: input.currency,
-      exchange_rate: input.exchange_rate,
+      currency: "TND",
+      exchange_rate: 1,
       discount_foreign: discount,
       subtotal_foreign: subtotal,
-      total_foreign: totalForeign,
+      total_foreign: totalTnd,
       total_tnd: totalTnd,
       expected_at: input.expected_at || null,
       notes: input.notes?.trim() || null,
@@ -327,7 +324,7 @@ export async function createPurchaseOrder(input: {
         sku: i.sku,
         product_name: i.product_name,
         quantity_ordered: i.quantity_ordered,
-        unit_cost_foreign: i.unit_cost_foreign,
+        unit_cost_foreign: roundTnd(i.unit_cost_tnd),
         unit_weight_grams: i.unit_weight_grams ?? 0,
         unit_volume_cm3: i.unit_volume_cm3 ?? 0,
       })),
@@ -337,10 +334,10 @@ export async function createPurchaseOrder(input: {
   await sb().rpc("log_audit_event", {
     _module: "erp",
     _action: "purchases.po_created",
-    _summary: `Bon de commande ${poNumber} créé (${totalForeign.toFixed(2)} ${input.currency} ≈ ${totalTnd.toFixed(3)} DT)`,
+    _summary: `Bon de commande ${poNumber} créé (${totalTnd.toFixed(3)} DT)`,
     _entity_type: "purchase_order",
     _entity_id: String(po.id),
-    _metadata: { po_number: poNumber, currency: input.currency, total_tnd: totalTnd },
+    _metadata: { po_number: poNumber, currency: "TND", total_tnd: totalTnd },
   });
 
   return String(po.id);
@@ -422,18 +419,16 @@ export async function addImportExpense(input: {
   shipment_id: string;
   expense_type: ImportExpenseRow["expense_type"];
   label: string;
-  amount_foreign: number;
-  currency: CurrencyCode;
-  exchange_rate: number;
+  amount_tnd: number;
 }) {
-  const amount_tnd = roundTnd(input.amount_foreign * input.exchange_rate);
+  const amount_tnd = roundTnd(input.amount_tnd);
   const { error } = await sb().from("import_expenses").insert({
     shipment_id: input.shipment_id,
     expense_type: input.expense_type,
     label: input.label.trim(),
-    amount_foreign: input.amount_foreign,
-    currency: input.currency,
-    exchange_rate: input.exchange_rate,
+    amount_foreign: amount_tnd,
+    currency: "TND",
+    exchange_rate: 1,
     amount_tnd,
   });
   if (error) throw error;
