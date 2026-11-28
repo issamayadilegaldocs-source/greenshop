@@ -5,6 +5,7 @@ import {
   Bell,
   Boxes,
   Brain,
+  Building2,
   ClipboardList,
   ExternalLink,
   Factory,
@@ -20,6 +21,7 @@ import {
   Ship,
   ShoppingBag,
   Sparkles,
+  Store,
   Tag,
   Target,
   Truck,
@@ -46,6 +48,8 @@ type NavItem = {
     | "/admin/categories"
     | "/admin/products"
     | "/admin/inventory"
+    | "/admin/warehouses"
+    | "/admin/pos"
     | "/admin/suppliers"
     | "/admin/purchases"
     | "/admin/imports"
@@ -99,6 +103,12 @@ const NAV: { group: [string, string]; items: NavItem[] }[] = [
       { icon: Package, fr: "Produits", ar: "المنتجات", to: "/admin/products" },
       { icon: Boxes, fr: "Stock", ar: "المخزون", to: "/admin/inventory" },
       {
+        icon: Building2,
+        fr: "Entrepôts & Retrait",
+        ar: "المستودعات والسحب",
+        to: "/admin/warehouses",
+      },
+      {
         to: "/admin/ai-writer",
         icon: Sparkles,
         fr: "Rédaction IA",
@@ -151,6 +161,7 @@ const NAV: { group: [string, string]; items: NavItem[] }[] = [
     group: ["Ventes", "المبيعات"],
     items: [
       { to: "/admin/orders", icon: ShoppingBag, fr: "Commandes", ar: "الطلبات" },
+      { to: "/admin/pos", icon: Store, fr: "Caisse Magasin (POS)", ar: "نقطة البيع POS" },
       { to: "/admin/delivery", icon: Truck, fr: "Livraison & COD", ar: "التوصيل والتحصيل" },
       { to: "/admin/customers", icon: Users, fr: "Clients & CRM", ar: "الحرفاء وCRM" },
       { to: "/admin/returns", icon: RotateCcw, fr: "Retours", ar: "الإرجاع" },

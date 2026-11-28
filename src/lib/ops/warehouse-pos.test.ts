@@ -1,0 +1,25 @@
+import { describe, expect, it } from "vitest";
+import { computePosChange, parseProductsCsv } from "./warehouse-pos-api";
+
+describe("Pack C — POS Change & Bulk CSV Product Import", () => {
+  it("computes exact TND change due at POS checkout", () => {
+    expect(computePosChange(42.5, 50)).toBe(7.5);
+    expect(computePosChange(100, 80)).toBe(0);
+  });
+
+  it("parses French/Arabic CSV rows with comma or semicolon separators", () => {
+    const csv = `name_fr;name_ar;sku;price_tnd;cost_tnd;stock
+Lampe Solaire;مصباح شمسي;LAMP-01;49,900;22,000;15
+Sac Voyage;حقيبة سفر;SAC-02;89.000;40.000;8`;
+    const rows = parseProductsCsv(csv);
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toMatchObject({
+      name_fr: "Lampe Solaire",
+      sku: "LAMP-01",
+      price_tnd: 49.9,
+      cost_tnd: 22,
+      stock: 15,
+    });
+    expect(rows[1]?.stock).toBe(8);
+  });
+});

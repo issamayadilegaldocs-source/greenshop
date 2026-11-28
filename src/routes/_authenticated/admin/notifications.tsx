@@ -2,7 +2,9 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Bell, Check, Plus, Send, Trash2 } from "lucide-react";
+import { Bell, Bot, Check, MessageCircle, Plus, Send, Trash2 } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { fetchMessagingSettings, saveMessagingSettings } from "@/lib/ops/warehouse-pos-api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -71,6 +73,80 @@ function NotificationsPage() {
   const tplQ = useQuery({
     queryKey: ["ops", "notification-templates"],
     queryFn: fetchNotificationTemplates,
+  });
+  const msgCfgQ = useQuery({
+    queryKey: ["ops", "messaging-settings"],
+    queryFn: fetchMessagingSettings,
+  });
+  const pendingOrdersQ = useQuery({
+    queryKey: ["ops", "pending-cod-orders"],
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("orders")
+        .select("id, reference, customer_name, phone, city, total, status")
+        .eq("status", "pending")
+        .order("created_at", { ascending: false })
+        .limit(25);
+      return data ?? [];
+    },
+  });
+
+  const [waEnabled, setWaEnabled] = useState(false);
+  const [waPhoneId, setWaPhoneId] = useState("");
+  const [waWabaId, setWaWabaId] = useState("");
+  const [waToken, setWaToken] = useState("");
+  const [smsEnabled, setSmsEnabled] = useState(false);
+  const [smsProvider, setSmsProvider] = useState<"winsms" | "tunisie_sms">("winsms");
+  const [smsSender, setSmsSender] = useState("MAISONNOURA");
+  const [smsKey, setSmsKey] = useState("");
+  const [cfgSynced, setCfgSynced] = useState(false);
+
+  if (msgCfgQ.data && !cfgSynced) {
+    setWaEnabled(msgCfgQ.data.whatsapp_enabled);
+    setWaPhoneId(msgCfgQ.data.whatsapp_phone_number_id);
+    setWaWabaId(msgCfgQ.data.whatsapp_business_account_id);
+    setSmsEnabled(msgCfgQ.data.sms_enabled);
+    setSmsProvider(msgCfgQ.data.sms_provider);
+    setSmsSender(msgCfgQ.data.sms_sender_id || "MAISONNOURA");
+    setCfgSynced(true);
+  }
+
+  const saveMsgMut = useMutation({
+    mutationFn: () =>
+      saveMessagingSettings({
+        whatsapp_enabled: waEnabled,
+        whatsapp_phone_number_id: waPhoneId,
+        whatsapp_business_account_id: waWabaId,
+        ...(waToken.trim() ? { whatsapp_access_token: waToken.trim() } : {}),
+        sms_enabled: smsEnabled,
+        sms_provider: smsProvider,
+        sms_sender_id: smsSender,
+        ...(smsKey.trim() ? { sms_api_key: smsKey.trim() } : {}),
+      }),
+    onSuccess: () => {
+      setWaToken("");
+      setSmsKey("");
+      toast.success(tr("Connecteurs WhatsApp & SMS enregistrés", "تم حفظ إعدادات واتساب وSMS"));
+      qc.invalidateQueries({ queryKey: ["ops", "messaging-settings"] });
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
+  });
+
+  const confirmCodOrderMut = useMutation({
+    mutationFn: async (orderId: string) => {
+      const { error } = await supabase.rpc("update_order_status", {
+        _order_id: orderId,
+        _status: "confirmed",
+        _note: "Confirmé par Agent Confirmation COD WhatsApp",
+      });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      toast.success(tr("Commande marquée Confirmée !", "تم تأكيد الطلبية بنجاح!"));
+      qc.invalidateQueries({ queryKey: ["ops", "pending-cod-orders"] });
+      qc.invalidateQueries({ queryKey: ["admin", "orders"] });
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
   });
 
   const markMut = useMutation({
@@ -182,9 +258,13 @@ function NotificationsPage() {
       />
 
       <Tabs defaultValue="templates" className="space-y-6">
-        <TabsList>
+        <TabsList className="flex h-auto flex-wrap justify-start gap-1">
           <TabsTrigger value="templates">
             {tr("Modèles FR / AR", "القوالب")} ({tplQ.data?.length ?? 0})
+          </TabsTrigger>
+          <TabsTrigger value="connectors">
+            <MessageCircle className="me-1.5 h-4 w-4" />
+            {tr("WhatsApp Cloud, SMS & Agent COD IA", "واتساب Cloud وSMS ووكيل COD")}
           </TabsTrigger>
           <TabsTrigger value="inbox">
             {tr("Historique des alertes", "سجل الإشعارات")} ({notifQ.data?.length ?? 0})
@@ -220,6 +300,145 @@ function NotificationsPage() {
               ))}
             </div>
           )}
+        </TabsContent>
+
+        <TabsContent value="connectors" className="space-y-6">
+          {/* WhatsApp Cloud API + Tunisia SMS */}
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="space-y-3 rounded-2xl border bg-card p-5 shadow-card">
+              <div className="flex items-center justify-between">
+                <p className="font-semibold">WhatsApp Business Cloud API (Meta)</p>
+                <Switch checked={waEnabled} onCheckedChange={setWaEnabled} />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">Phone Number ID</Label>
+                <Input dir="ltr" value={waPhoneId} onChange={(e) => setWaPhoneId(e.target.value)} />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">Business Account ID (WABA)</Label>
+                <Input dir="ltr" value={waWabaId} onChange={(e) => setWaWabaId(e.target.value)} />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">Permanent Access Token (server-only)</Label>
+                <Input
+                  dir="ltr"
+                  type="password"
+                  placeholder={msgCfgQ.data?.has_whatsapp_token ? "Enregistré" : "EAAB..."}
+                  value={waToken}
+                  onChange={(e) => setWaToken(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <div className="space-y-3 rounded-2xl border bg-card p-5 shadow-card">
+              <div className="flex items-center justify-between">
+                <p className="font-semibold">
+                  {tr("SMS Transactionnel Tunisie", "رسائل SMS تونس")}
+                </p>
+                <Switch checked={smsEnabled} onCheckedChange={setSmsEnabled} />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">{tr("Opérateur Tunisie", "المزوّد")}</Label>
+                <Select
+                  value={smsProvider}
+                  onValueChange={(v) => setSmsProvider(v as "winsms" | "tunisie_sms")}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="winsms">WinSMS.tn</SelectItem>
+                    <SelectItem value="tunisie_sms">Tunisie SMS</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">Sender ID</Label>
+                <Input dir="ltr" value={smsSender} onChange={(e) => setSmsSender(e.target.value)} />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">API Key (server-only)</Label>
+                <Input
+                  dir="ltr"
+                  type="password"
+                  placeholder={msgCfgQ.data?.has_sms_api_key ? "Enregistrée" : "Clé API SMS"}
+                  value={smsKey}
+                  onChange={(e) => setSmsKey(e.target.value)}
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="flex justify-end">
+            <Button disabled={saveMsgMut.isPending} onClick={() => saveMsgMut.mutate()}>
+              {tr("Enregistrer WhatsApp & SMS", "حفظ إعدادات واتساب وSMS")}
+            </Button>
+          </div>
+
+          {/* Agent Confirmation COD IA */}
+          <div className="rounded-2xl border border-primary/25 bg-card p-5 shadow-card space-y-3">
+            <div className="flex items-center gap-2">
+              <Bot className="h-5 w-5 text-primary" />
+              <div>
+                <p className="font-semibold">
+                  {tr(
+                    "Agent Confirmation COD IA (WhatsApp)",
+                    "وكيل تأكيد طلبات COD بالذكاء الاصطناعي",
+                  )}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {tr(
+                    "Génère un message bilingue FR/AR personnalisé pour confirmer adresse & montant TND avant expédition.",
+                    "ينشئ رسالة تأكيد فورية بالفرنسية والعربية قبل الشحن.",
+                  )}
+                </p>
+              </div>
+            </div>
+            {!(pendingOrdersQ.data ?? []).length ? (
+              <p className="text-xs text-muted-foreground">
+                {tr("Aucune commande en attente de confirmation.", "لا توجد طلبات قيد الانتظار.")}
+              </p>
+            ) : (
+              <div className="divide-y rounded-xl border">
+                {(pendingOrdersQ.data ?? []).map((o) => {
+                  const digits = (o.phone || "").replace(/\D/g, "");
+                  const tn = digits.startsWith("216") ? digits : `216${digits}`;
+                  const msg = `Bonjour ${o.customer_name} / مرحباً 👋\nVotre commande Maison Noura #${o.reference} (${Number(o.total).toFixed(3)} DT) vers ${o.city} est prête.\nMerci de confirmer par « OUI / نعم » pour lancer l'expédition.`;
+                  return (
+                    <div
+                      key={o.id}
+                      className="flex flex-wrap items-center justify-between gap-2 p-3 text-xs"
+                    >
+                      <div>
+                        <p className="font-mono font-semibold">{o.reference}</p>
+                        <p className="text-muted-foreground">
+                          {o.customer_name} · {o.city} · {Number(o.total).toFixed(3)} DT
+                        </p>
+                      </div>
+                      <div className="flex gap-2">
+                        <Button asChild size="sm" variant="outline">
+                          <a
+                            href={`https://wa.me/${tn}?text=${encodeURIComponent(msg)}`}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            💬 {tr("Envoyer WhatsApp", "إرسال واتساب")}
+                          </a>
+                        </Button>
+                        <Button
+                          size="sm"
+                          disabled={confirmCodOrderMut.isPending}
+                          onClick={() => confirmCodOrderMut.mutate(o.id)}
+                        >
+                          <Check className="h-3.5 w-3.5" /> {tr("Marquer Confirmée", "تأكيد الطلب")}
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </TabsContent>
 
         <TabsContent value="inbox">

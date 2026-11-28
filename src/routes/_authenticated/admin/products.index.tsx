@@ -16,7 +16,10 @@ import {
   Search,
   Star,
   Trash2,
+  Upload,
 } from "lucide-react";
+import { Textarea } from "@/components/ui/textarea";
+import { bulkImportCsvProducts, parseProductsCsv } from "@/lib/ops/warehouse-pos-api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -93,6 +96,31 @@ function ProductsPage() {
   const [bulkOpen, setBulkOpen] = useState(false);
   const [bulkMode, setBulkMode] = useState<"percent" | "fixed">("percent");
   const [bulkDelta, setBulkDelta] = useState("10");
+  const [csvOpen, setCsvOpen] = useState(false);
+  const [csvText, setCsvText] = useState(
+    "name_fr;name_ar;sku;price_tnd;cost_tnd;stock\nLampe LED Design;مصباح LED;LED-001;65.000;28.000;15",
+  );
+  const [csvCatId, setCsvCatId] = useState("");
+  const parsedCsv = parseProductsCsv(csvText);
+
+  const importCsvMut = useMutation({
+    mutationFn: () => {
+      const targetCat = csvCatId || categories.data?.[0]?.id;
+      if (!targetCat) throw new Error("Sélectionnez une catégorie.");
+      return bulkImportCsvProducts(parsedCsv, targetCat);
+    },
+    onSuccess: (res) => {
+      setCsvOpen(false);
+      toast.success(
+        tr(
+          `Import CSV terminé : ${res.imported} produit(s) importé(s), ${res.failed} erreur(s).`,
+          `تم استيراد ${res.imported} منتج بنجاح.`,
+        ),
+      );
+      qc.invalidateQueries({ queryKey: ["admin", "products"] });
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
+  });
 
   useEffect(() => {
     const t = setTimeout(() => setDebounced(q.trim()), 250);
@@ -251,6 +279,9 @@ function ProductsPage() {
             <div className="flex flex-wrap gap-2">
               <Button type="button" variant="outline" onClick={exportCsv}>
                 <Download /> {tr("Exporter CSV", "تصدير CSV")}
+              </Button>
+              <Button type="button" variant="outline" onClick={() => setCsvOpen(true)}>
+                <Upload /> {tr("Importer CSV", "استيراد CSV")}
               </Button>
               <Button asChild variant="outline">
                 <Link to="/admin/products/$productId" params={{ productId: "new" }}>
@@ -596,6 +627,76 @@ function ProductsPage() {
             <Button disabled={bulkPrice.isPending} onClick={() => bulkPrice.mutate()}>
               {bulkPrice.isPending && <Loader2 className="animate-spin" />}
               {tr("Appliquer la modification", "تطبيق التعديل")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={csvOpen} onOpenChange={setCsvOpen}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>
+              {tr("Import produits en masse (CSV / Excel)", "استيراد المنتجات CSV")}
+            </DialogTitle>
+            <DialogDescription>
+              {tr(
+                "Colonnes : name_fr;name_ar;sku;price_tnd;cost_tnd;stock (séparateur ; ou ,).",
+                "الأعمدة: name_fr;name_ar;sku;price_tnd;cost_tnd;stock",
+              )}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="grid gap-2 sm:grid-cols-2">
+              <div className="space-y-1">
+                <Label className="text-xs">{tr("Catégorie cible", "القسم")}</Label>
+                <Select
+                  value={csvCatId || categories.data?.[0]?.id || ""}
+                  onValueChange={setCsvCatId}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder={tr("Choisir une catégorie", "اختر قسماً")} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {(categories.data ?? []).map((c) => (
+                      <SelectItem key={c.id} value={c.id}>
+                        {catName(c.id)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">{tr("Fichier .csv (optionnel)", "ملف CSV")}</Label>
+                <Input
+                  type="file"
+                  accept=".csv,text/csv"
+                  onChange={async (e) => {
+                    const f = e.target.files?.[0];
+                    if (f) setCsvText(await f.text());
+                  }}
+                />
+              </div>
+            </div>
+            <Textarea
+              rows={5}
+              className="font-mono text-xs"
+              value={csvText}
+              onChange={(e) => setCsvText(e.target.value)}
+            />
+            <p className="text-xs font-medium text-primary">
+              {parsedCsv.length} {tr("produit(s) prêt(s) à importer en TND", "منتج جاهز للاستيراد")}
+            </p>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setCsvOpen(false)}>
+              {tr("Annuler", "إلغاء")}
+            </Button>
+            <Button
+              disabled={importCsvMut.isPending || parsedCsv.length === 0}
+              onClick={() => importCsvMut.mutate()}
+            >
+              {importCsvMut.isPending && <Loader2 className="animate-spin" />}
+              {tr("Importer maintenant", "استيراد الآن")}
             </Button>
           </DialogFooter>
         </DialogContent>

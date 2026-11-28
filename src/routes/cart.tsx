@@ -48,6 +48,7 @@ import { MAX_LINE_QTY, useCart } from "@/lib/cart";
 import { formatTND } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { fetchPublicPaymentMethods } from "@/lib/commerce/conversion-api";
+import { fetchPublicPickupWarehouses } from "@/lib/ops/warehouse-pos-api";
 import { homeProductsQuery } from "@/lib/shop.functions";
 import { computeCartTotals } from "@/lib/cart-totals";
 
@@ -111,10 +112,16 @@ function CartPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isCheckingPromo, setIsCheckingPromo] = useState(false);
   const [paymentChoice, setPaymentChoice] = useState("cod");
+  const [pickupWarehouseId, setPickupWarehouseId] = useState("__delivery__");
 
   const onlineGatewaysQ = useQuery({
     queryKey: ["public", "payment-methods"],
     queryFn: fetchPublicPaymentMethods,
+    staleTime: 60_000,
+  });
+  const pickupQ = useQuery({
+    queryKey: ["public", "pickup-warehouses"],
+    queryFn: fetchPublicPickupWarehouses,
     staleTime: 60_000,
   });
   const upsellQ = useQuery({ ...homeProductsQuery(), enabled: !!orderRef });
@@ -716,6 +723,39 @@ function CartPage() {
               <div className="flex justify-between font-medium">
                 <span>{tr("Total de la commande", "إجمالي الطلب")}</span>
                 <span className="font-bold text-primary">{formatTND(finalTotal, locale)}</span>
+              </div>
+              <div className="space-y-1.5 pt-1">
+                <Label className="text-xs">
+                  {tr("Réception / Click & Collect", "طريقة الاستلام")}
+                </Label>
+                <Select
+                  value={pickupWarehouseId}
+                  onValueChange={(val) => {
+                    setPickupWarehouseId(val);
+                    const wh = (pickupQ.data ?? []).find((w) => w.id === val);
+                    if (wh) {
+                      setCheckoutForm((f) => ({
+                        ...f,
+                        city: wh.city,
+                        address: `Click & Collect — ${wh.name_fr} (${wh.address})`,
+                      }));
+                    }
+                  }}
+                >
+                  <SelectTrigger className="h-8 bg-background text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__delivery__">
+                      🚚 {tr("Livraison à domicile (partout en Tunisie)", "توصيل للمنزل")}
+                    </SelectItem>
+                    {(pickupQ.data ?? []).map((w) => (
+                      <SelectItem key={w.id} value={w.id}>
+                        🏪 {tr("Retrait gratuit :", "سحب مجاني:")} {w.name_fr} ({w.city})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
               <div className="space-y-1.5 pt-1">
                 <Label className="text-xs">{tr("Mode de paiement (TND)", "طريقة الدفع")}</Label>
