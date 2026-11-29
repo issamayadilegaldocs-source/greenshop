@@ -2,7 +2,8 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Loader2, RotateCcw, Search } from "lucide-react";
+import { Loader2, Plus, RotateCcw, Search } from "lucide-react";
+import { CreateReturnDialog } from "@/components/admin/returns/CreateReturnDialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -75,6 +76,7 @@ function AdminReturnsPage() {
   const [target, setTarget] = useState<ReturnStatus | null>(null);
   const [note, setNote] = useState("");
   const [processOpen, setProcessOpen] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
   const [conditions, setConditions] = useState<Record<string, string>>({});
 
   useEffect(() => {
@@ -154,6 +156,9 @@ function AdminReturnsPage() {
       setNote("");
       qc.invalidateQueries({ queryKey: ["admin", "returns"] });
       qc.invalidateQueries({ queryKey: ["admin", "finances"] });
+      qc.invalidateQueries({ queryKey: ["admin", "orders"] });
+      qc.invalidateQueries({ queryKey: ["admin", "inventory"] });
+      qc.invalidateQueries({ queryKey: ["admin", "dashboard"] });
     },
     onError: (e) => toast.error(dbErrorMessage(e)),
   });
@@ -167,7 +172,14 @@ function AdminReturnsPage() {
           "Approuvez, recevez et retraitez les demandes de retour.",
           "وافقوا واستلموا وعالجوا طلبات الإرجاع.",
         )}
+        actions={
+          <Button onClick={() => setCreateOpen(true)}>
+            <Plus className="h-4 w-4" />
+            {tr("Nouveau retour", "إرجاع جديد")}
+          </Button>
+        }
       />
+      <CreateReturnDialog open={createOpen} onOpenChange={setCreateOpen} />
 
       <div className="mb-4 flex flex-wrap gap-3">
         <div className="relative min-w-[220px] flex-1">

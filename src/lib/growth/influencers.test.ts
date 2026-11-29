@@ -17,11 +17,12 @@ describe("influencer commissions calculation", () => {
     source: "influencer_partners",
   };
 
-  it("attributes non-cancelled orders by promo_code and calculates net due commission in TND", () => {
+  it("attributes non-cancelled and non-returned orders by promo_code and calculates net due commission in TND", () => {
     const res = computeInfluencerMetrics(partner, [
       { promo_code: "INES10", status: "delivered", total: 200 },
       { promo_code: "ines10", status: "confirmed", total: 100 },
       { promo_code: "INES10", status: "cancelled", total: 500 },
+      { promo_code: "INES10", status: "returned", total: 250 },
       { promo_code: "OTHER", status: "delivered", total: 300 },
     ]);
 

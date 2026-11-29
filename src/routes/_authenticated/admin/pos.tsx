@@ -125,7 +125,7 @@ function PosPage() {
         reference: res.reference,
         total: Number(res.total),
         items: [...cart],
-        payment: payMethod === "pos_cash" ? "Espèces" : "TPE Carte",
+        payment: payMethod === "pos_cash" ? tr("Espèces", "نقداً") : tr("TPE Carte", "بطاقة TPE"),
       });
       setCart([]);
       setTendered("");
@@ -138,6 +138,8 @@ function PosPage() {
       qc.invalidateQueries({ queryKey: ["pos", "variants"] });
       qc.invalidateQueries({ queryKey: ["admin", "finances"] });
       qc.invalidateQueries({ queryKey: ["admin", "orders"] });
+      qc.invalidateQueries({ queryKey: ["admin", "dashboard"] });
+      qc.invalidateQueries({ queryKey: ["admin", "inventory"] });
     },
     onError: (e) => toast.error(dbErrorMessage(e)),
   });
@@ -227,7 +229,7 @@ function PosPage() {
                     variant={v.available > 3 ? "secondary" : "destructive"}
                     className="text-[10px]"
                   >
-                    {v.available} dispo
+                    {v.available} {tr("dispo", "متوفر")}
                   </Badge>
                 </div>
               </button>
@@ -348,14 +350,14 @@ function PosPage() {
                 <Input
                   value={customerName}
                   onChange={(e) => setCustomerName(e.target.value)}
-                  placeholder="Client"
+                  placeholder={tr("Client", "الحريف")}
                   className="h-8 text-xs"
                 />
                 <Input
                   dir="ltr"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
-                  placeholder="Tél (optionnel)"
+                  placeholder={tr("Tél (optionnel)", "الهاتف (اختياري)")}
                   className="h-8 text-xs"
                 />
               </div>

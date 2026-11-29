@@ -307,7 +307,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
         <SidebarNav />
         <SidebarFooter />
       </aside>
-      <div className="lg:ps-64">
+      <div className="min-w-0 lg:ps-64">
         <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b bg-background/90 px-4 backdrop-blur md:px-6">
           <Sheet>
             <SheetTrigger asChild>
@@ -357,7 +357,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
             </Button>
           </div>
         </header>
-        <main className="mx-auto max-w-7xl p-4 md:p-6">{children}</main>
+        <main className="mx-auto max-w-7xl overflow-x-clip p-4 md:p-6">{children}</main>
       </div>
     </div>
   );

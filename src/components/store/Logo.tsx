@@ -10,7 +10,7 @@ export function Logo({ className, inverted = false }: { className?: string; inve
     >
       <span
         className={cn(
-          "grid h-9 w-9 place-items-center rounded-full font-display text-sm font-bold",
+          "grid h-8 w-8 shrink-0 place-items-center rounded-full font-display text-sm font-bold sm:h-9 sm:w-9",
           inverted
             ? "bg-sidebar-primary text-sidebar-primary-foreground"
             : "bg-primary text-primary-foreground",
@@ -20,7 +20,7 @@ export function Logo({ className, inverted = false }: { className?: string; inve
       </span>
       <span
         className={cn(
-          "font-display text-xl font-semibold tracking-tight",
+          "whitespace-nowrap font-display text-base font-semibold tracking-tight sm:text-xl",
           inverted ? "text-sidebar-accent-foreground" : "text-foreground",
         )}
       >

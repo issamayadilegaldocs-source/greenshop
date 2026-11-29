@@ -91,7 +91,7 @@ export const Route = createFileRoute("/api/cron/daily-ops")({
           admin
             .from("inventory")
             .select("variant_id", { count: "exact", head: true })
-            .lte("quantity_on_hand", 5),
+            .lte("available", 5),
         ]);
 
         const deactivatedFlashSales = expiredSalesRes.data?.length ?? 0;

@@ -355,6 +355,75 @@ export type Database = {
         };
         Relationships: [];
       };
+      blog_posts: {
+        Row: {
+          author_name: string;
+          category: string;
+          content_ar: string | null;
+          content_fr: string;
+          cover_image: string | null;
+          created_at: string;
+          excerpt_ar: string | null;
+          excerpt_fr: string;
+          id: string;
+          is_published: boolean;
+          published_at: string;
+          seo_description_ar: string | null;
+          seo_description_fr: string | null;
+          seo_keywords: string[];
+          seo_title_ar: string | null;
+          seo_title_fr: string | null;
+          slug: string;
+          title_ar: string | null;
+          title_fr: string;
+          updated_at: string;
+        };
+        Insert: {
+          author_name?: string;
+          category?: string;
+          content_ar?: string | null;
+          content_fr?: string;
+          cover_image?: string | null;
+          created_at?: string;
+          excerpt_ar?: string | null;
+          excerpt_fr?: string;
+          id?: string;
+          is_published?: boolean;
+          published_at?: string;
+          seo_description_ar?: string | null;
+          seo_description_fr?: string | null;
+          seo_keywords?: string[];
+          seo_title_ar?: string | null;
+          seo_title_fr?: string | null;
+          slug: string;
+          title_ar?: string | null;
+          title_fr: string;
+          updated_at?: string;
+        };
+        Update: {
+          author_name?: string;
+          category?: string;
+          content_ar?: string | null;
+          content_fr?: string;
+          cover_image?: string | null;
+          created_at?: string;
+          excerpt_ar?: string | null;
+          excerpt_fr?: string;
+          id?: string;
+          is_published?: boolean;
+          published_at?: string;
+          seo_description_ar?: string | null;
+          seo_description_fr?: string | null;
+          seo_keywords?: string[];
+          seo_title_ar?: string | null;
+          seo_title_fr?: string | null;
+          slug?: string;
+          title_ar?: string | null;
+          title_fr?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       brands: {
         Row: {
           created_at: string;
@@ -620,6 +689,51 @@ export type Database = {
             referencedColumns: ["id"];
           },
         ];
+      };
+      cms_pages: {
+        Row: {
+          content_ar: string | null;
+          content_fr: string;
+          created_at: string;
+          id: string;
+          is_published: boolean;
+          seo_description_fr: string | null;
+          seo_title_fr: string | null;
+          show_in_footer: boolean;
+          slug: string;
+          title_ar: string | null;
+          title_fr: string;
+          updated_at: string;
+        };
+        Insert: {
+          content_ar?: string | null;
+          content_fr?: string;
+          created_at?: string;
+          id?: string;
+          is_published?: boolean;
+          seo_description_fr?: string | null;
+          seo_title_fr?: string | null;
+          show_in_footer?: boolean;
+          slug: string;
+          title_ar?: string | null;
+          title_fr: string;
+          updated_at?: string;
+        };
+        Update: {
+          content_ar?: string | null;
+          content_fr?: string;
+          created_at?: string;
+          id?: string;
+          is_published?: boolean;
+          seo_description_fr?: string | null;
+          seo_title_fr?: string | null;
+          show_in_footer?: boolean;
+          slug?: string;
+          title_ar?: string | null;
+          title_fr?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
       };
       cod_phone_blacklist: {
         Row: {
@@ -945,6 +1059,45 @@ export type Database = {
           summary?: string | null;
           target_length?: string;
           updated_at?: string;
+        };
+        Relationships: [];
+      };
+      email_provider_settings: {
+        Row: {
+          api_key: string | null;
+          auto_abandoned_cart: boolean;
+          auto_invoice_on_ship: boolean;
+          auto_order_confirmation: boolean;
+          from_email: string;
+          from_name: string;
+          id: number;
+          provider: string;
+          updated_at: string;
+          updated_by: string | null;
+        };
+        Insert: {
+          api_key?: string | null;
+          auto_abandoned_cart?: boolean;
+          auto_invoice_on_ship?: boolean;
+          auto_order_confirmation?: boolean;
+          from_email?: string;
+          from_name?: string;
+          id?: number;
+          provider?: string;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Update: {
+          api_key?: string | null;
+          auto_abandoned_cart?: boolean;
+          auto_invoice_on_ship?: boolean;
+          auto_order_confirmation?: boolean;
+          from_email?: string;
+          from_name?: string;
+          id?: number;
+          provider?: string;
+          updated_at?: string;
+          updated_by?: string | null;
         };
         Relationships: [];
       };
@@ -1317,6 +1470,57 @@ export type Database = {
             referencedColumns: ["id"];
           },
         ];
+      };
+      influencer_partners: {
+        Row: {
+          commission_pct: number;
+          created_at: string;
+          created_by: string | null;
+          fixed_fee_tnd: number;
+          handle: string;
+          id: string;
+          is_active: boolean;
+          name: string;
+          notes: string | null;
+          paid_commission_tnd: number;
+          phone: string | null;
+          platform: string;
+          promo_code: string;
+          updated_at: string;
+        };
+        Insert: {
+          commission_pct?: number;
+          created_at?: string;
+          created_by?: string | null;
+          fixed_fee_tnd?: number;
+          handle: string;
+          id?: string;
+          is_active?: boolean;
+          name: string;
+          notes?: string | null;
+          paid_commission_tnd?: number;
+          phone?: string | null;
+          platform?: string;
+          promo_code: string;
+          updated_at?: string;
+        };
+        Update: {
+          commission_pct?: number;
+          created_at?: string;
+          created_by?: string | null;
+          fixed_fee_tnd?: number;
+          handle?: string;
+          id?: string;
+          is_active?: boolean;
+          name?: string;
+          notes?: string | null;
+          paid_commission_tnd?: number;
+          phone?: string | null;
+          platform?: string;
+          promo_code?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
       };
       inventory: {
         Row: {
@@ -2111,6 +2315,7 @@ export type Database = {
           payment_method: string;
           payment_status: Database["public"]["Enums"]["payment_status"];
           phone: string;
+          pickup_warehouse_id: string | null;
           promo_code: string | null;
           promotion_id: string | null;
           reference: string;
@@ -2139,6 +2344,7 @@ export type Database = {
           payment_method?: string;
           payment_status?: Database["public"]["Enums"]["payment_status"];
           phone: string;
+          pickup_warehouse_id?: string | null;
           promo_code?: string | null;
           promotion_id?: string | null;
           reference: string;
@@ -2167,6 +2373,7 @@ export type Database = {
           payment_method?: string;
           payment_status?: Database["public"]["Enums"]["payment_status"];
           phone?: string;
+          pickup_warehouse_id?: string | null;
           promo_code?: string | null;
           promotion_id?: string | null;
           reference?: string;
@@ -2179,6 +2386,13 @@ export type Database = {
           user_id?: string | null;
         };
         Relationships: [
+          {
+            foreignKeyName: "orders_pickup_warehouse_id_fkey";
+            columns: ["pickup_warehouse_id"];
+            isOneToOne: false;
+            referencedRelation: "warehouses";
+            referencedColumns: ["id"];
+          },
           {
             foreignKeyName: "orders_promotion_id_fkey";
             columns: ["promotion_id"];
@@ -3021,7 +3235,7 @@ export type Database = {
           refund_amount: number;
           status: Database["public"]["Enums"]["return_status"];
           updated_at: string;
-          user_id: string;
+          user_id: string | null;
         };
         Insert: {
           admin_note?: string | null;
@@ -3037,7 +3251,7 @@ export type Database = {
           refund_amount?: number;
           status?: Database["public"]["Enums"]["return_status"];
           updated_at?: string;
-          user_id: string;
+          user_id?: string | null;
         };
         Update: {
           admin_note?: string | null;
@@ -3053,7 +3267,7 @@ export type Database = {
           refund_amount?: number;
           status?: Database["public"]["Enums"]["return_status"];
           updated_at?: string;
-          user_id?: string;
+          user_id?: string | null;
         };
         Relationships: [
           {
@@ -4508,6 +4722,46 @@ export type Database = {
         };
         Returns: undefined;
       };
+      _create_order_legacy_unused: {
+        Args: {
+          _address: string;
+          _city: string;
+          _customer_name: string;
+          _email: string;
+          _instructions: string;
+          _items: Json;
+          _phone: string;
+          _promo_code?: string;
+          _save_address?: boolean;
+        };
+        Returns: Json;
+      };
+      _ensure_loyalty_account: {
+        Args: { _user_id: string };
+        Returns: {
+          lifetime_points: number;
+          points_balance: number;
+          referral_code: string;
+          referred_by_user_id: string | null;
+          updated_at: string;
+          user_id: string;
+        };
+        SetofOptions: {
+          from: "*";
+          to: "loyalty_accounts";
+          isOneToOne: true;
+          isSetofReturn: false;
+        };
+      };
+      _finalize_direct_order_return: {
+        Args: {
+          _actor?: string;
+          _group_id?: string;
+          _note?: string;
+          _order_id: string;
+        };
+        Returns: undefined;
+      };
       _move_stock: {
         Args: {
           _actor: string;
@@ -4538,6 +4792,10 @@ export type Database = {
         Args: { _group_id: string };
         Returns: boolean;
       };
+      _sync_loyalty_for_order: {
+        Args: { _order_id: string };
+        Returns: undefined;
+      };
       adjust_inventory: {
         Args: {
           _action: string;
@@ -4554,6 +4812,16 @@ export type Database = {
       admin_cancel_settlement: {
         Args: { _note?: string; _settlement_id: string };
         Returns: undefined;
+      };
+      admin_create_return: {
+        Args: {
+          _description?: string;
+          _initial_status?: Database["public"]["Enums"]["return_status"];
+          _items: Json;
+          _order_id: string;
+          _reason: string;
+        };
+        Returns: Json;
       };
       admin_create_settlement: {
         Args: {
@@ -4749,7 +5017,9 @@ export type Database = {
           _email: string;
           _instructions: string;
           _items: Json;
+          _payment_method?: string;
           _phone: string;
+          _pickup_warehouse_id?: string;
           _promo_code?: string;
           _save_address?: boolean;
         };
@@ -4998,6 +5268,17 @@ export type Database = {
           pixel_id: string;
           test_event_code: string;
         }[];
+      };
+      submit_contact_inquiry: {
+        Args: {
+          _email?: string;
+          _full_name: string;
+          _message?: string;
+          _order_ref?: string;
+          _phone: string;
+          _subject?: string;
+        };
+        Returns: Json;
       };
       submit_listing: { Args: { _product_id: string }; Returns: undefined };
       submit_seller_application: { Args: { _payload: Json }; Returns: Json };

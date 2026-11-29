@@ -7,6 +7,7 @@ import { JsonLd } from "@/components/store/JsonLd";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { publicBlogPostsQuery } from "@/lib/growth/cms-blog.functions";
+import { formatBlogCategory, formatReadingMinutes } from "@/lib/growth/blog-i18n";
 import { analyzeSeoScore, buildBreadcrumbJsonLd, canonicalUrl } from "@/lib/growth/seo";
 import { formatDate } from "@/lib/format";
 import { pickLocale, useI18n } from "@/lib/i18n";
@@ -43,8 +44,9 @@ function BlogIndexPage() {
     if (!q) return true;
     return (
       p.title_fr.toLowerCase().includes(q) ||
-      (p.title_ar ?? "").includes(q) ||
+      (p.title_ar ?? "").toLowerCase().includes(q) ||
       p.excerpt_fr.toLowerCase().includes(q) ||
+      (p.excerpt_ar ?? "").toLowerCase().includes(q) ||
       p.seo_keywords.some((k) => k.toLowerCase().includes(q))
     );
   });
@@ -97,7 +99,7 @@ function BlogIndexPage() {
                   : "bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground"
               }`}
             >
-              {c === "all" ? tr("Tous les articles", "كل المقالات") : c}
+              {c === "all" ? tr("Tous les articles", "كل المقالات") : formatBlogCategory(c, locale)}
             </button>
           ))}
         </div>
@@ -138,14 +140,12 @@ function BlogIndexPage() {
                 </Link>
                 <div className="flex flex-1 flex-col p-5">
                   <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                    <Badge variant="secondary" className="capitalize">
-                      {post.category}
-                    </Badge>
+                    <Badge variant="secondary">{formatBlogCategory(post.category, locale)}</Badge>
                     <span className="inline-flex items-center gap-1">
                       <Calendar className="h-3 w-3" /> {formatDate(post.published_at, locale)}
                     </span>
                     <span className="inline-flex items-center gap-1">
-                      <Clock className="h-3 w-3" /> {readingMinutes} min
+                      <Clock className="h-3 w-3" /> {formatReadingMinutes(readingMinutes, locale)}
                     </span>
                   </div>
                   <h2 className="mt-3 line-clamp-2 text-lg font-semibold leading-snug">

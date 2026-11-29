@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import {
   AlertTriangle,
@@ -92,11 +93,6 @@ function useDashboardData() {
   });
 }
 
-const chartConfig = {
-  placed: { label: "Passées", color: "var(--chart-1)" },
-  delivered: { label: "Livrées", color: "var(--chart-2)" },
-} satisfies ChartConfig;
-
 function Stat({
   icon: Icon,
   label,
@@ -135,10 +131,18 @@ function DashboardPage() {
   const { isAdmin } = useAuth();
   const q = useDashboardData();
 
+  const chartConfig = useMemo<ChartConfig>(
+    () => ({
+      placed: { label: tr("Passées", "الطلبات"), color: "var(--chart-1)" },
+      delivered: { label: tr("Livrées", "المسلّمة"), color: "var(--chart-2)" },
+    }),
+    [tr],
+  );
+
   if (q.error) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
 
   const d = q.data;
-  const live = d?.orders.filter((o) => o.status !== "cancelled") ?? [];
+  const live = d?.orders.filter((o) => o.status !== "cancelled" && o.status !== "returned") ?? [];
   const delivered = live.filter((o) => o.status === "delivered");
   const deliveredSales = delivered.reduce((s, o) => s + Number(o.total), 0);
   const collected = live
@@ -208,12 +212,15 @@ function DashboardPage() {
           </div>
 
           <div className="mt-4 grid gap-4 lg:grid-cols-3">
-            <div className="rounded-2xl border bg-card p-5 shadow-card lg:col-span-2">
+            <div className="min-w-0 overflow-hidden rounded-2xl border bg-card p-5 shadow-card lg:col-span-2">
               <p className="font-semibold">{tr("Commandes par jour", "الطلبات يومياً")}</p>
               <p className="text-xs text-muted-foreground">
-                {tr("14 derniers jours, hors annulations", "آخر 14 يوماً بدون الملغاة")}
+                {tr(
+                  "14 derniers jours, hors annulations et retours",
+                  "آخر 14 يوماً بدون الملغاة والمرتجعة",
+                )}
               </p>
-              <ChartContainer config={chartConfig} className="mt-4 h-64 w-full">
+              <ChartContainer config={chartConfig} className="mt-4 h-64 w-full min-w-0">
                 <BarChart data={days}>
                   <CartesianGrid vertical={false} strokeDasharray="3 3" />
                   <XAxis dataKey="day" tickLine={false} axisLine={false} fontSize={11} />
@@ -230,7 +237,7 @@ function DashboardPage() {
                 </BarChart>
               </ChartContainer>
             </div>
-            <div className="space-y-4">
+            <div className="min-w-0 space-y-4">
               <Stat
                 icon={Package}
                 label={tr("Produits", "المنتجات")}

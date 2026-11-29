@@ -514,33 +514,24 @@ const contactInquirySchema = z.object({
 
 export type ContactInquiryInput = z.input<typeof contactInquirySchema>;
 
-/** Saves customer contact inquiries into CRM when server service key is configured, and returns a tracking reference. */
+const contactInquiryResultSchema = z.object({
+  ok: z.literal(true),
+  reference: z.string().min(1),
+  persisted: z.boolean(),
+});
+
+/** Saves customer contact inquiries into CRM via SECURITY DEFINER RPC and returns a tracking reference. */
 export const submitContactInquiry = createServerFn({ method: "POST" })
   .inputValidator((input: ContactInquiryInput) => contactInquirySchema.parse(input))
   .handler(async ({ data }): Promise<{ ok: true; reference: string; persisted: boolean }> => {
-    const reference = `MSG-${Date.now().toString(36).toUpperCase().slice(-6)}`;
-    let persisted = false;
-
-    const url = process.env["VITE_SUPABASE_URL"] || process.env["NEXT_PUBLIC_SUPABASE_URL"];
-    const serviceKey = process.env["SUPABASE_SERVICE_ROLE_KEY"];
-
-    if (url && serviceKey) {
-      try {
-        const admin = createClient(url, serviceKey, { auth: { persistSession: false } });
-        const summaryNote = `[${reference}] ${data.subject}${data.orderRef ? ` (Cmd: ${data.orderRef})` : ""} — ${data.message}`;
-        const { error } = await admin.from("crm_contacts").insert({
-          full_name: data.fullName,
-          phone: data.phone,
-          email: data.email || null,
-          segment: "prospect",
-          notes: summaryNote,
-          tags: ["contact-web"],
-        });
-        if (!error) persisted = true;
-      } catch {
-        // Non-blocking: customer still gets confirmation reference and WhatsApp shortcut.
-      }
-    }
-
-    return { ok: true, reference, persisted };
+    const { data: result, error } = await publicClient().rpc("submit_contact_inquiry", {
+      _full_name: data.fullName,
+      _phone: data.phone,
+      ...(data.email ? { _email: data.email } : {}),
+      _subject: data.subject,
+      ...(data.orderRef ? { _order_ref: data.orderRef } : {}),
+      _message: data.message,
+    });
+    if (error) throw new Error(error.message);
+    return contactInquiryResultSchema.parse(result);
   });

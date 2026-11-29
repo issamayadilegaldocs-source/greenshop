@@ -1388,13 +1388,31 @@ const createOrderInput = z.object({
     .min(1)
     .max(50),
   promoCode: z.string().trim().max(80).nullable().default(null),
+  pickupWarehouseId: pgUuid().nullable().default(null),
+  paymentMethod: z.enum(["cod", "konnect", "flouci", "paymee", "clictopay"]).default("cod"),
 });
 
 const createOrderResult = z.object({
   order_id: pgUuid(),
   reference: z.string().min(1),
+  subtotal: z.number().optional(),
+  discount_total: z.number().optional(),
+  delivery_fee: z.number().optional(),
   total: z.number(),
   has_seller_items: z.boolean().optional(),
+  pickup_warehouse_id: pgUuid().nullable().optional(),
+  payment_method: z.string().optional(),
+  items: z
+    .array(
+      z.object({
+        name: z.string(),
+        variant_label: z.string().nullable().optional(),
+        quantity: z.number(),
+        unit_price: z.number(),
+        line_total: z.number(),
+      }),
+    )
+    .optional(),
 });
 
 export const createStoreOrder = createServerFn({ method: "POST" })
@@ -1414,32 +1432,86 @@ export const createStoreOrder = createServerFn({ method: "POST" })
       })),
       ...(data.promoCode ? { _promo_code: data.promoCode } : {}),
       _save_address: false,
+      ...(data.pickupWarehouseId ? { _pickup_warehouse_id: data.pickupWarehouseId } : {}),
+      _payment_method: data.paymentMethod,
     });
     if (error) throw new Error(error.message);
     const parsed = createOrderResult.parse(result);
     if (data.email?.trim()) {
-      // Best-effort automatic confirmation email via Resend/Brevo when configured.
-      const siteUrl = process.env["VITE_SITE_URL"] || "https://greenshop-drab.vercel.app";
-      const mail = buildOrderConfirmationEmail({
-        storeName: "Maison Noura",
-        siteUrl,
-        supportPhone: "+216 70 000 021",
-        orderReference: parsed.reference,
-        customerName: data.customerName,
-        city: data.city,
-        address: data.address,
-        items: [],
-        subtotalTnd: parsed.total,
-        discountTnd: 0,
-        deliveryFeeTnd: 0,
-        totalTnd: parsed.total,
-      });
-      void sendTransactionalEmail({
-        to: data.email.trim(),
-        subject: mail.subject,
-        html: mail.html,
-        text: mail.text,
-      }).catch(() => {
+      void (async () => {
+        const serviceKey = process.env["SUPABASE_SERVICE_ROLE_KEY"]?.trim();
+        let shouldSend = true;
+        let overrideConfig:
+          | {
+              provider?: "resend" | "brevo";
+              apiKey?: string;
+              fromEmail?: string;
+              fromName?: string;
+            }
+          | undefined;
+
+        if (serviceKey) {
+          try {
+            const admin = createClient<Database>(supabaseUrl(), serviceKey, {
+              auth: { storage: undefined, persistSession: false, autoRefreshToken: false },
+            });
+            const { data: emailRow } = await admin
+              .from("email_provider_settings")
+              .select("provider, api_key, from_email, from_name, auto_order_confirmation")
+              .eq("id", 1)
+              .maybeSingle();
+            if (emailRow) {
+              if (emailRow.auto_order_confirmation === false) {
+                shouldSend = false;
+              } else {
+                const dbProvider =
+                  emailRow.provider === "resend" || emailRow.provider === "brevo"
+                    ? emailRow.provider
+                    : undefined;
+                overrideConfig = {
+                  ...(dbProvider ? { provider: dbProvider } : {}),
+                  ...(emailRow.api_key ? { apiKey: emailRow.api_key } : {}),
+                  ...(emailRow.from_email ? { fromEmail: emailRow.from_email } : {}),
+                  ...(emailRow.from_name ? { fromName: emailRow.from_name } : {}),
+                };
+              }
+            }
+          } catch {
+            // Fall back to environment email config / preview mode.
+          }
+        }
+
+        if (!shouldSend) return;
+
+        const siteUrl = process.env["VITE_SITE_URL"] || "https://greenshop-drab.vercel.app";
+        const mail = buildOrderConfirmationEmail({
+          storeName: "Maison Noura",
+          siteUrl,
+          supportPhone: "+216 70 000 021",
+          orderReference: parsed.reference,
+          customerName: data.customerName,
+          city: data.city,
+          address: data.address,
+          items: (parsed.items ?? []).map((item) => ({
+            name: item.name,
+            variantLabel: item.variant_label ?? null,
+            qty: item.quantity,
+            unitPriceTnd: item.unit_price,
+            lineTotalTnd: item.line_total,
+          })),
+          subtotalTnd: parsed.subtotal ?? parsed.total,
+          discountTnd: parsed.discount_total ?? 0,
+          deliveryFeeTnd: parsed.delivery_fee ?? 0,
+          totalTnd: parsed.total,
+        });
+        await sendTransactionalEmail({
+          to: data.email.trim(),
+          subject: mail.subject,
+          html: mail.html,
+          text: mail.text,
+          overrideConfig,
+        });
+      })().catch(() => {
         // Non-blocking: order creation never fails on email transport errors.
       });
     }

@@ -1,6 +1,6 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { LayoutDashboard, LogOut, Package, Search, User } from "lucide-react";
+import { LayoutDashboard, LogOut, Package, RotateCcw, Search, User } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -27,17 +27,17 @@ export function useSignOut() {
 
 export function AccountMenu() {
   const { user, isStaff, loading } = useAuth();
-  const { t } = useI18n();
+  const { t, tr } = useI18n();
   const signOut = useSignOut();
 
-  if (loading) return <div className="h-9 w-24" aria-hidden />;
+  if (loading) return <div className="h-8 w-8 sm:h-9 sm:w-24" aria-hidden />;
 
   if (!user) {
     return (
-      <Button asChild size="sm">
-        <Link to="/auth" search={{ redirect: undefined }}>
+      <Button asChild size="sm" className="h-8 w-8 px-0 sm:h-8 sm:w-auto sm:px-3">
+        <Link to="/auth" search={{ redirect: undefined }} aria-label={t("nav.signin")}>
           <User />
-          {t("nav.signin")}
+          <span className="hidden sm:inline">{t("nav.signin")}</span>
         </Link>
       </Button>
     );
@@ -67,6 +67,11 @@ export function AccountMenu() {
         <DropdownMenuItem asChild>
           <Link to="/my-orders">
             <Package /> {t("account.orders")}
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <Link to="/my-returns">
+            <RotateCcw /> {tr("Mes retours", "مرتجعاتي")}
           </Link>
         </DropdownMenuItem>
         <DropdownMenuItem asChild>

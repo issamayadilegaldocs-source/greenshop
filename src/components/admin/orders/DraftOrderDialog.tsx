@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useServerFn } from "@tanstack/react-start";
+import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import {
@@ -35,6 +36,7 @@ import {
 } from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
 import { storeSettingsQuery } from "@/lib/catalog.functions";
+import { checkPromoCode } from "@/lib/shop.functions";
 import { sendOrderEmailAction } from "@/lib/email/email.functions";
 import { roundTnd } from "@/lib/erp/landed-cost";
 import { dbErrorMessage, formatTND } from "@/lib/format";
@@ -79,8 +81,15 @@ export function DraftOrderDialog({
   const [email, setEmail] = useState("");
   const [promoCode, setPromoCode] = useState("");
   const [instructions, setInstructions] = useState("");
+  const [debouncedPromo, setDebouncedPromo] = useState("");
   const [autoConfirm, setAutoConfirm] = useState(true);
   const [sendEmail, setSendEmail] = useState(true);
+  const checkPromo = useServerFn(checkPromoCode);
+
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedPromo(promoCode.trim().toUpperCase()), 300);
+    return () => clearTimeout(t);
+  }, [promoCode]);
   const [createdOrder, setCreatedOrder] = useState<{
     order_id: string;
     reference: string;
@@ -119,7 +128,10 @@ export function DraftOrderDialog({
 
   const cities = settingsQ.data?.delivery_cities ?? ["Tunis", "Ariana", "Sousse", "Sfax"];
   const deliveryFeeBase = Number(settingsQ.data?.delivery_fee ?? 8);
-  const freeThreshold = Number(settingsQ.data?.free_delivery_threshold ?? 220);
+  const freeThreshold =
+    settingsQ.data?.free_delivery_threshold == null
+      ? null
+      : Number(settingsQ.data.free_delivery_threshold);
 
   const filteredVariants = (variantsQ.data ?? []).filter((v) => {
     const q = search.trim().toLowerCase();
@@ -157,8 +169,21 @@ export function DraftOrderDialog({
   }
 
   const subtotal = roundTnd(lines.reduce((s, l) => s + (l.promo_price ?? l.price) * l.qty, 0));
-  const estDelivery = subtotal >= freeThreshold || subtotal === 0 ? 0 : deliveryFeeBase;
-  const estTotal = roundTnd(subtotal + estDelivery);
+
+  const promoQ = useQuery({
+    queryKey: ["admin", "draft-promo", debouncedPromo, subtotal],
+    enabled: open && debouncedPromo.length >= 2 && subtotal > 0,
+    queryFn: () => checkPromo({ data: { code: debouncedPromo, subtotal } }),
+    staleTime: 10_000,
+  });
+
+  const promoDiscount = promoQ.data?.valid ? promoQ.data.discount : 0;
+  const afterDiscount = Math.max(0, roundTnd(subtotal - promoDiscount));
+  const estDelivery =
+    subtotal === 0 || (freeThreshold != null && afterDiscount >= freeThreshold)
+      ? 0
+      : deliveryFeeBase;
+  const estTotal = roundTnd(afterDiscount + estDelivery);
 
   const createMut = useMutation({
     mutationFn: async () => {
@@ -182,11 +207,19 @@ export function DraftOrderDialog({
 
       const created = res as { order_id: string; reference: string; total: number };
       if (autoConfirm && created.order_id) {
-        await supabase.rpc("update_order_status", {
+        const { error: confirmErr } = await supabase.rpc("update_order_status", {
           _order_id: created.order_id,
           _status: "confirmed",
           _note: `Commande créée depuis l'admin (${channelLabel})`,
         });
+        if (confirmErr) {
+          toast.warning(
+            tr(
+              `Commande créée mais confirmation auto impossible : ${dbErrorMessage(confirmErr)}`,
+              `تم إنشاء الطلبية لكن تعذر التأكيد التلقائي: ${dbErrorMessage(confirmErr)}`,
+            ),
+          );
+        }
       }
 
       if (sendEmail && email.trim() && created.order_id) {
@@ -224,6 +257,8 @@ export function DraftOrderDialog({
       );
       qc.invalidateQueries({ queryKey: ["admin", "orders"] });
       qc.invalidateQueries({ queryKey: ["admin", "draft-order-variants"] });
+      qc.invalidateQueries({ queryKey: ["admin", "dashboard"] });
+      qc.invalidateQueries({ queryKey: ["admin", "inventory"] });
     },
     onError: (e) => toast.error(dbErrorMessage(e)),
   });
@@ -235,6 +270,7 @@ export function DraftOrderDialog({
     setAddress("");
     setEmail("");
     setPromoCode("");
+    setDebouncedPromo("");
     setInstructions("");
     setCreatedOrder(null);
   }
@@ -391,19 +427,27 @@ export function DraftOrderDialog({
                     <span className="text-muted-foreground">
                       {tr("Sous-total", "المجموع الفرعي")}
                     </span>
-                    <span>{formatTND(subtotal)}</span>
+                    <span>{formatTND(subtotal, locale)}</span>
                   </div>
+                  {promoDiscount > 0 && (
+                    <div className="flex justify-between text-emerald-700">
+                      <span>
+                        {tr("Remise", "الخصم")} ({debouncedPromo})
+                      </span>
+                      <span>-{formatTND(promoDiscount, locale)}</span>
+                    </div>
+                  )}
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">
                       {tr("Livraison estimée", "التوصيل")}
                     </span>
                     <span>
-                      {estDelivery === 0 ? tr("Offerte", "مجاني") : formatTND(estDelivery)}
+                      {estDelivery === 0 ? tr("Offerte", "مجاني") : formatTND(estDelivery, locale)}
                     </span>
                   </div>
                   <div className="mt-1 flex justify-between text-sm font-bold text-primary">
                     <span>{tr("Total estimé", "المجموع")}</span>
-                    <span>{formatTND(estTotal)}</span>
+                    <span>{formatTND(estTotal, locale)}</span>
                   </div>
                 </div>
               </div>
@@ -474,6 +518,19 @@ export function DraftOrderDialog({
                     onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
                     placeholder="EX: NOURA10"
                   />
+                  {debouncedPromo.length >= 2 &&
+                    subtotal > 0 &&
+                    promoQ.data &&
+                    !promoQ.data.valid && (
+                      <p className="text-[11px] text-destructive">
+                        {promoQ.data.error === "promo_min_not_met"
+                          ? tr(
+                              `Minimum non atteint${promoQ.data.min ? ` (${formatTND(promoQ.data.min, locale)})` : ""}.`,
+                              "لم يتم بلوغ الحد الأدنى.",
+                            )
+                          : tr("Code promo invalide ou expiré.", "رمز غير صالح.")}
+                      </p>
+                    )}
                 </div>
               </div>
               <div className="space-y-1">
@@ -541,7 +598,7 @@ export function DraftOrderDialog({
               onClick={() => createMut.mutate()}
             >
               {createMut.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
-              {tr("Créer la commande", "إنشاء الطلبية")} ({formatTND(estTotal)})
+              {tr("Créer la commande", "إنشاء الطلبية")} ({formatTND(estTotal, locale)})
             </Button>
           </DialogFooter>
         )}

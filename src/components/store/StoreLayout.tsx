@@ -172,7 +172,7 @@ function WishlistButton() {
   const { count } = useWishlist();
   const { tr } = useI18n();
   return (
-    <Button asChild variant="ghost" size="icon" className="relative">
+    <Button asChild variant="ghost" size="icon" className="relative h-8 w-8 sm:h-9 sm:w-9">
       <Link to="/wishlist" aria-label={tr("Favoris", "المفضلة")}>
         <Heart />
         {count > 0 && (
@@ -189,7 +189,7 @@ function CartButton() {
   const { count, ready } = useCart();
   const { tr } = useI18n();
   return (
-    <Button asChild variant="ghost" size="icon" className="relative">
+    <Button asChild variant="ghost" size="icon" className="relative h-8 w-8 sm:h-9 sm:w-9">
       <Link to="/cart" aria-label={tr("Panier", "السلة")}>
         <ShoppingBag />
         {ready && count > 0 && (
@@ -233,10 +233,15 @@ export function StoreLayout({ children }: { children: ReactNode }) {
         </div>
       )}
       <header className="sticky top-0 z-40 border-b bg-background/90 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-7xl items-center gap-4 px-4">
+        <div className="mx-auto flex h-16 max-w-7xl items-center gap-2 px-3 sm:gap-4 sm:px-4">
           <Sheet>
             <SheetTrigger asChild>
-              <Button variant="ghost" size="icon" className="md:hidden" aria-label="Menu">
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8 shrink-0 md:hidden"
+                aria-label="Menu"
+              >
                 <Menu />
               </Button>
             </SheetTrigger>
@@ -261,10 +266,34 @@ export function StoreLayout({ children }: { children: ReactNode }) {
                   {t("nav.categories")}
                 </Link>
                 <Link
+                  to="/blog"
+                  className="rounded-md px-2 py-2 text-sm font-medium hover:bg-accent"
+                >
+                  {tr("Blog & Guides", "المدونة والأدلة")}
+                </Link>
+                <Link
                   to="/track-order"
                   className="rounded-md px-2 py-2 text-sm font-medium hover:bg-accent"
                 >
                   {t("nav.track")}
+                </Link>
+                <Link
+                  to="/my-orders"
+                  className="rounded-md px-2 py-2 text-sm font-medium hover:bg-accent"
+                >
+                  {t("account.orders")}
+                </Link>
+                <Link
+                  to="/my-returns"
+                  className="rounded-md px-2 py-2 text-sm font-medium hover:bg-accent"
+                >
+                  {tr("Mes retours", "مرتجعاتي")}
+                </Link>
+                <Link
+                  to="/contact"
+                  className="rounded-md px-2 py-2 text-sm font-medium hover:bg-accent"
+                >
+                  {tr("Contact", "اتصل بنا")}
                 </Link>
                 {categories
                   .filter((c) => !c.parent_id)
@@ -305,7 +334,7 @@ export function StoreLayout({ children }: { children: ReactNode }) {
             </Button>
           </nav>
           <SearchBox className="mx-auto hidden max-w-sm flex-1 lg:block" />
-          <div className="ms-auto flex items-center gap-1.5 lg:ms-0">
+          <div className="ms-auto flex shrink-0 items-center gap-0.5 sm:gap-1.5 lg:ms-0">
             <LanguageToggle />
             <WishlistButton />
             <CartButton />

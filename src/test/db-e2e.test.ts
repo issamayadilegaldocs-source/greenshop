@@ -78,7 +78,10 @@ beforeAll(async () => {
     .sort()) {
     try {
       await db.exec(fs.readFileSync(path.join(dir, f), "utf8"));
-    } catch {
+    } catch (err) {
+      if (f.startsWith("0037_") || f.startsWith("0038_") || f.startsWith("0039_")) {
+        throw err;
+      }
       /* seed-only / storage-only migrations that need real Supabase; core schema is asserted below */
     }
   }
@@ -309,5 +312,257 @@ describe("integrity & invariants", () => {
     const s = await stock();
     expect(s.available).toBeGreaterThanOrEqual(0);
     expect(s.reserved).toBe(0);
+  });
+});
+
+describe("R5 fixes: POS, returns, loyalty, contact, click & collect", () => {
+  it("create_pos_sale works for pos_cash and pos_card, updates stock_state='consumed', history & finance", async () => {
+    const before = await stock();
+    const cashSale = await as("staff", () =>
+      one<{ r: { order_id: string; reference: string; total: number; payment_method: string } }>(
+        `select public.create_pos_sale('Client Comptoir','20111222','Tunis','pos_cash',$1::jsonb,'Ticket caisse') as r`,
+        [JSON.stringify([{ variant_id: variantId, quantity: 1 }])],
+      ),
+    );
+    expect(cashSale.r.payment_method).toBe("pos_cash");
+    expect(Number(cashSale.r.total)).toBe(100);
+
+    const cardSale = await as("staff", () =>
+      one<{ r: { order_id: string; reference: string; total: number; payment_method: string } }>(
+        `select public.create_pos_sale('Client TPE','20111333','Sousse','pos_card',$1::jsonb,null) as r`,
+        [JSON.stringify([{ variant_id: variantId, quantity: 1 }])],
+      ),
+    );
+    expect(cardSale.r.payment_method).toBe("pos_card");
+    expect((await stock()).available).toBe(before.available - 2);
+
+    const orderRow = await one<{
+      status: string;
+      payment_status: string;
+      payment_method: string;
+      stock_state: string;
+    }>("select status, payment_status, payment_method, stock_state from orders where id=$1", [
+      cashSale.r.order_id,
+    ]);
+    expect(orderRow).toEqual({
+      status: "delivered",
+      payment_status: "paid",
+      payment_method: "pos_cash",
+      stock_state: "consumed",
+    });
+
+    const fin = await db.query<{ entry_type: string; amount: string; dedupe_key: string }>(
+      "select entry_type, amount, dedupe_key from finance_entries where order_id=$1",
+      [cashSale.r.order_id],
+    );
+    const by = Object.fromEntries(fin.rows.map((r) => [r.entry_type, Number(r.amount)]));
+    expect(by["revenue"]).toBe(100);
+    expect(by["cash_collected"]).toBe(100);
+    expect(by["cogs"]).toBe(40);
+
+    const hist = await one<{ cnt: string }>(
+      "select count(*)::text cnt from order_status_history where order_id=$1 and to_status='delivered'",
+      [cashSale.r.order_id],
+    );
+    expect(Number(hist.cnt)).toBe(1);
+
+    await fails(
+      as("staff", () =>
+        db.query(`select public.create_pos_sale('X','20111222','Tunis','cod',$1::jsonb,null)`, [
+          JSON.stringify([{ variant_id: variantId, quantity: 1 }]),
+        ]),
+      ),
+      /invalid_payment_method/,
+    );
+    await fails(
+      as("client", () =>
+        db.query(
+          `select public.create_pos_sale('X','20111222','Tunis','pos_cash',$1::jsonb,null)`,
+          [JSON.stringify([{ variant_id: variantId, quantity: 1 }])],
+        ),
+      ),
+      /forbidden/,
+    );
+
+    // Return both POS sales directly so stock returns to baseline
+    await setStatus(cashSale.r.order_id, "returned");
+    await setStatus(cardSale.r.order_id, "returned");
+    expect((await stock()).available).toBe(before.available);
+  });
+
+  it("direct delivered -> returned restocks once, creates processed return, and posts net reversals", async () => {
+    await db.exec(
+      `insert into promotions(code, description, type, value, min_order_amount, is_active)
+       values ('R5TEN', 'Promo 10%', 'percent', 10, 0, true)
+       on conflict (code) do nothing`,
+    );
+    const before = await stock();
+    const o = await placeOrder("client", 2, "R5TEN");
+    await fullDelivery(o.order_id);
+    await as("staff", () =>
+      db.query(`select public.collect_cod_payment($1, $2, 'Livreur Sami')`, [o.order_id, o.total]),
+    );
+    expect((await stock()).available).toBe(before.available - 2);
+
+    await setStatus(o.order_id, "returned");
+    expect((await stock()).available).toBe(before.available);
+
+    const orderEnd = await one<{ status: string; payment_status: string; stock_state: string }>(
+      "select status, payment_status, stock_state from orders where id=$1",
+      [o.order_id],
+    );
+    expect(orderEnd).toEqual({
+      status: "returned",
+      payment_status: "refunded",
+      stock_state: "released",
+    });
+
+    const ret = await one<{ status: string; refund_amount: string }>(
+      "select status, refund_amount from returns where order_id=$1",
+      [o.order_id],
+    );
+    expect(ret.status).toBe("processed");
+    // 2 * 100 - 10% = 180
+    expect(Number(ret.refund_amount)).toBe(180);
+
+    const fin = await db.query<{ entry_type: string; amount: string }>(
+      "select entry_type, amount from finance_entries where order_id=$1",
+      [o.order_id],
+    );
+    const by = Object.fromEntries(fin.rows.map((r) => [r.entry_type, Number(r.amount)]));
+    expect(by["revenue"]).toBe(180);
+    expect(by["discount"]).toBe(20);
+    expect(by["return_revenue_reversal"]).toBe(180);
+    expect(by["return_cogs_reversal"]).toBe(80);
+    expect(by["refund"]).toBe(180);
+  });
+
+  it("admin_create_return works on guest orders and process_return reverses net revenue without double-discount", async () => {
+    const before = await stock();
+    const o = await placeOrder(null, 1, "R5TEN");
+    await fullDelivery(o.order_id);
+    const oi = await one<{ id: string }>("select id from order_items where order_id=$1", [
+      o.order_id,
+    ]);
+
+    const ret = await as("staff", () =>
+      one<{ r: { return_id: string; status: string } }>(
+        `select public.admin_create_return($1,$2::jsonb,'Retour SAV invité',null,'received') as r`,
+        [o.order_id, JSON.stringify([{ order_item_id: oi.id, quantity: 1 }])],
+      ),
+    );
+    expect(ret.r.status).toBe("received");
+
+    const ri = await one<{ id: string }>("select id from return_items where return_id=$1", [
+      ret.r.return_id,
+    ]);
+    const pr = await as("staff", () =>
+      one<{ r: { refund: number } }>(`select public.process_return($1,$2::jsonb,'OK') as r`, [
+        ret.r.return_id,
+        JSON.stringify([{ return_item_id: ri.id, condition: "resalable" }]),
+      ]),
+    );
+    // 100 - 10% = 90
+    expect(Number(pr.r.refund)).toBe(90);
+    expect((await stock()).available).toBe(before.available);
+
+    const revRev = await one<{ amount: string }>(
+      "select amount from finance_entries where order_id=$1 and entry_type='return_revenue_reversal'",
+      [o.order_id],
+    );
+    expect(Number(revRev.amount)).toBe(90);
+
+    const end = await one<{ status: string; stock_state: string }>(
+      "select status, stock_state from orders where id=$1",
+      [o.order_id],
+    );
+    expect(end).toEqual({ status: "returned", stock_state: "released" });
+  });
+
+  it("loyalty generates collision-free codes and accrues/reverses points on delivery/return", async () => {
+    const u1 = "a0000000-0000-0000-0000-000000000091";
+    const u2 = "a0000000-0000-0000-0000-000000000092";
+    await db.exec(`
+      insert into auth.users(id,email) values ('${u1}','u1@test.tn'),('${u2}','u2@test.tn') on conflict do nothing;
+    `);
+
+    const callLoyalty = async (uid: string) => {
+      await db.query(`select set_config('request.jwt.claim.sub', $1, false)`, [uid]);
+      await db.exec(`set role authenticated`);
+      try {
+        return await one<{
+          s: { points_balance: number; lifetime_points: number; referral_code: string };
+        }>(`select public.get_my_loyalty_summary() as s`);
+      } finally {
+        await db.exec("reset role");
+      }
+    };
+
+    const s1 = (await callLoyalty(u1)).s;
+    const s2 = (await callLoyalty(u2)).s;
+    expect(s1.referral_code).not.toBe(s2.referral_code);
+    expect(s1.points_balance).toBe(50);
+    expect(s2.points_balance).toBe(50);
+
+    // Place and deliver an order as u1
+    await db.query(`select set_config('request.jwt.claim.sub', $1, false)`, [u1]);
+    await db.exec(`set role authenticated`);
+    const ord = await one<{ r: { order_id: string; total: number } }>(
+      `select public.create_order('Loyalty User','+21620123456','Tunis','Rue Fidélité 5',null,null,$1::jsonb,null,false) as r`,
+      [JSON.stringify([{ variant_id: variantId, quantity: 1 }])],
+    );
+    await db.exec("reset role");
+
+    await fullDelivery(ord.r.order_id);
+    const afterDeliver = (await callLoyalty(u1)).s;
+    expect(afterDeliver.points_balance).toBe(50 + Math.floor(Number(ord.r.total)));
+
+    // Returning the order reverses the earned points
+    await setStatus(ord.r.order_id, "returned");
+    const afterReturn = (await callLoyalty(u1)).s;
+    expect(afterReturn.points_balance).toBe(50);
+  });
+
+  it("submit_contact_inquiry persists to crm_contacts for anon visitors", async () => {
+    const res = await as(null, () =>
+      one<{ r: { ok: boolean; reference: string; persisted: boolean } }>(
+        `select public.submit_contact_inquiry('Amira Ben Ali','+21622333444','amira@test.tn','Suivi','WS2611-000001','Bonjour test contact') as r`,
+      ),
+    );
+    expect(res.r.ok).toBe(true);
+    expect(res.r.persisted).toBe(true);
+    expect(res.r.reference).toMatch(/^MSG-/);
+
+    const row = await one<{ full_name: string; customer_key: string }>(
+      "select full_name, customer_key from crm_contacts where customer_key=$1",
+      [`contact:${res.r.reference}`],
+    );
+    expect(row.full_name).toBe("Amira Ben Ali");
+  });
+
+  it("create_order with _pickup_warehouse_id sets delivery_fee to 0 and returns items", async () => {
+    const wh = await one<{ id: string }>(
+      "select id from warehouses where is_active=true and allow_click_collect=true limit 1",
+    );
+    const res = await as("client", () =>
+      one<{
+        r: {
+          order_id: string;
+          delivery_fee: number;
+          total: number;
+          pickup_warehouse_id: string | null;
+          items: { name: string; quantity: number }[];
+        };
+      }>(
+        `select public.create_order('Pickup Client','+21620123456','Tunis','Retrait Entrepot',null,null,$1::jsonb,null,false,$2,'cod') as r`,
+        [JSON.stringify([{ variant_id: variantId, quantity: 1 }]), wh.id],
+      ),
+    );
+    expect(Number(res.r.delivery_fee)).toBe(0);
+    expect(Number(res.r.total)).toBe(100);
+    expect(res.r.pickup_warehouse_id).toBe(wh.id);
+    expect(res.r.items.length).toBe(1);
+    expect(res.r.items[0]?.quantity).toBe(1);
+    await setStatus(res.r.order_id, "cancelled");
   });
 });

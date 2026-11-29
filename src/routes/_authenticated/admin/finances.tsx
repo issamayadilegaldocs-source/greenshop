@@ -40,7 +40,7 @@ import {
   updateOperatingExpense,
   type OperatingExpenseRow,
 } from "@/lib/bi/bi-api";
-import { computePnlReport } from "@/lib/bi/finance-bi";
+import { aggregateFinanceEntriesToPnl } from "@/lib/bi/finance-ledger";
 import { dbErrorMessage, formatDate, formatTND } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 
@@ -93,7 +93,7 @@ function AdminFinancesPage() {
   const { tr, locale } = useI18n();
   const { isAdmin, can } = useAuth();
   const qc = useQueryClient();
-  const canView = isAdmin || can("finances.read");
+  const canView = isAdmin || can("finances.view");
 
   // Operating expense form
   const [editingExpId, setEditingExpId] = useState<string | null>(null);
@@ -112,13 +112,20 @@ function AdminFinancesPage() {
     queryKey: ["admin", "finances"],
     enabled: canView,
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("finance_entries")
-        .select("id, entry_type, amount, note, created_at, order_id, orders(reference)")
-        .order("created_at", { ascending: false })
-        .limit(300);
-      if (error) throw error;
-      return (data ?? []) as unknown as Entry[];
+      const PAGE_SIZE = 1000;
+      const all: Entry[] = [];
+      for (let from = 0; ; from += PAGE_SIZE) {
+        const { data, error } = await supabase
+          .from("finance_entries")
+          .select("id, entry_type, amount, note, created_at, order_id, orders(reference)")
+          .order("created_at", { ascending: false })
+          .range(from, from + PAGE_SIZE - 1);
+        if (error) throw error;
+        const batch = (data ?? []) as unknown as Entry[];
+        all.push(...batch);
+        if (batch.length < PAGE_SIZE) break;
+      }
+      return all;
     },
   });
 
@@ -213,33 +220,15 @@ function AdminFinancesPage() {
   });
 
   const totals = useMemo(() => {
-    const map = new Map<EntryType, number>();
-    for (const e of entries.data ?? []) {
-      map.set(e.entry_type, (map.get(e.entry_type) ?? 0) + Number(e.amount));
-    }
-    const revenue = map.get("revenue") ?? 0;
-    const cogs = map.get("cogs") ?? 0;
-    const discount = map.get("discount") ?? 0;
-    const delivery = map.get("delivery_income") ?? 0;
-    const cash = map.get("cash_collected") ?? 0;
-    const losses =
-      (map.get("return_loss") ?? 0) + (map.get("damage_loss") ?? 0) + (map.get("refund") ?? 0);
     const opex = (expensesQ.data ?? []).reduce((s, x) => s + Number(x.amount_tnd || 0), 0);
-
-    const pnl = computePnlReport({
-      grossSalesTnd: revenue,
-      discountsTnd: discount,
-      returnsAndLossesTnd: losses,
-      deliveryIncomeTnd: delivery,
-      cogsTnd: cogs,
+    return aggregateFinanceEntriesToPnl({
+      entries: entries.data ?? [],
       operatingExpensesTnd: opex,
       vatRatePct: Number(taxQ.data?.vat_rate_pct ?? 19),
       vatIncludedInPrices: taxQ.data?.vat_included_in_prices ?? true,
       stampDutyTnd: Number(taxQ.data?.stamp_duty_tnd ?? 1),
       deliveredOrdersCount: deliveredCountQ.data ?? 0,
     });
-
-    return { revenue, cogs, discount, delivery, cash, losses, opex, pnl };
   }, [entries.data, expensesQ.data, taxQ.data, deliveredCountQ.data]);
 
   function exportAccountingCsv() {
@@ -367,15 +356,15 @@ function AdminFinancesPage() {
                 <div className="divide-y text-sm">
                   <PnlLine
                     label={tr("Chiffre d'affaires brut livré", "رقم المعاملات الخام")}
-                    value={formatTND(totals.revenue, locale)}
+                    value={formatTND(totals.grossSalesDisplay, locale)}
                   />
                   <PnlLine
                     label={tr("+ Revenus de livraison", "+ عائدات التوصيل")}
                     value={formatTND(totals.delivery, locale)}
                   />
                   <PnlLine
-                    label={tr("- Remises & pertes retours", "- الخصومات وخسائر الإرجاع")}
-                    value={`-${formatTND(totals.discount + totals.losses, locale)}`}
+                    label={tr("- Remises & retours CA", "- الخصومات ومرتجعات المبيعات")}
+                    value={`-${formatTND(totals.discount + totals.returnRevenueReversal, locale)}`}
                   />
                   <PnlLine
                     label={tr("= Chiffre d'affaires Net (TTC)", "= صافي المبيعات")}
@@ -404,7 +393,10 @@ function AdminFinancesPage() {
                     muted
                   />
                   <PnlLine
-                    label={tr("- Coût des marchandises vendues (COGS)", "- تكلفة البضاعة المباعة")}
+                    label={tr(
+                      "- Coût des marchandises vendues (COGS net + pertes)",
+                      "- تكلفة البضاعة الصافية",
+                    )}
                     value={`-${formatTND(totals.pnl.cogsTnd, locale)}`}
                   />
                   <PnlLine
@@ -422,8 +414,8 @@ function AdminFinancesPage() {
                     bold
                   />
                   <PnlLine
-                    label={tr("Trésorerie COD encaissée", "السيولة المحصلة")}
-                    value={formatTND(totals.cash, locale)}
+                    label={tr("Trésorerie COD encaissée (nette)", "السيولة المحصلة (الصافية)")}
+                    value={formatTND(totals.netCash, locale)}
                     muted
                   />
                 </div>
@@ -637,7 +629,7 @@ function AdminFinancesPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {entries.data.map((e) => (
+                    {entries.data.slice(0, 300).map((e) => (
                       <tr key={e.id} className="border-b last:border-0">
                         <td className="px-4 py-3">
                           <p className="font-medium">

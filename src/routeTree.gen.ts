@@ -27,6 +27,7 @@ import { Route as AuthenticatedAdminRouteRouteImport } from './routes/_authentic
 import { Route as AuthenticatedAdminSetupRouteImport } from './routes/_authenticated/admin-setup'
 import { Route as AuthenticatedMyAccountRouteImport } from './routes/_authenticated/my-account'
 import { Route as AuthenticatedMyOrdersRouteImport } from './routes/_authenticated/my-orders'
+import { Route as AuthenticatedMyReturnsRouteImport } from './routes/_authenticated/my-returns'
 import { Route as ApiCarrierWebhookRouteImport } from './routes/api/carrier-webhook'
 import { Route as ApiMetaCatalogDotxmlRouteImport } from './routes/api/meta-catalog[.]xml'
 import { Route as ApiPaymentWebhookRouteImport } from './routes/api/payment-webhook'
@@ -153,6 +154,11 @@ const AuthenticatedMyAccountRoute = AuthenticatedMyAccountRouteImport.update({
 const AuthenticatedMyOrdersRoute = AuthenticatedMyOrdersRouteImport.update({
   id: '/my-orders',
   path: '/my-orders',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedMyReturnsRoute = AuthenticatedMyReturnsRouteImport.update({
+  id: '/my-returns',
+  path: '/my-returns',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const ApiCarrierWebhookRoute = ApiCarrierWebhookRouteImport.update({
@@ -385,6 +391,7 @@ export interface FileRoutesByFullPath {
   '/admin-setup': typeof AuthenticatedAdminSetupRoute
   '/my-account': typeof AuthenticatedMyAccountRoute
   '/my-orders': typeof AuthenticatedMyOrdersRoute
+  '/my-returns': typeof AuthenticatedMyReturnsRoute
   '/api/carrier-webhook': typeof ApiCarrierWebhookRoute
   '/api/meta-catalog.xml': typeof ApiMetaCatalogDotxmlRoute
   '/api/payment-webhook': typeof ApiPaymentWebhookRoute
@@ -440,6 +447,7 @@ export interface FileRoutesByTo {
   '/admin-setup': typeof AuthenticatedAdminSetupRoute
   '/my-account': typeof AuthenticatedMyAccountRoute
   '/my-orders': typeof AuthenticatedMyOrdersRoute
+  '/my-returns': typeof AuthenticatedMyReturnsRoute
   '/api/carrier-webhook': typeof ApiCarrierWebhookRoute
   '/api/meta-catalog.xml': typeof ApiMetaCatalogDotxmlRoute
   '/api/payment-webhook': typeof ApiPaymentWebhookRoute
@@ -498,6 +506,7 @@ export interface FileRoutesById {
   '/_authenticated/admin-setup': typeof AuthenticatedAdminSetupRoute
   '/_authenticated/my-account': typeof AuthenticatedMyAccountRoute
   '/_authenticated/my-orders': typeof AuthenticatedMyOrdersRoute
+  '/_authenticated/my-returns': typeof AuthenticatedMyReturnsRoute
   '/api/carrier-webhook': typeof ApiCarrierWebhookRoute
   '/api/meta-catalog.xml': typeof ApiMetaCatalogDotxmlRoute
   '/api/payment-webhook': typeof ApiPaymentWebhookRoute
@@ -556,6 +565,7 @@ export interface FileRouteTypes {
     | '/admin-setup'
     | '/my-account'
     | '/my-orders'
+    | '/my-returns'
     | '/api/carrier-webhook'
     | '/api/meta-catalog.xml'
     | '/api/payment-webhook'
@@ -611,6 +621,7 @@ export interface FileRouteTypes {
     | '/admin-setup'
     | '/my-account'
     | '/my-orders'
+    | '/my-returns'
     | '/api/carrier-webhook'
     | '/api/meta-catalog.xml'
     | '/api/payment-webhook'
@@ -668,6 +679,7 @@ export interface FileRouteTypes {
     | '/_authenticated/admin-setup'
     | '/_authenticated/my-account'
     | '/_authenticated/my-orders'
+    | '/_authenticated/my-returns'
     | '/api/carrier-webhook'
     | '/api/meta-catalog.xml'
     | '/api/payment-webhook'
@@ -858,6 +870,13 @@ declare module '@tanstack/react-router' {
       path: '/my-orders'
       fullPath: '/my-orders'
       preLoaderRoute: typeof AuthenticatedMyOrdersRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/my-returns': {
+      id: '/_authenticated/my-returns'
+      path: '/my-returns'
+      fullPath: '/my-returns'
+      preLoaderRoute: typeof AuthenticatedMyReturnsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/api/carrier-webhook': {
@@ -1198,6 +1217,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedAdminSetupRoute: typeof AuthenticatedAdminSetupRoute
   AuthenticatedMyAccountRoute: typeof AuthenticatedMyAccountRoute
   AuthenticatedMyOrdersRoute: typeof AuthenticatedMyOrdersRoute
+  AuthenticatedMyReturnsRoute: typeof AuthenticatedMyReturnsRoute
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
@@ -1205,6 +1225,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAdminSetupRoute: AuthenticatedAdminSetupRoute,
   AuthenticatedMyAccountRoute: AuthenticatedMyAccountRoute,
   AuthenticatedMyOrdersRoute: AuthenticatedMyOrdersRoute,
+  AuthenticatedMyReturnsRoute: AuthenticatedMyReturnsRoute,
 }
 
 const AuthenticatedRouteRouteWithChildren =

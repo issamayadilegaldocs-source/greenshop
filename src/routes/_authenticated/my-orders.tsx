@@ -1,10 +1,26 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Award, ChevronRight, Copy, Gift, Loader2, Package } from "lucide-react";
+import {
+  AlertTriangle,
+  Award,
+  CheckCircle2,
+  ChevronRight,
+  Copy,
+  Gift,
+  Loader2,
+  Minus,
+  Package,
+  Plus,
+  RotateCcw,
+} from "lucide-react";
 import { fetchMyLoyaltySummary, redeemMyLoyaltyPoints } from "@/lib/commerce/conversion-api";
+import { storeSettingsQuery } from "@/lib/catalog.functions";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -20,7 +36,12 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { useI18n } from "@/lib/i18n";
 import { dbErrorMessage, formatDate, formatTND } from "@/lib/format";
-import type { OrderStatus, PaymentStatus } from "@/lib/orders";
+import {
+  RETURN_STATUS_LABELS,
+  type OrderStatus,
+  type PaymentStatus,
+  type ReturnStatus,
+} from "@/lib/orders";
 
 export const Route = createFileRoute("/_authenticated/my-orders")({
   head: () => ({
@@ -49,6 +70,13 @@ type OrderItemRow = {
   image_url: string | null;
 };
 
+type OrderReturnLite = {
+  id: string;
+  reference: string;
+  status: ReturnStatus;
+  return_items: { order_item_id: string; quantity: number }[];
+};
+
 type OrderRow = {
   id: string;
   reference: string;
@@ -56,11 +84,20 @@ type OrderRow = {
   payment_status: PaymentStatus;
   total: number;
   created_at: string;
+  delivered_at: string | null;
   city: string;
   phone: string;
   address: string;
   order_items: OrderItemRow[];
+  returns: OrderReturnLite[];
 };
+
+const CLIENT_RETURN_REASONS: [string, string][] = [
+  ["Taille / modèle ne convient pas", "المقاس أو الموديل غير مناسب"],
+  ["Article endommagé", "منتج تالف"],
+  ["Produit non conforme", "منتج غير مطابق"],
+  ["Changement d'avis", "تغيير الرأي"],
+];
 
 function MyOrdersPage() {
   const { t, tr, locale } = useI18n();
@@ -68,6 +105,16 @@ function MyOrdersPage() {
   const qc = useQueryClient();
   const [cancelId, setCancelId] = useState<string | null>(null);
   const [reason, setReason] = useState("");
+  const [lastVoucher, setLastVoucher] = useState<{ code: string; value_tnd: number } | null>(null);
+
+  // Return request dialog state
+  const [returnOrder, setReturnOrder] = useState<OrderRow | null>(null);
+  const [returnQuantities, setReturnQuantities] = useState<Record<string, number>>({});
+  const [returnReason, setReturnReason] = useState("");
+  const [returnDescription, setReturnDescription] = useState("");
+
+  const settingsQ = useQuery(storeSettingsQuery());
+  const returnWindowDays = Number(settingsQ.data?.return_window_days ?? 14);
 
   const orders = useQuery({
     queryKey: ["my-orders", user?.id],
@@ -76,7 +123,7 @@ function MyOrdersPage() {
       const { data, error } = await supabase
         .from("orders")
         .select(
-          "id, reference, status, payment_status, total, created_at, city, phone, address, order_items(id, product_name, variant_label, quantity, unit_price, line_total, image_url)",
+          "id, reference, status, payment_status, total, created_at, delivered_at, city, phone, address, order_items(id, product_name, variant_label, quantity, unit_price, line_total, image_url), returns(id, reference, status, return_items(order_item_id, quantity))",
         )
         .eq("user_id", user!.id)
         .order("created_at", { ascending: false });
@@ -94,6 +141,7 @@ function MyOrdersPage() {
   const redeemMut = useMutation({
     mutationFn: () => redeemMyLoyaltyPoints(100),
     onSuccess: (res) => {
+      setLastVoucher({ code: res.code, value_tnd: res.value_tnd });
       toast.success(
         tr(
           `Bon fidélité créé : ${res.code} (-${formatTND(res.value_tnd, locale)} à utiliser au panier)`,
@@ -124,6 +172,93 @@ function MyOrdersPage() {
     onError: (e) => toast.error(dbErrorMessage(e)),
   });
 
+  const returnableForOrder = useMemo(() => {
+    if (!returnOrder) return [];
+    const returnedByItem = new Map<string, number>();
+    for (const ret of returnOrder.returns ?? []) {
+      if (ret.status === "rejected") continue;
+      for (const ri of ret.return_items ?? []) {
+        returnedByItem.set(
+          ri.order_item_id,
+          (returnedByItem.get(ri.order_item_id) ?? 0) + Number(ri.quantity || 0),
+        );
+      }
+    }
+    return (returnOrder.order_items ?? [])
+      .map((it) => ({
+        ...it,
+        remainingQty: Math.max(0, it.quantity - (returnedByItem.get(it.id) ?? 0)),
+      }))
+      .filter((it) => it.remainingQty > 0);
+  }, [returnOrder]);
+
+  const requestReturnMut = useMutation({
+    mutationFn: async () => {
+      if (!returnOrder) return;
+      const items = returnableForOrder
+        .map((it) => ({
+          order_item_id: it.id,
+          quantity: Math.min(it.remainingQty, Math.max(0, returnQuantities[it.id] ?? 0)),
+        }))
+        .filter((x) => x.quantity > 0);
+      if (items.length === 0) {
+        throw new Error(
+          tr("Sélectionnez au moins un article à retourner.", "اختر منتجاً واحداً على الأقل."),
+        );
+      }
+      if (returnReason.trim().length < 2) {
+        throw new Error(tr("Veuillez indiquer le motif du retour.", "يرجى إدخال سبب الإرجاع."));
+      }
+      const trimmedDesc = returnDescription.trim();
+      const { data, error } = await supabase.rpc("request_return", {
+        _order_id: returnOrder.id,
+        _items: items,
+        _reason: returnReason.trim(),
+        ...(trimmedDesc ? { _description: trimmedDesc } : {}),
+      });
+      if (error) throw error;
+      return data as { return_id: string; reference: string };
+    },
+    onSuccess: (res) => {
+      toast.success(
+        tr(
+          `Demande de retour ${res?.reference ?? ""} enregistrée !`,
+          `تم تسجيل طلب الإرجاع ${res?.reference ?? ""}`,
+        ),
+      );
+      setReturnOrder(null);
+      setReturnQuantities({});
+      setReturnReason("");
+      setReturnDescription("");
+      qc.invalidateQueries({ queryKey: ["my-orders"] });
+      qc.invalidateQueries({ queryKey: ["my-returns"] });
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
+  });
+
+  function openReturnDialog(o: OrderRow) {
+    const returnedByItem = new Map<string, number>();
+    for (const ret of o.returns ?? []) {
+      if (ret.status === "rejected") continue;
+      for (const ri of ret.return_items ?? []) {
+        returnedByItem.set(
+          ri.order_item_id,
+          (returnedByItem.get(ri.order_item_id) ?? 0) + Number(ri.quantity || 0),
+        );
+      }
+    }
+    const defaults = Object.fromEntries(
+      (o.order_items ?? []).map((it) => [
+        it.id,
+        Math.max(0, it.quantity - (returnedByItem.get(it.id) ?? 0)),
+      ]),
+    );
+    setReturnQuantities(defaults);
+    setReturnReason("");
+    setReturnDescription("");
+    setReturnOrder(o);
+  }
+
   return (
     <StoreLayout>
       <div className="mx-auto max-w-3xl space-y-6 px-4 py-10">
@@ -137,14 +272,39 @@ function MyOrdersPage() {
               )}
             </p>
           </div>
-          <Button asChild variant="outline" size="sm">
-            <Link to="/track-order">{t("nav.track")}</Link>
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button asChild variant="outline" size="sm">
+              <Link to="/my-returns">
+                <RotateCcw className="h-3.5 w-3.5" />
+                {tr("Mes retours", "مرتجعاتي")}
+              </Link>
+            </Button>
+            <Button asChild variant="outline" size="sm">
+              <Link to="/track-order">{t("nav.track")}</Link>
+            </Button>
+          </div>
         </div>
 
         {/* Programme Fidélité & Parrainage */}
-        {loyalty.data && (
-          <div className="rounded-2xl border border-primary/25 bg-primary-soft/30 p-5 shadow-card">
+        {loyalty.isLoading ? (
+          <Skeleton className="h-28 rounded-2xl" />
+        ) : loyalty.isError ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-500/30 bg-amber-50 p-4 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="h-4 w-4 shrink-0" />
+              <span>
+                {tr(
+                  "Programme fidélité temporairement indisponible.",
+                  "برنامج الولاء غير متاح مؤقتاً.",
+                )}
+              </span>
+            </div>
+            <Button size="sm" variant="outline" onClick={() => void loyalty.refetch()}>
+              {t("common.retry")}
+            </Button>
+          </div>
+        ) : loyalty.data ? (
+          <div className="space-y-4 rounded-2xl border border-primary/25 bg-primary-soft/30 p-5 shadow-card">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div className="space-y-1">
                 <p className="flex items-center gap-1.5 text-sm font-bold text-primary">
@@ -183,13 +343,89 @@ function MyOrdersPage() {
                   disabled={redeemMut.isPending || loyalty.data.points_balance < 100}
                   onClick={() => redeemMut.mutate()}
                 >
-                  <Gift className="h-3.5 w-3.5" />
+                  {redeemMut.isPending ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Gift className="h-3.5 w-3.5" />
+                  )}
                   {tr("Convertir 100 pts → 10 DT", "تحويل 100 نقطة ← 10 د.ت")}
                 </Button>
               </div>
             </div>
+
+            {lastVoucher && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-50 p-3 text-sm text-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200">
+                <div className="flex items-center gap-2">
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
+                  <div>
+                    <p className="font-semibold">
+                      {tr("Bon fidélité prêt :", "قسيمة الولاء جاهزة:")}{" "}
+                      <span className="font-mono font-bold">{lastVoucher.code}</span> (-
+                      {formatTND(lastVoucher.value_tnd, locale)})
+                    </p>
+                    <p className="text-xs opacity-85">
+                      {tr(
+                        "Appliquez ce code au panier lors de votre prochaine commande.",
+                        "استخدم هذا الرمز في السلة عند طلبك القادم.",
+                      )}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      navigator.clipboard.writeText(lastVoucher.code);
+                      toast.success(
+                        tr(`Code ${lastVoucher.code} copié !`, `تم نسخ الرمز ${lastVoucher.code}`),
+                      );
+                    }}
+                  >
+                    <Copy className="h-3.5 w-3.5" />
+                    {tr("Copier", "نسخ")}
+                  </Button>
+                  <Button asChild size="sm">
+                    <Link to="/cart">{tr("Utiliser au panier", "استخدام في السلة")}</Link>
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {loyalty.data.transactions?.length > 0 && (
+              <div className="border-t border-primary/15 pt-3">
+                <p className="mb-2 text-xs font-semibold text-muted-foreground">
+                  {tr("Derniers mouvements de points", "آخر حركات النقاط")}
+                </p>
+                <ul className="space-y-1.5 text-xs">
+                  {loyalty.data.transactions.slice(0, 5).map((tx) => (
+                    <li
+                      key={tx.id}
+                      className="flex items-center justify-between gap-2 rounded-lg bg-background/70 px-3 py-1.5"
+                    >
+                      <div className="min-w-0">
+                        <span className="truncate font-medium">{tx.reason}</span>
+                        <span className="ms-2 text-muted-foreground">
+                          {formatDate(tx.created_at, locale)}
+                        </span>
+                      </div>
+                      <Badge
+                        variant={tx.points_delta >= 0 ? "secondary" : "outline"}
+                        className={
+                          tx.points_delta >= 0
+                            ? "shrink-0 bg-emerald-100 text-emerald-900"
+                            : "shrink-0 text-amber-800"
+                        }
+                      >
+                        {tx.points_delta >= 0 ? `+${tx.points_delta}` : tx.points_delta} pts
+                      </Badge>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </div>
-        )}
+        ) : null}
 
         {orders.isLoading ? (
           <div className="space-y-3">
@@ -208,77 +444,117 @@ function MyOrdersPage() {
           </div>
         ) : (
           <ul className="space-y-3">
-            {orders.data.map((o) => (
-              <li
-                key={o.id}
-                className="rounded-2xl border bg-card p-4 shadow-card transition-colors hover:border-primary/30"
-              >
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <p className="font-mono text-sm font-bold text-primary">{o.reference}</p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      {formatDate(o.created_at, locale, true)} · {o.city}
-                    </p>
-                    <div className="mt-2 flex flex-wrap gap-2">
-                      <OrderStatusBadge status={o.status} />
-                      <PaymentStatusBadge status={o.payment_status} />
+            {orders.data.map((o) => {
+              const returnedByItem = new Map<string, number>();
+              for (const ret of o.returns ?? []) {
+                if (ret.status === "rejected") continue;
+                for (const ri of ret.return_items ?? []) {
+                  returnedByItem.set(
+                    ri.order_item_id,
+                    (returnedByItem.get(ri.order_item_id) ?? 0) + Number(ri.quantity || 0),
+                  );
+                }
+              }
+              const hasRemainingItems = (o.order_items ?? []).some(
+                (it) => it.quantity - (returnedByItem.get(it.id) ?? 0) > 0,
+              );
+              const withinWindow =
+                !o.delivered_at ||
+                Date.now() - +new Date(o.delivered_at) <= returnWindowDays * 86400_000;
+              const canRequestReturn =
+                o.status === "delivered" && withinWindow && hasRemainingItems;
+
+              return (
+                <li
+                  key={o.id}
+                  className="rounded-2xl border bg-card p-4 shadow-card transition-colors hover:border-primary/30"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <p className="font-mono text-sm font-bold text-primary">{o.reference}</p>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        {formatDate(o.created_at, locale, true)} · {o.city}
+                      </p>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        <OrderStatusBadge status={o.status} />
+                        <PaymentStatusBadge status={o.payment_status} />
+                        {(o.returns ?? []).map((ret) => (
+                          <Link key={ret.id} to="/my-returns">
+                            <Badge variant="outline" className="gap-1 text-xs hover:border-primary">
+                              <RotateCcw className="h-3 w-3" />
+                              {ret.reference} ·{" "}
+                              {tr(
+                                RETURN_STATUS_LABELS[ret.status][0],
+                                RETURN_STATUS_LABELS[ret.status][1],
+                              )}
+                            </Badge>
+                          </Link>
+                        ))}
+                      </div>
                     </div>
-                  </div>
-                  <div className="text-end">
-                    <p className="font-semibold">{formatTND(o.total, locale)}</p>
-                    <div className="mt-2 flex flex-wrap justify-end gap-2">
-                      {o.status === "pending" && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="text-destructive"
-                          onClick={() => setCancelId(o.id)}
-                        >
-                          {t("account.orders.cancel")}
-                        </Button>
-                      )}
-                      <Button asChild size="sm" variant="ghost">
-                        <Link to="/track-order" search={{ ref: o.reference, phone: o.phone }}>
-                          {tr("Détails", "التفاصيل")} <ChevronRight className="h-4 w-4" />
-                        </Link>
-                      </Button>
-                    </div>
-                  </div>
-                </div>
-                {o.order_items?.length > 0 && (
-                  <ul className="mt-3 divide-y rounded-xl border bg-muted/20">
-                    {o.order_items.map((item) => (
-                      <li key={item.id} className="flex items-center gap-3 px-3 py-2 text-xs">
-                        {item.image_url ? (
-                          <img
-                            src={item.image_url}
-                            alt=""
-                            className="h-10 w-10 shrink-0 rounded-lg object-cover"
-                          />
-                        ) : (
-                          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
-                            —
-                          </span>
+                    <div className="text-end">
+                      <p className="font-semibold">{formatTND(o.total, locale)}</p>
+                      <div className="mt-2 flex flex-wrap justify-end gap-2">
+                        {o.status === "pending" && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="text-destructive"
+                            onClick={() => setCancelId(o.id)}
+                          >
+                            {t("account.orders.cancel")}
+                          </Button>
                         )}
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate font-medium">{item.product_name}</p>
-                          <p className="text-muted-foreground">
-                            {item.variant_label ? `${item.variant_label} · ` : ""}×{item.quantity}
-                          </p>
-                        </div>
-                        <span className="shrink-0 font-medium">
-                          {formatTND(item.line_total, locale)}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </li>
-            ))}
+                        {canRequestReturn && (
+                          <Button size="sm" variant="outline" onClick={() => openReturnDialog(o)}>
+                            <RotateCcw className="h-3.5 w-3.5" />
+                            {tr("Demander un retour", "طلب إرجاع")}
+                          </Button>
+                        )}
+                        <Button asChild size="sm" variant="ghost">
+                          <Link to="/track-order" search={{ ref: o.reference, phone: o.phone }}>
+                            {tr("Détails", "التفاصيل")} <ChevronRight className="h-4 w-4" />
+                          </Link>
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                  {o.order_items?.length > 0 && (
+                    <ul className="mt-3 divide-y rounded-xl border bg-muted/20">
+                      {o.order_items.map((item) => (
+                        <li key={item.id} className="flex items-center gap-3 px-3 py-2 text-xs">
+                          {item.image_url ? (
+                            <img
+                              src={item.image_url}
+                              alt=""
+                              className="h-10 w-10 shrink-0 rounded-lg object-cover"
+                            />
+                          ) : (
+                            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
+                              —
+                            </span>
+                          )}
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate font-medium">{item.product_name}</p>
+                            <p className="text-muted-foreground">
+                              {item.variant_label ? `${item.variant_label} · ` : ""}×{item.quantity}
+                            </p>
+                          </div>
+                          <span className="shrink-0 font-medium">
+                            {formatTND(item.line_total, locale)}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         )}
       </div>
 
+      {/* Cancel Order Dialog */}
       <Dialog
         open={!!cancelId}
         onOpenChange={(open) => {
@@ -310,6 +586,146 @@ function MyOrdersPage() {
             >
               {cancel.isPending ? <Loader2 className="animate-spin" /> : null}
               {tr("Confirmer l'annulation", "تأكيد الإلغاء")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Request Return Dialog */}
+      <Dialog
+        open={!!returnOrder}
+        onOpenChange={(open) => {
+          if (!open) {
+            setReturnOrder(null);
+            setReturnQuantities({});
+            setReturnReason("");
+            setReturnDescription("");
+          }
+        }}
+      >
+        <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <RotateCcw className="h-5 w-5 text-primary" />
+              {tr(
+                `Demander un retour (${returnOrder?.reference ?? ""})`,
+                `طلب إرجاع (${returnOrder?.reference ?? ""})`,
+              )}
+            </DialogTitle>
+          </DialogHeader>
+
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label>{tr("Articles à retourner", "المنتجات المراد إرجاعها")}</Label>
+              <ul className="space-y-2 rounded-xl border bg-muted/20 p-2.5">
+                {returnableForOrder.map((it) => {
+                  const qty = returnQuantities[it.id] ?? 0;
+                  return (
+                    <li
+                      key={it.id}
+                      className="flex items-center justify-between gap-2 rounded-lg border bg-background px-3 py-2 text-xs"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate font-medium">{it.product_name}</p>
+                        <p className="text-muted-foreground">
+                          {it.variant_label ? `${it.variant_label} · ` : ""}
+                          {formatTND(it.unit_price, locale)} · {tr("Max", "الحد")}:{" "}
+                          {it.remainingQty}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant="outline"
+                          className="h-7 w-7"
+                          disabled={qty <= 0}
+                          onClick={() =>
+                            setReturnQuantities((q) => ({
+                              ...q,
+                              [it.id]: Math.max(0, (q[it.id] ?? 0) - 1),
+                            }))
+                          }
+                        >
+                          <Minus className="h-3 w-3" />
+                        </Button>
+                        <span className="w-7 text-center font-mono font-semibold">{qty}</span>
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant="outline"
+                          className="h-7 w-7"
+                          disabled={qty >= it.remainingQty}
+                          onClick={() =>
+                            setReturnQuantities((q) => ({
+                              ...q,
+                              [it.id]: Math.min(it.remainingQty, (q[it.id] ?? 0) + 1),
+                            }))
+                          }
+                        >
+                          <Plus className="h-3 w-3" />
+                        </Button>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label>{tr("Motif du retour *", "سبب الإرجاع *")}</Label>
+              <div className="flex flex-wrap gap-1.5 pb-1">
+                {CLIENT_RETURN_REASONS.map(([frLabel, arLabel]) => {
+                  const label = tr(frLabel, arLabel);
+                  return (
+                    <button
+                      key={frLabel}
+                      type="button"
+                      onClick={() => setReturnReason(label)}
+                      className="rounded-full border bg-muted/40 px-2.5 py-0.5 text-[11px] hover:border-primary hover:text-primary"
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+              <Input
+                value={returnReason}
+                onChange={(e) => setReturnReason(e.target.value)}
+                maxLength={200}
+                placeholder={tr(
+                  "Ex. Taille trop petite, article endommagé…",
+                  "مثال: المقاس غير مناسب…",
+                )}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label>{tr("Précisions (facultatif)", "تفاصيل إضافية (اختياري)")}</Label>
+              <Textarea
+                value={returnDescription}
+                onChange={(e) => setReturnDescription(e.target.value)}
+                maxLength={2000}
+                rows={2}
+                placeholder={tr("Décrivez le problème ou votre demande…", "اشرح الطلب أو المشكلة…")}
+              />
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setReturnOrder(null)}>
+              {t("common.cancel")}
+            </Button>
+            <Button
+              disabled={
+                requestReturnMut.isPending ||
+                returnReason.trim().length < 2 ||
+                !returnableForOrder.some((it) => (returnQuantities[it.id] ?? 0) > 0)
+              }
+              onClick={() => requestReturnMut.mutate()}
+            >
+              {requestReturnMut.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+              {tr("Envoyer la demande", "إرسال الطلب")}
             </Button>
           </DialogFooter>
         </DialogContent>

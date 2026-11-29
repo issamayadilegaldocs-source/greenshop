@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
   DialogContent,
@@ -46,7 +47,7 @@ import {
 import { storeSettingsQuery } from "@/lib/catalog.functions";
 import { MAX_LINE_QTY, useCart } from "@/lib/cart";
 import { formatTND } from "@/lib/format";
-import { useI18n } from "@/lib/i18n";
+import { pickLocale, useI18n } from "@/lib/i18n";
 import { fetchPublicPaymentMethods } from "@/lib/commerce/conversion-api";
 import { fetchPublicPickupWarehouses } from "@/lib/ops/warehouse-pos-api";
 import { homeProductsQuery } from "@/lib/shop.functions";
@@ -191,12 +192,66 @@ function CartPage() {
       : null,
   );
 
+  const isPickup = pickupWarehouseId !== "__delivery__";
   const discountValue = appliedPromo?.discount ?? 0;
-  const finalTotal = Math.max(0, totals.total - discountValue);
+  const afterDiscount = Math.max(0, Math.round((totals.subtotal - discountValue) * 1000) / 1000);
+  const freeThreshold =
+    settings.data?.free_delivery_threshold == null
+      ? null
+      : Number(settings.data.free_delivery_threshold);
+  const deliveryBase = Number(settings.data?.delivery_fee ?? 0);
+  const effectiveDelivery =
+    isPickup || totals.subtotal === 0
+      ? 0
+      : freeThreshold != null && afterDiscount >= freeThreshold
+        ? 0
+        : deliveryBase;
+  const effectiveRemainingForFree =
+    !isPickup && freeThreshold != null && afterDiscount < freeThreshold
+      ? Math.max(0, Math.round((freeThreshold - afterDiscount) * 1000) / 1000)
+      : null;
+  const finalTotal = Math.max(0, Math.round((afterDiscount + effectiveDelivery) * 1000) / 1000);
 
   useEffect(() => {
-    if (appliedPromo && appliedPromo.subtotal !== totals.subtotal) setAppliedPromo(null);
-  }, [appliedPromo, totals.subtotal]);
+    if (!appliedPromo) return;
+    if (totals.subtotal <= 0) {
+      setAppliedPromo(null);
+      return;
+    }
+    if (appliedPromo.subtotal === totals.subtotal) return;
+
+    let cancelled = false;
+    void checkPromo({ data: { code: appliedPromo.code, subtotal: totals.subtotal } })
+      .then((result) => {
+        if (cancelled) return;
+        if (result.valid) {
+          setAppliedPromo({
+            code: result.code,
+            discount: result.discount,
+            subtotal: totals.subtotal,
+          });
+        } else {
+          setAppliedPromo(null);
+          toast.info(
+            result.error === "promo_min_not_met"
+              ? tr(
+                  `Le code ${appliedPromo.code} a été retiré car le minimum requis n'est plus atteint.`,
+                  `تمت إزالة الرمز ${appliedPromo.code} لعدم بلوغ الحد الأدنى.`,
+                )
+              : tr(
+                  `Le code ${appliedPromo.code} n'est plus valide.`,
+                  `لم يعد الرمز ${appliedPromo.code} صالحاً.`,
+                ),
+          );
+        }
+      })
+      .catch(() => {
+        // Keep current state on transient network error
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [appliedPromo, totals.subtotal, checkPromo, tr]);
 
   async function applyPromo() {
     const code = promoCode.trim().toUpperCase();
@@ -262,6 +317,8 @@ function CartPage() {
             quantity: item.qty,
           })),
           promoCode: appliedPromo?.code ?? null,
+          pickupWarehouseId: isPickup ? pickupWarehouseId : null,
+          paymentMethod: paymentChoice as "cod" | "konnect" | "flouci" | "paymee" | "clictopay",
         },
       });
       setOrderRef(order.reference);
@@ -538,17 +595,19 @@ function CartPage() {
               <Row
                 k={tr("Livraison", "التوصيل")}
                 v={
-                  totals.delivery === 0
-                    ? tr("Offerte", "مجاني")
-                    : formatTND(totals.delivery, locale)
+                  isPickup
+                    ? tr("Retrait gratuit", "سحب مجاني")
+                    : effectiveDelivery === 0
+                      ? tr("Offerte", "مجاني")
+                      : formatTND(effectiveDelivery, locale)
                 }
               />
-              {totals.remainingForFree != null && totals.remainingForFree > 0 && (
+              {effectiveRemainingForFree != null && effectiveRemainingForFree > 0 && (
                 <p className="rounded-lg bg-primary-soft px-3 py-2 text-xs text-primary">
                   <Truck className="me-1 inline h-3.5 w-3.5" />
                   {tr(
-                    `Plus que ${formatTND(totals.remainingForFree, "fr")} pour la livraison offerte.`,
-                    `أضف ${formatTND(totals.remainingForFree, "ar")} للحصول على توصيل مجاني.`,
+                    `Plus que ${formatTND(effectiveRemainingForFree, "fr")} pour la livraison offerte.`,
+                    `أضف ${formatTND(effectiveRemainingForFree, "ar")} للحصول على توصيل مجاني.`,
                   )}
                 </p>
               )}
@@ -719,7 +778,30 @@ function CartPage() {
                 placeholder="ex: 12 Rue Ibn Khaldoun, Étage 2, Apt 4"
               />
             </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="checkout-notes">
+                {tr("Notes / Instructions (facultatif)", "ملاحظات التوصيل (اختياري)")}
+              </Label>
+              <Textarea
+                id="checkout-notes"
+                rows={2}
+                maxLength={500}
+                value={checkoutForm.notes}
+                onChange={(e) => setCheckoutForm((f) => ({ ...f, notes: e.target.value }))}
+                placeholder={tr("Ex. Appeler avant la livraison…", "مثال: الاتصال قبل التوصيل…")}
+              />
+            </div>
             <div className="rounded-xl border bg-muted/40 p-3 text-xs space-y-2">
+              <div className="flex justify-between text-muted-foreground">
+                <span>{tr("Livraison", "التوصيل")}</span>
+                <span>
+                  {isPickup
+                    ? `${tr("Retrait gratuit", "سحب مجاني")} (${formatTND(0, locale)})`
+                    : effectiveDelivery === 0
+                      ? tr("Offerte", "مجاني")
+                      : formatTND(effectiveDelivery, locale)}
+                </span>
+              </div>
               <div className="flex justify-between font-medium">
                 <span>{tr("Total de la commande", "إجمالي الطلب")}</span>
                 <span className="font-bold text-primary">{formatTND(finalTotal, locale)}</span>
@@ -732,12 +814,19 @@ function CartPage() {
                   value={pickupWarehouseId}
                   onValueChange={(val) => {
                     setPickupWarehouseId(val);
+                    if (val === "__delivery__") {
+                      setCheckoutForm((f) => ({
+                        ...f,
+                        address: f.address.startsWith("Click & Collect — ") ? "" : f.address,
+                      }));
+                      return;
+                    }
                     const wh = (pickupQ.data ?? []).find((w) => w.id === val);
                     if (wh) {
                       setCheckoutForm((f) => ({
                         ...f,
                         city: wh.city,
-                        address: `Click & Collect — ${wh.name_fr} (${wh.address})`,
+                        address: `Click & Collect — ${pickLocale(wh, "name", locale)} (${wh.address})`,
                       }));
                     }
                   }}
@@ -751,7 +840,8 @@ function CartPage() {
                     </SelectItem>
                     {(pickupQ.data ?? []).map((w) => (
                       <SelectItem key={w.id} value={w.id}>
-                        🏪 {tr("Retrait gratuit :", "سحب مجاني:")} {w.name_fr} ({w.city})
+                        🏪 {tr("Retrait gratuit :", "سحب مجاني:")} {pickLocale(w, "name", locale)} (
+                        {w.city})
                       </SelectItem>
                     ))}
                   </SelectContent>

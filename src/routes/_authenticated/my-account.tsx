@@ -48,15 +48,20 @@ export const Route = createFileRoute("/_authenticated/my-account")({
 });
 
 function MyAccountPage() {
-  const { t } = useI18n();
+  const { t, tr } = useI18n();
   return (
     <StoreLayout>
       <div className="mx-auto max-w-4xl space-y-8 px-4 py-10">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <h1 className="text-3xl font-bold">{t("account.title")}</h1>
-          <Button asChild variant="outline" size="sm">
-            <Link to="/my-orders">{t("account.orders")}</Link>
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button asChild variant="outline" size="sm">
+              <Link to="/my-orders">{t("account.orders")}</Link>
+            </Button>
+            <Button asChild variant="outline" size="sm">
+              <Link to="/my-returns">{tr("Mes retours", "مرتجعاتي")}</Link>
+            </Button>
+          </div>
         </div>
         <ProfileCard />
         <AddressesCard />

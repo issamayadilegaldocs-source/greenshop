@@ -3,6 +3,7 @@ import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import {
+  AlertTriangle,
   CheckCircle2,
   Clock,
   Loader2,
@@ -49,7 +50,9 @@ function ContactPage() {
   const [subject, setSubject] = useState("");
   const [orderRef, setOrderRef] = useState("");
   const [message, setMessage] = useState("");
-  const [sentRef, setSentRef] = useState<string | null>(null);
+  const [sentResult, setSentResult] = useState<{ reference: string; persisted: boolean } | null>(
+    null,
+  );
 
   const sendMut = useMutation({
     mutationFn: () =>
@@ -64,16 +67,25 @@ function ContactPage() {
         },
       }),
     onSuccess: (res) => {
-      setSentRef(res.reference);
-      toast.success(
-        tr(
-          `Message envoyé (Réf. ${res.reference}) ! Notre équipe vous répondra rapidement.`,
-          `تم إرسال رسالتك (المرجع ${res.reference})! سنرد عليك قريباً.`,
-        ),
-      );
-      setMessage("");
-      setSubject("");
-      setOrderRef("");
+      setSentResult({ reference: res.reference, persisted: res.persisted });
+      if (res.persisted) {
+        toast.success(
+          tr(
+            `Message envoyé (Réf. ${res.reference}) ! Notre équipe vous répondra rapidement.`,
+            `تم إرسال رسالتك (المرجع ${res.reference})! سنرد عليك قريباً.`,
+          ),
+        );
+        setMessage("");
+        setSubject("");
+        setOrderRef("");
+      } else {
+        toast.warning(
+          tr(
+            "Votre message n'a pas pu être enregistré en base. Utilisez WhatsApp ou réessayez.",
+            "تعذّر حفظ رسالتك في قاعدة البيانات. استخدم واتساب أو أعد المحاولة.",
+          ),
+        );
+      }
     },
     onError: (e) => toast.error(dbErrorMessage(e)),
   });
@@ -176,13 +188,24 @@ function ContactPage() {
 
           <div className="rounded-2xl border bg-card p-6 shadow-card md:p-8">
             <h2 className="text-lg font-semibold">{tr("Envoyer un message", "أرسل لنا رسالة")}</h2>
-            {sentRef && (
+            {sentResult && sentResult.persisted && (
               <div className="mt-4 flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-50 p-3 text-sm text-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200">
                 <CheckCircle2 className="h-4 w-4 shrink-0" />
                 <span>
                   {tr(
-                    `Votre demande (${sentRef}) a bien été enregistrée.`,
-                    `تم تسجيل طلبك بنجاح (${sentRef}).`,
+                    `Votre demande (${sentResult.reference}) a bien été enregistrée.`,
+                    `تم تسجيل طلبك بنجاح (${sentResult.reference}).`,
+                  )}
+                </span>
+              </div>
+            )}
+            {sentResult && !sentResult.persisted && (
+              <div className="mt-4 flex items-center gap-2 rounded-xl border border-amber-500/40 bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+                <AlertTriangle className="h-4 w-4 shrink-0" />
+                <span>
+                  {tr(
+                    `L'enregistrement en base a échoué (Réf. temporaire ${sentResult.reference}). Merci de réessayer ou de nous contacter directement sur WhatsApp.`,
+                    `تعذّر حفظ الرسالة في قاعدة البيانات (${sentResult.reference}). يرجى المحاولة مرة أخرى أو التواصل عبر واتساب.`,
                   )}
                 </span>
               </div>

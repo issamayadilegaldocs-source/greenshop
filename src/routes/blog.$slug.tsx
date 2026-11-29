@@ -6,6 +6,7 @@ import { JsonLd } from "@/components/store/JsonLd";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { blogPostQuery } from "@/lib/growth/cms-blog.functions";
+import { formatBlogAuthor, formatBlogCategory, formatReadingMinutes } from "@/lib/growth/blog-i18n";
 import {
   absoluteAssetUrl,
   analyzeSeoScore,
@@ -149,16 +150,14 @@ function BlogArticlePage() {
 
         <header className="mt-5">
           <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-            <Badge variant="secondary" className="capitalize">
-              {post.category}
-            </Badge>
+            <Badge variant="secondary">{formatBlogCategory(post.category, locale)}</Badge>
             <span className="inline-flex items-center gap-1">
               <Calendar className="h-3.5 w-3.5" /> {formatDate(post.published_at, locale)}
             </span>
             <span className="inline-flex items-center gap-1">
-              <Clock className="h-3.5 w-3.5" /> {readingMinutes} min
+              <Clock className="h-3.5 w-3.5" /> {formatReadingMinutes(readingMinutes, locale)}
             </span>
-            <span>· {post.author_name}</span>
+            <span>· {formatBlogAuthor(post.author_name, locale)}</span>
           </div>
           <h1 className="mt-3 text-3xl font-bold leading-tight md:text-4xl">{title}</h1>
           {excerpt && <p className="mt-3 text-base text-muted-foreground">{excerpt}</p>}

@@ -10,11 +10,13 @@ import {
   MessageCircle,
   Phone,
   Printer,
+  RotateCcw,
   ShieldAlert,
   ShoppingBag,
   Tag,
   Wallet,
 } from "lucide-react";
+import { CreateReturnDialog } from "@/components/admin/returns/CreateReturnDialog";
 import { Badge } from "@/components/ui/badge";
 import { fetchTaxSettings } from "@/lib/bi/bi-api";
 import { sendOrderEmailAction } from "@/lib/email/email.functions";
@@ -52,8 +54,10 @@ import {
   ORDER_ACTION_LABELS,
   ORDER_STATUS_LABELS,
   ORDER_TRANSITIONS,
+  RETURN_STATUS_LABELS,
   type OrderStatus,
   type PaymentStatus,
+  type ReturnStatus,
 } from "@/lib/orders";
 
 export const Route = createFileRoute("/_authenticated/admin/orders/$orderId")({
@@ -125,6 +129,27 @@ function AdminOrderDetailPage() {
   const [collector, setCollector] = useState("");
   const [collectAmount, setCollectAmount] = useState("");
   const [collectNote, setCollectNote] = useState("");
+  const [createReturnOpen, setCreateReturnOpen] = useState(false);
+
+  const returnsQ = useQuery({
+    queryKey: ["admin", "order", orderId, "returns"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("returns")
+        .select("id, reference, status, reason, refund_amount, created_at")
+        .eq("order_id", orderId)
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      return (data ?? []) as {
+        id: string;
+        reference: string;
+        status: ReturnStatus;
+        reason: string;
+        refund_amount: number;
+        created_at: string;
+      }[];
+    },
+  });
 
   const detail = useQuery({
     queryKey: ["admin", "order", orderId],
@@ -235,7 +260,12 @@ function AdminOrderDetailPage() {
       setTarget(null);
       setNote("");
       qc.invalidateQueries({ queryKey: ["admin", "order", orderId] });
+      qc.invalidateQueries({ queryKey: ["admin", "order", orderId, "returns"] });
       qc.invalidateQueries({ queryKey: ["admin", "orders"] });
+      qc.invalidateQueries({ queryKey: ["admin", "finances"] });
+      qc.invalidateQueries({ queryKey: ["admin", "inventory"] });
+      qc.invalidateQueries({ queryKey: ["admin", "returns"] });
+      qc.invalidateQueries({ queryKey: ["admin", "dashboard"] });
     },
     onError: (e) => toast.error(dbErrorMessage(e)),
   });
@@ -258,7 +288,12 @@ function AdminOrderDetailPage() {
       setCollector("");
       setCollectNote("");
       qc.invalidateQueries({ queryKey: ["admin", "order", orderId] });
+      qc.invalidateQueries({ queryKey: ["admin", "order", orderId, "returns"] });
       qc.invalidateQueries({ queryKey: ["admin", "orders"] });
+      qc.invalidateQueries({ queryKey: ["admin", "finances"] });
+      qc.invalidateQueries({ queryKey: ["admin", "inventory"] });
+      qc.invalidateQueries({ queryKey: ["admin", "returns"] });
+      qc.invalidateQueries({ queryKey: ["admin", "dashboard"] });
       qc.invalidateQueries({ queryKey: ["admin", "finances"] });
     },
     onError: (e) => toast.error(dbErrorMessage(e)),
@@ -497,6 +532,11 @@ function AdminOrderDetailPage() {
             <Wallet /> {tr("Encaisser COD", "تحصيل الدفع")}
           </Button>
         )}
+        {o.status === "delivered" && (
+          <Button size="sm" variant="outline" onClick={() => setCreateReturnOpen(true)}>
+            <RotateCcw /> {tr("Créer un retour", "إنشاء إرجاع")}
+          </Button>
+        )}
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3">
@@ -627,8 +667,63 @@ function AdminOrderDetailPage() {
               {o.cash_collections.note && <p className="mt-1">{o.cash_collections.note}</p>}
             </section>
           )}
+
+          <section className="rounded-2xl border bg-card p-5 text-sm">
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <h2 className="font-semibold">{tr("Retours associés", "المرتجعات المرتبطة")}</h2>
+              <Link
+                to="/admin/returns"
+                className="text-xs font-medium text-primary hover:underline"
+              >
+                {tr("Tous les retours", "كل المرتجعات")}
+              </Link>
+            </div>
+            {!returnsQ.data?.length ? (
+              <p className="text-xs text-muted-foreground">
+                {tr(
+                  "Aucun retour enregistré sur cette commande.",
+                  "لا توجد مرتجعات مسجلة لهذا الطلب.",
+                )}
+              </p>
+            ) : (
+              <ul className="space-y-2.5">
+                {returnsQ.data.map((ret) => (
+                  <li key={ret.id} className="rounded-xl border bg-muted/20 p-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-xs font-bold text-primary">
+                        {ret.reference}
+                      </span>
+                      <Badge variant="secondary" className="text-[11px]">
+                        {tr(
+                          RETURN_STATUS_LABELS[ret.status][0],
+                          RETURN_STATUS_LABELS[ret.status][1],
+                        )}
+                      </Badge>
+                    </div>
+                    <p className="mt-1 text-xs text-muted-foreground">{ret.reason}</p>
+                    <div className="mt-1 flex items-center justify-between text-xs">
+                      <span className="text-muted-foreground">
+                        {formatDate(ret.created_at, locale, true)}
+                      </span>
+                      {ret.refund_amount > 0 && (
+                        <span className="font-semibold text-emerald-700">
+                          {formatTND(ret.refund_amount, locale)}
+                        </span>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
         </div>
       </div>
+
+      <CreateReturnDialog
+        open={createReturnOpen}
+        onOpenChange={setCreateReturnOpen}
+        orderId={orderId}
+      />
 
       <Dialog
         open={!!target}

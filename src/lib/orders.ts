@@ -71,7 +71,10 @@ export const ORDER_ACTION_HELP: Partial<Record<OrderStatus, [string, string]>> =
     "Le stock sera libéré ou remis en vente automatiquement.",
     "يُحرَّر المخزون أو يُعاد للبيع تلقائياً.",
   ],
-  returned: ["Commande marquée comme retournée.", "تم تعليم الطلب كمرتجع."],
+  returned: [
+    "La commande est marquée retournée : les articles non encore retournés sont réintégrés en stock et les écritures financières (CA, COGS) sont régularisées automatiquement.",
+    "تم تعليم الطلب كمرتجع: تُعاد المنتجات المتبقية للمخزون وتُسوى القيود المالية تلقائياً.",
+  ],
 };
 
 export function orderStatusBadgeClass(status: OrderStatus): string {

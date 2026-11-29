@@ -37,7 +37,10 @@ export function computeInfluencerMetrics(
 ): InfluencerStatsRow {
   const code = partner.promo_code.trim().toUpperCase();
   const matched = orders.filter(
-    (o) => (o.promo_code ?? "").trim().toUpperCase() === code && o.status !== "cancelled",
+    (o) =>
+      (o.promo_code ?? "").trim().toUpperCase() === code &&
+      o.status !== "cancelled" &&
+      o.status !== "returned",
   );
   const delivered = matched.filter((o) => o.status === "delivered");
   const grossRevenue = roundTnd(matched.reduce((s, o) => s + Number(o.total || 0), 0));
