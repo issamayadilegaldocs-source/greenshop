@@ -594,7 +594,7 @@ describe("rate_limit_hit", () => {
     expect(results).toEqual([true, true, true, false]);
     expect(await hit("ai:5.6.7.8")).toBe(true); // other caller unaffected
     expect(await hit("evil:x")).toBe(false);
-    await expect(as("anon", () => db.query(`select * from rate_limits`))).rejects.toThrow(
+    await expect(as(null, () => db.query(`select * from rate_limits`))).rejects.toThrow(
       /permission denied/i,
     );
   });
