@@ -46,8 +46,8 @@ async function placeOrder(actor: Actor, qty: number, promo: string | null = null
   n += 1;
   const res = await as(actor, () =>
     one<{ r: { order_id: string; reference: string; total: number } }>(
-      `select public.create_order('Client Test','+21620123456','Tunis','Rue de test 12',null,null,$1::jsonb,$2,false) as r`,
-      [JSON.stringify([{ variant_id: variantId, quantity: qty }]), promo],
+      `select public.create_order('Client Test','+2162012' || lpad($3::text, 4, '0'),'Tunis','Rue de test 12',null,null,$1::jsonb,$2,false) as r`,
+      [JSON.stringify([{ variant_id: variantId, quantity: qty }]), promo, n],
     ),
   );
   return res.r;
@@ -80,7 +80,7 @@ beforeAll(async () => {
     try {
       await db.exec(fs.readFileSync(path.join(dir, f), "utf8"));
     } catch (err) {
-      if (f.startsWith("0037_") || f.startsWith("0038_") || f.startsWith("0039_")) {
+      if (f.startsWith("0037_") || f.startsWith("0038_") || f.startsWith("0039_") || Number(f.slice(0, 4)) >= 48) {
         throw err;
       }
       /* seed-only / storage-only migrations that need real Supabase; core schema is asserted below */
@@ -299,7 +299,7 @@ describe("integrity & invariants", () => {
   it("guest tracking needs reference + matching phone", async () => {
     const o = await placeOrder(null, 1);
     const ok = await as(null, () =>
-      one<{ t: unknown }>(`select public.track_order($1,'+21620123456') as t`, [o.reference]),
+      one<{ t: unknown }>(`select public.track_order($1,'+2162012' || lpad($2::text, 4, '0')) as t`, [o.reference, n]),
     );
     const bad = await as(null, () =>
       one<{ t: unknown }>(`select public.track_order($1,'+21699999999') as t`, [o.reference]),
@@ -509,7 +509,7 @@ describe("R5 fixes: POS, returns, loyalty, contact, click & collect", () => {
     await db.query(`select set_config('request.jwt.claim.sub', $1, false)`, [u1]);
     await db.exec(`set role authenticated`);
     const ord = await one<{ r: { order_id: string; total: number } }>(
-      `select public.create_order('Loyalty User','+21620123456','Tunis','Rue Fidélité 5',null,null,$1::jsonb,null,false) as r`,
+      `select public.create_order('Loyalty User','+21620199999','Tunis','Rue Fidélité 5',null,null,$1::jsonb,null,false) as r`,
       [JSON.stringify([{ variant_id: variantId, quantity: 1 }])],
     );
     await db.exec("reset role");
@@ -555,7 +555,7 @@ describe("R5 fixes: POS, returns, loyalty, contact, click & collect", () => {
           items: { name: string; quantity: number }[];
         };
       }>(
-        `select public.create_order('Pickup Client','+21620123456','Tunis','Retrait Entrepot',null,null,$1::jsonb,null,false,$2,'cod') as r`,
+        `select public.create_order('Pickup Client','+21620188888','Tunis','Retrait Entrepot',null,null,$1::jsonb,null,false,$2,'cod') as r`,
         [JSON.stringify([{ variant_id: variantId, quantity: 1 }]), wh.id],
       ),
     );
@@ -738,5 +738,142 @@ describe("google tracking & exchange workflow (migration 0045)", () => {
         ]),
       ),
     ).rejects.toThrow(/exchange_order_already_exists/i);
+  });
+});
+
+describe("Plan 2 / Lot 1: delivery zones, idempotency, duplicates, loyalty, gift cards", () => {
+  let phoneSeq = 5000;
+  const place = (
+    actor: Actor,
+    opts: {
+      city?: string;
+      qty?: number;
+      phone?: string;
+      key?: string | null;
+      points?: number;
+      gift?: string | null;
+      delegation?: string | null;
+    } = {},
+  ) => {
+    const phone = opts.phone ?? `+2162055${String(++phoneSeq).padStart(4, "0")}`;
+    return as(actor, () =>
+      one<{
+        r: {
+          order_id: string;
+          delivery_fee: number;
+          total: number;
+          discount_total: number;
+          gift_card_amount: number;
+        };
+      }>(
+        `select public.create_order('Client Zone',$1,$2,'Rue de test 12',null,null,$3::jsonb,null,false,null,'cod',$4,$5::uuid,$6,$7) as r`,
+        [
+          phone,
+          opts.city ?? "Tunis",
+          JSON.stringify([{ variant_id: variantId, quantity: opts.qty ?? 1 }]),
+          opts.delegation ?? null,
+          opts.key ?? null,
+          opts.points ?? 0,
+          opts.gift ?? null,
+        ],
+      ),
+    ).then((x) => x.r);
+  };
+  const cancel = (id: string) => setStatus(id, "cancelled");
+
+  beforeAll(async () => {
+    await db.exec(`
+      update delivery_zones set fee = 9, free_threshold = 200, eta_min_days = 2, eta_max_days = 4
+        where governorate = 'Sfax' and delegation is null;
+      insert into delivery_zones (governorate, delegation, fee) values ('Sfax', 'Sakiet Ezzit', 12) on conflict do nothing;
+    `);
+  });
+
+  it("quote_delivery: zone fee, free threshold, delegation override, fallback to settings", async () => {
+    const q = (city: string, sub: number, deleg: string | null = null) =>
+      as(null, () =>
+        one<{ q: { fee: number; is_free: boolean; eta_min_days: number | null } }>(
+          `select public.quote_delivery($1,$2,$3) as q`,
+          [city, sub, deleg],
+        ),
+      ).then((x) => x.q);
+    expect(Number((await q("sfax", 100)).fee)).toBe(9);
+    expect((await q("Sfax", 250)).is_free).toBe(true);
+    expect(Number((await q("Sfax", 100, "Sakiet Ezzit")).fee)).toBe(12);
+    expect((await q("Sfax", 100)).eta_min_days).toBe(2);
+    const fallback = await one<{ delivery_fee: string }>(`select delivery_fee from store_settings`);
+    expect(Number((await q("Villeinconnue", 10)).fee)).toBe(Number(fallback.delivery_fee));
+  });
+
+  it("create_order charges the server-side zone fee", async () => {
+    const o = await place(null, { city: "Sfax" });
+    expect(Number(o.delivery_fee)).toBe(9);
+    expect(Number(o.total)).toBe(109);
+    await cancel(o.order_id);
+  });
+
+  it("same idempotency key returns the same order and reserves stock once", async () => {
+    const before = await stock();
+    const key = "aaaaaaaa-0000-4000-8000-000000000001";
+    const a = await place(null, { key, phone: "+21620551111" });
+    const b = await place(null, { key, phone: "+21620551111" });
+    expect(b.order_id).toBe(a.order_id);
+    expect((await stock()).reserved).toBe(before.reserved + 1);
+    await cancel(a.order_id);
+  });
+
+  it("refuses an identical order (same phone + lines) within 10 minutes", async () => {
+    const phone = "+21620552222";
+    const a = await place(null, { phone });
+    await fails(place(null, { phone }), /duplicate_order/);
+    const c = await place(null, { phone, qty: 2 });
+    await cancel(a.order_id);
+    const d = await place(null, { phone });
+    await cancel(c.order_id);
+    await cancel(d.order_id);
+  });
+
+  it("order rate-limit scope is accepted by rate_limit_hit", async () => {
+    const r = await as(null, () =>
+      one<{ ok: boolean }>(`select public.rate_limit_hit('order:1.2.3.4', 2, 60) as ok`),
+    );
+    expect(r.ok).toBe(true);
+    const bad = await as(null, () =>
+      one<{ ok: boolean }>(`select public.rate_limit_hit('evil:1.2.3.4', 2, 60) as ok`),
+    );
+    expect(bad.ok).toBe(false);
+  });
+
+  it("gift card settles part of the total once, never more than its balance", async () => {
+    await db.exec(
+      `insert into gift_cards (code, initial_balance_tnd, remaining_balance_tnd) values ('GC-E2E-50', 50, 50)`,
+    );
+    const o = await place(null, { gift: "gc-e2e-50" });
+    expect(Number(o.gift_card_amount)).toBe(50);
+    expect(Number(o.total)).toBe(100 + 7 - 50);
+    const left = await one<{ remaining_balance_tnd: string }>(
+      `select remaining_balance_tnd from gift_cards where code='GC-E2E-50'`,
+    );
+    expect(Number(left.remaining_balance_tnd)).toBe(0);
+    await fails(place(null, { gift: "GC-E2E-50" }), /invalid_gift_card/);
+    await cancel(o.order_id);
+  });
+
+  it("loyalty points: login required, 100 pts = 10 DT, balance debited", async () => {
+    await fails(place(null, { points: 100 }), /loyalty_login_required/);
+    await db.query(
+      `insert into loyalty_accounts (user_id, points_balance, lifetime_points, referral_code)
+       values ($1, 300, 300, 'E2E-LOY') on conflict (user_id) do update set points_balance = 300`,
+      [ids.client],
+    );
+    const o = await place("client", { points: 150 });
+    expect(Number(o.discount_total)).toBe(10);
+    const acc = await one<{ points_balance: number }>(
+      `select points_balance from loyalty_accounts where user_id=$1`,
+      [ids.client],
+    );
+    expect(Number(acc.points_balance)).toBe(200);
+    await fails(place("client", { points: 5000 }), /loyalty_insufficient/);
+    await cancel(o.order_id);
   });
 });
