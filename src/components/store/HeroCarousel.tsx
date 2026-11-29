@@ -34,12 +34,12 @@ export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
   }, [api]);
 
   return (
-    <section className="relative" aria-roledescription="carousel">
+    <section className="relative overflow-x-clip" aria-roledescription="carousel">
       <Carousel setApi={setApi} opts={{ loop: true, align: "center" }} className="w-full">
         <CarouselContent className="ms-0">
           {slides.map((s, i) => (
-            <CarouselItem key={s.title} className="basis-[92%] ps-0 pe-2 md:basis-[88%]">
-              <div className="relative isolate flex min-h-[320px] items-center overflow-hidden bg-ink md:min-h-[440px]">
+            <CarouselItem key={s.title} className="basis-[92%] ps-0 pe-2 md:basis-[80%]">
+              <div className="relative isolate flex min-h-[320px] items-center overflow-hidden bg-ink md:min-h-[460px]">
                 <img
                   src={s.image}
                   alt=""

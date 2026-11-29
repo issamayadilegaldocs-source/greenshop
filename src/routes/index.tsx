@@ -101,13 +101,14 @@ function Index() {
     .filter((p, idx, arr) => arr.findIndex((x) => x.id === p.id) === idx)
     .filter((p) => p.promo_price != null && p.promo_price < p.price);
 
-  const perks = [
-    { icon: Banknote, title: t("home.perk.cod"), desc: t("home.perk.cod.desc") },
-    { icon: Truck, title: t("home.perk.delivery"), desc: t("home.perk.delivery.desc") },
-    { icon: RotateCcw, title: t("home.perk.returns"), desc: t("home.perk.returns.desc") },
-  ];
-
-  const orderedKeys =
+  // Offers first (product rows right under the hero), categories after: same rhythm as the reference site.
+  const PRIORITY = ["hero_banner", "best_sellers", "special_offers", "featured_categories"];
+  const byPriority = (a: string, b: string) => {
+    const ia = PRIORITY.indexOf(a);
+    const ib = PRIORITY.indexOf(b);
+    return (ia === -1 ? PRIORITY.length : ia) - (ib === -1 ? PRIORITY.length : ib);
+  };
+  const orderedKeysRaw =
     cmsSections && cmsSections.length > 0
       ? cmsSections.filter((s) => s.is_enabled).map((s) => s.section_key)
       : [
@@ -120,6 +121,7 @@ function Index() {
           "testimonials",
           "newsletter",
         ];
+  const orderedKeys = [...orderedKeysRaw].sort(byPriority);
 
   return (
     <StoreLayout>
@@ -174,22 +176,6 @@ function Index() {
               },
             ]}
           />
-
-          <section className="mx-auto max-w-[1600px] px-4">
-            <div className="mt-6 grid gap-3 border-y bg-card p-4 sm:grid-cols-3">
-              {perks.map(({ icon: Icon, title, desc }) => (
-                <div key={title} className="flex items-center gap-3 rounded-xl p-2">
-                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-primary-soft text-primary">
-                    <Icon className="h-5 w-5" />
-                  </span>
-                  <div>
-                    <p className="text-sm font-semibold">{title}</p>
-                    <p className="text-xs text-muted-foreground">{desc}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
         </>
       )}
 
@@ -484,7 +470,7 @@ function ProductSection({
   const { tr } = useI18n();
   if (!products.length) return null;
   return (
-    <section className="mx-auto max-w-7xl px-4 pt-16">
+    <section className="mx-auto max-w-7xl overflow-x-clip px-4 pt-16">
       <div className="mb-6 flex items-end justify-between gap-4">
         <div>
           <h2 className="text-lg font-semibold">{title}</h2>

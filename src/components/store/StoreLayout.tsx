@@ -270,7 +270,7 @@ export function StoreLayout({ children }: { children: ReactNode }) {
               </nav>
             </SheetContent>
           </Sheet>
-          <nav className="hidden items-center text-base font-medium tracking-[0.04em] md:flex">
+          <nav className="hidden items-center font-medium tracking-[0.04em] md:flex [&_a]:text-base">
             <Button asChild variant="ghost" size="sm">
               <Link
                 to="/"
