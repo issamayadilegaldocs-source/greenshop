@@ -1561,7 +1561,8 @@ const trackedOrderSchema = z.object({
       status: z.string(),
       notes: z.string().nullable(),
       updated_at: z.string(),
-      tracking_url: z.string().nullable(),
+      tracking_url: z.string().nullable().optional(),
+      tracking_url_template: z.string().nullable().optional(),
     })
     .nullable()
     .optional(),
@@ -1580,48 +1581,22 @@ export const trackStoreOrder = createServerFn({ method: "POST" })
     if (result == null) return null;
     const parsed = trackedOrderSchema.parse(result);
 
-    // Enrich with live Tunisian carrier tracking details once reference + phone matched
-    const serviceKey = process.env["SUPABASE_SERVICE_ROLE_KEY"];
-    if (serviceKey) {
-      try {
-        const admin = createClient<Database>(supabaseUrl(), serviceKey, {
-          auth: { storage: undefined, persistSession: false, autoRefreshToken: false },
-        });
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const { data: ship } = await (admin as any)
-          .from("delivery_shipments")
-          .select(
-            "tracking_number, status, notes, updated_at, delivery_providers(name, code, config)",
-          )
-          .eq("order_id", parsed.id)
-          .order("created_at", { ascending: false })
-          .limit(1)
-          .maybeSingle();
-
-        if (ship) {
-          const prov = Array.isArray(ship.delivery_providers)
-            ? ship.delivery_providers[0]
-            : ship.delivery_providers;
-          const carrierCode = String(prov?.code ?? "");
-          const tpl = (prov?.config as { tracking_url_template?: string } | null)
-            ?.tracking_url_template;
-          parsed.shipment = {
-            carrier_name: String(prov?.name ?? "Transporteur Tunisie"),
-            carrier_code: carrierCode,
-            tracking_number: ship.tracking_number ? String(ship.tracking_number) : null,
-            status: String(ship.status ?? "created"),
-            notes: ship.notes ? String(ship.notes) : null,
-            updated_at: String(ship.updated_at ?? parsed.created_at),
-            tracking_url: buildCarrierTrackingUrl({
-              providerCode: carrierCode,
-              trackingNumber: ship.tracking_number,
-              template: tpl,
-            }),
-          };
-        }
-      } catch {
-        // Non-blocking: return core order tracking even if shipment lookup fails.
-      }
+    if (parsed.shipment) {
+      parsed.shipment = {
+        carrier_name: parsed.shipment.carrier_name,
+        carrier_code: parsed.shipment.carrier_code,
+        tracking_number: parsed.shipment.tracking_number,
+        status: parsed.shipment.status,
+        notes: parsed.shipment.notes,
+        updated_at: parsed.shipment.updated_at,
+        tracking_url:
+          parsed.shipment.tracking_url ??
+          buildCarrierTrackingUrl({
+            providerCode: parsed.shipment.carrier_code,
+            trackingNumber: parsed.shipment.tracking_number,
+            template: parsed.shipment.tracking_url_template ?? null,
+          }),
+      };
     }
 
     return parsed;
