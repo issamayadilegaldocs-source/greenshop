@@ -125,7 +125,7 @@ function SearchBox({ className }: { className?: string }) {
           }}
           placeholder={t("nav.search")}
           aria-label={t("nav.search")}
-          className="h-9 rounded-full bg-muted/60 ps-9"
+          className="h-10 rounded-full border-foreground/80 bg-background ps-9"
         />
         {open && debounced.length >= 2 && list.length > 0 && (
           <div className="absolute inset-x-0 top-full z-50 mt-1.5 overflow-hidden rounded-2xl border bg-card shadow-xl">
@@ -312,7 +312,7 @@ export function StoreLayout({ children }: { children: ReactNode }) {
             </SheetContent>
           </Sheet>
           <Logo />
-          <nav className="ms-4 hidden items-center gap-1 md:flex">
+          <nav className="ms-4 hidden items-center gap-1 text-[13px] font-semibold uppercase tracking-wide md:flex">
             <Button asChild variant="ghost" size="sm">
               <Link
                 to="/"
@@ -347,7 +347,7 @@ export function StoreLayout({ children }: { children: ReactNode }) {
         </div>
       </header>
       <main className="flex-1">{children}</main>
-      <footer className="mt-16 border-t bg-muted/50">
+      <footer className="mt-16 bg-ink text-ink-foreground [&_.text-muted-foreground]:text-ink-foreground/70 [&_.text-foreground]:text-ink-foreground [&_a:hover]:text-ink-foreground [&_.border-t]:border-ink-foreground/15">
         <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 sm:grid-cols-2 lg:grid-cols-4">
           <div className="space-y-3">
             <Logo />

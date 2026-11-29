@@ -33,9 +33,9 @@ export function ProductCard({ product }: { product: ProductCardData }) {
     <Link
       to="/product/$slug"
       params={{ slug: product.slug }}
-      className="group flex flex-col overflow-hidden rounded-2xl border bg-card shadow-card transition hover:-translate-y-0.5 hover:border-primary/30"
+      className="group flex flex-col gap-2 bg-card transition"
     >
-      <div className="relative aspect-square overflow-hidden bg-primary-soft">
+      <div className="relative aspect-[3/4] overflow-hidden rounded-lg bg-muted">
         {product.image ? (
           <img
             src={product.image}
@@ -79,7 +79,7 @@ export function ProductCard({ product }: { product: ProductCardData }) {
           <Heart className={cn("h-4 w-4", saved && "fill-current")} />
         </button>
       </div>
-      <div className="flex flex-1 flex-col gap-1.5 p-3">
+      <div className="flex flex-1 flex-col gap-1">
         {product.brand && (
           <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
             {product.brand}
@@ -102,7 +102,7 @@ export function ProductCard({ product }: { product: ProductCardData }) {
 
 export function ProductGrid({ products }: { products: ProductCardData[] }) {
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
+    <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-5 lg:grid-cols-4">
       {products.map((p) => (
         <ProductCard key={p.id} product={p} />
       ))}

@@ -135,7 +135,7 @@ function Index() {
       <FlashSaleBanner />
       {isSectionOn("hero_banner") && (
         <>
-          <section className="relative isolate overflow-hidden border-b bg-ink">
+          <section className="relative isolate mx-auto mt-6 max-w-7xl overflow-hidden rounded-xl bg-ink">
             <img
               src={heroImage}
               alt=""
@@ -146,7 +146,7 @@ function Index() {
               className="absolute inset-0 h-full w-full object-cover object-right opacity-90 rtl:-scale-x-100"
             />
             <div aria-hidden className="bg-hero-overlay absolute inset-0 rtl:-scale-x-100" />
-            <div className="relative mx-auto max-w-7xl px-4 py-20 md:py-28">
+            <div className="relative px-6 py-16 md:px-16 md:py-24">
               <div className="max-w-xl">
                 <span className="label-stamp inline-flex items-center gap-2 rounded-full border border-brass/50 bg-ink/60 px-3 py-1 text-xs text-brass">
                   <ShoppingBag className="h-3.5 w-3.5" />{" "}
@@ -170,7 +170,7 @@ function Index() {
                   <Button
                     asChild
                     size="lg"
-                    className="bg-highlight text-highlight-foreground hover:bg-highlight/90"
+                    className="rounded-full bg-white text-ink hover:bg-white/90"
                   >
                     <Link to="/shop">{tr("Voir la boutique", "تصفح المتجر")}</Link>
                   </Button>
@@ -178,7 +178,7 @@ function Index() {
                     asChild
                     size="lg"
                     variant="outline"
-                    className="border-ink-foreground/50 bg-ink/30 text-ink-foreground hover:bg-ink/60"
+                    className="rounded-full border-ink-foreground/50 bg-ink/30 text-ink-foreground hover:bg-ink/60"
                   >
                     <Link to="/categories">{t("home.hero.cta")}</Link>
                   </Button>
