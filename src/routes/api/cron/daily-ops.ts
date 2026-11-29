@@ -58,7 +58,10 @@ async function handleDailyOps({ request }: { request: Request }) {
       .eq("status", "abandoned")
       .lt("updated_at", cutoff24hIso)
       .limit(20),
-    admin.from("inventory").select("variant_id", { count: "exact", head: true }).lte("available", 5),
+    admin
+      .from("inventory")
+      .select("variant_id", { count: "exact", head: true })
+      .lte("available", 5),
   ]);
 
   const deactivatedFlashSales = expiredSalesRes.data?.length ?? 0;

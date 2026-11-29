@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Megaphone, Package, ShieldAlert } from "lucide-react";
+import { Loader2, Megaphone, Package, ShieldAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState, ErrorState } from "@/components/admin/AdminShell";
@@ -33,11 +33,13 @@ export const Route = createFileRoute("/_authenticated/admin/products/$productId"
 function ProductEditPage() {
   const { productId } = Route.useParams();
   const { tr } = useI18n();
-  const { isAdmin, loading } = useAuth();
+  const { isAdmin, can, loading } = useAuth();
+  const canManage = isAdmin || can("products.manage");
   const isNew = productId === "new";
 
   const categories = useQuery({
     queryKey: ["admin", "categories"],
+    enabled: !loading && canManage,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("categories")
@@ -50,11 +52,18 @@ function ProductEditPage() {
   });
   const product = useQuery({
     queryKey: ["admin", "product", productId],
-    enabled: !isNew,
+    enabled: !loading && canManage && !isNew,
     queryFn: () => fetchProductForEdit(productId),
   });
 
-  if (!loading && !isAdmin) {
+  if (loading) {
+    return (
+      <div className="flex min-h-[40vh] items-center justify-center">
+        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+  if (!canManage) {
     return (
       <EmptyState
         icon={ShieldAlert}

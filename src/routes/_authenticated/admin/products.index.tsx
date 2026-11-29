@@ -499,17 +499,19 @@ function ProductsPage() {
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex justify-end gap-1">
-                          <Button
-                            asChild
-                            size="icon"
-                            variant="ghost"
-                            className="h-8 w-8"
-                            aria-label={tr("Modifier", "تعديل")}
-                          >
-                            <Link to="/admin/products/$productId" params={{ productId: p.id }}>
-                              <Pencil />
-                            </Link>
-                          </Button>
+                          {canManage && (
+                            <Button
+                              asChild
+                              size="icon"
+                              variant="ghost"
+                              className="h-8 w-8"
+                              aria-label={tr("Modifier", "تعديل")}
+                            >
+                              <Link to="/admin/products/$productId" params={{ productId: p.id }}>
+                                <Pencil />
+                              </Link>
+                            </Button>
+                          )}
                           {canManage && (
                             <Button
                               size="icon"

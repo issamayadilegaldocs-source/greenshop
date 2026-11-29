@@ -23,6 +23,7 @@ import {
   Package,
   RotateCcw,
   Settings,
+  ShieldAlert,
   Ship,
   ShoppingBag,
   Sparkles,
@@ -41,6 +42,7 @@ import { Logo } from "@/components/store/Logo";
 import { LanguageToggle } from "@/components/store/LanguageToggle";
 import { useSignOut } from "@/components/store/AccountMenu";
 import { useAuth } from "@/hooks/use-auth";
+import { canAccessAdminPath } from "@/lib/admin-rbac";
 import { purgeStorefrontCache } from "@/lib/cache/cache.functions";
 import { dbErrorMessage } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
@@ -199,10 +201,16 @@ const NAV: { group: [string, string]; items: NavItem[] }[] = [
 
 function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
   const { tr } = useI18n();
+  const auth = useAuth();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const visibleSections = NAV.map((section) => ({
+    ...section,
+    items: section.items.filter((item) => !item.to || canAccessAdminPath(item.to, auth)),
+  })).filter((section) => section.items.length > 0);
+
   return (
     <nav className="flex flex-1 flex-col gap-6 overflow-y-auto px-3 py-4">
-      {NAV.map((section) => (
+      {visibleSections.map((section) => (
         <div key={section.group[0]}>
           <p className="px-3 pb-2 text-[11px] font-semibold uppercase tracking-wider text-sidebar-foreground/50">
             {tr(section.group[0], section.group[1])}
@@ -284,6 +292,9 @@ function SidebarFooter() {
 
 export function AdminShell({ children }: { children: ReactNode }) {
   const { tr, locale } = useI18n();
+  const auth = useAuth();
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const canViewRoute = canAccessAdminPath(pathname, auth);
   const qc = useQueryClient();
   const purgeMut = useMutation({
     mutationFn: () => purgeStorefrontCache({ data: {} }),
@@ -357,7 +368,31 @@ export function AdminShell({ children }: { children: ReactNode }) {
             </Button>
           </div>
         </header>
-        <main className="mx-auto max-w-7xl overflow-x-clip p-4 md:p-6">{children}</main>
+        <main className="mx-auto max-w-7xl overflow-x-clip p-4 md:p-6">
+          {auth.loading ? (
+            <div className="flex min-h-[40vh] items-center justify-center">
+              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+            </div>
+          ) : !canViewRoute ? (
+            <EmptyState
+              icon={ShieldAlert}
+              title={tr("Accès restreint", "وصول مقيد")}
+              description={tr(
+                "Votre rôle ne dispose pas des permissions nécessaires pour accéder à cette section.",
+                "دورك لا يملك الصلاحيات اللازمة للوصول إلى هذا القسم.",
+              )}
+              action={
+                <Button asChild variant="outline">
+                  <Link to="/admin/dashboard">
+                    {tr("Retour au tableau de bord", "العودة إلى لوحة القيادة")}
+                  </Link>
+                </Button>
+              }
+            />
+          ) : (
+            children
+          )}
+        </main>
       </div>
     </div>
   );
