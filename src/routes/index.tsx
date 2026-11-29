@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { StoreLayout } from "@/components/store/StoreLayout";
 import { FlashSaleBanner } from "@/components/store/FlashSaleBanner";
+import { HeroCarousel } from "@/components/store/HeroCarousel";
 import { CategoryTile } from "@/components/store/CategoryTile";
 import { JsonLd } from "@/components/store/JsonLd";
 import { buildOrganizationJsonLd, buildWebsiteSearchJsonLd, canonicalUrl } from "@/lib/growth/seo";
@@ -29,7 +30,7 @@ import {
   type PublicHomepageSection,
 } from "@/lib/catalog.functions";
 import { homeProductsQuery, type ProductCardData } from "@/lib/shop.functions";
-import { ProductGrid } from "@/components/store/ProductCard";
+import { ProductCard } from "@/components/store/ProductCard";
 import { useRecentlyViewed } from "@/lib/wishlist";
 import { pickLocale, useI18n } from "@/lib/i18n";
 import { dbErrorMessage } from "@/lib/format";
@@ -135,57 +136,44 @@ function Index() {
       <FlashSaleBanner />
       {isSectionOn("hero_banner") && (
         <>
-          <section className="relative isolate mx-auto mt-6 max-w-7xl overflow-hidden rounded-xl bg-ink">
-            <img
-              src={heroImage}
-              alt=""
-              width={1600}
-              height={1008}
-              fetchPriority="high"
-              decoding="async"
-              className="absolute inset-0 h-full w-full object-cover object-right opacity-90 rtl:-scale-x-100"
-            />
-            <div aria-hidden className="bg-hero-overlay absolute inset-0 rtl:-scale-x-100" />
-            <div className="relative px-6 py-16 md:px-16 md:py-24">
-              <div className="max-w-xl">
-                <span className="label-stamp inline-flex items-center gap-2 rounded-full border border-brass/50 bg-ink/60 px-3 py-1 text-xs text-brass">
-                  <ShoppingBag className="h-3.5 w-3.5" />{" "}
-                  {tr("La nouvelle collection", "تشكيلة الموسم")}
-                </span>
-                <h1 className="mt-5 text-4xl font-bold leading-[1.05] text-ink-foreground md:text-6xl">
-                  {sectionTitle(
-                    "hero_banner",
-                    t("home.hero.title"),
-                    "أساسيات الأناقة والمنزل لكل يوم",
-                  )}
-                </h1>
-                <p className="mt-5 max-w-md text-base text-ink-foreground/80 md:text-lg">
-                  {sectionSub(
-                    "hero_banner",
-                    t("home.hero.subtitle"),
-                    "أزياء، صوتيات، أجهزة منزلية وديكور بتوصيل إلى 24 ولاية",
-                  )}
-                </p>
-                <div className="mt-8 flex flex-wrap gap-3">
-                  <Button
-                    asChild
-                    size="lg"
-                    className="rounded-full bg-white text-ink hover:bg-white/90"
-                  >
-                    <Link to="/shop">{tr("Voir la boutique", "تصفح المتجر")}</Link>
-                  </Button>
-                  <Button
-                    asChild
-                    size="lg"
-                    variant="outline"
-                    className="rounded-full border-ink-foreground/50 bg-ink/30 text-ink-foreground hover:bg-ink/60"
-                  >
-                    <Link to="/categories">{t("home.hero.cta")}</Link>
-                  </Button>
-                </div>
-              </div>
-            </div>
-          </section>
+          <HeroCarousel
+            slides={[
+              {
+                eyebrow: tr("La nouvelle collection", "تشكيلة الموسم"),
+                title: sectionTitle(
+                  "hero_banner",
+                  t("home.hero.title"),
+                  "أساسيات الأناقة والمنزل لكل يوم",
+                ),
+                subtitle: sectionSub(
+                  "hero_banner",
+                  t("home.hero.subtitle"),
+                  "أزياء، صوتيات، أجهزة منزلية وديكور بتوصيل إلى 24 ولاية",
+                ),
+                cta: tr("Découvrir la collection", "اكتشف التشكيلة"),
+                to: "/shop",
+                image: heroImage,
+              },
+              {
+                eyebrow: tr("Offres du moment", "عروض الموسم"),
+                title: tr("Les meilleures offres", "أفضل العروض"),
+                subtitle: tr("Profitez de nos remises du moment", "استفد من تخفيضاتنا الحالية"),
+                cta: tr("Voir les offres", "عرض العروض"),
+                to: "/shop",
+                search: { sort: "price_asc" },
+                image: heroImage,
+              },
+              {
+                eyebrow: tr("Nouveautés", "وصل حديثاً"),
+                title: tr("Derniers arrivages", "أحدث المنتجات"),
+                subtitle: tr("Prêts à expédier partout en Tunisie", "جاهزة للشحن في كامل تونس"),
+                cta: tr("Voir les nouveautés", "عرض الجديد"),
+                to: "/shop",
+                search: { sort: "new" },
+                image: heroImage,
+              },
+            ]}
+          />
 
           <section className="mx-auto max-w-7xl px-4">
             <div className="relative -mt-8 grid gap-3 rounded-2xl border bg-card p-4 shadow-card sm:grid-cols-3">
@@ -510,7 +498,13 @@ function ProductSection({
           {tr("Tout voir", "عرض الكل")} →
         </Link>
       </div>
-      <ProductGrid products={products.slice(0, 8)} />
+      <div className="-mx-4 flex snap-x gap-4 overflow-x-auto px-4 pb-2 [scrollbar-width:thin]">
+        {products.slice(0, 12).map((p) => (
+          <div key={p.id} className="w-[44%] shrink-0 snap-start sm:w-[30%] lg:w-[23%]">
+            <ProductCard product={p} />
+          </div>
+        ))}
+      </div>
     </section>
   );
 }
