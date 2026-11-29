@@ -1,3 +1,4 @@
+import { enforceRateLimit } from "./rate-limit.server";
 import { createServerFn, createServerOnlyFn } from "@tanstack/react-start";
 import { queryOptions } from "@tanstack/react-query";
 import { createClient } from "@supabase/supabase-js";
@@ -494,6 +495,7 @@ export const subscribeNewsletter = createServerFn({ method: "POST" })
   )
   .handler(async ({ data }): Promise<{ ok: true }> => {
     const sb = publicClient();
+    await enforceRateLimit(sb, "form", 5, 600);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { error } = await (sb as any).rpc("subscribe_newsletter", {
       _email: data.email,
@@ -524,7 +526,9 @@ const contactInquiryResultSchema = z.object({
 export const submitContactInquiry = createServerFn({ method: "POST" })
   .inputValidator((input: ContactInquiryInput) => contactInquirySchema.parse(input))
   .handler(async ({ data }): Promise<{ ok: true; reference: string; persisted: boolean }> => {
-    const { data: result, error } = await publicClient().rpc("submit_contact_inquiry", {
+    const contactClient = publicClient();
+    await enforceRateLimit(contactClient, "form", 5, 600);
+    const { data: result, error } = await contactClient.rpc("submit_contact_inquiry", {
       _full_name: data.fullName,
       _phone: data.phone,
       ...(data.email ? { _email: data.email } : {}),

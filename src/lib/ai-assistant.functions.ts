@@ -1,3 +1,4 @@
+import { enforceRateLimit } from "./rate-limit.server";
 import { createServerFn, createServerOnlyFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { createClient } from "@supabase/supabase-js";
@@ -60,6 +61,7 @@ export const sendAssistantMessage = createServerFn({ method: "POST" })
   .inputValidator((input: AssistantRequestRaw) => assistantRequestSchema.parse(input))
   .handler(async ({ data }): Promise<AssistantReplyResponse> => {
     const { sb, hasValidJwt } = optionalAuthClient();
+    await enforceRateLimit(sb, "ai", 30, 600);
 
     const [settingsRes, categoriesRes, productsRes] = await Promise.all([
       sb

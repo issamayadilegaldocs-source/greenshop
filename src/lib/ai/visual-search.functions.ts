@@ -1,3 +1,4 @@
+import { enforceRateLimit } from "../rate-limit.server";
 import { createServerFn } from "@tanstack/react-start";
 import { createClient } from "@supabase/supabase-js";
 import { createOpenAI } from "@ai-sdk/openai";
@@ -40,6 +41,7 @@ export const visualSearchProducts = createServerFn({ method: "POST" })
   .inputValidator((input: z.input<typeof visualSearchInput>) => visualSearchInput.parse(input))
   .handler(async ({ data }): Promise<VisualSearchResult> => {
     const sb = createPublicClient();
+    await enforceRateLimit(sb, "ai", 10, 600);
     let keywords: string[] = [];
     let mode: VisualSearchResult["mode"] = "catalog_matcher";
 

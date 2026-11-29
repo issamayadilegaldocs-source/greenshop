@@ -579,3 +579,23 @@ describe("cron daily-ops queries match the schema", () => {
     await db.query(`select variant_id from inventory where available <= 5`);
   });
 });
+
+describe("rate_limit_hit", () => {
+  it("allows up to max hits per window, then refuses; bad keys refused; table not readable", async () => {
+    const hit = async (k: string) =>
+      (await db.query<{ ok: boolean }>(`select public.rate_limit_hit($1, 3, 600) as ok`, [k]))
+        .rows[0]!.ok;
+    const results = [
+      await hit("ai:1.2.3.4"),
+      await hit("ai:1.2.3.4"),
+      await hit("ai:1.2.3.4"),
+      await hit("ai:1.2.3.4"),
+    ];
+    expect(results).toEqual([true, true, true, false]);
+    expect(await hit("ai:5.6.7.8")).toBe(true); // other caller unaffected
+    expect(await hit("evil:x")).toBe(false);
+    await expect(as("anon", () => db.query(`select * from rate_limits`))).rejects.toThrow(
+      /permission denied/i,
+    );
+  });
+});
