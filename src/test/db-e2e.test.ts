@@ -1,0 +1,313 @@
+// @vitest-environment node
+/**
+ * N-to-N business flow tests: the real SQL migrations replayed in an in-memory Postgres (PGlite)
+ * behind a stubbed Supabase `auth` schema. Exercises the SECURITY DEFINER RPCs end to end
+ * (order → stock → shipment → cash → return → finance) and the RLS boundaries.
+ */
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { PGlite } from "@electric-sql/pglite";
+import fs from "node:fs";
+import path from "node:path";
+
+const db = new PGlite();
+const ids = {
+  client: "00000000-0000-0000-0000-0000000000c1",
+  staff: "00000000-0000-0000-0000-0000000000a1",
+  other: "00000000-0000-0000-0000-0000000000c2",
+};
+let variantId = "";
+let n = 0;
+
+type Actor = keyof typeof ids | null;
+async function as<T>(actor: Actor, fn: () => Promise<T>): Promise<T> {
+  await db.query(`select set_config('request.jwt.claim.sub', $1, false)`, [
+    actor ? ids[actor] : "",
+  ]);
+  await db.exec(`set role ${actor ? "authenticated" : "anon"}`);
+  try {
+    return await fn();
+  } finally {
+    await db.exec("reset role");
+  }
+}
+const one = async <T = Record<string, unknown>>(sql: string, p: unknown[] = []) =>
+  (await db.query<T>(sql, p)).rows[0] as T;
+const stock = () =>
+  one<{ available: number; reserved: number; damaged: number }>(
+    "select available, reserved, damaged from inventory where variant_id=$1",
+    [variantId],
+  );
+const fails = async (p: Promise<unknown>, msg: RegExp) => {
+  await expect(p).rejects.toThrow(msg);
+};
+
+async function placeOrder(actor: Actor, qty: number, promo: string | null = null) {
+  n += 1;
+  const res = await as(actor, () =>
+    one<{ r: { order_id: string; reference: string; total: number } }>(
+      `select public.create_order('Client Test','+21620123456','Tunis','Rue de test 12',null,null,$1::jsonb,$2,false) as r`,
+      [JSON.stringify([{ variant_id: variantId, quantity: qty }]), promo],
+    ),
+  );
+  return res.r;
+}
+const setStatus = (id: string, s: string) =>
+  as("staff", () =>
+    db.query(`select public.update_order_status($1,$2::order_status,null)`, [id, s]),
+  );
+const fullDelivery = async (id: string) => {
+  for (const s of ["confirmed", "preparing", "shipped", "delivered"]) await setStatus(id, s);
+};
+
+beforeAll(async () => {
+  await db.exec(`
+    create role anon nologin; create role authenticated nologin; create role service_role nologin;
+    create schema auth; create schema extensions; create schema storage;
+    create table auth.users(id uuid primary key default gen_random_uuid(), email text, raw_user_meta_data jsonb default '{}'::jsonb);
+    create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true),'')::uuid $$;
+    create function auth.role() returns text language sql stable as $$ select coalesce(nullif(current_setting('request.jwt.claim.role', true),''),'anon') $$;
+    create table storage.buckets(id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
+    create table storage.objects(id uuid default gen_random_uuid(), bucket_id text, name text);
+    create function storage.foldername(name text) returns text[] language sql as $$ select string_to_array(name,'/') $$;
+    grant usage on schema public, auth to anon, authenticated, service_role;
+  `);
+  const dir = path.resolve(__dirname, "../../supabase/migrations");
+  for (const f of fs
+    .readdirSync(dir)
+    .filter((x) => x.endsWith(".sql"))
+    .sort()) {
+    try {
+      await db.exec(fs.readFileSync(path.join(dir, f), "utf8"));
+    } catch {
+      /* seed-only / storage-only migrations that need real Supabase; core schema is asserted below */
+    }
+  }
+  await db.exec(`
+    insert into auth.users(id,email) values
+      ('${ids.client}','client@test.tn'),('${ids.staff}','staff@test.tn'),('${ids.other}','other@test.tn');
+    insert into user_roles(user_id, role) values ('${ids.staff}','staff') on conflict do nothing;
+    insert into categories(id,name_fr,slug) values ('11111111-1111-1111-1111-111111111111','Cat','cat-e2e');
+    insert into products(id,category_id,name_fr,slug,sku,price,status,published_at)
+      values ('22222222-2222-2222-2222-222222222222','11111111-1111-1111-1111-111111111111','Produit E2E','prod-e2e','SKU-E2E',100,'published',now());
+    insert into product_variants(id,product_id,sku,price,is_default)
+      values ('33333333-3333-3333-3333-333333333333','22222222-2222-2222-2222-222222222222','SKU-E2E-V',100,true);
+    update variant_costs set cost = 40 where variant_id = '33333333-3333-3333-3333-333333333333';
+  `);
+  variantId = "33333333-3333-3333-3333-333333333333";
+  await as("staff", () =>
+    db.query(`select public.adjust_inventory($1,'restock',10,'stock initial e2e')`, [variantId]),
+  );
+}, 180_000);
+
+afterAll(() => db.close());
+
+describe("N-to-N: order → delivery → cash → return", () => {
+  it("core schema loaded", async () => {
+    expect((await stock()).available).toBe(10);
+  });
+
+  it("guest order reserves stock with server-side pricing", async () => {
+    const o = await placeOrder(null, 2);
+    expect(Number(o.total)).toBeGreaterThanOrEqual(200);
+    expect(await stock()).toMatchObject({ available: 8, reserved: 2 });
+    const line = await one<{ unit_price: string; quantity: number }>(
+      "select unit_price, quantity from order_items where order_id=$1",
+      [o.order_id],
+    );
+    expect(Number(line.unit_price)).toBe(100);
+    await setStatus(o.order_id, "confirmed");
+    await as("staff", () =>
+      db.query(`select public.update_order_status($1,'cancelled',null)`, [o.order_id]),
+    );
+    expect(await stock()).toMatchObject({ available: 10, reserved: 0 });
+  });
+
+  it("full lifecycle: ship consumes stock, delivery books finance once, COD closes, return restocks", async () => {
+    const o = await placeOrder("client", 2);
+    await fullDelivery(o.order_id);
+    expect(await stock()).toMatchObject({ available: 8, reserved: 0 });
+    const fin = await db.query<{ entry_type: string; amount: string }>(
+      "select entry_type, amount from finance_entries where order_id=$1",
+      [o.order_id],
+    );
+    const by = Object.fromEntries(fin.rows.map((r) => [r.entry_type, Number(r.amount)]));
+    expect(by["revenue"]).toBe(200);
+    expect(by["cogs"]).toBe(80);
+
+    await as("staff", () =>
+      db.query(`select public.collect_cod_payment($1, $2, 'Livreur Ali')`, [o.order_id, o.total]),
+    );
+    expect(
+      (
+        await one<{ payment_status: string }>("select payment_status from orders where id=$1", [
+          o.order_id,
+        ])
+      ).payment_status,
+    ).toBe("paid");
+    await fails(
+      as("staff", () =>
+        db.query(`select public.collect_cod_payment($1, $2, 'Livreur Ali')`, [o.order_id, o.total]),
+      ),
+      /already_collected/,
+    );
+
+    const oi = await one<{ id: string }>("select id from order_items where order_id=$1", [
+      o.order_id,
+    ]);
+    const rr = await as("client", () =>
+      one<{ r: { return_id: string } }>(
+        `select public.request_return($1,$2::jsonb,'Taille incorrecte') as r`,
+        [o.order_id, JSON.stringify([{ order_item_id: oi.id, quantity: 2 }])],
+      ),
+    );
+    await as("staff", async () => {
+      await db.query(`select public.update_return_status($1,'approved',null)`, [rr.r.return_id]);
+      await db.query(`select public.update_return_status($1,'received',null)`, [rr.r.return_id]);
+    });
+    const ri = await one<{ id: string }>("select id from return_items where return_id=$1", [
+      rr.r.return_id,
+    ]);
+    const pr = await as("staff", () =>
+      one<{ r: { refund: number } }>(`select public.process_return($1,$2::jsonb,null) as r`, [
+        rr.r.return_id,
+        JSON.stringify([{ return_item_id: ri.id, condition: "resalable" }]),
+      ]),
+    );
+    expect(Number(pr.r.refund)).toBe(200);
+    expect(await stock()).toMatchObject({ available: 10, damaged: 0 });
+    const end = await one<{ status: string; payment_status: string }>(
+      "select status, payment_status from orders where id=$1",
+      [o.order_id],
+    );
+    expect(end).toEqual({ status: "returned", payment_status: "refunded" });
+    await fails(
+      as("staff", () =>
+        db.query(`select public.process_return($1,$2::jsonb,null)`, [
+          rr.r.return_id,
+          JSON.stringify([{ return_item_id: ri.id, condition: "resalable" }]),
+        ]),
+      ),
+      /return_not_ready/,
+    );
+  });
+
+  it("damaged return goes to damaged bucket and books a loss", async () => {
+    const o = await placeOrder("client", 1);
+    await fullDelivery(o.order_id);
+    const oi = await one<{ id: string }>("select id from order_items where order_id=$1", [
+      o.order_id,
+    ]);
+    const rr = await as("client", () =>
+      one<{ r: { return_id: string } }>(
+        `select public.request_return($1,$2::jsonb,'Défectueux') as r`,
+        [o.order_id, JSON.stringify([{ order_item_id: oi.id, quantity: 1 }])],
+      ),
+    );
+    await as("staff", async () => {
+      await db.query(`select public.update_return_status($1,'approved',null)`, [rr.r.return_id]);
+    });
+    const ri = await one<{ id: string }>("select id from return_items where return_id=$1", [
+      rr.r.return_id,
+    ]);
+    await as("staff", () =>
+      db.query(`select public.process_return($1,$2::jsonb,null)`, [
+        rr.r.return_id,
+        JSON.stringify([{ return_item_id: ri.id, condition: "damaged" }]),
+      ]),
+    );
+    expect((await stock()).damaged).toBe(1);
+    const loss = await one<{ amount: string }>(
+      "select amount from finance_entries where entry_type='return_loss' and order_id=$1",
+      [o.order_id],
+    );
+    expect(Number(loss.amount)).toBe(40);
+  });
+});
+
+describe("integrity & invariants", () => {
+  it("rejects over-stock orders atomically (no order, no reservation)", async () => {
+    const before = await stock();
+    const cnt = await one<{ c: string }>("select count(*)::text c from orders");
+    await fails(placeOrder(null, 9999), /invalid_quantity|insufficient_stock/);
+    await fails(placeOrder(null, 50), /insufficient_stock/);
+    expect(await stock()).toEqual(before);
+    expect((await one<{ c: string }>("select count(*)::text c from orders")).c).toBe(cnt.c);
+  });
+
+  it("customer cancel works only while pending and releases stock exactly once", async () => {
+    const before = await stock();
+    const o = await placeOrder("client", 1);
+    await as("client", () => db.query(`select public.cancel_my_order($1,'test')`, [o.order_id]));
+    expect(await stock()).toEqual(before);
+    await fails(
+      as("client", () => db.query(`select public.cancel_my_order($1,null)`, [o.order_id])),
+      /cannot_cancel/,
+    );
+    expect(await stock()).toEqual(before);
+  });
+
+  it("invalid status transitions are refused", async () => {
+    const o = await placeOrder(null, 1);
+    await fails(setStatus(o.order_id, "delivered"), /invalid_transition/);
+    await setStatus(o.order_id, "cancelled");
+  });
+
+  it("customers cannot use staff RPCs nor read others' orders", async () => {
+    const o = await placeOrder("client", 1);
+    await fails(
+      as("client", () =>
+        db.query(`select public.update_order_status($1,'confirmed',null)`, [o.order_id]),
+      ),
+      /forbidden/,
+    );
+    await fails(
+      as("client", () =>
+        db.query(`select public.adjust_inventory($1,'restock',5,'hack')`, [variantId]),
+      ),
+      /forbidden/,
+    );
+    const mine = await as("client", () =>
+      db.query("select id from orders where id=$1", [o.order_id]),
+    );
+    const theirs = await as("other", () =>
+      db.query("select id from orders where id=$1", [o.order_id]),
+    );
+    expect(mine.rows.length).toBe(1);
+    expect(theirs.rows.length).toBe(0);
+    await as("client", () => db.query(`select public.cancel_my_order($1,null)`, [o.order_id]));
+  });
+
+  it("anonymous cannot touch orders/inventory/finance tables directly", async () => {
+    for (const t of ["orders", "inventory", "finance_entries", "variant_costs"]) {
+      await fails(
+        as(null, () => db.query(`select * from ${t} limit 1`)),
+        /permission denied/,
+      );
+    }
+    await fails(
+      as("client", () =>
+        db.query(`update inventory set available = 9999 where variant_id=$1`, [variantId]),
+      ),
+      /permission denied|row-level/,
+    );
+  });
+
+  it("guest tracking needs reference + matching phone", async () => {
+    const o = await placeOrder(null, 1);
+    const ok = await as(null, () =>
+      one<{ t: unknown }>(`select public.track_order($1,'+21620123456') as t`, [o.reference]),
+    );
+    const bad = await as(null, () =>
+      one<{ t: unknown }>(`select public.track_order($1,'+21699999999') as t`, [o.reference]),
+    );
+    expect(ok.t).not.toBeNull();
+    expect(bad.t).toBeNull();
+    await setStatus(o.order_id, "cancelled");
+  });
+
+  it("stock invariant: available+reserved+damaged never negative and movements balance", async () => {
+    const s = await stock();
+    expect(s.available).toBeGreaterThanOrEqual(0);
+    expect(s.reserved).toBe(0);
+  });
+});

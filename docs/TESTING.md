@@ -31,3 +31,11 @@ All **7 test files / 19 unit tests** passing:
 | **Lot 5** | `/admin/ai-center`: SQL Business Analyst (`830,900 DT`), 53 SKUs Forecasting, Pricing Assistant, Human Approval Queue (`resolve_ai_approval`), AI Usage Logs | 0 | 0 | **PASS** |
 | **Lot 6** | `/admin/automations` (4 visual workflows + live test run + execution logs), `/admin/finances` (P&L, OPEX create/delete, Tunisian Tax), `/admin/analytics` (Recharts BI + CSV/PDF) | 0 | 0 | **PASS** |
 | **Lot 7** | Arabic RTL storefront (`dir="rtl"`), Client RBAC isolation (`client@weshop.tn` blocked from `/admin/*` & sensitive ERP/Finance/AI tables) | Verified live | Verified live | **PASS** |
+
+## N-to-N business flow tests (`src/test/db-e2e.test.ts`)
+
+Replays every file of `supabase/migrations` in an in-memory Postgres (PGlite) behind a stubbed `auth` schema, then drives the real RPCs as guest / customer / staff:
+guest & customer orders, stock reservation/release, shipment, delivery finance entries, COD collection (once only), return request → approval → restock or damaged + loss, atomic rejection of over-stock orders, forbidden staff RPCs, RLS isolation, guest tracking (reference + phone).
+Seed/storage-only migrations that need real Supabase are skipped; the core schema is asserted by the tests themselves.
+
+`src/routes/api/webhooks.test.ts` covers the payment/carrier webhooks and the daily cron (secret checks, idempotent paid update, 503 without `CRON_SECRET`).
