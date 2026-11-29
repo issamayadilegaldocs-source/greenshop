@@ -1,6 +1,16 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
-import { Heart, Menu, MessageCircle, Search, ShoppingBag, Truck } from "lucide-react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { toast } from "sonner";
+import {
+  ChevronDown,
+  Heart,
+  Loader2,
+  Menu,
+  MessageCircle,
+  Phone,
+  Search,
+  ShoppingBag,
+} from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Input } from "@/components/ui/input";
 import { useCart } from "@/lib/cart";
@@ -10,10 +20,11 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/co
 import {
   publicCategoriesQuery,
   searchCatalogSuggestions,
+  subscribeNewsletter,
   storeSettingsQuery,
   type PublicCategory,
 } from "@/lib/catalog.functions";
-import { formatTND } from "@/lib/format";
+import { dbErrorMessage, formatTND } from "@/lib/format";
 import { buildWhatsappDirectUrl } from "@/lib/commerce/conversion";
 import { pickLocale, useI18n } from "@/lib/i18n";
 import { Logo } from "./Logo";
@@ -26,6 +37,101 @@ import { GoogleTrackingBridge } from "./GoogleTrackingBridge";
 const LazyShoppingAssistant = lazy(() =>
   import("./ShoppingAssistant").then((m) => ({ default: m.ShoppingAssistant })),
 );
+
+/** Root category with its sub-categories in a hover / keyboard-focus panel (no click needed on desktop). */
+function CategoryNavItem({
+  category,
+  children,
+}: {
+  category: PublicCategory;
+  children: PublicCategory[];
+}) {
+  const { tr, locale } = useI18n();
+  const name = pickLocale(category, "name", locale);
+  return (
+    <div className="group relative">
+      <Link
+        to="/shop"
+        search={{ c: category.slug }}
+        className="inline-flex h-10 items-center gap-1 whitespace-nowrap px-3 text-base font-medium hover:bg-accent"
+      >
+        {name}
+        {children.length > 0 && (
+          <ChevronDown className="h-3.5 w-3.5 opacity-60 transition group-hover:rotate-180 group-focus-within:rotate-180" />
+        )}
+      </Link>
+      {children.length > 0 && (
+        <div className="invisible absolute start-0 top-full z-50 min-w-60 border bg-popover p-2 opacity-0 shadow-xl transition group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100">
+          <Link
+            to="/shop"
+            search={{ c: category.slug }}
+            className="block px-3 py-2 text-sm font-semibold hover:bg-accent"
+          >
+            {tr("Voir tout", "عرض الكل")} — {name}
+          </Link>
+          <ul className="max-h-[60vh] overflow-y-auto">
+            {children.map((c) => (
+              <li key={c.id}>
+                <Link
+                  to="/shop"
+                  search={{ c: c.slug }}
+                  className="block px-3 py-1.5 text-sm tracking-normal text-muted-foreground hover:bg-accent hover:text-foreground"
+                >
+                  {pickLocale(c, "name", locale)}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function FooterNewsletter() {
+  const { tr, locale } = useI18n();
+  const [email, setEmail] = useState("");
+  const sub = useMutation({
+    mutationFn: () => subscribeNewsletter({ data: { email, locale } }),
+    onSuccess: () => {
+      setEmail("");
+      toast.success(tr("Inscription confirmée !", "تم الاشتراك بنجاح!"));
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
+  });
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (email.trim()) sub.mutate();
+      }}
+      className="space-y-2"
+    >
+      <label htmlFor="footer-newsletter" className="text-sm font-semibold">
+        {tr("Inscrivez-vous à notre newsletter", "اشترك في نشرتنا البريدية")}
+      </label>
+      <div className="flex gap-2">
+        <Input
+          id="footer-newsletter"
+          type="email"
+          required
+          dir="ltr"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          placeholder="votre@email.tn"
+          className="h-10 border-ink-foreground/30 bg-transparent text-ink-foreground placeholder:text-ink-foreground/50"
+        />
+        <Button
+          type="submit"
+          disabled={sub.isPending}
+          className="h-10 bg-white text-ink hover:bg-white/90"
+        >
+          {sub.isPending ? <Loader2 className="animate-spin" /> : tr("OK", "موافق")}
+        </Button>
+      </div>
+    </form>
+  );
+}
 
 function SearchBox({ className }: { className?: string }) {
   const { t, tr, locale } = useI18n();
@@ -176,13 +282,24 @@ export function StoreLayout({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex min-h-screen flex-col bg-background">
-      {announcement && (
-        <div className="bg-ink text-ink-foreground">
-          <div className="mx-auto flex max-w-7xl items-center justify-center gap-2 px-4 py-2 text-xs font-medium">
-            <Truck className="h-3.5 w-3.5" /> {announcement}
-          </div>
+      <div className="bg-ink text-ink-foreground">
+        <div className="mx-auto grid max-w-[1600px] grid-cols-[1fr_auto] items-center gap-2 px-4 py-1 text-xs font-medium md:grid-cols-[1fr_auto_1fr]">
+          <span className="hidden items-center gap-1.5 md:flex">
+            {settings?.support_phone && (
+              <>
+                <Phone className="h-3.5 w-3.5" />
+                <span dir="ltr">
+                  {tr("Commandez au", "اطلب على")} {settings.support_phone}
+                </span>
+              </>
+            )}
+          </span>
+          <span className="truncate text-center">{announcement}</span>
+          <span className="flex justify-end">
+            <LanguageToggle className="h-7 text-ink-foreground hover:bg-white/10 hover:text-ink-foreground" />
+          </span>
         </div>
-      )}
+      </div>
       {categoriesQuery.isSuccess && categories.length === 0 && (
         <div className="border-b bg-amber-50 px-4 py-2.5 text-center text-xs font-medium text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
           ⚠️ <strong>Base de données non initialisée</strong> : Exécutez le script{" "}
@@ -193,7 +310,7 @@ export function StoreLayout({ children }: { children: ReactNode }) {
         </div>
       )}
       <header className="sticky top-0 z-40 border-b bg-background/90 backdrop-blur">
-        <div className="mx-auto flex h-[68px] max-w-7xl items-center gap-2 px-3 sm:gap-4 sm:px-4">
+        <div className="mx-auto flex h-[68px] max-w-[1600px] items-center gap-2 px-3 sm:gap-4 sm:px-4">
           <Sheet>
             <SheetTrigger asChild>
               <Button
@@ -258,14 +375,27 @@ export function StoreLayout({ children }: { children: ReactNode }) {
                 {categories
                   .filter((c) => !c.parent_id)
                   .map((c) => (
-                    <Link
-                      key={c.id}
-                      to="/shop"
-                      search={{ c: c.slug }}
-                      className="rounded-md px-4 py-1.5 text-sm text-muted-foreground hover:bg-accent"
-                    >
-                      {pickLocale(c, "name", locale)}
-                    </Link>
+                    <div key={c.id}>
+                      <Link
+                        to="/shop"
+                        search={{ c: c.slug }}
+                        className="block rounded-md px-4 py-1.5 text-sm font-semibold hover:bg-accent"
+                      >
+                        {pickLocale(c, "name", locale)}
+                      </Link>
+                      {categories
+                        .filter((x) => x.parent_id === c.id)
+                        .map((x) => (
+                          <Link
+                            key={x.id}
+                            to="/shop"
+                            search={{ c: x.slug }}
+                            className="block rounded-md py-1 ps-8 pe-2 text-sm text-muted-foreground hover:bg-accent"
+                          >
+                            {pickLocale(x, "name", locale)}
+                          </Link>
+                        ))}
+                    </div>
                   ))}
               </nav>
             </SheetContent>
@@ -289,11 +419,11 @@ export function StoreLayout({ children }: { children: ReactNode }) {
               .filter((c) => !c.parent_id)
               .slice(0, 6)
               .map((c) => (
-                <Button key={c.id} asChild variant="ghost" size="sm">
-                  <Link to="/shop" search={{ c: c.slug }}>
-                    {pickLocale(c, "name", locale)}
-                  </Link>
-                </Button>
+                <CategoryNavItem
+                  key={c.id}
+                  category={c}
+                  children={categories.filter((x) => x.parent_id === c.id)}
+                />
               ))}
             <Button asChild variant="ghost" size="sm">
               <Link to="/blog" activeProps={{ className: "text-primary" }}>
@@ -303,23 +433,23 @@ export function StoreLayout({ children }: { children: ReactNode }) {
           </nav>
           <Logo />
           <div className="ms-auto flex shrink-0 items-center gap-0.5 sm:gap-1.5">
-            <SearchBox className="me-3 hidden w-60 lg:block" />
-            <LanguageToggle />
+            <SearchBox className="me-3 hidden w-60 xl:block" />
             <WishlistButton />
             <CartButton />
             <AccountMenu />
           </div>
         </div>
-        <div className="border-t px-4 py-2 lg:hidden">
+        <div className="border-t px-4 py-2 xl:hidden">
           <SearchBox />
         </div>
       </header>
-      <main className="flex-1">{children}</main>
+      <main className="flex-1 overflow-x-clip">{children}</main>
       <footer className="mt-16 bg-ink text-ink-foreground [&_.text-muted-foreground]:text-ink-foreground/70 [&_.text-foreground]:text-ink-foreground [&_a:hover]:text-ink-foreground [&_.border-t]:border-ink-foreground/15">
         <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 sm:grid-cols-2 lg:grid-cols-4">
           <div className="space-y-3">
-            <Logo />
+            <Logo inverted />
             <p className="max-w-xs text-sm text-muted-foreground">{t("brand.tagline")}</p>
+            <FooterNewsletter />
             {settings?.support_phone && (
               <p dir="ltr" className="text-start text-sm font-medium text-foreground">
                 {settings.support_phone}

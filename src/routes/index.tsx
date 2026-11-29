@@ -108,6 +108,13 @@ function Index() {
     const ib = PRIORITY.indexOf(b);
     return (ia === -1 ? PRIORITY.length : ia) - (ib === -1 ? PRIORITY.length : ib);
   };
+  const brands = [
+    ...new Set(
+      [...home.featured, ...home.newest, ...home.best.items]
+        .map((p) => p.brand?.trim())
+        .filter((b): b is string => !!b),
+    ),
+  ].slice(0, 12);
   const orderedKeysRaw =
     cmsSections && cmsSections.length > 0
       ? cmsSections.filter((s) => s.is_enabled).map((s) => s.section_key)
@@ -247,6 +254,40 @@ function Index() {
                 products={promoProducts}
                 search={{ sort: "price_asc" }}
               />
+            );
+          }
+
+          if (key === "new_arrivals" && brands.length >= 2) {
+            return (
+              <div key={key}>
+                <ProductSection
+                  title={sectionTitle("new_arrivals", "Nouveautés", "وصل حديثاً")}
+                  subtitle={sectionSub(
+                    "new_arrivals",
+                    "Derniers arrivages prêts à expédier",
+                    "أحدث المنتجات الجاهزة للشحن",
+                  )}
+                  products={home.newest}
+                  search={{ sort: "new" }}
+                />
+                <section className="mx-auto max-w-7xl px-4 pt-16">
+                  <h2 className="mb-6 text-lg font-semibold">
+                    {tr("Les marques à la une", "العلامات المميزة")}
+                  </h2>
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
+                    {brands.map((b) => (
+                      <Link
+                        key={b}
+                        to="/shop"
+                        search={{ q: b }}
+                        className="grid aspect-[3/2] place-items-center border text-center text-sm font-bold uppercase tracking-wide transition hover:bg-foreground hover:text-background"
+                      >
+                        {b}
+                      </Link>
+                    ))}
+                  </div>
+                </section>
+              </div>
             );
           }
 
