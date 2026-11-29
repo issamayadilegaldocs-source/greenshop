@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
 import { bulkImportCsvProducts, parseProductsCsv } from "@/lib/ops/warehouse-pos-api";
+import { exportProductsToExcel, parseExcelProductsFile } from "@/lib/ops/excel-products";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -148,7 +149,7 @@ function ProductsPage() {
       let query = supabase
         .from("products")
         .select(
-          "id, name_fr, sku, slug, status, is_featured, price, promo_price, category_id, updated_at, product_images(url, position), product_variants(id, is_active, inventory(available, reserved, low_stock_threshold))",
+          "id, name_fr, name_ar, sku, slug, status, is_featured, price, promo_price, category_id, updated_at, product_images(url, position), product_variants(id, is_active, inventory(available, reserved, low_stock_threshold))",
           { count: "exact" },
         )
         .order("updated_at", { ascending: false })
@@ -207,6 +208,31 @@ function ProductsPage() {
     },
     onError: (e) => toast.error(dbErrorMessage(e)),
   });
+
+  async function exportExcel() {
+    const rows = list.data?.rows ?? [];
+    if (!rows.length) return;
+    try {
+      await exportProductsToExcel(
+        rows.map((p) => {
+          const active = (p.product_variants ?? []).filter((v) => v.is_active);
+          const stock = active.reduce((n, v) => n + (v.inventory?.available ?? 0), 0);
+          return {
+            name_fr: p.name_fr,
+            name_ar: p.name_ar ?? "",
+            sku: p.sku,
+            price: p.price,
+            promo_price: p.promo_price,
+            status: p.status,
+            stock,
+          };
+        }),
+      );
+      toast.success(tr("Export Excel (.xlsx) téléchargé", "تم تنزيل ملف Excel (.xlsx)"));
+    } catch (e) {
+      toast.error(dbErrorMessage(e));
+    }
+  }
 
   function exportCsv() {
     const rows = list.data?.rows ?? [];
@@ -277,11 +303,14 @@ function ProductsPage() {
         actions={
           canManage ? (
             <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="outline" onClick={exportExcel}>
+                <Download /> {tr("Exporter Excel", "تصدير Excel")}
+              </Button>
               <Button type="button" variant="outline" onClick={exportCsv}>
                 <Download /> {tr("Exporter CSV", "تصدير CSV")}
               </Button>
               <Button type="button" variant="outline" onClick={() => setCsvOpen(true)}>
-                <Upload /> {tr("Importer CSV", "استيراد CSV")}
+                <Upload /> {tr("Importer Excel / CSV", "استيراد Excel / CSV")}
               </Button>
               <Button asChild variant="outline">
                 <Link to="/admin/products/$productId" params={{ productId: "new" }}>
@@ -668,13 +697,38 @@ function ProductsPage() {
                 </Select>
               </div>
               <div className="space-y-1">
-                <Label className="text-xs">{tr("Fichier .csv (optionnel)", "ملف CSV")}</Label>
+                <Label className="text-xs">
+                  {tr("Fichier Excel (.xlsx) ou .csv", "ملف Excel (.xlsx) أو CSV")}
+                </Label>
                 <Input
                   type="file"
-                  accept=".csv,text/csv"
+                  accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                   onChange={async (e) => {
                     const f = e.target.files?.[0];
-                    if (f) setCsvText(await f.text());
+                    if (!f) return;
+                    try {
+                      if (f.name.toLowerCase().endsWith(".xlsx")) {
+                        const rows = await parseExcelProductsFile(f);
+                        const lines = [
+                          "name_fr;name_ar;sku;price_tnd;cost_tnd;stock",
+                          ...rows.map(
+                            (r) =>
+                              `${r.name_fr};${r.name_ar};${r.sku};${r.price_tnd};${r.cost_tnd};${r.stock}`,
+                          ),
+                        ];
+                        setCsvText(lines.join("\n"));
+                        toast.success(
+                          tr(
+                            `Excel lu : ${rows.length} produit(s) détecté(s)`,
+                            `تمت قراءة ملف Excel: ${rows.length} منتج`,
+                          ),
+                        );
+                      } else {
+                        setCsvText(await f.text());
+                      }
+                    } catch (err) {
+                      toast.error(dbErrorMessage(err));
+                    }
                   }}
                 />
               </div>
