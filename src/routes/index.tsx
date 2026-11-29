@@ -175,8 +175,8 @@ function Index() {
             ]}
           />
 
-          <section className="mx-auto max-w-7xl px-4">
-            <div className="relative -mt-8 grid gap-3 rounded-2xl border bg-card p-4 shadow-card sm:grid-cols-3">
+          <section className="mx-auto max-w-[1600px] px-4">
+            <div className="mt-6 grid gap-3 border-y bg-card p-4 sm:grid-cols-3">
               {perks.map(({ icon: Icon, title, desc }) => (
                 <div key={title} className="flex items-center gap-3 rounded-xl p-2">
                   <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-primary-soft text-primary">
@@ -487,15 +487,14 @@ function ProductSection({
     <section className="mx-auto max-w-7xl px-4 pt-16">
       <div className="mb-6 flex items-end justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-semibold md:text-3xl">{title}</h2>
-          {subtitle && <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>}
+          <h2 className="text-lg font-semibold">{title}</h2>
         </div>
         <Link
           to="/shop"
           search={search}
-          className="text-sm font-medium text-primary hover:underline"
+          className="text-xs font-semibold uppercase tracking-wide underline underline-offset-4"
         >
-          {tr("Tout voir", "عرض الكل")} →
+          {tr("Voir plus", "عرض المزيد")}
         </Link>
       </div>
       <div className="-mx-4 flex snap-x gap-4 overflow-x-auto px-4 pb-2 [scrollbar-width:thin]">

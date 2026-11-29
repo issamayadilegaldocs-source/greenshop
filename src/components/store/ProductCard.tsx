@@ -35,7 +35,7 @@ export function ProductCard({ product }: { product: ProductCardData }) {
       params={{ slug: product.slug }}
       className="group flex flex-col gap-2 bg-card transition"
     >
-      <div className="relative aspect-[3/4] overflow-hidden rounded-lg bg-muted">
+      <div className="relative aspect-[3/4] overflow-hidden bg-muted">
         {product.image ? (
           <img
             src={product.image}
@@ -51,9 +51,9 @@ export function ProductCard({ product }: { product: ProductCardData }) {
             {name.charAt(0)}
           </span>
         )}
-        <div className="absolute start-2 top-2 flex flex-col gap-1">
+        <div className="absolute start-2 top-2 flex flex-col items-start gap-1">
           {off > 0 && (
-            <span className="rounded-md bg-highlight px-2 py-0.5 text-xs font-bold text-highlight-foreground">
+            <span className="rounded bg-highlight px-1.5 py-0.5 text-[11px] font-bold text-highlight-foreground">
               -{off}%
             </span>
           )}
@@ -72,7 +72,7 @@ export function ProductCard({ product }: { product: ProductCardData }) {
               : tr("Ajouter aux favoris", "إضافة إلى المفضلة")
           }
           className={cn(
-            "absolute end-2 top-2 grid h-8 w-8 place-items-center rounded-full bg-background/85 shadow-sm backdrop-blur transition hover:scale-105",
+            "absolute end-2 top-2 grid h-8 w-8 place-items-center rounded-none bg-background transition hover:scale-105",
             saved ? "text-rose-600" : "text-muted-foreground hover:text-rose-600",
           )}
         >
@@ -81,11 +81,9 @@ export function ProductCard({ product }: { product: ProductCardData }) {
       </div>
       <div className="flex flex-1 flex-col gap-1">
         {product.brand && (
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-            {product.brand}
-          </p>
+          <p className="text-[11px] font-bold uppercase text-foreground">{product.brand}</p>
         )}
-        <p className="line-clamp-2 text-sm font-medium leading-snug">{name}</p>
+        <p className="line-clamp-2 text-[13px] leading-snug text-muted-foreground">{name}</p>
         {product.rating_count > 0 && (
           <p className="flex items-center gap-1 text-xs text-muted-foreground">
             <Star className="h-3.5 w-3.5 fill-warning text-warning" />{" "}

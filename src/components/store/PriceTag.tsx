@@ -27,9 +27,9 @@ export function PriceTag({
       )}
       <span
         className={cn(
-          "font-display font-semibold",
-          size === "lg" ? "text-3xl" : size === "sm" ? "text-sm" : "text-base",
-          onSale && "text-primary",
+          "font-sans font-medium",
+          size === "lg" ? "text-3xl" : size === "sm" ? "text-sm" : "text-lg",
+          onSale && "text-highlight",
         )}
       >
         {formatTND(onSale ? promo : price, locale)}

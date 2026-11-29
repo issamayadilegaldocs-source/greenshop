@@ -84,7 +84,7 @@ function SearchBox({ className }: { className?: string }) {
           }}
           placeholder={t("nav.search")}
           aria-label={t("nav.search")}
-          className="h-10 rounded-full border-foreground/80 bg-background ps-9"
+          className="h-10 rounded-none border-border bg-muted/40 ps-9 text-[13px]"
         />
         {open && debounced.length >= 2 && list.length > 0 && (
           <div className="absolute inset-x-0 top-full z-50 mt-1.5 overflow-hidden rounded-2xl border bg-card shadow-xl">
@@ -193,7 +193,7 @@ export function StoreLayout({ children }: { children: ReactNode }) {
         </div>
       )}
       <header className="sticky top-0 z-40 border-b bg-background/90 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-7xl items-center gap-2 px-3 sm:gap-4 sm:px-4">
+        <div className="mx-auto flex h-[68px] max-w-7xl items-center gap-2 px-3 sm:gap-4 sm:px-4">
           <Sheet>
             <SheetTrigger asChild>
               <Button
@@ -270,8 +270,7 @@ export function StoreLayout({ children }: { children: ReactNode }) {
               </nav>
             </SheetContent>
           </Sheet>
-          <Logo />
-          <nav className="ms-4 hidden items-center gap-1 text-[13px] font-semibold uppercase tracking-wide md:flex">
+          <nav className="hidden items-center text-base font-medium tracking-[0.04em] md:flex">
             <Button asChild variant="ghost" size="sm">
               <Link
                 to="/"
@@ -302,8 +301,9 @@ export function StoreLayout({ children }: { children: ReactNode }) {
               </Link>
             </Button>
           </nav>
-          <SearchBox className="mx-auto hidden max-w-sm flex-1 lg:block" />
-          <div className="ms-auto flex shrink-0 items-center gap-0.5 sm:gap-1.5 lg:ms-0">
+          <Logo />
+          <div className="ms-auto flex shrink-0 items-center gap-0.5 sm:gap-1.5">
+            <SearchBox className="me-3 hidden w-60 lg:block" />
             <LanguageToggle />
             <WishlistButton />
             <CartButton />

@@ -38,10 +38,10 @@ export function FlashSaleBanner() {
   const sub = locale === "ar" ? sale.subtitle_ar : sale.subtitle_fr;
 
   return (
-    <div className="border-b bg-gradient-to-r from-emerald-950 via-emerald-900 to-teal-900 text-white">
+    <div className="border-b bg-highlight text-highlight-foreground">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-2.5 text-xs sm:text-sm">
         <div className="flex items-center gap-2">
-          <span className="inline-flex items-center gap-1 rounded-full bg-amber-400 px-2.5 py-0.5 text-[11px] font-bold text-emerald-950">
+          <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-0.5 text-[11px] font-bold text-highlight">
             <Flame className="h-3.5 w-3.5" /> -{sale.discount_pct}%
           </span>
           <span className="font-semibold">{title}</span>
@@ -49,7 +49,7 @@ export function FlashSaleBanner() {
         </div>
         <div className="flex items-center gap-3">
           <span className="inline-flex items-center gap-1.5 font-mono text-xs font-bold" dir="ltr">
-            <Clock className="h-3.5 w-3.5 text-amber-300" />
+            <Clock className="h-3.5 w-3.5 text-white" />
             {days > 0 ? `${days}j ` : ""}
             {String(hours).padStart(2, "0")}:{String(mins).padStart(2, "0")}:
             {String(secs).padStart(2, "0")}
