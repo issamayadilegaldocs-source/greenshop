@@ -566,3 +566,16 @@ describe("R5 fixes: POS, returns, loyalty, contact, click & collect", () => {
     await setStatus(res.r.order_id, "cancelled");
   });
 });
+
+describe("cron daily-ops queries match the schema", () => {
+  it("abandoned_carts / flash_sales / inventory columns used by the job exist", async () => {
+    await db.query(
+      `select id, customer_email, customer_name, subtotal_tnd from abandoned_carts where status = 'abandoned' and updated_at < now()`,
+    );
+    await db.query(
+      `update abandoned_carts set status = 'reminded', last_reminded_at = now(), reminder_count = 1 where false`,
+    );
+    await db.query(`update flash_sales set is_active = false where is_active and ends_at < now()`);
+    await db.query(`select variant_id from inventory where available <= 5`);
+  });
+});
