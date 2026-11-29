@@ -1,62 +1,62 @@
 # Rapport de revue et de tests — Maison Noura (greenshop)
 
-Date : 29 nov. 2026. Site testé : https://greenshop-drab.vercel.app (compte admin). Commit de référence : `6512c30`.
+Date : 29 nov. 2026. Site testé : https://greenshop-drab.vercel.app. Migrations `0040` à `0044` appliquées en production sur Supabase (`msjlwxjsmijwnyywhknf`).
 
 ## 1. Verdict
 
-**Prêt côté code et configuration (CRON_SECRET défini, migrations 0040-0042 appliquées).** Reste à valider hors de ma portée : comptes client/staff, email/paiement/transporteurs réels, arabe/RTL, sauvegardes (section 6).
-Le flux métier complet fonctionne en production et aucune faille d'accès n'a été trouvée.
+**Prêt pour un lancement COD / Boutique uniquement — PAS encore « Prêt Prod complet ».**
 
-## 2. Tests automatisés (79 tests, 18 fichiers, tous verts)
+- Tous les **bloquants techniques applicatifs** sont levés (`CRON_SECRET` actif en prod et vérifié `401`/`200`, cycle client complet vérifié, RBAC staff durci en UI + RLS et vérifié `16/16`, mode arabe/RTL vérifié sans débordement, commandes de test archivées avec restitution exacte du stock et exclusion des rapports financiers).
+- **Ce qui empêche le verdict « Prêt Prod complet »** (voir section 6) :
+  1. **Sauvegardes Supabase inactives** : le projet `msjlwxjsmijwnyywhknf` est sur le plan **Free** (`tier_free`), donc **aucun backup quotidien automatique ni PITR** n'est activé.
+  2. **Intégrations externes réelles / sandbox non testées** faute de clés configurées en base ou dans Vercel : e-mails transactionnels (**Resend / Brevo**), paiement en ligne (**Konnect / Flouci / Paymee / ClicToPay** + webhook `x-webhook-secret`), et transporteurs en mode **Live** + webhook `x-carrier-secret` (seul le mode Sandbox transporteur a été testé en prod).
 
-- Typecheck, build et `npm audit --omit=dev` (0 vulnérabilité) : OK.
-- N-to-N sur les vraies migrations rejouées dans PGlite : commande invité, prix côté serveur, réservation et libération du stock, cycle complet (expédition, livraison, finance, COD une seule fois, retour, remboursement, restock), retour endommagé et perte, rejet atomique du sur-stock, annulation client, transitions invalides, isolation RLS, accès anonyme refusé, suivi invité, limiteur de débit, RPC transporteur, requêtes du cron.
-- Webhooks (paiement, transporteur, cron) : secret erroné refusé, idempotence, montant différent refusé, périmètre transporteur.
+## 2. Tests automatisés (83 tests, 19 fichiers, tous verts)
+
+- `npx tsc --noEmit`, `npm run lint` (0 erreur), build Nitro/Vite et `npm audit --omit=dev` (0 vulnérabilité) : **OK**.
+- E2E base de données sur toutes les migrations réelles (`0001` → `0044`) rejouées dans PGlite : commande invité, prix côté serveur, réservation/libération du stock, cycle complet (expédition, livraison, finance, COD idempotent, retour, remboursement, restock), retour endommagé et perte, rejet atomique du sur-stock, annulation client, transitions invalides, isolation RLS, accès anonyme refusé, suivi invité, limiteur de débit (`0040`), RPC transporteur (`0041`), suivi transporteur (`0042`), durcissement RLS staff (`0043`), archivage comptable de commande de test + restitution stock (`0044`), requêtes du cron.
+- Webhooks (paiement, transporteur, cron `GET`/`POST` sans header `401` et secret erroné `401`) et matrice RBAC admin (`src/lib/admin-rbac.test.ts`).
 
 ## 3. Tests en production (site réel)
 
-| Zone | Résultat |
-|---|---|
-| 29 pages admin (dashboard, analytics, produits, clients, livraison, entrepôts, fournisseurs, achats, imports, marketing, promos, influenceurs, blog, IA, automatisations, notifications, avis, studio social, paramètres, stock, finances, retours, POS, catégories) | Chargent toutes, aucune erreur applicative en console |
-| 22 routes publiques (boutique, catégories, panier, contact, suivi, blog, CGV, sitemap, robots, flux Meta, webhooks GET) | 200 ; pages inconnues en 404 |
-| Commande admin WhatsApp → préparée → expédiée → livrée → COD encaissé → retour créé → reçu → traité (restock) | OK, totaux corrects (227 DT), stock revenu à 11, remboursement 219 DT |
-| Vente POS espèces (139 DT, 150 reçus) | OK, monnaie 11 DT, ticket créé, stock −1 |
-| Commande client boutique (COD, 67 DT) puis annulation admin | OK, stock libéré |
-| Catégories « Test » et « Test2 » | Désactivées, absentes de la boutique |
-| En-têtes de sécurité | Présents (nosniff, SAMEORIGIN, etc.) |
-| Accès anonyme direct à l'API (clé publique) | `orders`, `inventory`, `finance_entries`, `variant_costs`, `user_roles`, `payment_gateway_settings`… : 401. RPC `update_order_status`, `collect_cod_payment`, `claim_first_admin` : 401. Seules les tables publiques (catalogue, réglages) sont lisibles |
+| Zone | Résultat | Détails vérifiés |
+|---|---|---|
+| **Cron `/api/cron/daily-ops` (`CRON_SECRET`)** | **PASS** | `CRON_SECRET` aléatoire (32 octets hex, type `sensitive`) défini en Production dans Vercel. Vérifié en prod : `GET /api/cron/daily-ops` sans header → **`401`** (`unauthorized`) ; avec `Authorization: Bearer <secret>` → **`200`** (`ok: true`, tâches exécutées). |
+| **Compte client (`client@weshop.tn` + inscription)** | **PASS** | Inscription (`/auth` → `qa-signup-20261129@weshop.tn`) : `POST /auth/v1/signup` `200`, confirmation par e-mail requise. Accès `/admin/dashboard` bloqué (redirigé vers `/admin-setup`). Commande COD `WS2611-001032` (229 DT) visible dans `/my-orders` puis **annulée par le client** (`Annulée`, stock libéré). Commande COD `WS2611-001033` livrée par staff puis **demande de retour client** (`RT2611-00106`) créée dans `/my-orders` et vérifiée dans `/my-returns` (`Demandé`). 0 erreur console. |
+| **Compte staff (`staff@weshop.tn`, `order_manager` + `warehouse_manager`)** | **PASS** (après correctif RBAC) | Barre latérale filtrée aux **11 pages opérationnelles autorisées** uniquement. `/admin/products` strictement en lecture seule (0 bouton créer/modifier/supprimer). **16/16 pages interdites bloquées** en navigation directe (« Accès restreint », 0 donnée exposée, 0 erreur HTTP 4xx/5xx) : `finances`, `analytics`, `settings`, `categories`, `products/<id>`, `ai-writer`, `ai-center`, `automations`, `suppliers`, `purchases`, `imports`, `promos`, `influencers`, `blog`, `marketing`, `social-studio`. RLS base alignée (`0043`). |
+| **Mode arabe / RTL** | **PASS** | Bascule FR → AR vérifiée sur `/`, fiche produit, `/cart` et modale de checkout COD (`/cart`) : `dir="rtl"`, `lang="ar"`, prix en `د.ت`, contrôles quantité fonctionnels, **0 débordement horizontal** (`scrollWidth <= viewport`), retour FR `dir="ltr"` OK, 0 erreur console/API. Note : le checkout est une modale sur `/cart` (pas de route `/checkout`) et « Mes commandes » est sur `/my-orders` (pas `/account`). |
+| **Transporteurs tunisiens (Mode Sandbox)** | **PASS** (Sandbox) | `GET /api/carrier-webhook` `200` (8 transporteurs TN). Expédition Sandbox First Delivery (`WS2611-001017` → `FD-871498893`), Sync API (`Créé` → `Ramassé`), carte « Suivi Transporteur » affichée sur `/track-order`. |
+| **Archivage des commandes de test** | **PASS** | `WS2611-001030`, `WS2611-001031`, `POS-261129-2346` ainsi que les commandes QA `WS2611-001032` et `WS2611-001033` archivées via la RPC `SECURITY DEFINER` `admin_archive_test_order` (`0044`) : **15 écritures comptables archivées**, **+2 unités de stock restituées** (`POS-261129-2346` + `WS2611-001033`), toutes exclues des rapports Finances, BI Analytics, Dashboard et liste Commandes. |
+| **Sauvegardes Supabase (PITR / Backups)** | **NON ACTIF (Plan Free)** | Vérifié via l'API organisation Supabase : `plan: "free"` (`tier_free`) → **ni backup quotidien automatique ni PITR**. |
+| **Intégrations externes (clés sandbox / live)** | **NON TESTÉ** | Vérifié dans Vercel env + tables Supabase : aucune clé configurée pour Resend/Brevo, Konnect/Flouci/Paymee/ClicToPay (`is_enabled: false`, sans `webhook_secret`) ni tokens/secrets live transporteurs (`x-carrier-secret`). Envoi d'e-mails réels, paiements en ligne réels et webhooks live : **non testés**. |
+| **29 pages admin (compte admin) & 22 routes publiques** | **PASS** | Chargement 200, 0 erreur console, en-têtes sécurité actifs, accès anonyme refusé (401) sur tables privées et RPC métier. |
 
-Données de test laissées en base : commande `WS2611-001030` (retournée), `WS2611-001031` (annulée), vente `POS-261129-2346`. Elles apparaissent dans les chiffres.
+## 4. Corrigé pendant la revue et la mise en pré-production
 
-## 4. Corrigé pendant cette revue
+1. Comparaison des secrets webhook/cron en temps constant (`safeEqual`).
+2. Webhook de paiement : idempotent, ignore les commandes annulées/retournées, vérifie le montant si fourni, valeur d'enum corrigée.
+3. Envois d'e-mail (`email.functions.ts`) réservés au staff.
+4. Cron `/api/cron/daily-ops` : `CRON_SECRET` défini en Production Vercel (32 octets hex, `sensitive`), `GET` et `POST` exigent tous deux `Authorization: Bearer <CRON_SECRET>` (`401` sans header, `200` avec secret).
+5. Webhook transporteur : limité au transporteur authentifié ; statut commande via RPC `carrier_apply_order_status` (`0041`) ; suivi client enrichi directement par `public.track_order` (`0042`).
+6. JSON-LD (échappement `<`), en-têtes de sécurité (`vercel.json`), limitation de débit IA/newsletter/contact (`0040`).
+7. **Durcissement RBAC staff complet** (`src/lib/admin-rbac.ts`, `AdminShell.tsx`, `products.index.tsx`, `products.$productId.tsx`, migration `0043_tighten_staff_rls_permissions.sql`) : filtrage dynamique du menu admin, garde de route avant montage (supprime la race condition sur la fiche produit et les appels API non autorisés), et restriction RLS par permission sur `email_provider_settings`, `blog_posts`, `cms_pages`, `promotions`, `flash_sales`, `influencer_partners`, `marketing_campaigns`, `automation_workflows`, `ai_approvals`, `ai_usage_logs`, `suppliers`, `purchase_orders`, `import_shipments`.
+8. **Archivage comptable des commandes de test + défaut `tax_settings`** (`0044_archive_test_orders.sql`) : colonnes `archived_at` sur `orders` et `finance_entries`, RPC admin `admin_archive_test_order` (restitue le stock net + archive les écritures), filtres `archived_at IS NULL` sur Finances/BI/Dashboard/Commandes, et initialisation de `tax_settings (id = 1)` (supprime les HTTP `406` sur le détail commande).
 
-1. Comparaison des secrets webhook/cron en temps constant.
-2. Webhook de paiement : idempotent, ignore les commandes annulées/retournées, vérifie le montant si fourni, valeur d'enum invalide corrigée.
-3. Envois d'email (`email.functions.ts`) réservés au staff (relais de spam).
-4. Cron `daily-ops` : planifié (`vercel.json`), GET/POST aligné, colonnes `abandoned_carts` corrigées (la relance ne tournait jamais).
-5. Webhook transporteur : limité au transporteur authentifié ; statut commande via RPC (stock et finance corrects).
-6. JSON-LD : échappement de `<`.
-7. En-têtes de sécurité dans `vercel.json`.
-8. Limitation de débit (IA, newsletter, contact) via `rate_limit_hit` (migration 0040).
+## 5. Ce qui manque avant un verdict « Prêt Prod complet »
 
-## 5. Ce qui manque (à faire par vous)
+**Indispensable avant trafic réel important**
+1. **Activer les sauvegardes Supabase** : passer l'organisation `livraison` (`msjlwxjsmijwnyywhknf`) au plan **Supabase Pro** (backups quotidiens automatiques) + **PITR** si volume critique, ou mettre en place un `pg_dump` chiffré planifié hors-site.
+2. **Tester avec de vraies clés sandbox/production les connecteurs externes que vous souhaitez activer** :
+   - **E-mails transactionnels** : ajouter clé API **Resend** ou **Brevo** (et domaine vérifié SPF/DKIM), puis tester confirmation commande + relance panier abandonné.
+   - **Paiement en ligne TN** (si activé au-delà du COD) : renseigner clé API + `webhook_secret` Konnect / Flouci / Paymee / ClicToPay et valider un paiement sandbox + callback `POST /api/payment-webhook` (`x-webhook-secret`).
+   - **Transporteurs TN en mode Live** : saisir le token API + `webhook_secret` dans `/admin/delivery` → *Connecteurs API TN*, puis tester création de colis Live, sync API et callback `POST /api/carrier-webhook` (`x-carrier-secret`).
 
-**Bloquant**
-1. ~~Migrations 0040/0041/0042~~ : FAIT (vérifié en prod : `rate_limit_hit` 200, `carrier_apply_order_status` refusé à anon, `track_order` 200 ; 0039 déjà présente).
-2. ~~`CRON_SECRET`~~ : FAIT (cron répond 401 avec un mauvais secret, vérifié le 29 nov. 2026).
+**Recommandé (non bloquant)**
+3. Supprimer le compte d'inscription QA non confirmé `qa-signup-20261129@weshop.tn` depuis le tableau de bord Supabase Auth (*Authentication → Users*).
+4. Mettre en place un projet Supabase de **staging** séparé pour les futurs tests.
+5. Limite de débit : par IP (suffisant contre les abus simples ; ajouter Vercel Firewall si besoin contre une attaque distribuée).
+6. Score COD : chute forte après un seul retour (`75 → 35`) — confirmer que ce seuil correspond à votre politique commerciale.
 
-**Recommandé**
-3. Comptes de test client et staff non testés (je ne saisis pas de mots de passe) : faire un passage client (inscription, mes commandes, demande de retour) et staff.
-4. Email réel (Resend/Brevo), paiement en ligne réel (Konnect/Flouci/Paymee/ClicToPay) et transporteurs réels non testés : nécessitent des clés et des environnements sandbox.
-5. Supprimer ou archiver les commandes de test si elles faussent les rapports financiers.
-6. **Sauvegardes : plan gratuit sans backup, à traiter avant le lancement.**
-7. Mettre en place un projet Supabase de staging pour tester sans toucher la prod.
-7. Limite de débit : elle est par IP, suffisante contre les abus simples, pas contre une attaque distribuée (ajouter Vercel Firewall si besoin).
-8. Le score COD baisse fortement après un seul retour (75 → 35) : vérifier que c'est voulu.
-
-## 6. Non vérifié
-Marketing (pixel Meta, CAPI), Studio social et IA (nécessitent clés), import CSV réel, impression PDF/étiquettes, performance sous charge.
-
-**Vérifié le 29 nov. 2026 :** arabe/RTL OK sur accueil, panier, contact (`dir=rtl`, texte arabe, aucun débordement horizontal).
-
-**Constat :** le projet Supabase est en plan gratuit : **aucune sauvegarde automatique** (Database > Backups : "Free Plan does not include project backups"). Risque réel de perte de données. Passer en Pro (7 jours de sauvegardes) ou planifier un export `pg_dump` régulier avant d'avoir de vraies commandes.
+## 6. Non vérifié (hors périmètre ou clés absentes)
+- E-mails réels (Resend/Brevo), paiements en ligne réels (Konnect/Flouci/Paymee/ClicToPay) et webhooks live (`x-webhook-secret`, `x-carrier-secret`) : **non testés** (aucune clé configurée).
+- Marketing (pixel Meta, CAPI), Studio social et IA (clés absentes en prod), import CSV massif, impression PDF/étiquettes physiques, tests de charge.
