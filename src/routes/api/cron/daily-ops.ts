@@ -82,10 +82,10 @@ export const Route = createFileRoute("/api/cron/daily-ops")({
             .select("id"),
           admin
             .from("abandoned_carts")
-            .select("id, customer_email, customer_name, cart_total_tnd, items_json", {
+            .select("id, customer_email, customer_name, subtotal_tnd", {
               count: "exact",
             })
-            .eq("status", "open")
+            .eq("status", "abandoned")
             .lt("updated_at", cutoff24hIso)
             .limit(20),
           admin
@@ -112,7 +112,7 @@ export const Route = createFileRoute("/api/cron/daily-ops")({
                 siteUrl,
                 customerName: cart.customer_name,
                 itemsSummary: "Vos articles sélectionnés",
-                cartTotalTnd: Number(cart.cart_total_tnd ?? 0),
+                cartTotalTnd: Number(cart.subtotal_tnd ?? 0),
               });
               const sent = await sendTransactionalEmail({
                 to: String(cart.customer_email),
@@ -124,7 +124,7 @@ export const Route = createFileRoute("/api/cron/daily-ops")({
                 recoveryEmailsSent += 1;
                 await admin
                   .from("abandoned_carts")
-                  .update({ status: "reminded", reminded_at: nowIso })
+                  .update({ status: "reminded", last_reminded_at: nowIso, reminder_count: 1 })
                   .eq("id", cart.id);
               }
             } catch {
