@@ -160,6 +160,7 @@ function AdminCustomersPage() {
         .select(
           "id, reference, user_id, customer_name, phone, email, city, total, status, created_at",
         )
+        .is("archived_at", null)
         .order("created_at", { ascending: false })
         .limit(1500);
       if (error) throw error;

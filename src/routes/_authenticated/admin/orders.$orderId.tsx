@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -50,6 +50,7 @@ import {
 } from "@/components/store/OrderStatus";
 import { supabase } from "@/integrations/supabase/client";
 import { useI18n } from "@/lib/i18n";
+import { useAuth } from "@/hooks/use-auth";
 import { dbErrorMessage, formatDate, formatTND } from "@/lib/format";
 import {
   ORDER_ACTION_HELP,
@@ -125,6 +126,8 @@ function AdminOrderDetailPage() {
   const { orderId } = Route.useParams();
   const { tr, locale } = useI18n();
   const qc = useQueryClient();
+  const navigate = useNavigate();
+  const { isAdmin } = useAuth();
   const [target, setTarget] = useState<OrderStatus | null>(null);
   const [note, setNote] = useState("");
   const [collectOpen, setCollectOpen] = useState(false);
@@ -238,6 +241,36 @@ function AdminOrderDetailPage() {
           ),
         );
       }
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
+  });
+
+  // RPC added in migration 0044; not in the generated types yet.
+  const archiveMut = useMutation({
+    mutationFn: async () => {
+      const rpc = (
+        supabase as unknown as {
+          rpc: (
+            fn: string,
+            args: Record<string, unknown>,
+          ) => PromiseLike<{ data: unknown; error: { message: string } | null }>;
+        }
+      ).rpc;
+      const { data, error } = await rpc.call(supabase, "admin_archive_test_order", {
+        _reference: detail.data?.reference,
+        _reason: "Archivé depuis le détail commande",
+      });
+      if (error) throw new Error(error.message);
+      if ((data as { ok?: boolean } | null)?.ok === false) {
+        throw new Error("Commande introuvable ou déjà archivée");
+      }
+    },
+    onSuccess: () => {
+      toast.success(tr("Commande archivée", "تمت أرشفة الطلب"));
+      for (const k of ["orders", "finances", "inventory", "dashboard", "crm-orders"]) {
+        qc.invalidateQueries({ queryKey: ["admin", k] });
+      }
+      void navigate({ to: "/admin/orders" });
     },
     onError: (e) => toast.error(dbErrorMessage(e)),
   });
@@ -389,7 +422,15 @@ function AdminOrderDetailPage() {
             <Button
               variant="outline"
               size="sm"
-              onClick={() =>
+              onClick={() => {
+                if (!taxQ.data?.fiscal_id) {
+                  toast.warning(
+                    tr(
+                      "Matricule fiscal vide : renseignez-le dans Finances → Fiscalité avant d'envoyer la facture.",
+                      "المعرّف الجبائي فارغ: أدخله في المالية ← الجباية قبل إرسال الفاتورة.",
+                    ),
+                  );
+                }
                 openPrintableWindow(
                   buildTunisianInvoiceHtml({
                     mode: "invoice",
@@ -414,8 +455,8 @@ function AdminOrderDetailPage() {
                     vatRatePct: Number(taxQ.data?.vat_rate_pct ?? 19),
                     stampDutyTnd: Number(taxQ.data?.stamp_duty_tnd ?? 1),
                   }),
-                )
-              }
+                );
+              }}
             >
               <FileText /> {tr("Facture PDF TN", "فاتورة PDF")}
             </Button>
@@ -471,6 +512,27 @@ function AdminOrderDetailPage() {
             >
               <Tag /> {tr("Étiquette 10×15", "ملصق 10×15")}
             </Button>
+            {isAdmin && (
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={archiveMut.isPending}
+                onClick={() => {
+                  if (
+                    window.confirm(
+                      tr(
+                        "Archiver cette commande de test ? Elle sort des rapports et le stock est restitué.",
+                        "أرشفة طلب الاختبار؟ سيُحذف من التقارير ويُعاد المخزون.",
+                      ),
+                    )
+                  ) {
+                    archiveMut.mutate();
+                  }
+                }}
+              >
+                {tr("Archiver (test)", "أرشفة (اختبار)")}
+              </Button>
+            )}
           </div>
         }
       />

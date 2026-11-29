@@ -51,11 +51,13 @@ export const askAiBusinessAnalyst = createServerFn({ method: "POST" })
       sb
         .from("orders")
         .select("id, status, total, created_at")
+        .is("archived_at", null)
         .order("created_at", { ascending: false })
         .limit(1000),
       sb
         .from("order_items")
         .select("product_name, variant_id, quantity, line_total, unit_cost, orders!inner(status)")
+        .is("orders.archived_at", null)
         .limit(2000),
       sb
         .from("product_variants")

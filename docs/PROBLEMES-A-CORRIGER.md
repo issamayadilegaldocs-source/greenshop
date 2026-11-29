@@ -41,3 +41,28 @@ Email réel (Resend/Brevo), paiement en ligne (Konnect/Flouci/Paymee/ClicToPay),
 - Lot de démonstration du 28 nov. 23:12 (Oussama Dridi, Nour Ben Amor, Houssem Jaziri, Sonia Trabelsi, Mehdi Khelifi, etc.) conservé volontairement.
 - 21 pages admin et 22 fiches produit : aucune erreur.
 - Vérifiés de bout en bout : commande COD avec code promo, suivi public, cycle admin complet, encaissement COD, vente POS, ajustement de stock, formulaire de contact.
+
+---
+
+## Statut des corrections (29 nov. 2026)
+
+**Corrigés (code poussé, 83 tests verts, typecheck, lint et build OK) :**
+- #1 CRM : la page Clients ignore maintenant les commandes archivées (`customers.tsx`).
+- #2 Autres lectures : filtre `archived_at is null` ajouté dans `ai-center.functions.ts` (commandes et lignes), `ops-api.ts` (expédition), `influencers-api.ts`, `notifications.tsx`. Volontairement non filtrés : `ai-assistant.functions.ts` (le client voit ses propres commandes) et `carrier.functions.ts` (lecture par identifiant).
+- #4 Matricule fiscal : un avertissement s'affiche avant l'impression de la facture si le matricule est vide (l'impression reste possible).
+- #8 Stock de test : friteuse vert sauge remise à 9 (retrait tracé via `adjust_inventory`).
+- #10 Bouton « Archiver (test) » ajouté sur le détail commande (admin uniquement, confirmation).
+- #12 Contact de test « TEST DEMO Contact » supprimé (il était stocké dans `crm_contacts`).
+- #13 POS : le panneau « Ticket en cours » reste fixe à l'écran (`lg:sticky`).
+- Vente POS de test POS-261129-6448 archivée (stock restitué).
+
+**Restent ouverts (décision ou action de votre part) :**
+- #3 Facture : net à payer 206,100 DT (timbre) contre 205,100 DT payé par le client. Décision fiscale requise (inclure le timbre dans le total de la commande ou le retirer de la facture). Non modifié pour ne pas changer une règle fiscale sans validation.
+- #5 Sauvegardes : activer `.github/workflows/db-backup.yml` (ajouter les secrets `SUPABASE_DB_URL` et `BACKUP_PASSPHRASE` dans GitHub) ou passer en Pro.
+- #6 Passer le dépôt GitHub en privé.
+- #7 Clients de test dans le CRM : suppression irréversible, à valider.
+- #9 Coordonnées de contact réelles du client (téléphone, email) à saisir dans Paramètres.
+- #11 Score COD : vérifier la règle métier (chute après un retour).
+- #14 Documents imprimables : vérification visuelle manuelle.
+
+**Nouveau constat :** la facture imprime un nom de boutique (« Maison Noura ») et un téléphone (`+216`) écrits en dur dans `orders.$orderId.tsx` ; à rendre configurables avant de livrer la solution à un autre client.

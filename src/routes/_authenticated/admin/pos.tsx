@@ -238,7 +238,7 @@ function PosPage() {
         </div>
 
         {/* Right: POS Cart & Checkout */}
-        <Card className="h-fit">
+        <Card className="h-fit lg:sticky lg:top-4">
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center gap-2 text-base">
               <ShoppingCart className="h-4 w-4 text-primary" />

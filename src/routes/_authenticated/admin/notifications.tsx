@@ -86,6 +86,7 @@ function NotificationsPage() {
         .from("orders")
         .select("id, reference, customer_name, phone, city, total, status")
         .eq("status", "pending")
+        .is("archived_at", null)
         .order("created_at", { ascending: false })
         .limit(25);
       return data ?? [];

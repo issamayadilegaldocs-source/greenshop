@@ -86,7 +86,11 @@ function parseCampaignMeta(raw: string | null): CampaignMeta {
 
 export async function fetchInfluencersWithStats(): Promise<InfluencerStatsRow[]> {
   const [{ data: orders }, { data: campRows, error: campErr }] = await Promise.all([
-    supabase.from("orders").select("promo_code, status, total").limit(2000),
+    supabase
+      .from("orders")
+      .select("promo_code, status, total")
+      .is("archived_at", null)
+      .limit(2000),
     sb()
       .from("marketing_campaigns")
       .select("*")

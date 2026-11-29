@@ -109,6 +109,7 @@ export async function fetchOrdersForDispatch() {
     .from("orders")
     .select("id, reference, customer_name, phone, city, address, total, status, created_at")
     .not("status", "in", "(cancelled,returned)")
+    .is("archived_at", null)
     .order("created_at", { ascending: false })
     .limit(80);
   if (error) throw error;
