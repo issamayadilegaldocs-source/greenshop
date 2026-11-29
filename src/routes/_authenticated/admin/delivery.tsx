@@ -7,14 +7,21 @@ import {
   Copy,
   Download,
   Loader2,
+  PlugZap,
   Plus,
   Printer,
+  RefreshCw,
   ShieldAlert,
   Trash2,
   Truck,
   Wallet,
   Webhook,
 } from "lucide-react";
+import {
+  CarrierApiConfigList,
+  CarrierApiDispatchDialog,
+} from "@/components/admin/delivery/CarrierApiPanel";
+import { syncCarrierTracking } from "@/lib/ops/carrier.functions";
 import {
   buildThermalLabelHtml,
   normalizeTunisianPhone,
@@ -89,6 +96,7 @@ function DeliveryPage() {
   const qc = useQueryClient();
 
   const [createOpen, setCreateOpen] = useState(false);
+  const [apiDispatchOpen, setApiDispatchOpen] = useState(false);
   const [providerOpen, setProviderOpen] = useState(false);
   const [newProv, setNewProv] = useState({
     code: "",
@@ -126,6 +134,23 @@ function DeliveryPage() {
   const webhookLogsQ = useQuery({
     queryKey: ["ops", "carrier-webhook-logs"],
     queryFn: fetchCarrierWebhookLogs,
+  });
+
+  const syncMut = useMutation({
+    mutationFn: (shipmentId?: string) =>
+      syncCarrierTracking({ data: shipmentId ? { shipmentId } : {} }),
+    onSuccess: (res) => {
+      toast.success(
+        tr(
+          `Suivi synchronisé : ${res.checked} colis vérifié(s), ${res.updated} mis à jour.`,
+          `تمت المزامنة: ${res.checked} طرد تم فحصه، ${res.updated} تم تحديثه.`,
+        ),
+      );
+      qc.invalidateQueries({ queryKey: ["ops", "delivery-shipments"] });
+      qc.invalidateQueries({ queryKey: ["ops", "carrier-webhook-logs"] });
+      qc.invalidateQueries({ queryKey: ["admin", "orders"] });
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
   });
 
   const addBlMut = useMutation({
@@ -329,8 +354,24 @@ function DeliveryPage() {
         )}
         actions={
           <div className="flex flex-wrap gap-2">
+            <Button
+              variant="outline"
+              disabled={syncMut.isPending}
+              onClick={() => syncMut.mutate(undefined)}
+            >
+              {syncMut.isPending ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <RefreshCw className="h-4 w-4" />
+              )}
+              {tr("Synchroniser suivi (API)", "مزامنة التتبع (API)")}
+            </Button>
             <Button variant="outline" onClick={exportCarrierCsv}>
-              <Download /> {tr("Export CSV Transporteur", "تصدير CSV للشحن")}
+              <Download /> {tr("Export CSV", "تصدير CSV")}
+            </Button>
+            <Button variant="secondary" onClick={() => setApiDispatchOpen(true)}>
+              <PlugZap className="h-4 w-4" />
+              {tr("Expédier via API", "إرسال عبر API")}
             </Button>
             <Button
               onClick={() => {
@@ -343,6 +384,18 @@ function DeliveryPage() {
             </Button>
           </div>
         }
+      />
+      <CarrierApiDispatchDialog
+        open={apiDispatchOpen}
+        onOpenChange={setApiDispatchOpen}
+        orders={(ordersQ.data ?? []).map((o) => ({
+          id: o.id,
+          reference: o.reference,
+          customer_name: o.customer_name,
+          city: o.city,
+          total: Number(o.total),
+          status: String(o.status),
+        }))}
       />
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -386,6 +439,10 @@ function DeliveryPage() {
           <TabsTrigger value="cod">{tr("Réconciliation COD", "تسوية COD")}</TabsTrigger>
           <TabsTrigger value="providers">
             {tr("Transporteurs Tunisie", "شركات التوصيل")} ({providersQ.data?.length ?? 0})
+          </TabsTrigger>
+          <TabsTrigger value="carrier-api">
+            <PlugZap className="me-1 h-3.5 w-3.5" />
+            {tr("Connecteurs API TN", "ربط API شركات التوصيل")}
           </TabsTrigger>
           <TabsTrigger value="blacklist">
             <ShieldAlert className="me-1 h-3.5 w-3.5" />
@@ -478,6 +535,19 @@ function DeliveryPage() {
                         </td>
                         <td className="px-4 py-3 text-end">
                           <div className="flex items-center justify-end gap-1">
+                            {s.status !== "delivered" && s.status !== "returned_to_origin" && (
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                className="h-8 w-8 text-primary"
+                                disabled={syncMut.isPending}
+                                title={tr("Synchroniser le suivi via API", "مزامنة التتبع عبر API")}
+                                aria-label={tr("Synchroniser suivi API", "مزامنة التتبع")}
+                                onClick={() => syncMut.mutate(s.id)}
+                              >
+                                <RefreshCw className="h-4 w-4" />
+                              </Button>
+                            )}
                             <Button
                               size="icon"
                               variant="ghost"
@@ -530,6 +600,10 @@ function DeliveryPage() {
               </div>
             </div>
           )}
+        </TabsContent>
+
+        <TabsContent value="carrier-api">
+          <CarrierApiConfigList />
         </TabsContent>
 
         <TabsContent value="cod">

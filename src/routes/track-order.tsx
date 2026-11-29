@@ -1,7 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent } from "react";
 import { z } from "zod";
-import { Loader2, PackageSearch } from "lucide-react";
+import { Copy, ExternalLink, Loader2, PackageSearch, Truck } from "lucide-react";
+import { toast } from "sonner";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -156,6 +158,53 @@ function TrackOrderPage() {
               }))}
             />
 
+            {order.shipment && (
+              <div className="space-y-3 rounded-xl border border-primary/25 bg-primary-soft/35 p-4 text-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-2 font-semibold">
+                    <Truck className="h-4 w-4 text-primary" />
+                    {order.shipment.carrier_name}
+                  </span>
+                  <Badge variant="secondary">
+                    {carrierStatusLabel(order.shipment.status, locale)}
+                  </Badge>
+                </div>
+                {order.shipment.tracking_number && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-background px-3 py-2 text-xs">
+                    <span className="font-mono font-semibold" dir="ltr">
+                      {order.shipment.tracking_number}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard.writeText(order.shipment!.tracking_number!);
+                          toast.success(tr("Numéro de suivi copié", "تم نسخ رقم التتبع"));
+                        }}
+                        className="inline-flex items-center gap-1 text-primary hover:underline"
+                      >
+                        <Copy className="h-3.5 w-3.5" /> {tr("Copier", "نسخ")}
+                      </button>
+                      {order.shipment.tracking_url && (
+                        <a
+                          href={order.shipment.tracking_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" />
+                          {tr("Suivi transporteur", "تتبع مباشر")}
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                )}
+                {order.shipment.notes && (
+                  <p className="text-xs text-muted-foreground">{order.shipment.notes}</p>
+                )}
+              </div>
+            )}
+
             <ul className="divide-y rounded-xl border">
               {order.items.map((item, i) => (
                 <li key={i} className="flex gap-3 p-3 text-sm">
@@ -197,6 +246,20 @@ function TrackOrderPage() {
       </div>
     </StoreLayout>
   );
+}
+
+function carrierStatusLabel(status: string, locale: "fr" | "ar"): string {
+  const map: Record<string, [string, string]> = {
+    created: ["Colis créé", "تم إنشاء الطرد"],
+    picked_up: ["Ramassé", "تم الاستلام"],
+    in_transit: ["En transit", "في الطريق"],
+    out_for_delivery: ["En cours de livraison", "قيد التوصيل"],
+    delivered: ["Livré", "تم التوصيل"],
+    failed_delivery: ["Échec de livraison", "فشل التوصيل"],
+    returned_to_origin: ["Retourné à l'expéditeur", "مُرجع للمرسل"],
+  };
+  const pair = map[status];
+  return pair ? (locale === "ar" ? pair[1] : pair[0]) : status;
 }
 
 function Row({ k, v, bold }: { k: string; v: string; bold?: boolean }) {

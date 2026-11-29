@@ -14,8 +14,10 @@ import {
   ShieldAlert,
   ShoppingBag,
   Tag,
+  Truck,
   Wallet,
 } from "lucide-react";
+import { CarrierApiDispatchDialog } from "@/components/admin/delivery/CarrierApiPanel";
 import { CreateReturnDialog } from "@/components/admin/returns/CreateReturnDialog";
 import { Badge } from "@/components/ui/badge";
 import { fetchTaxSettings } from "@/lib/bi/bi-api";
@@ -126,6 +128,7 @@ function AdminOrderDetailPage() {
   const [target, setTarget] = useState<OrderStatus | null>(null);
   const [note, setNote] = useState("");
   const [collectOpen, setCollectOpen] = useState(false);
+  const [carrierDispatchOpen, setCarrierDispatchOpen] = useState(false);
   const [collector, setCollector] = useState("");
   const [collectAmount, setCollectAmount] = useState("");
   const [collectNote, setCollectNote] = useState("");
@@ -330,6 +333,22 @@ function AdminOrderDetailPage() {
         </Button>
       </div>
 
+      <CarrierApiDispatchDialog
+        open={carrierDispatchOpen}
+        onOpenChange={setCarrierDispatchOpen}
+        defaultOrderId={o.id}
+        orders={[
+          {
+            id: o.id,
+            reference: o.reference,
+            customer_name: o.customer_name,
+            city: o.city,
+            total: Number(o.total),
+            status: o.status,
+          },
+        ]}
+      />
+
       <PageHeader
         icon={ShoppingBag}
         title={o.reference}
@@ -362,6 +381,11 @@ function AdminOrderDetailPage() {
             >
               <Mail /> {tr("E-mail Facture", "بريد الفاتورة")}
             </Button>
+            {o.status !== "cancelled" && o.status !== "returned" && (
+              <Button variant="secondary" size="sm" onClick={() => setCarrierDispatchOpen(true)}>
+                <Truck /> {tr("Expédier via API", "إرسال عبر API")}
+              </Button>
+            )}
             <Button
               variant="outline"
               size="sm"

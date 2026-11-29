@@ -9,6 +9,7 @@ import { createSupabaseFetch } from "@/integrations/supabase/fetch";
 import { withServerCache } from "./cache/server-cache.server";
 import { buildOrderConfirmationEmail } from "./email/templates";
 import { sendTransactionalEmail } from "./email/transactional.server";
+import { buildCarrierTrackingUrl } from "./ops/carrier-adapters";
 import { MOCK_CATEGORIES, type PublicCategory } from "./catalog.functions";
 
 /** Read-only client with the publishable key; RLS limits it to published catalog rows. */
@@ -1552,6 +1553,18 @@ const trackedOrderSchema = z.object({
       created_at: z.string(),
     }),
   ),
+  shipment: z
+    .object({
+      carrier_name: z.string(),
+      carrier_code: z.string(),
+      tracking_number: z.string().nullable(),
+      status: z.string(),
+      notes: z.string().nullable(),
+      updated_at: z.string(),
+      tracking_url: z.string().nullable(),
+    })
+    .nullable()
+    .optional(),
 });
 
 export type TrackedOrder = z.infer<typeof trackedOrderSchema>;
@@ -1565,5 +1578,51 @@ export const trackStoreOrder = createServerFn({ method: "POST" })
     });
     if (error) throw new Error(error.message);
     if (result == null) return null;
-    return trackedOrderSchema.parse(result);
+    const parsed = trackedOrderSchema.parse(result);
+
+    // Enrich with live Tunisian carrier tracking details once reference + phone matched
+    const serviceKey = process.env["SUPABASE_SERVICE_ROLE_KEY"];
+    if (serviceKey) {
+      try {
+        const admin = createClient<Database>(supabaseUrl(), serviceKey, {
+          auth: { storage: undefined, persistSession: false, autoRefreshToken: false },
+        });
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const { data: ship } = await (admin as any)
+          .from("delivery_shipments")
+          .select(
+            "tracking_number, status, notes, updated_at, delivery_providers(name, code, config)",
+          )
+          .eq("order_id", parsed.id)
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+
+        if (ship) {
+          const prov = Array.isArray(ship.delivery_providers)
+            ? ship.delivery_providers[0]
+            : ship.delivery_providers;
+          const carrierCode = String(prov?.code ?? "");
+          const tpl = (prov?.config as { tracking_url_template?: string } | null)
+            ?.tracking_url_template;
+          parsed.shipment = {
+            carrier_name: String(prov?.name ?? "Transporteur Tunisie"),
+            carrier_code: carrierCode,
+            tracking_number: ship.tracking_number ? String(ship.tracking_number) : null,
+            status: String(ship.status ?? "created"),
+            notes: ship.notes ? String(ship.notes) : null,
+            updated_at: String(ship.updated_at ?? parsed.created_at),
+            tracking_url: buildCarrierTrackingUrl({
+              providerCode: carrierCode,
+              trackingNumber: ship.tracking_number,
+              template: tpl,
+            }),
+          };
+        }
+      } catch {
+        // Non-blocking: return core order tracking even if shipment lookup fails.
+      }
+    }
+
+    return parsed;
   });

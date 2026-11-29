@@ -1,16 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { createClient } from "@supabase/supabase-js";
 import { safeEqual } from "@/lib/secure-compare.server";
-
-const VALID_STATUSES = new Set([
-  "created",
-  "picked_up",
-  "in_transit",
-  "out_for_delivery",
-  "delivered",
-  "failed_delivery",
-  "returned_to_origin",
-]);
+import { mapShipmentStatusToOrderTarget, normalizeCarrierStatus } from "@/lib/ops/carrier-adapters";
 
 export const Route = createFileRoute("/api/carrier-webhook")({
   server: {
@@ -20,7 +11,16 @@ export const Route = createFileRoute("/api/carrier-webhook")({
           JSON.stringify({
             ok: true,
             endpoint: "/api/carrier-webhook",
-            carriers: ["first_delivery", "aramex", "navex", "internal"],
+            carriers: [
+              "first_delivery",
+              "aramex_tn",
+              "navex",
+              "droppex",
+              "jax_delivery",
+              "best_delivery",
+              "intigo",
+              "internal_fleet",
+            ],
             expected_headers: ["x-carrier-secret"],
           }),
           { status: 200, headers: { "Content-Type": "application/json" } },
@@ -38,12 +38,10 @@ export const Route = createFileRoute("/api/carrier-webhook")({
             .toLowerCase();
           const tracking = String(body.tracking_number ?? "").trim();
           const orderRef = String(body.order_reference ?? "").trim();
-          const status = String(body.status ?? "")
-            .trim()
-            .toLowerCase();
+          const normalizedStatus = normalizeCarrierStatus(body.status);
           const secret = request.headers.get("x-carrier-secret") ?? "";
 
-          if (!providerCode || (!tracking && !orderRef) || !VALID_STATUSES.has(status)) {
+          if (!providerCode || (!tracking && !orderRef) || !normalizedStatus) {
             return new Response(JSON.stringify({ ok: false, error: "invalid_carrier_payload" }), {
               status: 400,
               headers: { "Content-Type": "application/json" },
@@ -62,7 +60,7 @@ export const Route = createFileRoute("/api/carrier-webhook")({
           const admin = createClient(url, serviceKey, { auth: { persistSession: false } });
           const { data: prov } = await admin
             .from("delivery_providers")
-            .select("id, webhook_secret")
+            .select("id, name, webhook_secret")
             .eq("code", providerCode)
             .maybeSingle();
 
@@ -72,7 +70,7 @@ export const Route = createFileRoute("/api/carrier-webhook")({
             provider_code: providerCode,
             tracking_number: tracking || null,
             order_reference: orderRef || null,
-            reported_status: status,
+            reported_status: normalizedStatus,
             payload: body,
             accepted,
           });
@@ -86,16 +84,39 @@ export const Route = createFileRoute("/api/carrier-webhook")({
 
           let upd = admin
             .from("delivery_shipments")
-            .update({ status, updated_at: new Date().toISOString() })
+            .update({ status: normalizedStatus, updated_at: new Date().toISOString() })
             .eq("provider_id", prov?.id ?? "");
           if (tracking) upd = upd.eq("tracking_number", tracking);
           else upd = upd.eq("order_reference", orderRef);
-          await upd;
+          const { data: updatedRows } = await upd.select("order_id");
 
-          return new Response(JSON.stringify({ ok: true, provider_code: providerCode, status }), {
-            status: 200,
-            headers: { "Content-Type": "application/json" },
-          });
+          // Sync matching order status when carrier confirms pickup/transit/delivery
+          const targetOrderStatus = mapShipmentStatusToOrderTarget(normalizedStatus);
+          const matchedOrderId = updatedRows?.[0]?.order_id;
+          if (matchedOrderId && targetOrderStatus) {
+            await admin
+              .from("orders")
+              .update({
+                status: targetOrderStatus,
+                ...(targetOrderStatus === "shipped"
+                  ? { shipped_at: new Date().toISOString() }
+                  : {}),
+                ...(targetOrderStatus === "delivered"
+                  ? { delivered_at: new Date().toISOString() }
+                  : {}),
+                updated_at: new Date().toISOString(),
+              })
+              .eq("id", matchedOrderId)
+              .not("status", "in", "(cancelled,returned,delivered)");
+          }
+
+          return new Response(
+            JSON.stringify({ ok: true, provider_code: providerCode, status: normalizedStatus }),
+            {
+              status: 200,
+              headers: { "Content-Type": "application/json" },
+            },
+          );
         } catch {
           return new Response(JSON.stringify({ ok: false, error: "bad_request" }), {
             status: 400,
