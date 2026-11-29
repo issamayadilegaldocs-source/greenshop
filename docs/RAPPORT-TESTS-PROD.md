@@ -49,9 +49,14 @@ Données de test laissées en base : commande `WS2611-001030` (retournée), `WS2
 3. Comptes de test client et staff non testés (je ne saisis pas de mots de passe) : faire un passage client (inscription, mes commandes, demande de retour) et staff.
 4. Email réel (Resend/Brevo), paiement en ligne réel (Konnect/Flouci/Paymee/ClicToPay) et transporteurs réels non testés : nécessitent des clés et des environnements sandbox.
 5. Supprimer ou archiver les commandes de test si elles faussent les rapports financiers.
-6. Mettre en place un projet Supabase de staging pour tester sans toucher la prod.
+6. **Sauvegardes : plan gratuit sans backup, à traiter avant le lancement.**
+7. Mettre en place un projet Supabase de staging pour tester sans toucher la prod.
 7. Limite de débit : elle est par IP, suffisante contre les abus simples, pas contre une attaque distribuée (ajouter Vercel Firewall si besoin).
 8. Le score COD baisse fortement après un seul retour (75 → 35) : vérifier que c'est voulu.
 
 ## 6. Non vérifié
-Marketing (pixel Meta, CAPI), Studio social et IA (nécessitent clés), import CSV réel, impression PDF/étiquettes, mode arabe/RTL, performance sous charge, sauvegardes Supabase.
+Marketing (pixel Meta, CAPI), Studio social et IA (nécessitent clés), import CSV réel, impression PDF/étiquettes, performance sous charge.
+
+**Vérifié le 29 nov. 2026 :** arabe/RTL OK sur accueil, panier, contact (`dir=rtl`, texte arabe, aucun débordement horizontal).
+
+**Constat :** le projet Supabase est en plan gratuit : **aucune sauvegarde automatique** (Database > Backups : "Free Plan does not include project backups"). Risque réel de perte de données. Passer en Pro (7 jours de sauvegardes) ou planifier un export `pg_dump` régulier avant d'avoir de vraies commandes.
