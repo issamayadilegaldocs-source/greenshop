@@ -292,7 +292,7 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
               },
             }
           : {}),
-      }),
+      }).replace(/</g, "\\u003c"),
     [product, images, variant, promo, price, available],
   );
 
