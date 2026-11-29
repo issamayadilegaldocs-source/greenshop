@@ -60,3 +60,13 @@ Date : 29 nov. 2026. Site testé : https://greenshop-drab.vercel.app. Migrations
 ## 6. Non vérifié (hors périmètre ou clés absentes)
 - E-mails réels (Resend/Brevo), paiements en ligne réels (Konnect/Flouci/Paymee/ClicToPay) et webhooks live (`x-webhook-secret`, `x-carrier-secret`) : **non testés** (aucune clé configurée).
 - Marketing (pixel Meta, CAPI), Studio social et IA (clés absentes en prod), import CSV massif, impression PDF/étiquettes physiques, tests de charge.
+
+## 7. Passage « démo client » (29 nov. 2026, site réel, compte admin)
+
+Parcours testés sans bug : fiche produit (22/22 en 200, prix, images, JSON-LD), ajout au panier, code promo `BIENVENUE10` (−10 % exact), validation du formulaire de commande, commande COD (WS2611-001034, 205,100 DT), suivi public avec historique, cycle admin complet (confirmer, préparer, expédier, livrer, encaisser COD), stock décrémenté, POS, édition produit, finances, clients, stock. Aucune erreur console applicative.
+
+Points à traiter avant une démo :
+1. **Données de test visibles** : 32 commandes actives, toutes de test (`[E2E-…]`, `POS-…`, WS2611-001034). Le tableau de bord et les finances affichent ~2 M DT de CA fictif ; le CRM contient « QA Admin Lifecycle », « Test QA Client », etc. À archiver (`admin_archive_test_order`) ou à remplacer par un jeu de données de démonstration.
+2. **Facture** : « NET À PAYER » = 206,100 DT (timbre fiscal 1 DT ajouté) alors que le client paie 205,100 DT à la livraison. Décision fiscale à prendre : inclure le timbre dans le total commande ou le retirer de la facture.
+3. **Facture** : le matricule fiscal est vide, la facture imprime « À renseigner dans Finances → Fiscalité ». Le renseigner avant toute impression.
+4. Non testés : boutons Facture PDF / Bon de livraison / Étiquette (ouvrent la boîte d'impression ; calculs vérifiés par test), affichage mobile.
