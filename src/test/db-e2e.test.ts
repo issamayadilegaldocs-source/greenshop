@@ -877,3 +877,136 @@ describe("Plan 2 / Lot 1: delivery zones, idempotency, duplicates, loyalty, gift
     await cancel(o.order_id);
   });
 });
+
+describe("Plan 2 / Lot 1: phone OTP and notification outbox", () => {
+  const phone = "+21620557777";
+  const items = () => JSON.stringify([{ variant_id: variantId, quantity: 1 }]);
+  const orderWithOtp = (token: string | null, p = phone) =>
+    as(null, () =>
+      one<{ r: { order_id: string } }>(
+        `select public.create_order('Client Otp',$1,'Tunis','Rue de test 12',null,null,$2::jsonb,null,false,null,'cod',null,null,0,null,$3::uuid) as r`,
+        [p, items(), token],
+      ),
+    );
+  const issue = (code: string, p = phone) =>
+    db.query(`select public.otp_issue($1,$2)`, [p, code]);
+  const verify = (code: string, p = phone) =>
+    as(null, () =>
+      one<{ v: { ok: boolean; token?: string; error?: string } }>(
+        `select public.otp_verify($1,$2) as v`,
+        [p, code],
+      ),
+    ).then((x) => x.v);
+
+  afterAll(async () => {
+    await db.exec(`update store_settings set require_phone_otp = false`);
+  });
+
+  it("anon and authenticated cannot issue codes or read the table", async () => {
+    await fails(
+      as(null, () => db.query(`select public.otp_issue($1,'123456')`, [phone])),
+      /permission denied/,
+    );
+    await fails(as(null, () => db.query(`select * from phone_otps`)), /permission denied/);
+  });
+
+  it("wrong code, 5 attempt cap, then correct code is refused", async () => {
+    await issue("111111");
+    for (let i = 0; i < 5; i += 1) expect((await verify("000000")).ok).toBe(false);
+    expect((await verify("111111")).error).toBe("too_many_attempts");
+  });
+
+  it("expired code is refused", async () => {
+    await issue("222222");
+    await db.exec(`update phone_otps set expires_at = now() - interval '1 second'`);
+    expect((await verify("222222")).error).toBe("expired_or_missing");
+  });
+
+  it("stores only a salted hash, never the code", async () => {
+    await issue("333333");
+    const row = await one<{ code_hash: string; salt: string }>(
+      `select code_hash, salt from phone_otps order by created_at desc limit 1`,
+    );
+    expect(row.code_hash).not.toContain("333333");
+    expect(row.code_hash).toHaveLength(64);
+  });
+
+  it("when required, create_order needs a verified single-use proof for that phone", async () => {
+    await db.exec(`update store_settings set require_phone_otp = true`);
+    await fails(orderWithOtp(null), /phone_not_verified/);
+    await issue("444444");
+    const v = await verify("444444");
+    expect(v.ok).toBe(true);
+    await fails(orderWithOtp(v.token!, "+21620558888"), /phone_not_verified/);
+    const o = await orderWithOtp(v.token!);
+    expect(o.r.order_id).toBeTruthy();
+    await fails(orderWithOtp(v.token!), /phone_not_verified/);
+    await cancel2(o.r.order_id);
+    await db.exec(`update store_settings set require_phone_otp = false`);
+  });
+
+  it("outbox: order creation queues once per channel, replays never duplicate, statuses queue once", async () => {
+    await db.exec(`delete from notification_outbox`);
+    const key = "bbbbbbbb-0000-4000-8000-000000000002";
+    const make = () =>
+      as(null, () =>
+        one<{ r: { order_id: string } }>(
+          `select public.create_order('Client Outbox','+21620559999','Tunis','Rue de test 12',null,'o@test.tn',$1::jsonb,null,false,null,'cod',null,$2::uuid) as r`,
+          [items(), key],
+        ),
+      );
+    const a = await make();
+    await make();
+    const rows = await db.query<{ channel: string; event: string }>(
+      `select channel, event from notification_outbox where order_id=$1 order by channel`,
+      [a.r.order_id],
+    );
+    expect(rows.rows.map((r) => `${r.channel}:${r.event}`)).toEqual([
+      "email:order_created",
+      "sms:order_created",
+    ]);
+    await setStatus(a.r.order_id, "confirmed");
+    const st = await db.query(`select 1 from notification_outbox where event='status_confirmed'`);
+    expect(st.rows).toHaveLength(2);
+    await cancel2(a.r.order_id);
+  });
+
+  it("claim/complete: retry with backoff, dead after 5 attempts, sent is final", async () => {
+    await db.exec(`delete from notification_outbox`);
+    await db.exec(
+      `insert into notification_outbox (channel, event, recipient, dedupe_key) values ('sms','t','20111111','k1')`,
+    );
+    const claim = () => db.query<{ id: string; attempts: number }>(`select * from claim_notifications(10)`);
+    const first = await claim();
+    expect(first.rows).toHaveLength(1);
+    expect((await claim()).rows).toHaveLength(0);
+    const id = first.rows[0]!.id;
+    await db.query(`select complete_notification($1,false,'boom')`, [id]);
+    const failed = await one<{ status: string; next_attempt_at: string }>(
+      `select status, next_attempt_at from notification_outbox where id=$1`,
+      [id],
+    );
+    expect(failed.status).toBe("failed");
+    for (let i = 0; i < 4; i += 1) {
+      await db.exec(`update notification_outbox set next_attempt_at = now() - interval '1 second'`);
+      const c = await claim();
+      expect(c.rows).toHaveLength(1);
+      await db.query(`select complete_notification($1,false,'boom')`, [id]);
+    }
+    expect((await one<{ status: string }>(`select status from notification_outbox`)).status).toBe(
+      "dead",
+    );
+    await db.exec(
+      `insert into notification_outbox (channel, event, recipient, dedupe_key, status, attempts) values ('sms','t','20111112','k2','processing',1)`,
+    );
+    const k2 = await one<{ id: string }>(`select id from notification_outbox where dedupe_key='k2'`);
+    await db.query(`select complete_notification($1,true)`, [k2.id]);
+    await db.query(`select complete_notification($1,false,'late')`, [k2.id]);
+    expect(
+      (await one<{ status: string }>(`select status from notification_outbox where id=$1`, [k2.id]))
+        .status,
+    ).toBe("sent");
+  });
+});
+
+const cancel2 = (id: string) => setStatus(id, "cancelled");
