@@ -4,6 +4,7 @@ import { safeEqual } from "@/lib/secure-compare.server";
 import { invalidateServerCache } from "@/lib/cache/server-cache.server";
 import { buildAbandonedCartEmail } from "@/lib/email/templates";
 import { resolveEnvEmailConfig, sendTransactionalEmail } from "@/lib/email/transactional.server";
+import { processOutbox, serviceClient } from "@/lib/notifications/outbox.server";
 
 /**
  * Scheduled daily operations endpoint (Vercel Schedules / Cron or external scheduler).
@@ -103,10 +104,13 @@ async function handleDailyOps({ request }: { request: Request }) {
     }
   }
 
+  const outbox = await processOutbox(serviceClient(), 100).catch(() => null);
+
   return new Response(
     JSON.stringify({
       ok: true,
       executed_at: nowIso,
+      notification_outbox: outbox,
       deactivated_flash_sales: deactivatedFlashSales,
       pending_abandoned_carts_24h: abandonedRes.count ?? 0,
       recovery_emails_sent: recoveryEmailsSent,

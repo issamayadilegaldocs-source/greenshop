@@ -129,9 +129,24 @@ function StoreSettingsCard({ readOnly }: { readOnly: boolean }) {
     delivery_cities: [] as string[],
   });
   const [newCity, setNewCity] = useState("");
+  // Columns added by migrations 0050/0051; read untyped until `npm run db:types` is rerun.
+  const [ext, setExt] = useState({
+    require_phone_otp: false,
+    sms_provider: "log",
+    notify_channels: ["email", "sms"] as string[],
+  });
 
   useEffect(() => {
     if (!q.data) return;
+    const row = q.data as unknown as Record<string, unknown>;
+    setExt({
+      require_phone_otp: row["require_phone_otp"] === true,
+      sms_provider:
+        typeof row["sms_provider"] === "string" ? (row["sms_provider"] as string) : "log",
+      notify_channels: Array.isArray(row["notify_channels"])
+        ? (row["notify_channels"] as string[])
+        : ["email", "sms"],
+    });
     setForm({
       delivery_fee: String(q.data.delivery_fee),
       free_delivery_threshold:
@@ -178,6 +193,19 @@ function StoreSettingsCard({ readOnly }: { readOnly: boolean }) {
         })
         .eq("id", true);
       if (error) throw error;
+      const { error: extError } = await (
+        supabase as unknown as {
+          from: (t: string) => {
+            update: (v: Record<string, unknown>) => {
+              eq: (c: string, v: boolean) => PromiseLike<{ error: { message: string } | null }>;
+            };
+          };
+        }
+      )
+        .from("store_settings")
+        .update(ext)
+        .eq("id", true);
+      if (extError) throw new Error(extError.message);
     },
     onSuccess: () => {
       toast.success(tr("Paramètres enregistrés", "تم حفظ الإعدادات"));
@@ -250,6 +278,74 @@ function StoreSettingsCard({ readOnly }: { readOnly: boolean }) {
                 value={form.default_low_stock_threshold}
                 onChange={(e) => setForm({ ...form, default_low_stock_threshold: e.target.value })}
               />
+            </div>
+          </div>
+          <div className="space-y-3 rounded-lg border p-3">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <Label htmlFor="otp-required">
+                  {tr("Vérifier le téléphone par SMS (OTP)", "التحقق من الهاتف برمز SMS")}
+                </Label>
+                <p className="text-xs text-muted-foreground">
+                  {tr(
+                    "Le client saisit un code à 6 chiffres avant de commander.",
+                    "يدخل الحريف رمزاً من 6 أرقام قبل إتمام الطلب.",
+                  )}
+                </p>
+              </div>
+              <Switch
+                id="otp-required"
+                checked={ext.require_phone_otp}
+                onCheckedChange={(v) => setExt({ ...ext, require_phone_otp: v })}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>{tr("Fournisseur SMS", "مزوّد الرسائل القصيرة")}</Label>
+              <Select
+                value={ext.sms_provider}
+                onValueChange={(v) => setExt({ ...ext, sms_provider: v })}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="log">
+                    {tr("Aucun (test, rien n'est envoyé)", "بدون (اختبار)")}
+                  </SelectItem>
+                  <SelectItem value="twilio">Twilio</SelectItem>
+                  <SelectItem value="generic">
+                    {tr("Passerelle HTTP générique", "بوابة HTTP عامة")}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">
+                {tr(
+                  "Les clés (TWILIO_*, SMS_API_*) se règlent dans les variables d'environnement du serveur.",
+                  "تُضبط المفاتيح (TWILIO_*، SMS_API_*) في متغيرات بيئة الخادم.",
+                )}
+              </p>
+            </div>
+            <div className="space-y-2">
+              <Label>{tr("Notifications de commande", "إشعارات الطلب")}</Label>
+              {(["email", "sms", "whatsapp"] as const).map((ch) => (
+                <div key={ch} className="flex items-center justify-between">
+                  <span className="text-sm">
+                    {ch === "email" ? "E-mail" : ch === "sms" ? "SMS" : "WhatsApp (Cloud API)"}
+                  </span>
+                  <Switch
+                    aria-label={ch}
+                    checked={ext.notify_channels.includes(ch)}
+                    onCheckedChange={(v) =>
+                      setExt({
+                        ...ext,
+                        notify_channels: v
+                          ? [...ext.notify_channels.filter((c) => c !== ch), ch]
+                          : ext.notify_channels.filter((c) => c !== ch),
+                      })
+                    }
+                  />
+                </div>
+              ))}
             </div>
           </div>
           <div className="space-y-1.5">

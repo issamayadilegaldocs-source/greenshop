@@ -12,6 +12,8 @@ import { sendTransactionalEmail } from "./email/transactional.server";
 import { buildCarrierTrackingUrl } from "./ops/carrier-adapters";
 import { MOCK_CATEGORIES, type PublicCategory } from "./catalog.functions";
 import { enforceRateLimit } from "./rate-limit.server";
+import { processOutbox, serviceClient } from "./notifications/outbox.server";
+import { issuePhoneOtp } from "./sms/otp.server";
 
 /** Read-only client with the publishable key; RLS limits it to published catalog rows. */
 const publicClient = createServerOnlyFn(() => {
@@ -1396,7 +1398,38 @@ const createOrderInput = z.object({
   idempotencyKey: z.string().uuid().nullable().default(null),
   loyaltyPoints: z.number().int().min(0).max(100000).default(0),
   giftCardCode: z.string().trim().max(60).nullable().default(null),
+  otpToken: z.string().uuid().nullable().default(null),
 });
+
+const otpRequestInput = z.object({ phone: z.string().trim().min(8).max(40) });
+const otpVerifyInput = z.object({
+  phone: z.string().trim().min(8).max(40),
+  code: z.string().regex(/^[0-9]{6}$/),
+});
+
+/** Sends a 6-digit code by SMS (3 requests / 10 min / IP). Only meaningful when store_settings.require_phone_otp is on. */
+export const requestPhoneOtp = createServerFn({ method: "POST" })
+  .inputValidator((input: z.input<typeof otpRequestInput>) => otpRequestInput.parse(input))
+  .handler(async ({ data }) => {
+    await enforceRateLimit(publicClient(), "otp", 3, 600);
+    const res = await issuePhoneOtp(data.phone);
+    return { ok: true as const, simulated: res.simulated };
+  });
+
+/** Checks the code (5 attempts max, 5 min) and returns a single-use proof token for createStoreOrder. */
+export const verifyPhoneOtp = createServerFn({ method: "POST" })
+  .inputValidator((input: z.input<typeof otpVerifyInput>) => otpVerifyInput.parse(input))
+  .handler(async ({ data }) => {
+    await enforceRateLimit(publicClient(), "otp", 30, 600);
+    const { data: out, error } = await (
+      publicClient().rpc as unknown as (
+        fn: string,
+        args: Record<string, unknown>,
+      ) => PromiseLike<{ data: unknown; error: { message: string } | null }>
+    )("otp_verify", { _phone: data.phone, _code: data.code });
+    if (error) throw new Error(error.message);
+    return out as { ok: boolean; token?: string; error?: string; attempts_left?: number };
+  });
 
 const deliveryQuoteInput = z.object({
   city: z.string().trim().min(2).max(80),
@@ -1485,87 +1518,13 @@ export const createStoreOrder = createServerFn({ method: "POST" })
       ...(data.idempotencyKey ? { _idempotency_key: data.idempotencyKey } : {}),
       ...(data.loyaltyPoints > 0 ? { _loyalty_points: data.loyaltyPoints } : {}),
       ...(data.giftCardCode ? { _gift_card_code: data.giftCardCode } : {}),
+      ...(data.otpToken ? { _otp_token: data.otpToken } : {}),
     });
     if (error) throw new Error(error.message);
     const parsed = createOrderResult.parse(result);
-    if (data.email?.trim()) {
-      void (async () => {
-        const serviceKey = process.env["SUPABASE_SERVICE_ROLE_KEY"]?.trim();
-        let shouldSend = true;
-        let overrideConfig:
-          | {
-              provider?: "resend" | "brevo";
-              apiKey?: string;
-              fromEmail?: string;
-              fromName?: string;
-            }
-          | undefined;
-
-        if (serviceKey) {
-          try {
-            const admin = createClient<Database>(supabaseUrl(), serviceKey, {
-              auth: { storage: undefined, persistSession: false, autoRefreshToken: false },
-            });
-            const { data: emailRow } = await admin
-              .from("email_provider_settings")
-              .select("provider, api_key, from_email, from_name, auto_order_confirmation")
-              .eq("id", 1)
-              .maybeSingle();
-            if (emailRow) {
-              if (emailRow.auto_order_confirmation === false) {
-                shouldSend = false;
-              } else {
-                const dbProvider =
-                  emailRow.provider === "resend" || emailRow.provider === "brevo"
-                    ? emailRow.provider
-                    : undefined;
-                overrideConfig = {
-                  ...(dbProvider ? { provider: dbProvider } : {}),
-                  ...(emailRow.api_key ? { apiKey: emailRow.api_key } : {}),
-                  ...(emailRow.from_email ? { fromEmail: emailRow.from_email } : {}),
-                  ...(emailRow.from_name ? { fromName: emailRow.from_name } : {}),
-                };
-              }
-            }
-          } catch {
-            // Fall back to environment email config / preview mode.
-          }
-        }
-
-        if (!shouldSend) return;
-
-        const siteUrl = process.env["VITE_SITE_URL"] || "https://greenshop-drab.vercel.app";
-        const mail = buildOrderConfirmationEmail({
-          storeName: "Maison Noura",
-          siteUrl,
-          supportPhone: "+216 70 000 021",
-          orderReference: parsed.reference,
-          customerName: data.customerName,
-          city: data.city,
-          address: data.address,
-          items: (parsed.items ?? []).map((item) => ({
-            name: item.name,
-            variantLabel: item.variant_label ?? null,
-            qty: item.quantity,
-            unitPriceTnd: item.unit_price,
-            lineTotalTnd: item.line_total,
-          })),
-          subtotalTnd: parsed.subtotal ?? parsed.total,
-          discountTnd: parsed.discount_total ?? 0,
-          deliveryFeeTnd: parsed.delivery_fee ?? 0,
-          totalTnd: parsed.total,
-        });
-        await sendTransactionalEmail({
-          to: data.email.trim(),
-          subject: mail.subject,
-          html: mail.html,
-          text: mail.text,
-          overrideConfig,
-        });
-      })().catch(() => {
-        // Non-blocking: order creation never fails on email transport errors.
-      });
-    }
+    // Confirmation e-mail / SMS / WhatsApp are queued by the database (notification_outbox) in the same
+    // transaction as the order; flush opportunistically, the cron retries anything left.
+    void processOutbox(serviceClient(), 10).catch(() => {});
     return parsed;
   });
 

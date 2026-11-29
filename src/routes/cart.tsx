@@ -50,7 +50,12 @@ import { formatTND } from "@/lib/format";
 import { pickLocale, useI18n } from "@/lib/i18n";
 import { fetchMyLoyaltySummary, fetchPublicPaymentMethods } from "@/lib/commerce/conversion-api";
 import { fetchPublicPickupWarehouses } from "@/lib/ops/warehouse-pos-api";
-import { getDeliveryQuote, homeProductsQuery } from "@/lib/shop.functions";
+import {
+  getDeliveryQuote,
+  homeProductsQuery,
+  requestPhoneOtp,
+  verifyPhoneOtp,
+} from "@/lib/shop.functions";
 import { computeCartTotals } from "@/lib/cart-totals";
 
 export const Route = createFileRoute("/cart")({
@@ -119,6 +124,13 @@ function CartPage() {
   // One key per checkout attempt: a retry after a network error returns the same order instead of a duplicate.
   const idempotencyKey = useRef<string>(crypto.randomUUID());
   const submitLock = useRef(false);
+  const [otp, setOtp] = useState<{
+    phone: string;
+    sent: boolean;
+    code: string;
+    token: string | null;
+    busy: boolean;
+  }>({ phone: "", sent: false, code: "", token: null, busy: false });
 
   const onlineGatewaysQ = useQuery({
     queryKey: ["public", "payment-methods"],
@@ -249,6 +261,50 @@ function CartPage() {
       : null;
   const finalTotal = Math.max(0, Math.round((goodsToPay + effectiveDelivery) * 1000) / 1000);
   const isCod = paymentChoice === "cod";
+  const requireOtp =
+    (settings.data as { require_phone_otp?: boolean } | undefined)?.require_phone_otp === true;
+  const otpVerified = !requireOtp || (otp.token !== null && otp.phone === checkoutForm.phone);
+
+  async function sendOtp() {
+    setOtp((o) => ({ ...o, busy: true }));
+    try {
+      await requestPhoneOtp({ data: { phone: checkoutForm.phone } });
+      setOtp({ phone: checkoutForm.phone, sent: true, code: "", token: null, busy: false });
+      toast.success(tr("Code envoyé par SMS.", "تم إرسال الرمز عبر رسالة قصيرة."));
+    } catch {
+      setOtp((o) => ({ ...o, busy: false }));
+      toast.error(
+        tr(
+          "Impossible d'envoyer le code. Vérifiez le numéro et réessayez plus tard.",
+          "تعذّر إرسال الرمز. تحقق من الرقم وحاول لاحقاً.",
+        ),
+      );
+    }
+  }
+
+  async function checkOtp() {
+    setOtp((o) => ({ ...o, busy: true }));
+    try {
+      const res = await verifyPhoneOtp({ data: { phone: checkoutForm.phone, code: otp.code } });
+      if (res.ok && res.token) {
+        setOtp((o) => ({ ...o, token: res.token ?? null, busy: false }));
+        toast.success(tr("Numéro vérifié.", "تم التحقق من الرقم."));
+      } else {
+        setOtp((o) => ({ ...o, busy: false }));
+        toast.error(
+          res.error === "too_many_attempts" || res.error === "expired_or_missing"
+            ? tr(
+                "Code expiré ou trop d'essais. Demandez un nouveau code.",
+                "انتهى الرمز أو كثرت المحاولات. اطلب رمزاً جديداً.",
+              )
+            : tr("Code incorrect.", "الرمز غير صحيح."),
+        );
+      }
+    } catch {
+      setOtp((o) => ({ ...o, busy: false }));
+      toast.error(tr("Vérification impossible. Réessayez.", "تعذّر التحقق. حاول مجدداً."));
+    }
+  }
 
   useEffect(() => {
     if (!appliedPromo) return;
@@ -332,6 +388,15 @@ function CartPage() {
       );
       return;
     }
+    if (!otpVerified) {
+      toast.error(
+        tr(
+          "Vérifiez votre numéro par SMS avant de commander.",
+          "تحقق من رقمك عبر الرسالة القصيرة قبل الطلب.",
+        ),
+      );
+      return;
+    }
     if (!lines.isSuccess || priced.some((p) => p.missing || p.soldOut)) {
       toast.error(
         tr(
@@ -362,9 +427,11 @@ function CartPage() {
           idempotencyKey: idempotencyKey.current,
           loyaltyPoints,
           giftCardCode: giftCode.trim() || null,
+          otpToken: requireOtp ? otp.token : null,
         },
       });
       idempotencyKey.current = crypto.randomUUID();
+      setOtp({ phone: "", sent: false, code: "", token: null, busy: false });
       setOrderRef(order.reference);
       setOrderTotal(order.total);
       setIsCheckoutOpen(false);
@@ -394,25 +461,30 @@ function CartPage() {
                     "Une commande identique vient d'être enregistrée avec ce numéro. Vérifiez votre suivi avant de recommander.",
                     "تم تسجيل طلب مطابق للتو بهذا الرقم. تحقق من التتبع قبل إعادة الطلب.",
                   )
-                : message.includes("invalid_gift_card")
+                : message.includes("phone_not_verified")
                   ? tr(
-                      "Cette carte cadeau est invalide, expirée ou épuisée.",
-                      "بطاقة الهدية غير صالحة أو منتهية أو مستهلكة.",
+                      "Vérification du numéro expirée. Demandez un nouveau code.",
+                      "انتهت صلاحية التحقق من الرقم. اطلب رمزاً جديداً.",
                     )
-                  : message.includes("loyalty_")
+                  : message.includes("invalid_gift_card")
                     ? tr(
-                        "Vos points de fidélité ne peuvent pas être utilisés.",
-                        "تعذّر استخدام نقاط الولاء.",
+                        "Cette carte cadeau est invalide, expirée ou épuisée.",
+                        "بطاقة الهدية غير صالحة أو منتهية أو مستهلكة.",
                       )
-                    : message.includes("Trop de requêtes")
+                    : message.includes("loyalty_")
                       ? tr(
-                          "Trop de tentatives. Réessayez dans quelques minutes.",
-                          "محاولات كثيرة. حاول بعد بضع دقائق.",
+                          "Vos points de fidélité ne peuvent pas être utilisés.",
+                          "تعذّر استخدام نقاط الولاء.",
                         )
-                      : tr(
-                          "La commande n'a pas pu être enregistrée. Réessayez.",
-                          "تعذّر تسجيل الطلب. حاول مرة أخرى.",
-                        ),
+                      : message.includes("Trop de requêtes")
+                        ? tr(
+                            "Trop de tentatives. Réessayez dans quelques minutes.",
+                            "محاولات كثيرة. حاول بعد بضع دقائق.",
+                          )
+                        : tr(
+                            "La commande n'a pas pu être enregistrée. Réessayez.",
+                            "تعذّر تسجيل الطلب. حاول مرة أخرى.",
+                          ),
       );
     } finally {
       submitLock.current = false;
@@ -809,6 +881,52 @@ function CartPage() {
                 onChange={(e) => setCheckoutForm((f) => ({ ...f, phone: e.target.value }))}
                 placeholder="+216 98 123 456"
               />
+              {requireOtp && (
+                <div className="space-y-2 pt-1">
+                  {otpVerified ? (
+                    <p className="text-xs text-success">
+                      ✓ {tr("Numéro vérifié", "تم التحقق من الرقم")}
+                    </p>
+                  ) : (
+                    <>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={otp.busy || checkoutForm.phone.trim().length < 8}
+                        onClick={() => void sendOtp()}
+                      >
+                        {otp.sent
+                          ? tr("Renvoyer le code", "إعادة إرسال الرمز")
+                          : tr("Recevoir un code par SMS", "استلام رمز عبر SMS")}
+                      </Button>
+                      {otp.sent && otp.phone === checkoutForm.phone && (
+                        <div className="flex gap-2">
+                          <Input
+                            aria-label={tr("Code reçu par SMS", "الرمز المستلم")}
+                            inputMode="numeric"
+                            autoComplete="one-time-code"
+                            maxLength={6}
+                            dir="ltr"
+                            value={otp.code}
+                            onChange={(e) =>
+                              setOtp((o) => ({ ...o, code: e.target.value.replace(/\D/g, "") }))
+                            }
+                            placeholder="123456"
+                          />
+                          <Button
+                            type="button"
+                            disabled={otp.busy || otp.code.length !== 6}
+                            onClick={() => void checkOtp()}
+                          >
+                            {tr("Vérifier", "تحقق")}
+                          </Button>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              )}
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="checkout-city">

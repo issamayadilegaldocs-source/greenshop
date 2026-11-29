@@ -80,7 +80,12 @@ beforeAll(async () => {
     try {
       await db.exec(fs.readFileSync(path.join(dir, f), "utf8"));
     } catch (err) {
-      if (f.startsWith("0037_") || f.startsWith("0038_") || f.startsWith("0039_") || Number(f.slice(0, 4)) >= 48) {
+      if (
+        f.startsWith("0037_") ||
+        f.startsWith("0038_") ||
+        f.startsWith("0039_") ||
+        Number(f.slice(0, 4)) >= 48
+      ) {
         throw err;
       }
       /* seed-only / storage-only migrations that need real Supabase; core schema is asserted below */
@@ -299,7 +304,10 @@ describe("integrity & invariants", () => {
   it("guest tracking needs reference + matching phone", async () => {
     const o = await placeOrder(null, 1);
     const ok = await as(null, () =>
-      one<{ t: unknown }>(`select public.track_order($1,'+2162012' || lpad($2::text, 4, '0')) as t`, [o.reference, n]),
+      one<{ t: unknown }>(
+        `select public.track_order($1,'+2162012' || lpad($2::text, 4, '0')) as t`,
+        [o.reference, n],
+      ),
     );
     const bad = await as(null, () =>
       one<{ t: unknown }>(`select public.track_order($1,'+21699999999') as t`, [o.reference]),
@@ -888,8 +896,7 @@ describe("Plan 2 / Lot 1: phone OTP and notification outbox", () => {
         [p, items(), token],
       ),
     );
-  const issue = (code: string, p = phone) =>
-    db.query(`select public.otp_issue($1,$2)`, [p, code]);
+  const issue = (code: string, p = phone) => db.query(`select public.otp_issue($1,$2)`, [p, code]);
   const verify = (code: string, p = phone) =>
     as(null, () =>
       one<{ v: { ok: boolean; token?: string; error?: string } }>(
@@ -907,7 +914,10 @@ describe("Plan 2 / Lot 1: phone OTP and notification outbox", () => {
       as(null, () => db.query(`select public.otp_issue($1,'123456')`, [phone])),
       /permission denied/,
     );
-    await fails(as(null, () => db.query(`select * from phone_otps`)), /permission denied/);
+    await fails(
+      as(null, () => db.query(`select * from phone_otps`)),
+      /permission denied/,
+    );
   });
 
   it("wrong code, 5 attempt cap, then correct code is refused", async () => {
@@ -976,7 +986,8 @@ describe("Plan 2 / Lot 1: phone OTP and notification outbox", () => {
     await db.exec(
       `insert into notification_outbox (channel, event, recipient, dedupe_key) values ('sms','t','20111111','k1')`,
     );
-    const claim = () => db.query<{ id: string; attempts: number }>(`select * from claim_notifications(10)`);
+    const claim = () =>
+      db.query<{ id: string; attempts: number }>(`select * from claim_notifications(10)`);
     const first = await claim();
     expect(first.rows).toHaveLength(1);
     expect((await claim()).rows).toHaveLength(0);
@@ -999,7 +1010,9 @@ describe("Plan 2 / Lot 1: phone OTP and notification outbox", () => {
     await db.exec(
       `insert into notification_outbox (channel, event, recipient, dedupe_key, status, attempts) values ('sms','t','20111112','k2','processing',1)`,
     );
-    const k2 = await one<{ id: string }>(`select id from notification_outbox where dedupe_key='k2'`);
+    const k2 = await one<{ id: string }>(
+      `select id from notification_outbox where dedupe_key='k2'`,
+    );
     await db.query(`select complete_notification($1,true)`, [k2.id]);
     await db.query(`select complete_notification($1,false,'late')`, [k2.id]);
     expect(
