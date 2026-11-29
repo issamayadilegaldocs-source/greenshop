@@ -97,6 +97,16 @@ describe("carrier-webhook", () => {
     const res = await post(CarrierRoute, body, { "x-carrier-secret": "carrier-s" });
     expect(res.status).toBe(200);
     expect(calls.find((c) => c.table === "delivery_shipments" && c.op === "update")).toBeTruthy();
+    // a carrier may only touch its own shipments
+    expect(
+      calls.some(
+        (c) =>
+          c.table === "delivery_shipments" &&
+          c.op === "eq" &&
+          c.args[0] === "provider_id" &&
+          c.args[1] === "p1",
+      ),
+    ).toBe(true);
   });
 });
 

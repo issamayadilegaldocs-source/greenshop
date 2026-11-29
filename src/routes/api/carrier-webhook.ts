@@ -86,7 +86,8 @@ export const Route = createFileRoute("/api/carrier-webhook")({
 
           let upd = admin
             .from("delivery_shipments")
-            .update({ status, updated_at: new Date().toISOString() });
+            .update({ status, updated_at: new Date().toISOString() })
+            .eq("provider_id", prov?.id ?? "");
           if (tracking) upd = upd.eq("tracking_number", tracking);
           else upd = upd.eq("order_reference", orderRef);
           await upd;
