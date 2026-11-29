@@ -1,0 +1,47 @@
+name: db-backup
+
+# Nightly encrypted dump of the Supabase database (free plan has no backups).
+# Secrets (Settings > Secrets and variables > Actions):
+#   SUPABASE_DB_URL      Supabase pooler URL (Session mode, port 5432), IPv4-compatible
+#   BACKUP_PASSPHRASE    long random passphrase; keep a copy outside GitHub or the dump is unreadable
+# The artifact is encrypted (AES256) but the repo is public: set it private before relying on this.
+# Restore: gpg -d db.sql.gpg | psql "<db-url>"
+
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    env:
+      DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      PASS: ${{ secrets.BACKUP_PASSPHRASE }}
+    steps:
+      - name: Skip when secrets are missing
+        id: gate
+        run: |
+          if [ -z "$DB_URL" ] || [ -z "$PASS" ]; then
+            echo "Secrets missing, skipping."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Dump and encrypt
+        if: steps.gate.outputs.run == 'true'
+        run: |
+          docker run --rm -e DB_URL postgres:17 sh -c 'pg_dump --no-owner --no-privileges "$DB_URL"' > db.sql
+          test -s db.sql
+          printf '%s' "$PASS" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --symmetric --cipher-algo AES256 -o db.sql.gpg db.sql
+          rm db.sql
+      - name: Upload encrypted dump
+        if: steps.gate.outputs.run == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: db-backup-${{ github.run_id }}
+          path: db.sql.gpg
+          retention-days: 30
