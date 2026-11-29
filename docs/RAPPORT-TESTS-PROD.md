@@ -4,7 +4,7 @@ Date : 29 nov. 2026. Site testé : https://greenshop-drab.vercel.app (compte adm
 
 ## 1. Verdict
 
-**Presque prêt, pas encore « prêt prod » : 2 actions manuelles bloquantes** (section 5).
+**Presque prêt : 1 action manuelle bloquante restante (`CRON_SECRET`, section 5).** Migrations 0040, 0041 et 0042 appliquées en production le 29 nov. 2026.
 Le flux métier complet fonctionne en production et aucune faille d'accès n'a été trouvée.
 
 ## 2. Tests automatisés (79 tests, 18 fichiers, tous verts)
@@ -42,7 +42,7 @@ Données de test laissées en base : commande `WS2611-001030` (retournée), `WS2
 ## 5. Ce qui manque (à faire par vous)
 
 **Bloquant**
-1. `npm run db:push` : appliquer les migrations `0040_rate_limits.sql` et `0041_carrier_order_status_rpc.sql` (constaté en prod : `rate_limit_hit` et `carrier_apply_order_status` répondent 404). Vérifier aussi `0039`. Sans `0041`, les statuts envoyés par les transporteurs ne changent pas la commande.
+1. ~~Migrations 0040/0041/0042~~ : FAIT (vérifié en prod : `rate_limit_hit` 200, `carrier_apply_order_status` refusé à anon, `track_order` 200 ; 0039 déjà présente).
 2. Définir `CRON_SECRET` dans Vercel (Production) puis redéployer : le cron répond 503 (constaté).
 
 **Recommandé**
