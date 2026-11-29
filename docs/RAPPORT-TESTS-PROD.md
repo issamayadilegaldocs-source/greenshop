@@ -4,7 +4,7 @@ Date : 29 nov. 2026. Site testé : https://greenshop-drab.vercel.app (compte adm
 
 ## 1. Verdict
 
-**Presque prêt : 1 action manuelle bloquante restante (`CRON_SECRET`, section 5).** Migrations 0040, 0041 et 0042 appliquées en production le 29 nov. 2026.
+**Prêt côté code et configuration (CRON_SECRET défini, migrations 0040-0042 appliquées).** Reste à valider hors de ma portée : comptes client/staff, email/paiement/transporteurs réels, arabe/RTL, sauvegardes (section 6).
 Le flux métier complet fonctionne en production et aucune faille d'accès n'a été trouvée.
 
 ## 2. Tests automatisés (79 tests, 18 fichiers, tous verts)
@@ -43,7 +43,7 @@ Données de test laissées en base : commande `WS2611-001030` (retournée), `WS2
 
 **Bloquant**
 1. ~~Migrations 0040/0041/0042~~ : FAIT (vérifié en prod : `rate_limit_hit` 200, `carrier_apply_order_status` refusé à anon, `track_order` 200 ; 0039 déjà présente).
-2. Définir `CRON_SECRET` dans Vercel (Production) puis redéployer : le cron répond 503 (constaté).
+2. ~~`CRON_SECRET`~~ : FAIT (cron répond 401 avec un mauvais secret, vérifié le 29 nov. 2026).
 
 **Recommandé**
 3. Comptes de test client et staff non testés (je ne saisis pas de mots de passe) : faire un passage client (inscription, mes commandes, demande de retour) et staff.
