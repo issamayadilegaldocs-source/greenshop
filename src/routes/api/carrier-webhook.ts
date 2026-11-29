@@ -94,20 +94,16 @@ export const Route = createFileRoute("/api/carrier-webhook")({
           const targetOrderStatus = mapShipmentStatusToOrderTarget(normalizedStatus);
           const matchedOrderId = updatedRows?.[0]?.order_id;
           if (matchedOrderId && targetOrderStatus) {
-            await admin
-              .from("orders")
-              .update({
-                status: targetOrderStatus,
-                ...(targetOrderStatus === "shipped"
-                  ? { shipped_at: new Date().toISOString() }
-                  : {}),
-                ...(targetOrderStatus === "delivered"
-                  ? { delivered_at: new Date().toISOString() }
-                  : {}),
-                updated_at: new Date().toISOString(),
-              })
-              .eq("id", matchedOrderId)
-              .not("status", "in", "(cancelled,returned,delivered)");
+            // Same state machine as staff (stock + revenue booked exactly once); never write orders directly.
+            // The shipment status is already saved, so an RPC failure must not fail the webhook.
+            try {
+              await admin.rpc("carrier_apply_order_status", {
+                _order_id: matchedOrderId,
+                _status: targetOrderStatus,
+              });
+            } catch {
+              // ignore: order may be cancelled/returned or migration 0041 not applied yet
+            }
           }
 
           return new Response(

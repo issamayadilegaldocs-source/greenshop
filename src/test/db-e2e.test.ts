@@ -599,3 +599,38 @@ describe("rate_limit_hit", () => {
     );
   });
 });
+
+describe("carrier_apply_order_status (webhook path)", () => {
+  const carrier = (id: string, s: string) =>
+    one<{ ok: boolean }>(`select public.carrier_apply_order_status($1,$2::order_status) as ok`, [
+      id,
+      s,
+    ]);
+
+  it("moves orders via the real state machine: stock consumed, revenue booked once", async () => {
+    const o = await placeOrder("client", 1);
+    for (const s of ["confirmed", "preparing"]) await setStatus(o.order_id, s);
+    const before = await stock();
+    expect((await carrier(o.order_id, "shipped")).ok).toBe(true);
+    expect(await stock()).toMatchObject({ reserved: before.reserved - 1 });
+    expect((await carrier(o.order_id, "delivered")).ok).toBe(true);
+    expect((await carrier(o.order_id, "delivered")).ok).toBe(false); // already delivered: no-op
+    const rev = await db.query(
+      "select 1 from finance_entries where order_id=$1 and entry_type='revenue'",
+      [o.order_id],
+    );
+    expect(rev.rows.length).toBe(1);
+  });
+
+  it("ignores orders that are not prepared, cancelled orders, and non-service callers", async () => {
+    const o = await placeOrder("client", 1);
+    expect((await carrier(o.order_id, "delivered")).ok).toBe(false); // still pending
+    await setStatus(o.order_id, "cancelled");
+    expect((await carrier(o.order_id, "shipped")).ok).toBe(false);
+    await expect(
+      as("staff", () =>
+        db.query(`select public.carrier_apply_order_status($1,'shipped')`, [o.order_id]),
+      ),
+    ).rejects.toThrow(/permission denied/i);
+  });
+});
