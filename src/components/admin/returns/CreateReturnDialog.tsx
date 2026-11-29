@@ -95,7 +95,7 @@ export function CreateReturnDialog({
         .select(
           `id, reference, customer_name, phone, total, created_at,
            order_items(id, product_name, variant_label, quantity, unit_price),
-           returns(id, status, return_items(order_item_id, quantity))`,
+           returns!returns_order_id_fkey(id, status, return_items(order_item_id, quantity))`,
         )
         .eq("status", "delivered")
         .order("created_at", { ascending: false })

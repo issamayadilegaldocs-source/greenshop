@@ -107,11 +107,13 @@ function MyOrdersPage() {
   const [reason, setReason] = useState("");
   const [lastVoucher, setLastVoucher] = useState<{ code: string; value_tnd: number } | null>(null);
 
-  // Return request dialog state
+  // Return / Exchange request dialog state
   const [returnOrder, setReturnOrder] = useState<OrderRow | null>(null);
   const [returnQuantities, setReturnQuantities] = useState<Record<string, number>>({});
   const [returnReason, setReturnReason] = useState("");
   const [returnDescription, setReturnDescription] = useState("");
+  const [returnResolutionType, setReturnResolutionType] = useState<"refund" | "exchange">("refund");
+  const [returnExchangeNote, setReturnExchangeNote] = useState("");
 
   const settingsQ = useQuery(storeSettingsQuery());
   const returnWindowDays = Number(settingsQ.data?.return_window_days ?? 14);
@@ -120,12 +122,14 @@ function MyOrdersPage() {
     queryKey: ["my-orders", user?.id],
     enabled: !!user,
     queryFn: async () => {
-      const { data, error } = await supabase
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { data, error } = await (supabase as any)
         .from("orders")
         .select(
-          "id, reference, status, payment_status, total, created_at, delivered_at, city, phone, address, order_items(id, product_name, variant_label, quantity, unit_price, line_total, image_url), returns(id, reference, status, return_items(order_item_id, quantity))",
+          "id, reference, status, payment_status, total, created_at, delivered_at, city, phone, address, order_items(id, product_name, variant_label, quantity, unit_price, line_total, image_url), returns!returns_order_id_fkey(id, reference, status, return_items(order_item_id, quantity))",
         )
         .eq("user_id", user!.id)
+        .is("archived_at", null)
         .order("created_at", { ascending: false });
       if (error) throw error;
       return (data ?? []) as unknown as OrderRow[];
@@ -210,26 +214,37 @@ function MyOrdersPage() {
         throw new Error(tr("Veuillez indiquer le motif du retour.", "يرجى إدخال سبب الإرجاع."));
       }
       const trimmedDesc = returnDescription.trim();
-      const { data, error } = await supabase.rpc("request_return", {
+      const trimmedExchange = returnExchangeNote.trim();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { data, error } = await (supabase as any).rpc("request_return_with_resolution", {
         _order_id: returnOrder.id,
         _items: items,
         _reason: returnReason.trim(),
-        ...(trimmedDesc ? { _description: trimmedDesc } : {}),
+        _description: trimmedDesc || null,
+        _resolution_type: returnResolutionType,
+        _exchange_note: returnResolutionType === "exchange" ? trimmedExchange || null : null,
       });
       if (error) throw error;
-      return data as { return_id: string; reference: string };
+      return data as { return_id: string; reference: string; resolution_type?: string };
     },
     onSuccess: (res) => {
       toast.success(
-        tr(
-          `Demande de retour ${res?.reference ?? ""} enregistrée !`,
-          `تم تسجيل طلب الإرجاع ${res?.reference ?? ""}`,
-        ),
+        res?.resolution_type === "exchange"
+          ? tr(
+              `Demande d'échange ${res?.reference ?? ""} enregistrée !`,
+              `تم تسجيل طلب الاستبدال ${res?.reference ?? ""}`,
+            )
+          : tr(
+              `Demande de retour ${res?.reference ?? ""} enregistrée !`,
+              `تم تسجيل طلب الإرجاع ${res?.reference ?? ""}`,
+            ),
       );
       setReturnOrder(null);
       setReturnQuantities({});
       setReturnReason("");
       setReturnDescription("");
+      setReturnResolutionType("refund");
+      setReturnExchangeNote("");
       qc.invalidateQueries({ queryKey: ["my-orders"] });
       qc.invalidateQueries({ queryKey: ["my-returns"] });
     },
@@ -256,6 +271,8 @@ function MyOrdersPage() {
     setReturnQuantities(defaults);
     setReturnReason("");
     setReturnDescription("");
+    setReturnResolutionType("refund");
+    setReturnExchangeNote("");
     setReturnOrder(o);
   }
 
@@ -508,7 +525,7 @@ function MyOrdersPage() {
                         {canRequestReturn && (
                           <Button size="sm" variant="outline" onClick={() => openReturnDialog(o)}>
                             <RotateCcw className="h-3.5 w-3.5" />
-                            {tr("Demander un retour", "طلب إرجاع")}
+                            {tr("Retour / Échange", "إرجاع / استبدال")}
                           </Button>
                         )}
                         <Button asChild size="sm" variant="ghost">
@@ -671,6 +688,60 @@ function MyOrdersPage() {
                 })}
               </ul>
             </div>
+
+            <div className="space-y-1.5">
+              <Label>{tr("Type de demande", "نوع الطلب")}</Label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setReturnResolutionType("refund")}
+                  className={`rounded-xl border px-3 py-2 text-start text-xs font-medium transition ${
+                    returnResolutionType === "refund"
+                      ? "border-primary bg-primary/10 text-primary"
+                      : "bg-background hover:border-primary/40"
+                  }`}
+                >
+                  <p className="font-semibold">{tr("Remboursement", "استرجاع المبلغ")}</p>
+                  <p className="text-[11px] text-muted-foreground">
+                    {tr("Retour et crédit / remboursement", "إرجاع واسترجاع المبلغ")}
+                  </p>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setReturnResolutionType("exchange")}
+                  className={`rounded-xl border px-3 py-2 text-start text-xs font-medium transition ${
+                    returnResolutionType === "exchange"
+                      ? "border-primary bg-primary/10 text-primary"
+                      : "bg-background hover:border-primary/40"
+                  }`}
+                >
+                  <p className="font-semibold">{tr("Échange", "استبدال")}</p>
+                  <p className="text-[11px] text-muted-foreground">
+                    {tr("Changer taille, couleur ou modèle", "تغيير المقاس أو اللون أو الموديل")}
+                  </p>
+                </button>
+              </div>
+            </div>
+
+            {returnResolutionType === "exchange" && (
+              <div className="space-y-1.5">
+                <Label>
+                  {tr(
+                    "Variante / article souhaité en échange",
+                    "المقاس أو اللون أو المنتج المطلوب للاستبدال",
+                  )}
+                </Label>
+                <Input
+                  value={returnExchangeNote}
+                  onChange={(e) => setReturnExchangeNote(e.target.value)}
+                  maxLength={500}
+                  placeholder={tr(
+                    "Ex. Taille L au lieu de M, ou couleur Noir…",
+                    "مثال: مقاس L بدلاً من M، أو اللون الأسود…",
+                  )}
+                />
+              </div>
+            )}
 
             <div className="space-y-1.5">
               <Label>{tr("Motif du retour *", "سبب الإرجاع *")}</Label>

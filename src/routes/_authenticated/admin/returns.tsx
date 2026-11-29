@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Loader2, Plus, RotateCcw, Search } from "lucide-react";
+import { ArrowLeftRight, Loader2, Plus, RotateCcw, Search } from "lucide-react";
 import { CreateReturnDialog } from "@/components/admin/returns/CreateReturnDialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -45,10 +45,14 @@ type ReturnRow = {
   order_id: string;
   reason: string;
   description: string | null;
+  resolution_type?: "refund" | "exchange" | null;
+  exchange_note?: string | null;
+  exchange_order_id?: string | null;
   status: ReturnStatus;
   refund_amount: number;
   created_at: string;
   orders: { reference: string; customer_name: string } | null;
+  exchange_order?: { id: string; reference: string } | null;
   return_items: {
     id: string;
     quantity: number;
@@ -77,6 +81,10 @@ function AdminReturnsPage() {
   const [note, setNote] = useState("");
   const [processOpen, setProcessOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
+  const [exchangeReturn, setExchangeReturn] = useState<ReturnRow | null>(null);
+  const [exchangeVariantId, setExchangeVariantId] = useState("");
+  const [exchangeQty, setExchangeQty] = useState("1");
+  const [exchangeNoteInput, setExchangeNoteInput] = useState("");
   const [conditions, setConditions] = useState<Record<string, string>>({});
 
   useEffect(() => {
@@ -88,11 +96,13 @@ function AdminReturnsPage() {
     queryKey: ["admin", "returns", { status }],
     placeholderData: keepPreviousData,
     queryFn: async () => {
-      let query = supabase
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      let query = (supabase as any)
         .from("returns")
         .select(
-          `id, reference, order_id, reason, description, status, refund_amount, created_at,
-           orders(reference, customer_name),
+          `id, reference, order_id, reason, description, resolution_type, exchange_note, exchange_order_id, status, refund_amount, created_at,
+           orders!returns_order_id_fkey(reference, customer_name),
+           exchange_order:orders!returns_exchange_order_id_fkey(id, reference),
            return_items(id, quantity, condition, processed_at, order_items(product_name, variant_label))`,
         )
         .order("created_at", { ascending: false })
@@ -102,6 +112,59 @@ function AdminReturnsPage() {
       if (error) throw error;
       return (data ?? []) as unknown as ReturnRow[];
     },
+  });
+
+  const variantsQ = useQuery({
+    queryKey: ["admin", "returns", "exchange-variants"],
+    enabled: !!exchangeReturn,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("product_variants")
+        .select("id, sku, price, products(name_fr), inventory(available)")
+        .eq("is_active", true)
+        .order("sku")
+        .limit(200);
+      if (error) throw error;
+      return (data ?? []) as unknown as {
+        id: string;
+        sku: string;
+        price: number | null;
+        products: { name_fr: string } | null;
+        inventory: { available: number } | { available: number }[] | null;
+      }[];
+    },
+  });
+
+  const createExchangeMut = useMutation({
+    mutationFn: async () => {
+      if (!exchangeReturn || !exchangeVariantId) return;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { data, error } = await (supabase as any).rpc("admin_create_exchange_order", {
+        _return_id: exchangeReturn.id,
+        _replacement_variant_id: exchangeVariantId,
+        _quantity: Math.max(1, Number(exchangeQty) || 1),
+        _note: exchangeNoteInput.trim() || exchangeReturn.exchange_note || null,
+      });
+      if (error) throw error;
+      return data as { order_id: string; reference: string };
+    },
+    onSuccess: (res) => {
+      toast.success(
+        tr(
+          `Commande d'échange ${res?.reference ?? ""} créée et stock réservé !`,
+          `تم إنشاء طلب الاستبدال ${res?.reference ?? ""} وحجز المخزون`,
+        ),
+      );
+      setExchangeReturn(null);
+      setExchangeVariantId("");
+      setExchangeQty("1");
+      setExchangeNoteInput("");
+      qc.invalidateQueries({ queryKey: ["admin", "returns"] });
+      qc.invalidateQueries({ queryKey: ["admin", "orders"] });
+      qc.invalidateQueries({ queryKey: ["admin", "inventory"] });
+      qc.invalidateQueries({ queryKey: ["admin", "dashboard"] });
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
   });
 
   const filtered = (list.data ?? []).filter((r) => {
@@ -229,7 +292,24 @@ function AdminReturnsPage() {
             <li key={r.id} className="rounded-2xl border bg-card p-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <p className="font-mono font-semibold text-primary">{r.reference}</p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="font-mono font-semibold text-primary">{r.reference}</p>
+                    {r.resolution_type === "exchange" && (
+                      <Badge className="border-0 bg-violet-100 text-violet-900 hover:bg-violet-100">
+                        <ArrowLeftRight className="me-1 h-3 w-3" />
+                        {tr("Échange", "استبدال")}
+                      </Badge>
+                    )}
+                    {r.exchange_order?.reference && (
+                      <Link
+                        to="/admin/orders/$orderId"
+                        params={{ orderId: r.exchange_order.id }}
+                        className="rounded-md border border-violet-300 bg-violet-50 px-2 py-0.5 font-mono text-xs font-medium text-violet-900 hover:underline"
+                      >
+                        → {r.exchange_order.reference}
+                      </Link>
+                    )}
+                  </div>
                   <p className="mt-1 text-sm">
                     {r.orders?.customer_name} ·{" "}
                     <Link
@@ -241,6 +321,12 @@ function AdminReturnsPage() {
                     </Link>
                   </p>
                   <p className="mt-1 text-sm text-muted-foreground">{r.reason}</p>
+                  {r.exchange_note && (
+                    <p className="mt-1 rounded-md bg-violet-50/70 px-2 py-1 text-xs text-violet-900 dark:bg-violet-950/30 dark:text-violet-200">
+                      <strong>{tr("Échange demandé :", "الاستبدال المطلوب:")}</strong>{" "}
+                      {r.exchange_note}
+                    </p>
+                  )}
                   <p className="text-xs text-muted-foreground">
                     {formatDate(r.created_at, locale, true)}
                   </p>
@@ -269,6 +355,21 @@ function AdminReturnsPage() {
                         {tr(RETURN_STATUS_LABELS[s][0], RETURN_STATUS_LABELS[s][1])}
                       </Button>
                     ))}
+                    {r.status !== "rejected" && !r.exchange_order_id && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          setExchangeReturn(r);
+                          setExchangeVariantId("");
+                          setExchangeQty("1");
+                          setExchangeNoteInput(r.exchange_note ?? "");
+                        }}
+                      >
+                        <ArrowLeftRight className="h-3.5 w-3.5" />
+                        {tr("Créer échange", "إنشاء استبدال")}
+                      </Button>
+                    )}
                     {(r.status === "approved" || r.status === "received") && (
                       <Button
                         size="sm"
@@ -387,6 +488,101 @@ function AdminReturnsPage() {
             <Button disabled={processReturn.isPending} onClick={() => processReturn.mutate()}>
               {processReturn.isPending ? <Loader2 className="animate-spin" /> : null}
               {tr("Traiter", "معالجة")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={!!exchangeReturn}
+        onOpenChange={(open) => {
+          if (!open) {
+            setExchangeReturn(null);
+            setExchangeVariantId("");
+            setExchangeQty("1");
+            setExchangeNoteInput("");
+          }
+        }}
+      >
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <ArrowLeftRight className="h-5 w-5 text-violet-600" />
+              {tr(
+                `Créer commande d'échange (${exchangeReturn?.reference ?? ""})`,
+                `إنشاء طلب استبدال (${exchangeReturn?.reference ?? ""})`,
+              )}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            {exchangeReturn?.exchange_note && (
+              <p className="rounded-lg bg-violet-50 px-3 py-2 text-xs text-violet-900 dark:bg-violet-950/30 dark:text-violet-200">
+                <strong>{tr("Souhait client :", "طلب الحريف:")}</strong>{" "}
+                {exchangeReturn.exchange_note}
+              </p>
+            )}
+            <div className="space-y-1.5">
+              <Label>{tr("Article / variante de remplacement *", "المنتج البديل *")}</Label>
+              <Select value={exchangeVariantId} onValueChange={setExchangeVariantId}>
+                <SelectTrigger>
+                  <SelectValue
+                    placeholder={tr("Choisir une variante en stock…", "اختر منتجاً متوفراً…")}
+                  />
+                </SelectTrigger>
+                <SelectContent>
+                  {(variantsQ.data ?? [])
+                    .map((v) => {
+                      const inv = Array.isArray(v.inventory) ? v.inventory[0] : v.inventory;
+                      const avail = Number(inv?.available ?? 0);
+                      return { ...v, avail };
+                    })
+                    .filter((v) => v.avail > 0)
+                    .map((v) => (
+                      <SelectItem key={v.id} value={v.id}>
+                        {v.products?.name_fr ?? v.sku} ({v.sku}) · {tr("Stock", "المخزون")}:{" "}
+                        {v.avail}
+                      </SelectItem>
+                    ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label>{tr("Quantité", "الكمية")}</Label>
+                <Input
+                  type="number"
+                  min={1}
+                  max={20}
+                  value={exchangeQty}
+                  onChange={(e) => setExchangeQty(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label>{tr("Note interne / client", "ملاحظة")}</Label>
+                <Input
+                  value={exchangeNoteInput}
+                  onChange={(e) => setExchangeNoteInput(e.target.value)}
+                  placeholder={tr("Ex. Taille L expédiée", "مثال: مقاس L")}
+                />
+              </div>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {tr(
+                "Crée une commande confirmée (EX…) à 0,000 DT, réserve le stock de remplacement et notifie automatiquement le client.",
+                "ينشئ طلب استبدال مؤكّد (EX…) بقيمة 0 د.ت، ويحجز المخزون تلقائياً مع إشعار الحريف.",
+              )}
+            </p>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setExchangeReturn(null)}>
+              {tr("Annuler", "إلغاء")}
+            </Button>
+            <Button
+              disabled={createExchangeMut.isPending || !exchangeVariantId}
+              onClick={() => createExchangeMut.mutate()}
+            >
+              {createExchangeMut.isPending ? <Loader2 className="animate-spin" /> : null}
+              {tr("Confirmer l'échange", "تأكيد الاستبدال")}
             </Button>
           </DialogFooter>
         </DialogContent>

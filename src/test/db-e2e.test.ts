@@ -667,3 +667,76 @@ describe("admin_archive_test_order (migration 0044)", () => {
     expect(activeFinance.rows.length).toBe(0);
   });
 });
+
+describe("google tracking & exchange workflow (migration 0045)", () => {
+  it("stores validated GA4/GTM/Search Console config for admin and exposes safe public config", async () => {
+    await expect(
+      as("client", () =>
+        db.query(`select public.admin_save_google_settings('G-TEST1234', null, null, true)`),
+      ),
+    ).rejects.toThrow(/forbidden/i);
+
+    await expect(
+      as("admin", () =>
+        db.query(`select public.admin_save_google_settings('BAD-ID', null, null, true)`),
+      ),
+    ).rejects.toThrow(/invalid_ga4/i);
+
+    await as("admin", () =>
+      db.query(
+        `select public.admin_save_google_settings('G-ABCD1234EF', 'GTM-XYZ9876', 'verify_token_12345', true)`,
+      ),
+    );
+
+    const pub = await as(null, () =>
+      one<{ cfg: Record<string, unknown> }>(
+        `select public.get_google_tracking_public_config() as cfg`,
+      ),
+    );
+    expect(pub.cfg).toMatchObject({
+      ga4_measurement_id: "G-ABCD1234EF",
+      gtm_container_id: "GTM-XYZ9876",
+      google_site_verification: "verify_token_12345",
+      google_enabled: true,
+    });
+  });
+
+  it("creates client exchange request and admin replacement order reserving stock atomically", async () => {
+    const o = await placeOrder("client", 1);
+    await fullDelivery(o.order_id);
+    const oi = await one<{ id: string }>(`select id from order_items where order_id = $1 limit 1`, [
+      o.order_id,
+    ]);
+
+    const ret = await as("client", () =>
+      one<{ r: { return_id: string; reference: string; resolution_type: string } }>(
+        `select public.request_return_with_resolution($1, $2::jsonb, 'Taille trop petite', null, 'exchange', 'Taille L svp') as r`,
+        [o.order_id, JSON.stringify([{ order_item_id: oi.id, quantity: 1 }])],
+      ),
+    );
+    expect(ret.r.resolution_type).toBe("exchange");
+
+    const beforeEx = await stock();
+    const ex = await as("staff", () =>
+      one<{ r: { order_id: string; reference: string } }>(
+        `select public.admin_create_exchange_order($1, $2, 1, 'Expédition taille L') as r`,
+        [ret.r.return_id, variantId],
+      ),
+    );
+    expect(ex.r.reference).toMatch(/^EX/);
+    expect(await stock()).toMatchObject({
+      available: beforeEx.available - 1,
+      reserved: beforeEx.reserved + 1,
+    });
+
+    // Idempotency / anti-duplicate exchange order guard
+    await expect(
+      as("staff", () =>
+        db.query(`select public.admin_create_exchange_order($1, $2, 1)`, [
+          ret.r.return_id,
+          variantId,
+        ]),
+      ),
+    ).rejects.toThrow(/exchange_order_already_exists/i);
+  });
+});

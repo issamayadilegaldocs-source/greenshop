@@ -33,6 +33,9 @@ type ClientReturnRow = {
   reference: string;
   order_id: string;
   status: ReturnStatus;
+  resolution_type?: "refund" | "exchange" | null;
+  exchange_note?: string | null;
+  exchange_order_id?: string | null;
   reason: string;
   description: string | null;
   admin_note: string | null;
@@ -40,6 +43,7 @@ type ClientReturnRow = {
   created_at: string;
   processed_at: string | null;
   orders: { reference: string; total: number } | null;
+  exchange_order?: { reference: string; phone?: string | null } | null;
   return_items: {
     id: string;
     quantity: number;
@@ -91,11 +95,13 @@ function MyReturnsPage() {
     queryKey: ["my-returns", user?.id],
     enabled: !!user,
     queryFn: async () => {
-      const { data, error } = await supabase
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { data, error } = await (supabase as any)
         .from("returns")
         .select(
-          `id, reference, order_id, status, reason, description, admin_note, refund_amount, created_at, processed_at,
-           orders(reference, total),
+          `id, reference, order_id, status, resolution_type, exchange_note, exchange_order_id, reason, description, admin_note, refund_amount, created_at, processed_at,
+           orders!returns_order_id_fkey(reference, total),
+           exchange_order:orders!returns_exchange_order_id_fkey(reference, phone),
            return_items(id, quantity, condition, processed_at, order_items(product_name, variant_label, unit_price, image_url)),
            return_status_history(id, from_status, to_status, note, created_at)`,
         )
@@ -185,6 +191,11 @@ function MyReturnsPage() {
                             RETURN_STATUS_LABELS[ret.status][1],
                           )}
                         </Badge>
+                        {ret.resolution_type === "exchange" && (
+                          <Badge className="border-0 bg-violet-100 text-violet-900 hover:bg-violet-100">
+                            {tr("Échange", "استبدال")}
+                          </Badge>
+                        )}
                       </div>
                       <p className="mt-1 text-xs text-muted-foreground">
                         {formatDate(ret.created_at, locale, true)}
@@ -193,6 +204,27 @@ function MyReturnsPage() {
                           : ""}
                       </p>
                       <p className="mt-2 text-sm font-medium">{ret.reason}</p>
+                      {ret.exchange_note && (
+                        <p className="mt-1 rounded-lg bg-violet-50 px-2.5 py-1.5 text-xs text-violet-900 dark:bg-violet-950/30 dark:text-violet-200">
+                          <strong>{tr("Échange souhaité :", "الاستبدال المطلوب:")}</strong>{" "}
+                          {ret.exchange_note}
+                        </p>
+                      )}
+                      {ret.exchange_order?.reference && (
+                        <p className="mt-1 text-xs text-primary">
+                          {tr("Commande d'échange :", "طلب الاستبدال:")}{" "}
+                          <Link
+                            to="/track-order"
+                            search={{
+                              ref: ret.exchange_order.reference,
+                              phone: ret.exchange_order.phone ?? "",
+                            }}
+                            className="font-mono font-semibold underline"
+                          >
+                            {ret.exchange_order.reference}
+                          </Link>
+                        </p>
+                      )}
                       {ret.description && (
                         <p className="mt-0.5 text-xs text-muted-foreground">{ret.description}</p>
                       )}
