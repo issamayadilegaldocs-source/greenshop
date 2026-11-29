@@ -22,6 +22,7 @@ import {
   CarrierApiConfigList,
   CarrierApiDispatchDialog,
 } from "@/components/admin/delivery/CarrierApiPanel";
+import { DeliveryZonesPanel } from "@/components/admin/delivery/DeliveryZonesPanel";
 import { syncCarrierTracking } from "@/lib/ops/carrier.functions";
 import {
   buildThermalLabelHtml,
@@ -439,6 +440,7 @@ function DeliveryPage() {
             {tr("Expéditions & Suivi", "الشحنات والتتبع")} ({shipments.length})
           </TabsTrigger>
           <TabsTrigger value="cod">{tr("Réconciliation COD", "تسوية COD")}</TabsTrigger>
+          <TabsTrigger value="zones">{tr("Zones et tarifs", "المناطق والتعريفات")}</TabsTrigger>
           <TabsTrigger value="providers">
             {tr("Transporteurs Tunisie", "شركات التوصيل")} ({providersQ.data?.length ?? 0})
           </TabsTrigger>
@@ -602,6 +604,10 @@ function DeliveryPage() {
               </div>
             </div>
           )}
+        </TabsContent>
+
+        <TabsContent value="zones">
+          <DeliveryZonesPanel />
         </TabsContent>
 
         <TabsContent value="carrier-api">

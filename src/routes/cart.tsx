@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import {
   AlertTriangle,
@@ -48,9 +48,9 @@ import { storeSettingsQuery } from "@/lib/catalog.functions";
 import { MAX_LINE_QTY, useCart } from "@/lib/cart";
 import { formatTND } from "@/lib/format";
 import { pickLocale, useI18n } from "@/lib/i18n";
-import { fetchPublicPaymentMethods } from "@/lib/commerce/conversion-api";
+import { fetchMyLoyaltySummary, fetchPublicPaymentMethods } from "@/lib/commerce/conversion-api";
 import { fetchPublicPickupWarehouses } from "@/lib/ops/warehouse-pos-api";
-import { homeProductsQuery } from "@/lib/shop.functions";
+import { getDeliveryQuote, homeProductsQuery } from "@/lib/shop.functions";
 import { computeCartTotals } from "@/lib/cart-totals";
 
 export const Route = createFileRoute("/cart")({
@@ -114,6 +114,11 @@ function CartPage() {
   const [isCheckingPromo, setIsCheckingPromo] = useState(false);
   const [paymentChoice, setPaymentChoice] = useState("cod");
   const [pickupWarehouseId, setPickupWarehouseId] = useState("__delivery__");
+  const [giftCode, setGiftCode] = useState("");
+  const [loyaltyInput, setLoyaltyInput] = useState("");
+  // One key per checkout attempt: a retry after a network error returns the same order instead of a duplicate.
+  const idempotencyKey = useRef<string>(crypto.randomUUID());
+  const submitLock = useRef(false);
 
   const onlineGatewaysQ = useQuery({
     queryKey: ["public", "payment-methods"],
@@ -195,22 +200,55 @@ function CartPage() {
   const isPickup = pickupWarehouseId !== "__delivery__";
   const discountValue = appliedPromo?.discount ?? 0;
   const afterDiscount = Math.max(0, Math.round((totals.subtotal - discountValue) * 1000) / 1000);
-  const freeThreshold =
-    settings.data?.free_delivery_threshold == null
+
+  // Loyalty points (100 pts = 10 DT), capped to the goods still to pay. The server re-checks everything.
+  const loyaltyQ = useQuery({
+    queryKey: ["my-loyalty-balance", user?.id],
+    queryFn: fetchMyLoyaltySummary,
+    enabled: !!user,
+    staleTime: 60_000,
+  });
+  const loyaltyBalance = Number(loyaltyQ.data?.points_balance ?? 0);
+  const loyaltyPoints = Math.max(
+    0,
+    Math.min(
+      Math.floor((Number(loyaltyInput) || 0) / 100) * 100,
+      Math.floor(loyaltyBalance / 100) * 100,
+      Math.floor(afterDiscount / 10) * 100,
+    ),
+  );
+  const loyaltyDiscount = loyaltyPoints / 10;
+  const goodsToPay = Math.max(0, Math.round((afterDiscount - loyaltyDiscount) * 1000) / 1000);
+
+  // Delivery comes from the server (zone fee, ETA, free threshold); the flat setting is only a fallback while loading.
+  const city = checkoutForm.city;
+  const quoteQ = useQuery({
+    queryKey: ["delivery-quote", city, goodsToPay],
+    queryFn: () => getDeliveryQuote({ data: { city, subtotal: goodsToPay } }),
+    enabled: !isPickup && totals.subtotal > 0,
+    staleTime: 60_000,
+    placeholderData: (prev) => prev,
+  });
+  const quote = quoteQ.data;
+  const freeThreshold = quote
+    ? quote.free_threshold
+    : settings.data?.free_delivery_threshold == null
       ? null
       : Number(settings.data.free_delivery_threshold);
-  const deliveryBase = Number(settings.data?.delivery_fee ?? 0);
   const effectiveDelivery =
     isPickup || totals.subtotal === 0
       ? 0
-      : freeThreshold != null && afterDiscount >= freeThreshold
-        ? 0
-        : deliveryBase;
+      : quote
+        ? quote.fee
+        : freeThreshold != null && goodsToPay >= freeThreshold
+          ? 0
+          : Number(settings.data?.delivery_fee ?? 0);
   const effectiveRemainingForFree =
-    !isPickup && freeThreshold != null && afterDiscount < freeThreshold
-      ? Math.max(0, Math.round((freeThreshold - afterDiscount) * 1000) / 1000)
+    !isPickup && freeThreshold != null && goodsToPay < freeThreshold
+      ? Math.max(0, Math.round((freeThreshold - goodsToPay) * 1000) / 1000)
       : null;
-  const finalTotal = Math.max(0, Math.round((afterDiscount + effectiveDelivery) * 1000) / 1000);
+  const finalTotal = Math.max(0, Math.round((goodsToPay + effectiveDelivery) * 1000) / 1000);
+  const isCod = paymentChoice === "cod";
 
   useEffect(() => {
     if (!appliedPromo) return;
@@ -287,6 +325,7 @@ function CartPage() {
 
   async function handleOrderSubmit(e: FormEvent) {
     e.preventDefault();
+    if (submitLock.current) return;
     if (!checkoutForm.name.trim() || !checkoutForm.phone.trim() || !checkoutForm.address.trim()) {
       toast.error(
         tr("Veuillez remplir tous les champs obligatoires", "يرجى ملء جميع الحقول المطلوبة"),
@@ -302,6 +341,7 @@ function CartPage() {
       );
       return;
     }
+    submitLock.current = true;
     setIsSubmitting(true);
     try {
       const order = await submitOrder({
@@ -319,8 +359,12 @@ function CartPage() {
           promoCode: appliedPromo?.code ?? null,
           pickupWarehouseId: isPickup ? pickupWarehouseId : null,
           paymentMethod: paymentChoice as "cod" | "konnect" | "flouci" | "paymee" | "clictopay",
+          idempotencyKey: idempotencyKey.current,
+          loyaltyPoints,
+          giftCardCode: giftCode.trim() || null,
         },
       });
+      idempotencyKey.current = crypto.randomUUID();
       setOrderRef(order.reference);
       setOrderTotal(order.total);
       setIsCheckoutOpen(false);
@@ -345,12 +389,33 @@ function CartPage() {
             ? tr("Un article n'est plus disponible.", "أحد المنتجات لم يعد متوفراً.")
             : message.includes("invalid_promo")
               ? tr("Ce code promo n'est plus valide.", "لم يعد رمز الخصم صالحاً.")
-              : tr(
-                  "La commande n'a pas pu être enregistrée. Réessayez.",
-                  "تعذّر تسجيل الطلب. حاول مرة أخرى.",
-                ),
+              : message.includes("duplicate_order")
+                ? tr(
+                    "Une commande identique vient d'être enregistrée avec ce numéro. Vérifiez votre suivi avant de recommander.",
+                    "تم تسجيل طلب مطابق للتو بهذا الرقم. تحقق من التتبع قبل إعادة الطلب.",
+                  )
+                : message.includes("invalid_gift_card")
+                  ? tr(
+                      "Cette carte cadeau est invalide, expirée ou épuisée.",
+                      "بطاقة الهدية غير صالحة أو منتهية أو مستهلكة.",
+                    )
+                  : message.includes("loyalty_")
+                    ? tr(
+                        "Vos points de fidélité ne peuvent pas être utilisés.",
+                        "تعذّر استخدام نقاط الولاء.",
+                      )
+                    : message.includes("Trop de requêtes")
+                      ? tr(
+                          "Trop de tentatives. Réessayez dans quelques minutes.",
+                          "محاولات كثيرة. حاول بعد بضع دقائق.",
+                        )
+                      : tr(
+                          "La commande n'a pas pu être enregistrée. Réessayez.",
+                          "تعذّر تسجيل الطلب. حاول مرة أخرى.",
+                        ),
       );
     } finally {
+      submitLock.current = false;
       setIsSubmitting(false);
     }
   }
@@ -617,9 +682,26 @@ function CartPage() {
                   <span className="font-medium">-{formatTND(discountValue, locale)}</span>
                 </div>
               )}
+              {loyaltyDiscount > 0 && (
+                <div className="flex items-center justify-between text-sm text-success">
+                  <span>{tr("Points fidélité", "نقاط الولاء")}</span>
+                  <span className="font-medium">-{formatTND(loyaltyDiscount, locale)}</span>
+                </div>
+              )}
+              {quote?.eta_min_days != null && !isPickup && (
+                <p className="text-xs text-muted-foreground">
+                  {tr("Délai estimé", "المدة التقديرية")} : {quote.eta_min_days}
+                  {quote.eta_max_days != null && quote.eta_max_days !== quote.eta_min_days
+                    ? `–${quote.eta_max_days}`
+                    : ""}{" "}
+                  {tr("jours", "أيام")}
+                </p>
+              )}
               <div className="flex items-center justify-between border-t pt-3">
                 <span className="font-semibold">
-                  {tr("Total à payer à la livraison", "المبلغ عند الاستلام")}
+                  {isCod
+                    ? tr("Total à payer à la livraison", "المبلغ عند الاستلام")
+                    : tr("Total à payer en ligne", "المبلغ المطلوب دفعه إلكترونياً")}
                 </span>
                 <span className="font-display text-xl font-bold text-primary">
                   {formatTND(finalTotal, locale)}
@@ -687,13 +769,23 @@ function CartPage() {
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>
-              {tr("Validation de commande (COD)", "تأكيد الطلب (الدفع عند الاستلام)")}
+              {isCod
+                ? tr(
+                    "Validation de commande (paiement à la livraison)",
+                    "تأكيد الطلب (الدفع عند الاستلام)",
+                  )
+                : tr("Validation de commande (paiement en ligne)", "تأكيد الطلب (دفع إلكتروني)")}
             </DialogTitle>
             <DialogDescription>
-              {tr(
-                "Renseignez votre adresse de livraison. Le paiement se fait en espèces au livreur.",
-                "أدخل عنوان التوصيل. الدفع نقداً عند استلام الطرد.",
-              )}
+              {isCod
+                ? tr(
+                    "Renseignez votre adresse de livraison. Le paiement se fait en espèces au livreur.",
+                    "أدخل عنوان التوصيل. الدفع نقداً عند استلام الطرد.",
+                  )
+                : tr(
+                    "Renseignez votre adresse de livraison. Vous serez redirigé vers le paiement sécurisé.",
+                    "أدخل عنوان التوصيل. سيتم تحويلك إلى صفحة الدفع الآمن.",
+                  )}
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleOrderSubmit} className="space-y-4 py-2">
@@ -847,6 +939,42 @@ function CartPage() {
                   </SelectContent>
                 </Select>
               </div>
+              <div className="space-y-1.5 pt-1">
+                <Label htmlFor="checkout-gift" className="text-xs">
+                  {tr("Carte cadeau (facultatif)", "بطاقة هدية (اختياري)")}
+                </Label>
+                <Input
+                  id="checkout-gift"
+                  dir="ltr"
+                  maxLength={60}
+                  value={giftCode}
+                  onChange={(e) => setGiftCode(e.target.value)}
+                  className="h-8 bg-background text-xs"
+                  placeholder="GC-XXXX"
+                />
+              </div>
+              {user && loyaltyBalance >= 100 && (
+                <div className="space-y-1.5 pt-1">
+                  <Label htmlFor="checkout-points" className="text-xs">
+                    {tr(
+                      `Points fidélité (solde ${loyaltyBalance}, 100 pts = 10 DT)`,
+                      `نقاط الولاء (الرصيد ${loyaltyBalance}، 100 نقطة = 10 د.ت)`,
+                    )}
+                  </Label>
+                  <Input
+                    id="checkout-points"
+                    type="number"
+                    inputMode="numeric"
+                    min={0}
+                    step={100}
+                    max={loyaltyBalance}
+                    value={loyaltyInput}
+                    onChange={(e) => setLoyaltyInput(e.target.value)}
+                    className="h-8 bg-background text-xs"
+                    placeholder="0"
+                  />
+                </div>
+              )}
               <div className="space-y-1.5 pt-1">
                 <Label className="text-xs">{tr("Mode de paiement (TND)", "طريقة الدفع")}</Label>
                 <Select value={paymentChoice} onValueChange={setPaymentChoice}>

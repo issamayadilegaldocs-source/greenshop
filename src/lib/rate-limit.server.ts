@@ -20,7 +20,7 @@ function clientIp(): string {
  */
 export async function enforceRateLimit(
   sb: unknown,
-  scope: "ai" | "form",
+  scope: "ai" | "form" | "order" | "otp",
   max: number,
   windowSeconds: number,
 ): Promise<void> {

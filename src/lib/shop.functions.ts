@@ -11,6 +11,7 @@ import { buildOrderConfirmationEmail } from "./email/templates";
 import { sendTransactionalEmail } from "./email/transactional.server";
 import { buildCarrierTrackingUrl } from "./ops/carrier-adapters";
 import { MOCK_CATEGORIES, type PublicCategory } from "./catalog.functions";
+import { enforceRateLimit } from "./rate-limit.server";
 
 /** Read-only client with the publishable key; RLS limits it to published catalog rows. */
 const publicClient = createServerOnlyFn(() => {
@@ -1391,7 +1392,46 @@ const createOrderInput = z.object({
   promoCode: z.string().trim().max(80).nullable().default(null),
   pickupWarehouseId: pgUuid().nullable().default(null),
   paymentMethod: z.enum(["cod", "konnect", "flouci", "paymee", "clictopay"]).default("cod"),
+  delegation: z.string().trim().max(80).nullable().default(null),
+  idempotencyKey: z.string().uuid().nullable().default(null),
+  loyaltyPoints: z.number().int().min(0).max(100000).default(0),
+  giftCardCode: z.string().trim().max(60).nullable().default(null),
 });
+
+const deliveryQuoteInput = z.object({
+  city: z.string().trim().min(2).max(80),
+  subtotal: z.number().min(0).max(1_000_000),
+  delegation: z.string().trim().max(80).nullable().default(null),
+});
+
+export type DeliveryQuote = {
+  zone_id: string | null;
+  fee: number;
+  base_fee: number;
+  free_threshold: number | null;
+  is_free: boolean;
+  eta_min_days: number | null;
+  eta_max_days: number | null;
+};
+
+/** Authoritative delivery quote (zone fee, ETA, free-shipping threshold). Display only: create_order recomputes it. */
+export const getDeliveryQuote = createServerFn({ method: "POST" })
+  .inputValidator((input: z.input<typeof deliveryQuoteInput>) => deliveryQuoteInput.parse(input))
+  .handler(async ({ data }): Promise<DeliveryQuote> => {
+    const sb = publicClient();
+    const { data: quote, error } = await (
+      sb.rpc as unknown as (
+        fn: string,
+        args: Record<string, unknown>,
+      ) => PromiseLike<{ data: unknown; error: { message: string } | null }>
+    )("quote_delivery", {
+      _city: data.city,
+      _subtotal: data.subtotal,
+      _delegation: data.delegation,
+    });
+    if (error) throw new Error(error.message);
+    return quote as DeliveryQuote;
+  });
 
 const createOrderResult = z.object({
   order_id: pgUuid(),
@@ -1420,7 +1460,13 @@ export const createStoreOrder = createServerFn({ method: "POST" })
   .inputValidator((input: z.input<typeof createOrderInput>) => createOrderInput.parse(input))
   .handler(async ({ data }) => {
     const sb = optionalAuthClient();
-    const { data: result, error } = await sb.rpc("create_order", {
+    await enforceRateLimit(sb, "order", 10, 600);
+    const { data: result, error } = await (
+      sb.rpc as unknown as (
+        fn: string,
+        args: Record<string, unknown>,
+      ) => PromiseLike<{ data: unknown; error: { message: string } | null }>
+    )("create_order", {
       _customer_name: data.customerName,
       _phone: data.phone,
       _city: data.city,
@@ -1435,6 +1481,10 @@ export const createStoreOrder = createServerFn({ method: "POST" })
       _save_address: false,
       ...(data.pickupWarehouseId ? { _pickup_warehouse_id: data.pickupWarehouseId } : {}),
       _payment_method: data.paymentMethod,
+      ...(data.delegation ? { _delegation: data.delegation } : {}),
+      ...(data.idempotencyKey ? { _idempotency_key: data.idempotencyKey } : {}),
+      ...(data.loyaltyPoints > 0 ? { _loyalty_points: data.loyaltyPoints } : {}),
+      ...(data.giftCardCode ? { _gift_card_code: data.giftCardCode } : {}),
     });
     if (error) throw new Error(error.message);
     const parsed = createOrderResult.parse(result);
