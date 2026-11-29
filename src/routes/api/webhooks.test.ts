@@ -1,0 +1,101 @@
+// @vitest-environment node
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+type Call = { table: string; op: string; args: unknown[] };
+const calls: Call[] = [];
+let gateway: Record<string, unknown> | null = null;
+let provider: Record<string, unknown> | null = null;
+
+function builder(table: string) {
+  const b: Record<string, unknown> = {};
+  const rec =
+    (op: string) =>
+    (...args: unknown[]) => {
+      calls.push({ table, op, args });
+      return b;
+    };
+  for (const op of ["update", "insert", "eq", "neq", "not", "select"]) b[op] = rec(op);
+  const result = () => (table === "payment_gateway_settings" ? gateway : provider);
+  b["single"] = () => Promise.resolve({ data: result() });
+  b["maybeSingle"] = () => Promise.resolve({ data: result() });
+  b["then"] = (res: (v: unknown) => unknown) => Promise.resolve({ data: null }).then(res);
+  return b;
+}
+vi.mock("@supabase/supabase-js", () => ({ createClient: () => ({ from: builder }) }));
+
+import { Route as PaymentRoute } from "./payment-webhook";
+import { Route as CarrierRoute } from "./carrier-webhook";
+
+type Handler = (ctx: { request: Request }) => Promise<Response>;
+const post = (route: unknown, body: unknown, headers: Record<string, string>) =>
+  (route as { options: { server: { handlers: { POST: Handler } } } }).options.server.handlers.POST({
+    request: new Request("http://x/api", {
+      method: "POST",
+      headers: { "content-type": "application/json", ...headers },
+      body: JSON.stringify(body),
+    }),
+  });
+
+beforeEach(() => {
+  calls.length = 0;
+  process.env["VITE_SUPABASE_URL"] = "http://sb";
+  process.env["SUPABASE_SERVICE_ROLE_KEY"] = "svc";
+  gateway = { is_enabled: true, webhook_secret: "s3cret" };
+  provider = { id: "p1", webhook_secret: "carrier-s" };
+});
+
+describe("payment-webhook", () => {
+  const body = { provider: "konnect", order_reference: "WS2611-000001", status: "paid" };
+
+  it("rejects a wrong secret and never touches orders", async () => {
+    const res = await post(PaymentRoute, body, { "x-webhook-secret": "nope" });
+    expect(res.status).toBe(401);
+    expect(calls.some((c) => c.table === "orders")).toBe(false);
+  });
+
+  it("rejects when gateway disabled", async () => {
+    gateway = { is_enabled: false, webhook_secret: "s3cret" };
+    const res = await post(PaymentRoute, body, { "x-webhook-secret": "s3cret" });
+    expect(res.status).toBe(401);
+  });
+
+  it("rejects unknown provider / missing reference", async () => {
+    expect((await post(PaymentRoute, { ...body, provider: "evil" }, {})).status).toBe(400);
+    expect((await post(PaymentRoute, { ...body, order_reference: "" }, {})).status).toBe(400);
+  });
+
+  it("marks paid once, guarded against already-paid and cancelled orders", async () => {
+    const res = await post(PaymentRoute, body, { "x-webhook-secret": "s3cret" });
+    expect(res.status).toBe(200);
+    const ops = calls.filter((c) => c.table === "orders");
+    expect(ops.find((c) => c.op === "update")?.args[0]).toMatchObject({ payment_status: "paid" });
+    expect(ops.find((c) => c.op === "neq")?.args).toEqual(["payment_status", "paid"]);
+    expect(ops.find((c) => c.op === "not")?.args).toEqual(["status", "in", "(cancelled,returned)"]);
+  });
+
+  it("ignores non-success statuses", async () => {
+    await post(PaymentRoute, { ...body, status: "failed" }, { "x-webhook-secret": "s3cret" });
+    expect(calls.some((c) => c.table === "orders")).toBe(false);
+  });
+});
+
+describe("carrier-webhook", () => {
+  const body = { provider_code: "aramex", tracking_number: "T1", status: "delivered" };
+
+  it("rejects invalid status", async () => {
+    expect((await post(CarrierRoute, { ...body, status: "hacked" }, {})).status).toBe(400);
+  });
+
+  it("logs but rejects a wrong secret, no shipment update", async () => {
+    const res = await post(CarrierRoute, body, { "x-carrier-secret": "bad" });
+    expect(res.status).toBe(401);
+    expect(calls.some((c) => c.table === "carrier_webhook_logs" && c.op === "insert")).toBe(true);
+    expect(calls.some((c) => c.table === "delivery_shipments")).toBe(false);
+  });
+
+  it("updates the shipment with the right secret", async () => {
+    const res = await post(CarrierRoute, body, { "x-carrier-secret": "carrier-s" });
+    expect(res.status).toBe(200);
+    expect(calls.find((c) => c.table === "delivery_shipments" && c.op === "update")).toBeTruthy();
+  });
+});

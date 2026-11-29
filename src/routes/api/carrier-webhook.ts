@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { createClient } from "@supabase/supabase-js";
+import { safeEqual } from "@/lib/secure-compare.server";
 
 const VALID_STATUSES = new Set([
   "created",
@@ -65,7 +66,7 @@ export const Route = createFileRoute("/api/carrier-webhook")({
             .eq("code", providerCode)
             .maybeSingle();
 
-          const accepted = Boolean(prov?.webhook_secret && prov.webhook_secret === secret);
+          const accepted = Boolean(prov?.webhook_secret && safeEqual(prov.webhook_secret, secret));
 
           await admin.from("carrier_webhook_logs").insert({
             provider_code: providerCode,

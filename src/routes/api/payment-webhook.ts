@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { createClient } from "@supabase/supabase-js";
+import { safeEqual } from "@/lib/secure-compare.server";
 
 /**
  * Webhook endpoint for Tunisian electronic payment providers (Konnect, Flouci, Paymee, ClicToPay).
@@ -53,7 +54,11 @@ export const Route = createFileRoute("/api/payment-webhook")({
             .eq("provider_code", provider)
             .single();
 
-          if (!gw?.is_enabled || !gw.webhook_secret || gw.webhook_secret !== secretHeader) {
+          if (
+            !gw?.is_enabled ||
+            !gw.webhook_secret ||
+            !safeEqual(gw.webhook_secret, secretHeader)
+          ) {
             return new Response(JSON.stringify({ ok: false, error: "unauthorized_webhook" }), {
               status: 401,
               headers: { "Content-Type": "application/json" },
@@ -64,7 +69,9 @@ export const Route = createFileRoute("/api/payment-webhook")({
             await admin
               .from("orders")
               .update({ payment_status: "paid", payment_method: provider })
-              .eq("reference", orderRef);
+              .eq("reference", orderRef)
+              .neq("payment_status", "paid")
+              .not("status", "in", "(cancelled,returned)");
           }
 
           return new Response(JSON.stringify({ ok: true, provider, order_reference: orderRef }), {

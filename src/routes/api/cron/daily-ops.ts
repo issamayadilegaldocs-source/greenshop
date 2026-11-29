@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { createClient } from "@supabase/supabase-js";
+import { safeEqual } from "@/lib/secure-compare.server";
 import { invalidateServerCache } from "@/lib/cache/server-cache.server";
 import { buildAbandonedCartEmail } from "@/lib/email/templates";
 import { resolveEnvEmailConfig, sendTransactionalEmail } from "@/lib/email/transactional.server";
@@ -50,7 +51,7 @@ export const Route = createFileRoute("/api/cron/daily-ops")({
         }
 
         const auth = request.headers.get("authorization") ?? "";
-        if (auth !== `Bearer ${expectedSecret}`) {
+        if (!safeEqual(auth, `Bearer ${expectedSecret}`)) {
           return new Response(JSON.stringify({ ok: false, error: "unauthorized" }), {
             status: 401,
             headers: {
