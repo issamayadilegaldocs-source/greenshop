@@ -16,8 +16,15 @@ import { resolveEnvEmailConfig, sendTransactionalEmail } from "@/lib/email/trans
 export const Route = createFileRoute("/api/cron/daily-ops")({
   server: {
     handlers: {
-      GET: async () =>
-        new Response(
+      GET: async ({ request }) => {
+        // Vercel Cron calls GET with `Authorization: Bearer $CRON_SECRET`; run the job then.
+        if (request.headers.get("authorization")) {
+          const post = Route.options.server?.handlers as unknown as {
+            POST: (ctx: { request: Request }) => Promise<Response>;
+          };
+          return post.POST({ request });
+        }
+        return new Response(
           JSON.stringify({
             ok: true,
             endpoint: "/api/cron/daily-ops",
@@ -31,7 +38,8 @@ export const Route = createFileRoute("/api/cron/daily-ops")({
               "Cache-Control": "private, no-store",
             },
           },
-        ),
+        );
+      },
       POST: async ({ request }) => {
         const expectedSecret = process.env["CRON_SECRET"];
         const url = process.env["VITE_SUPABASE_URL"] || process.env["NEXT_PUBLIC_SUPABASE_URL"];

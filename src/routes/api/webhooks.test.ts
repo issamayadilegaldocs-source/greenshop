@@ -99,3 +99,33 @@ describe("carrier-webhook", () => {
     expect(calls.find((c) => c.table === "delivery_shipments" && c.op === "update")).toBeTruthy();
   });
 });
+
+describe("cron daily-ops", () => {
+  type H = Record<"GET" | "POST", Handler>;
+  const h = async () =>
+    (
+      (await import("./cron/daily-ops")).Route as unknown as {
+        options: { server: { handlers: H } };
+      }
+    ).options.server.handlers;
+  const get = async (auth?: string) =>
+    (await h()).GET({
+      request: new Request("http://x/api/cron/daily-ops", {
+        headers: auth ? { authorization: auth } : {},
+      }),
+    });
+
+  it("GET without auth is an inert info page", async () => {
+    expect((await get()).status).toBe(200);
+  });
+
+  it("GET with a wrong bearer is rejected (Vercel Cron path)", async () => {
+    process.env["CRON_SECRET"] = "cron-s";
+    expect((await get("Bearer nope")).status).toBe(401);
+  });
+
+  it("refuses to run when CRON_SECRET is not configured", async () => {
+    delete process.env["CRON_SECRET"];
+    expect((await get("Bearer anything")).status).toBe(503);
+  });
+});
