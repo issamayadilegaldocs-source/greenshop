@@ -66,3 +66,22 @@ Email réel (Resend/Brevo), paiement en ligne (Konnect/Flouci/Paymee/ClicToPay),
 - #14 Documents imprimables : vérification visuelle manuelle.
 
 **Nouveau constat :** la facture imprime un nom de boutique (« Maison Noura ») et un téléphone (`+216`) écrits en dur dans `orders.$orderId.tsx` ; à rendre configurables avant de livrer la solution à un autre client.
+
+---
+
+## Mise à jour 2 (29 nov. 2026, après déploiement `731e55b`)
+
+**Corrigés et vérifiés en production :**
+- #1 CRM : vérifié, la page Clients passe de 16 à 8 commandes pour le compte test et de 16 à 15 clients.
+- #14 Documents : facture, bon de livraison et étiquette s'ouvrent sans `undefined`/`NaN` (vérifié en interceptant `window.open`).
+- Facture, bon de livraison et étiquette utilisent maintenant le nom et le téléphone de `store_settings` (plus de valeurs en dur). Le téléphone affiché (+216 70 000 021) est la valeur actuelle des réglages : à remplacer dans Paramètres.
+- #7 Données de test : commandes « QA Admin Lifecycle » (2) et « Test QA Client » (1) archivées ; contact `[E2E-M3-CONTACT]` archivé (réversible). Il reste 14 commandes actives : 6 de démonstration (28 nov.) et 8 plus anciennes du 24 nov.
+- #11 Score COD : règle volontaire et déterministe (`computeCodTrustScore` : un retour compte double dans les échecs, donc 75 devient 35 « risque élevé »). Aucun bug ; ajuster les coefficients si la règle est trop dure.
+
+**Reste à décider ou à faire par vous :**
+- #3 Timbre fiscal : facture « NET À PAYER 206,100 DT » contre « TOTAL COD 205,100 DT » sur le bon de livraison. Solution sans code : mettre le timbre à 0 dans Finances → Fiscalité (la facture et le COD concordent), ou l'inclure dans le total des commandes. Décision comptable.
+- #4 Matricule fiscal : le saisir dans Finances → Fiscalité (la facture imprime encore « À renseigner… »).
+- #5 Sauvegardes : secrets GitHub `SUPABASE_DB_URL` et `BACKUP_PASSPHRASE`, ou plan Pro.
+- #6 Dépôt GitHub à passer en privé.
+- #9 Téléphone et email du client dans Paramètres (valeurs actuelles factices).
+- Commandes anciennes du 24 nov. (001001 à 001011 : « issam », « yassine », « Ghariani Mohamed Amine », « Emna Admin », « Yassine Trabelsi ») : probablement des tests, mais je ne les ai pas archivées car l'une d'elles pourrait être réelle. À confirmer. Compte `QA Inscription` : profil d'authentification de test, à supprimer dans Supabase → Authentication si inutile.
