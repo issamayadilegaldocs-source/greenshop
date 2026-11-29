@@ -55,9 +55,18 @@ async function readDbEmailSettings(
   }
 }
 
+/** Staff-only guard: customers can authenticate too, so a bare JWT must never reach the mail provider. */
+async function assertStaff(client: unknown) {
+  const { data: isStaff } = await (
+    client as { rpc: (fn: string) => PromiseLike<{ data: unknown }> }
+  ).rpc("is_staff");
+  if (!isStaff) throw new Error("Accès refusé.");
+}
+
 export const getEmailProviderStatus = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }): Promise<EmailProviderStatus> => {
+    await assertStaff(context.supabase);
     const envCfg = resolveEnvEmailConfig();
     const { row, hasTable } = await readDbEmailSettings(context.supabase);
 
@@ -137,6 +146,7 @@ export const sendOrderEmailAction = createServerFn({ method: "POST" })
     sendOrderEmailSchema.parse(input),
   )
   .handler(async ({ context, data }) => {
+    await assertStaff(context.supabase);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const sb = context.supabase as any;
     const [{ data: order, error }, { data: settings }, { data: tax }, dbEmail] = await Promise.all([
@@ -219,6 +229,7 @@ export const sendTestEmailAction = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: z.input<typeof sendTestEmailSchema>) => sendTestEmailSchema.parse(input))
   .handler(async ({ context, data }) => {
+    await assertStaff(context.supabase);
     const dbEmail = await readDbEmailSettings(context.supabase);
     const siteUrl = process.env["VITE_SITE_URL"] || "https://greenshop-drab.vercel.app";
 
