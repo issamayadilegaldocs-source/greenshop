@@ -26,6 +26,7 @@ export const Route = createFileRoute("/api/payment-webhook")({
             order_reference?: string;
             payment_ref?: string;
             status?: string;
+            amount?: number | string | null;
           };
           const provider = String(body.provider ?? "").toLowerCase();
           const orderRef = String(body.order_reference ?? "").trim();
@@ -66,6 +67,20 @@ export const Route = createFileRoute("/api/payment-webhook")({
           }
 
           if (body.status === "completed" || body.status === "paid" || body.status === "SUCCESS") {
+            // When the provider reports an amount, it must match the order total.
+            if (body.amount !== undefined && body.amount !== null) {
+              const { data: ord } = await admin
+                .from("orders")
+                .select("total")
+                .eq("reference", orderRef)
+                .maybeSingle();
+              if (!ord || Math.abs(Number(ord.total) - Number(body.amount)) > 0.001) {
+                return new Response(JSON.stringify({ ok: false, error: "amount_mismatch" }), {
+                  status: 409,
+                  headers: { "Content-Type": "application/json" },
+                });
+              }
+            }
             await admin
               .from("orders")
               .update({ payment_status: "paid", payment_method: provider })

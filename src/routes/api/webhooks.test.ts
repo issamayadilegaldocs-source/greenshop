@@ -15,7 +15,8 @@ function builder(table: string) {
       return b;
     };
   for (const op of ["update", "insert", "eq", "neq", "not", "select"]) b[op] = rec(op);
-  const result = () => (table === "payment_gateway_settings" ? gateway : provider);
+  const result = () =>
+    table === "payment_gateway_settings" ? gateway : table === "orders" ? { total: 100 } : provider;
   b["single"] = () => Promise.resolve({ data: result() });
   b["maybeSingle"] = () => Promise.resolve({ data: result() });
   b["then"] = (res: (v: unknown) => unknown) => Promise.resolve({ data: null }).then(res);
@@ -71,6 +72,19 @@ describe("payment-webhook", () => {
     expect(ops.find((c) => c.op === "update")?.args[0]).toMatchObject({ payment_status: "paid" });
     expect(ops.find((c) => c.op === "neq")?.args).toEqual(["payment_status", "paid"]);
     expect(ops.find((c) => c.op === "not")?.args).toEqual(["status", "in", "(cancelled,returned)"]);
+  });
+
+  it("rejects a paid callback whose amount differs from the order total", async () => {
+    const res = await post(PaymentRoute, { ...body, amount: 1 }, { "x-webhook-secret": "s3cret" });
+    expect(res.status).toBe(409);
+    expect(calls.some((c) => c.table === "orders" && c.op === "update")).toBe(false);
+    const ok = await post(
+      PaymentRoute,
+      { ...body, amount: "100.000" },
+      { "x-webhook-secret": "s3cret" },
+    );
+    expect(ok.status).toBe(200);
+    expect(calls.some((c) => c.table === "orders" && c.op === "update")).toBe(true);
   });
 
   it("ignores non-success statuses", async () => {
