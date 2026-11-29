@@ -139,8 +139,9 @@ describe("cron daily-ops", () => {
       }),
     });
 
-  it("GET without auth is an inert info page", async () => {
-    expect((await get()).status).toBe(200);
+  it("GET without auth is rejected with 401 when CRON_SECRET is configured", async () => {
+    process.env["CRON_SECRET"] = "cron-s";
+    expect((await get()).status).toBe(401);
   });
 
   it("GET with a wrong bearer is rejected (Vercel Cron path)", async () => {
