@@ -13,6 +13,7 @@ const db = new PGlite();
 const ids = {
   client: "00000000-0000-0000-0000-0000000000c1",
   staff: "00000000-0000-0000-0000-0000000000a1",
+  admin: "00000000-0000-0000-0000-0000000000aa",
   other: "00000000-0000-0000-0000-0000000000c2",
 };
 let variantId = "";
@@ -87,8 +88,8 @@ beforeAll(async () => {
   }
   await db.exec(`
     insert into auth.users(id,email) values
-      ('${ids.client}','client@test.tn'),('${ids.staff}','staff@test.tn'),('${ids.other}','other@test.tn');
-    insert into user_roles(user_id, role) values ('${ids.staff}','staff') on conflict do nothing;
+      ('${ids.client}','client@test.tn'),('${ids.staff}','staff@test.tn'),('${ids.admin}','admin@test.tn'),('${ids.other}','other@test.tn');
+    insert into user_roles(user_id, role) values ('${ids.staff}','staff'),('${ids.admin}','admin') on conflict do nothing;
     insert into categories(id,name_fr,slug) values ('11111111-1111-1111-1111-111111111111','Cat','cat-e2e');
     insert into products(id,category_id,name_fr,slug,sku,price,status,published_at)
       values ('22222222-2222-2222-2222-222222222222','11111111-1111-1111-1111-111111111111','Produit E2E','prod-e2e','SKU-E2E',100,'published',now());
@@ -632,5 +633,37 @@ describe("carrier_apply_order_status (webhook path)", () => {
         db.query(`select public.carrier_apply_order_status($1,'shipped')`, [o.order_id]),
       ),
     ).rejects.toThrow(/permission denied/i);
+  });
+});
+
+describe("admin_archive_test_order (migration 0044)", () => {
+  it("archives order + linked finance_entries, restores net stock, and rejects non-admins", async () => {
+    const before = await stock();
+    const o = await placeOrder("client", 1);
+    for (const s of ["confirmed", "preparing", "shipped", "delivered"]) {
+      await setStatus(o.order_id, s);
+    }
+    expect((await stock()).available).toBe(before.available - 1);
+
+    await expect(
+      as("staff", () => db.query(`select public.admin_archive_test_order($1)`, [o.reference])),
+    ).rejects.toThrow(/forbidden/i);
+
+    const res = await as("admin", () =>
+      one<{ out: { ok: boolean; archived_finance_entries: number; restored_units: number } }>(
+        `select public.admin_archive_test_order($1, 'Test archive') as out`,
+        [o.reference],
+      ),
+    );
+    expect(res.out.ok).toBe(true);
+    expect(res.out.restored_units).toBe(1);
+    expect(res.out.archived_finance_entries).toBeGreaterThan(0);
+    expect((await stock()).available).toBe(before.available);
+
+    const activeFinance = await db.query(
+      `select 1 from finance_entries where order_id = $1 and archived_at is null`,
+      [o.order_id],
+    );
+    expect(activeFinance.rows.length).toBe(0);
   });
 });

@@ -76,12 +76,14 @@ function AdminOrdersPage() {
     queryKey: ["admin", "orders", { debounced, status, page }],
     placeholderData: keepPreviousData,
     queryFn: async () => {
-      let query = supabase
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      let query = (supabase as any)
         .from("orders")
         .select(
           "id, reference, customer_name, phone, city, status, payment_status, total, created_at",
           { count: "exact" },
         )
+        .is("archived_at", null)
         .order("created_at", { ascending: false })
         .range(page * PAGE, page * PAGE + PAGE - 1);
 

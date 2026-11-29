@@ -331,16 +331,20 @@ export type BiAnalyticsSnapshot = {
 
 export async function fetchBiAnalyticsSnapshot(): Promise<BiAnalyticsSnapshot> {
   const [ordersRes, itemsRes, variantsRes, campaignsRes] = await Promise.all([
-    supabase
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (supabase as any)
       .from("orders")
       .select("id, total, status, city, created_at")
+      .is("archived_at", null)
       .order("created_at", { ascending: true })
       .limit(1000),
-    supabase
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (supabase as any)
       .from("order_items")
       .select(
-        "quantity, line_total, product_id, orders!inner(status), products(categories(name_fr))",
+        "quantity, line_total, product_id, orders!inner(status, archived_at), products(categories(name_fr))",
       )
+      .is("orders.archived_at", null)
       .limit(2000),
     supabase
       .from("product_variants")
@@ -355,7 +359,13 @@ export async function fetchBiAnalyticsSnapshot(): Promise<BiAnalyticsSnapshot> {
   if (itemsRes.error) throw itemsRes.error;
   if (variantsRes.error) throw variantsRes.error;
 
-  const orders = ordersRes.data ?? [];
+  const orders = (ordersRes.data ?? []) as {
+    id: string;
+    total: number;
+    status: string;
+    city: string | null;
+    created_at: string;
+  }[];
   const validOrders = orders.filter((o) => o.status !== "cancelled" && o.status !== "returned");
   const delivered = orders.filter((o) => o.status === "delivered");
   const cancelled = orders.filter((o) => o.status === "cancelled");

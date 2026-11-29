@@ -115,9 +115,11 @@ function AdminFinancesPage() {
       const PAGE_SIZE = 1000;
       const all: Entry[] = [];
       for (let from = 0; ; from += PAGE_SIZE) {
-        const { data, error } = await supabase
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const { data, error } = await (supabase as any)
           .from("finance_entries")
           .select("id, entry_type, amount, note, created_at, order_id, orders(reference)")
+          .is("archived_at", null)
           .order("created_at", { ascending: false })
           .range(from, from + PAGE_SIZE - 1);
         if (error) throw error;
@@ -133,15 +135,23 @@ function AdminFinancesPage() {
     queryKey: ["admin", "finances", "unpaid"],
     enabled: canView,
     queryFn: async () => {
-      const { data, error } = await supabase
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { data, error } = await (supabase as any)
         .from("orders")
         .select("id, reference, customer_name, total, delivered_at")
+        .is("archived_at", null)
         .eq("status", "delivered")
         .eq("payment_status", "unpaid")
         .order("delivered_at", { ascending: false })
         .limit(50);
       if (error) throw error;
-      return data ?? [];
+      return (data ?? []) as {
+        id: string;
+        reference: string;
+        customer_name: string;
+        total: number;
+        delivered_at: string | null;
+      }[];
     },
   });
 
@@ -149,9 +159,11 @@ function AdminFinancesPage() {
     queryKey: ["admin", "finances", "delivered-count"],
     enabled: canView,
     queryFn: async () => {
-      const { count, error } = await supabase
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { count, error } = await (supabase as any)
         .from("orders")
         .select("id", { count: "exact", head: true })
+        .is("archived_at", null)
         .eq("status", "delivered");
       if (error) throw error;
       return count ?? 0;

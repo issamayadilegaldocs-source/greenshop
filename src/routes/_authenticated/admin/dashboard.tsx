@@ -67,16 +67,20 @@ function useDashboardData() {
           .select("id", { count: "exact", head: true })
           .eq("status", "published"),
         supabase.from("categories").select("id", { count: "exact", head: true }),
-        supabase
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        (supabase as any)
           .from("orders")
           .select("id,reference,customer_name,created_at,status,payment_status,total")
+          .is("archived_at", null)
           .gte("created_at", since)
           .order("created_at", { ascending: false })
           .limit(1000),
         supabase.from("inventory").select("variant_id,available,low_stock_threshold"),
-        supabase
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        (supabase as any)
           .from("orders")
           .select("id", { count: "exact", head: true })
+          .is("archived_at", null)
           .eq("status", "pending"),
       ]);
       for (const r of [products, published, categories, orders, inventory, pending])
