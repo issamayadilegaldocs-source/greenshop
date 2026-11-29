@@ -10,6 +10,7 @@ export type CacheTag =
   | "promos"
   | "assistant"
   | "meta"
+  | "google"
   | "feeds"
   | "blog"
   | "cms"

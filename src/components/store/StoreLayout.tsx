@@ -26,6 +26,7 @@ import { Logo } from "./Logo";
 import { LanguageToggle } from "./LanguageToggle";
 import { AccountMenu } from "./AccountMenu";
 import { MetaPixelBridge } from "./MetaPixelBridge";
+import { GoogleTrackingBridge } from "./GoogleTrackingBridge";
 
 // Lazy-load the AI Shopping Assistant widget on the client so it stays out of the critical SSR/paint bundle.
 const LazyShoppingAssistant = lazy(() =>
@@ -470,6 +471,7 @@ export function StoreLayout({ children }: { children: ReactNode }) {
         </Suspense>
       )}
       {hydrated && <MetaPixelBridge />}
+      {hydrated && <GoogleTrackingBridge />}
     </div>
   );
 }

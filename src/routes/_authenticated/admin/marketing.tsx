@@ -49,6 +49,7 @@ import {
   sendMetaCapiTestEvent,
   testMetaGraphConnection,
 } from "@/lib/marketing/meta.functions";
+import { getGoogleAdminSettings, saveGoogleAdminSettings } from "@/lib/marketing/google.functions";
 import {
   createMarketingCampaign,
   deleteAbandonedCart,
@@ -104,8 +105,20 @@ function MarketingCenterPage() {
     capiEnabled: false,
   });
 
+  // Google Analytics 4, GTM & Search Console settings state
+  const [googleForm, setGoogleForm] = useState({
+    ga4MeasurementId: "",
+    gtmContainerId: "",
+    googleSiteVerification: "",
+    googleEnabled: false,
+  });
+
   const campaignsQ = useQuery({ queryKey: ["mkt", "campaigns"], queryFn: fetchMarketingCampaigns });
   const metaQ = useQuery({ queryKey: ["mkt", "meta-status"], queryFn: () => getMetaAdminStatus() });
+  const googleQ = useQuery({
+    queryKey: ["mkt", "google-settings"],
+    queryFn: () => getGoogleAdminSettings(),
+  });
   const eventsQ = useQuery({ queryKey: ["mkt", "meta-events"], queryFn: fetchMetaEventsLog });
   const cartsQ = useQuery({ queryKey: ["mkt", "abandoned-carts"], queryFn: fetchAbandonedCarts });
   const newsQ = useQuery({ queryKey: ["mkt", "newsletter"], queryFn: fetchNewsletterSubscribers });
@@ -122,6 +135,31 @@ function MarketingCenterPage() {
       capiEnabled: metaQ.data.capiEnabled,
     });
   }, [metaQ.data]);
+
+  useEffect(() => {
+    if (!googleQ.data) return;
+    setGoogleForm({
+      ga4MeasurementId: googleQ.data.ga4MeasurementId,
+      gtmContainerId: googleQ.data.gtmContainerId,
+      googleSiteVerification: googleQ.data.googleSiteVerification,
+      googleEnabled: googleQ.data.googleEnabled,
+    });
+  }, [googleQ.data]);
+
+  const saveGoogleMut = useMutation({
+    mutationFn: () => saveGoogleAdminSettings({ data: googleForm }),
+    onSuccess: () => {
+      toast.success(
+        tr(
+          "Paramètres Google Analytics 4 / GTM / Search Console enregistrés",
+          "تم حفظ إعدادات Google Analytics وGTM وSearch Console",
+        ),
+      );
+      qc.invalidateQueries({ queryKey: ["mkt", "google-settings"] });
+      qc.invalidateQueries({ queryKey: ["public", "google-tracking-config"] });
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
+  });
 
   const createCampMut = useMutation({
     mutationFn: () => {
@@ -269,6 +307,10 @@ function MarketingCenterPage() {
     typeof window !== "undefined"
       ? `${window.location.origin}/api/meta-catalog.xml`
       : "https://greenshop-drab.vercel.app/api/meta-catalog.xml";
+  const googleMerchantFeedUrl =
+    typeof window !== "undefined"
+      ? `${window.location.origin}/api/google-merchant.xml`
+      : "https://greenshop-drab.vercel.app/api/google-merchant.xml";
 
   function exportNewsletterCsv() {
     const subs = newsQ.data ?? [];
@@ -307,7 +349,7 @@ function MarketingCenterPage() {
             {tr("Campagnes", "الحملات")} ({campaignsQ.data?.length ?? 0})
           </TabsTrigger>
           <TabsTrigger value="meta">
-            {tr("Meta Pixel, CAPI & Catalogue", "Meta وكتالوج XML")}
+            {tr("Meta, Google (GA4/GTM) & Flux XML", "Meta وGoogle وكتالوج XML")}
           </TabsTrigger>
           <TabsTrigger value="carts">
             {tr("Paniers abandonnés", "السلات المتروكة")} ({cartsQ.data?.length ?? 0})
@@ -499,6 +541,122 @@ function MarketingCenterPage() {
             <code className="mt-3 block overflow-x-auto rounded-lg border bg-background px-3 py-2 text-xs">
               {catalogFeedUrl}
             </code>
+          </div>
+
+          {/* Live Google Merchant Center XML Feed Card */}
+          <div className="rounded-2xl border border-sky-500/25 bg-sky-50/50 p-5 shadow-card dark:bg-sky-950/20">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="font-semibold">
+                  {tr(
+                    "Flux Google Merchant Center / Google Shopping (XML en direct)",
+                    "رابط Google Merchant Center (XML مباشر)",
+                  )}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {tr(
+                    "Collez cette URL dans Google Merchant Center → Sources de données (récupération planifiée) pour synchroniser prix TND, promos, codes-barres GTIN et disponibilité Tunisie.",
+                    "الصق هذا الرابط في Google Merchant Center لمزامنة منتجاتك وأسعارك بالدينار التونسي تلقائياً.",
+                  )}
+                </p>
+              </div>
+              <div className="flex gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    navigator.clipboard.writeText(googleMerchantFeedUrl);
+                    toast.success(tr("URL Google Merchant copiée", "تم نسخ رابط Google Merchant"));
+                  }}
+                >
+                  <Copy className="h-3.5 w-3.5" /> {tr("Copier l'URL", "نسخ الرابط")}
+                </Button>
+                <Button asChild size="sm">
+                  <a href="/api/google-merchant.xml" target="_blank" rel="noreferrer">
+                    <ExternalLink className="h-3.5 w-3.5" /> {tr("Ouvrir XML", "فتح XML")}
+                  </a>
+                </Button>
+              </div>
+            </div>
+            <code className="mt-3 block overflow-x-auto rounded-lg border bg-background px-3 py-2 text-xs">
+              {googleMerchantFeedUrl}
+            </code>
+          </div>
+
+          {/* Google Analytics 4, GTM & Search Console Form */}
+          <div className="rounded-2xl border bg-card p-5 shadow-card">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="font-semibold">
+                  {tr(
+                    "Google Analytics 4 (GA4), Google Tag Manager (GTM) & Search Console",
+                    "إعدادات Google Analytics 4 وGTM وSearch Console",
+                  )}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {tr(
+                    "Suivi des conversions e-commerce, retargeting Google Ads et vérification de propriété Search Console.",
+                    "تتبع التحويلات والتحقق من ملكية الموقع في Google Search Console.",
+                  )}
+                </p>
+              </div>
+              <Badge variant={googleForm.googleEnabled ? "default" : "secondary"}>
+                {googleForm.googleEnabled ? tr("Actif", "مفعّل") : tr("Inactif", "غير مفعّل")}
+              </Badge>
+            </div>
+
+            <div className="grid gap-4 md:grid-cols-3">
+              <div className="space-y-1.5">
+                <Label>Google Analytics 4 (Measurement ID)</Label>
+                <Input
+                  dir="ltr"
+                  placeholder="G-XXXXXXXXXX"
+                  value={googleForm.ga4MeasurementId}
+                  onChange={(e) =>
+                    setGoogleForm({ ...googleForm, ga4MeasurementId: e.target.value })
+                  }
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Google Tag Manager (Container ID)</Label>
+                <Input
+                  dir="ltr"
+                  placeholder="GTM-XXXXXXX"
+                  value={googleForm.gtmContainerId}
+                  onChange={(e) => setGoogleForm({ ...googleForm, gtmContainerId: e.target.value })}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Google Search Console (balise meta)</Label>
+                <Input
+                  dir="ltr"
+                  placeholder="google-site-verification token"
+                  value={googleForm.googleSiteVerification}
+                  onChange={(e) =>
+                    setGoogleForm({ ...googleForm, googleSiteVerification: e.target.value })
+                  }
+                />
+              </div>
+              <label className="flex items-center justify-between rounded-xl border p-3 text-sm md:col-span-3">
+                <span>
+                  {tr(
+                    "Activer le suivi Google Analytics 4 / Tag Manager sur la boutique",
+                    "تفعيل تتبع Google Analytics 4 / GTM على المتجر",
+                  )}
+                </span>
+                <Switch
+                  checked={googleForm.googleEnabled}
+                  onCheckedChange={(v) => setGoogleForm({ ...googleForm, googleEnabled: v })}
+                />
+              </label>
+            </div>
+
+            <div className="mt-4 flex justify-end border-t pt-4">
+              <Button disabled={saveGoogleMut.isPending} onClick={() => saveGoogleMut.mutate()}>
+                {saveGoogleMut.isPending && <Loader2 className="animate-spin" />}
+                {tr("Enregistrer Google", "حفظ إعدادات Google")}
+              </Button>
+            </div>
           </div>
 
           {/* Meta Credentials Form */}
