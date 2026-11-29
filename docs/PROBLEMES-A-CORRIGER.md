@@ -1,0 +1,43 @@
+# Problèmes constatés, à corriger plus tard
+
+Source : passage de test complet sur la production (https://greenshop-drab.vercel.app), 29 nov. 2026. Priorité : P1 = à corriger avant une démo ou une vente, P2 = bientôt, P3 = confort.
+
+## P1 — avant démo / vente
+
+| # | Problème | Où | Détail | Correction proposée |
+|---|---|---|---|---|
+| 1 | **Le CRM compte les commandes archivées** | `src/routes/_authenticated/admin/customers.tsx:159` | Après archivage des commandes de test, la page Clients affiche toujours « Emna Admin : 16 commandes, 2 578,950 DT » et « Client Comptoir : 4 commandes ». La requête `orders` ne filtre pas `archived_at`. | Ajouter `.is("archived_at", null)` à la requête. |
+| 2 | **Autres lectures de `orders` sans filtre `archived_at`** | `ai-center.functions.ts:52`, `ops-api.ts:109`, `influencers-api.ts:89`, `notifications.tsx:86`, `ai-assistant.functions.ts:138`, `carrier.functions.ts:179` | Les chiffres IA, influenceurs et notifications incluent les commandes archivées. Seuls dashboard, finances, BI et liste des commandes sont filtrés. | Filtrer `archived_at is null` partout, ou créer une vue `orders_active`. |
+| 3 | **Facture : net à payer ≠ montant COD** | `src/lib/ops/tunisia-ops.ts` (`computeTunisianInvoiceTax`) | Pour la commande WS2611-001034 : facture « NET À PAYER 206,100 DT » (timbre fiscal 1 DT ajouté), alors que le client paie 205,100 DT. | Décision fiscale : inclure le timbre dans le total de la commande, ou le retirer du net de la facture. |
+| 4 | **Matricule fiscal vide sur la facture** | Finances → Fiscalité, `tunisia-ops.ts:153` | La facture imprime « À renseigner dans Finances → Fiscalité ». | Renseigner le matricule avant toute impression ; bloquer l'impression si vide. |
+| 5 | **Aucune sauvegarde de la base** | Supabase plan Free | « Free Plan does not include project backups ». | Passer en Pro, ou activer `.github/workflows/db-backup.yml` (secrets `SUPABASE_DB_URL`, `BACKUP_PASSPHRASE`) et passer le dépôt en privé. |
+| 6 | **Dépôt GitHub public** | GitHub | Schéma de base et rapports visibles par tous. Aucun secret trouvé sur 400 commits. | Passer en privé. |
+
+## P2
+
+| # | Problème | Détail | Correction proposée |
+|---|---|---|---|
+| 7 | Clients de test dans le CRM | « QA Admin Lifecycle », « Test QA Client », « QA Inscription », « Emna Admin » (compte admin utilisé comme client), « Client Comptoir ». | Archiver/supprimer ces contacts (suppression irréversible : à valider). |
+| 8 | Ajustement de stock de test | Friteuse AirPure vert sauge : +1 ajouté pendant le test (stock 10 au lieu de 9). | Remettre à 9 via Stock → Ajuster (retrait, motif « correction test »). |
+| 9 | Coordonnées de contact factices | Page contact : +216 70 000 021, bonjour@maisonnoura.tn. | Mettre les vraies coordonnées du client dans Paramètres. |
+| 10 | Pas de bouton d'archivage dans l'interface | `admin_archive_test_order` n'existe qu'en RPC. L'archivage a été fait en SQL. | Ajouter un bouton « Archiver (test) » sur le détail commande, réservé admin. |
+| 11 | Score COD chute après un retour | Observé 75 → 35 après un seul retour. | Vérifier que c'est voulu (règle métier). |
+| 12 | Message de test dans le formulaire contact | MSG-DADF1F « TEST DEMO Contact ». | Supprimer dans l'admin. |
+
+## P3
+
+| # | Problème | Détail |
+|---|---|---|
+| 13 | POS : le ticket en cours n'est pas fixe à l'écran | Quand le catalogue est défilé, le panneau « Ticket en cours » sort de l'écran. Rendre le panneau `sticky`. |
+| 14 | Boutons Facture PDF / Bon de livraison / Étiquette | Ouvrent la boîte d'impression ; non vérifiés visuellement (calculs vérifiés par test). |
+
+## Non testé (nécessite clés, comptes ou matériel)
+
+Email réel (Resend/Brevo), paiement en ligne (Konnect/Flouci/Paymee/ClicToPay), transporteurs en mode live, pixel Meta / CAPI, studio social et IA, import CSV réel, création de produit/promo/blog de bout en bout, affichage mobile, charge, comptes client avec mot de passe (testé par Antigravity : inscription, commande, retour, annulation).
+
+## Fait pendant ce passage
+
+- Commandes de test archivées (15) via `admin_archive_test_order` : stock restitué, finances et tableau de bord nettoyés (13 commandes, 888 DT de ventes, résultat net 17 DT).
+- Lot de démonstration du 28 nov. 23:12 (Oussama Dridi, Nour Ben Amor, Houssem Jaziri, Sonia Trabelsi, Mehdi Khelifi, etc.) conservé volontairement.
+- 21 pages admin et 22 fiches produit : aucune erreur.
+- Vérifiés de bout en bout : commande COD avec code promo, suivi public, cycle admin complet, encaissement COD, vente POS, ajustement de stock, formulaire de contact.
