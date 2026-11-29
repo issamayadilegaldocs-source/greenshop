@@ -21,6 +21,7 @@ import { CarrierApiDispatchDialog } from "@/components/admin/delivery/CarrierApi
 import { CreateReturnDialog } from "@/components/admin/returns/CreateReturnDialog";
 import { Badge } from "@/components/ui/badge";
 import { fetchTaxSettings } from "@/lib/bi/bi-api";
+import { storeSettingsQuery } from "@/lib/catalog.functions";
 import { sendOrderEmailAction } from "@/lib/email/email.functions";
 import { addCodBlacklistEntry, fetchCodBlacklist } from "@/lib/ops/ops-api";
 import {
@@ -185,6 +186,7 @@ function AdminOrderDetailPage() {
     },
   });
 
+  const { data: storeSettings } = useQuery(storeSettingsQuery());
   const taxQ = useQuery({
     queryKey: ["admin", "finances", "tax-settings"],
     queryFn: fetchTaxSettings,
@@ -434,9 +436,9 @@ function AdminOrderDetailPage() {
                 openPrintableWindow(
                   buildTunisianInvoiceHtml({
                     mode: "invoice",
-                    storeName: "Maison Noura",
+                    storeName: storeSettings?.store_name || "Maison Noura",
                     fiscalId: taxQ.data?.fiscal_id ?? "",
-                    supportPhone: "+216",
+                    supportPhone: storeSettings?.support_phone || "",
                     orderReference: o.reference,
                     orderDate: formatDate(o.created_at, "fr"),
                     customerName: o.customer_name,
@@ -467,9 +469,9 @@ function AdminOrderDetailPage() {
                 openPrintableWindow(
                   buildTunisianInvoiceHtml({
                     mode: "delivery_note",
-                    storeName: "Maison Noura",
+                    storeName: storeSettings?.store_name || "Maison Noura",
                     fiscalId: taxQ.data?.fiscal_id ?? "",
-                    supportPhone: "+216",
+                    supportPhone: storeSettings?.support_phone || "",
                     orderReference: o.reference,
                     orderDate: formatDate(o.created_at, "fr"),
                     customerName: o.customer_name,
@@ -499,7 +501,7 @@ function AdminOrderDetailPage() {
               onClick={() =>
                 openPrintableWindow(
                   buildThermalLabelHtml({
-                    storeName: "Maison Noura",
+                    storeName: storeSettings?.store_name || "Maison Noura",
                     orderReference: o.reference,
                     customerName: o.customer_name,
                     phone: o.phone,

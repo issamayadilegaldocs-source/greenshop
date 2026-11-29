@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { storeSettingsQuery } from "@/lib/catalog.functions";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
@@ -93,6 +94,7 @@ const SHIP_STATUS_LABELS: Record<DeliveryShipmentRow["status"], [string, string]
 
 function DeliveryPage() {
   const { tr, locale } = useI18n();
+  const { data: storeSettings } = useQuery(storeSettingsQuery());
   const qc = useQueryClient();
 
   const [createOpen, setCreateOpen] = useState(false);
@@ -556,7 +558,7 @@ function DeliveryPage() {
                               onClick={() =>
                                 openPrintableWindow(
                                   buildThermalLabelHtml({
-                                    storeName: "Maison Noura",
+                                    storeName: storeSettings?.store_name || "Maison Noura",
                                     orderReference: s.order_reference,
                                     trackingNumber: s.tracking_number,
                                     carrierName: s.delivery_providers?.name ?? null,
