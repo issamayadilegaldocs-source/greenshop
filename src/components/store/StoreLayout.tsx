@@ -1,18 +1,12 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronDown, Heart, Menu, MessageCircle, Search, ShoppingBag, Truck } from "lucide-react";
+import { Heart, Menu, MessageCircle, Search, ShoppingBag, Truck } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Input } from "@/components/ui/input";
 import { useCart } from "@/lib/cart";
 import { useWishlist } from "@/lib/wishlist";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import {
   publicCategoriesQuery,
   searchCatalogSuggestions,
@@ -32,41 +26,6 @@ import { GoogleTrackingBridge } from "./GoogleTrackingBridge";
 const LazyShoppingAssistant = lazy(() =>
   import("./ShoppingAssistant").then((m) => ({ default: m.ShoppingAssistant })),
 );
-
-function CategoryMenu({ categories }: { categories: PublicCategory[] }) {
-  const { t, locale } = useI18n();
-  const roots = categories.filter((c) => !c.parent_id);
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="sm" className="gap-1">
-          {t("nav.categories")} <ChevronDown className="opacity-60" />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-64">
-        {roots.length === 0 && (
-          <div className="px-2 py-3 text-sm text-muted-foreground">
-            {t("home.categories.empty")}
-          </div>
-        )}
-        {roots.map((c) => (
-          <DropdownMenuItem key={c.id} asChild>
-            <Link to="/shop" search={{ c: c.slug }}>
-              {pickLocale(c, "name", locale)}
-            </Link>
-          </DropdownMenuItem>
-        ))}
-        {roots.length > 0 && (
-          <DropdownMenuItem asChild>
-            <Link to="/categories" className="font-medium text-primary">
-              {t("categories.title")} →
-            </Link>
-          </DropdownMenuItem>
-        )}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
 
 function SearchBox({ className }: { className?: string }) {
   const { t, tr, locale } = useI18n();
@@ -327,7 +286,16 @@ export function StoreLayout({ children }: { children: ReactNode }) {
                 {t("nav.shop")}
               </Link>
             </Button>
-            <CategoryMenu categories={categories} />
+            {categories
+              .filter((c) => !c.parent_id)
+              .slice(0, 6)
+              .map((c) => (
+                <Button key={c.id} asChild variant="ghost" size="sm">
+                  <Link to="/shop" search={{ c: c.slug }}>
+                    {pickLocale(c, "name", locale)}
+                  </Link>
+                </Button>
+              ))}
             <Button asChild variant="ghost" size="sm">
               <Link to="/blog" activeProps={{ className: "text-primary" }}>
                 {tr("Blog", "المدونة")}
