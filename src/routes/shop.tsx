@@ -1,13 +1,12 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useRouterState } from "@tanstack/react-router";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Camera,
-  Check,
   ChevronLeft,
   ChevronRight,
   Loader2,
-  Search,
   SearchX,
   SlidersHorizontal,
   X,
@@ -16,8 +15,6 @@ import { toast } from "sonner";
 import { visualSearchProducts, type VisualSearchResult } from "@/lib/ai/visual-search.functions";
 import { formatTND } from "@/lib/format";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -25,12 +22,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { FilterModal, type FilterDraft } from "@/components/store/FilterModal";
 import { StoreLayout } from "@/components/store/StoreLayout";
 import { JsonLd } from "@/components/store/JsonLd";
 import { ProductGrid } from "@/components/store/ProductCard";
 import { buildBreadcrumbJsonLd, canonicalUrl } from "@/lib/growth/seo";
 import { publicCategoriesQuery, type PublicCategory } from "@/lib/catalog.functions";
-import { shopQuery, type Facet, type ShopSort } from "@/lib/shop.functions";
+import { shopQuery, type ShopSort } from "@/lib/shop.functions";
 import {
   encodeFilters,
   parseFilters,
@@ -125,6 +123,41 @@ function ShopPage() {
     navigate({ search: validateShopSearch(merged) });
   };
 
+  const fromUrl = (): FilterDraft => ({
+    b: selectedBrands,
+    sale: !!search.sale,
+    stock: !!search.stock,
+    f: filters,
+    min: search.min,
+    max: search.max,
+  });
+  const [draft, setDraft] = useState<FilterDraft>(fromUrl);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const [queued, setQueued] = useState(false);
+  const routing = useRouterState({ select: (st) => st.isLoading });
+  // keep the draft in sync with the URL (back button, chips) while the dialog is closed
+  useEffect(() => {
+    if (!filterOpen) setDraft(fromUrl());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filterOpen, search.b, search.sale, search.stock, search.f, search.min, search.max]);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const commit = (next: FilterDraft) => {
+    setDraft(next); // instant UI; the server request follows after a short debounce
+    setQueued(true);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      setQueued(false);
+      go({
+        b: next.b.join(",") || undefined,
+        sale: next.sale || undefined,
+        stock: next.stock || undefined,
+        f: encodeFilters(next.f),
+        min: next.min,
+        max: next.max,
+      });
+    }, 250);
+  };
+
   const category = data.category;
   const catById = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
 
@@ -170,6 +203,7 @@ function ShopPage() {
     Object.values(filters).reduce((n, v) => n + v.length, 0) +
     selectedBrands.length +
     (search.sale ? 1 : 0) +
+    (search.stock ? 1 : 0) +
     (search.min !== undefined ? 1 : 0) +
     (search.max !== undefined ? 1 : 0);
 
@@ -318,6 +352,7 @@ function ShopPage() {
                     q: undefined,
                     b: undefined,
                     sale: undefined,
+                    stock: undefined,
                   })
                 }
               >
@@ -381,6 +416,72 @@ function ShopPage() {
                 `عرض ${startIdx}–${endIdx} من ${data.total} نتيجة`,
               )}
         </p>
+
+        {activeCount > 0 && (
+          <div className="mt-3 flex flex-wrap items-center gap-1.5">
+            {selectedBrands.map((b) => (
+              <button
+                key={`b-${b}`}
+                type="button"
+                onClick={() => {
+                  const next = selectedBrands.filter((x) => x !== b).join(",");
+                  go({ b: next || undefined });
+                }}
+                className="inline-flex items-center gap-1 rounded-full border border-[#e5e5e5] bg-[#f8f8f8] px-3 py-1 text-xs text-[#222222] hover:border-black"
+              >
+                {b} <X className="h-3 w-3" />
+              </button>
+            ))}
+            {search.sale && (
+              <button
+                type="button"
+                onClick={() => go({ sale: undefined })}
+                className="inline-flex items-center gap-1 rounded-full border border-[#e5e5e5] bg-[#f8f8f8] px-3 py-1 text-xs text-[#222222] hover:border-black"
+              >
+                {tr("En promotion", "تخفيضات")} <X className="h-3 w-3" />
+              </button>
+            )}
+            {search.stock && (
+              <button
+                type="button"
+                onClick={() => go({ stock: undefined })}
+                className="inline-flex items-center gap-1 rounded-full border border-[#e5e5e5] bg-[#f8f8f8] px-3 py-1 text-xs text-[#222222] hover:border-black"
+              >
+                {tr("En stock", "متوفر")} <X className="h-3 w-3" />
+              </button>
+            )}
+            {(search.min !== undefined || search.max !== undefined) && (
+              <button
+                type="button"
+                onClick={() => go({ min: undefined, max: undefined })}
+                className="inline-flex items-center gap-1 rounded-full border border-[#e5e5e5] bg-[#f8f8f8] px-3 py-1 text-xs text-[#222222] hover:border-black"
+              >
+                {tr("Prix", "السعر")}: {search.min ?? 0}–{search.max ?? "∞"} DT{" "}
+                <X className="h-3 w-3" />
+              </button>
+            )}
+            {data.facets.flatMap((f) =>
+              (filters[f.id] ?? []).map((optId) => {
+                const o = f.options.find((x) => x.id === optId);
+                if (!o) return null;
+                const label = (locale === "ar" && o.label_ar) || o.label_fr || o.value;
+                return (
+                  <button
+                    key={`${f.id}-${optId}`}
+                    type="button"
+                    onClick={() => {
+                      const next = (filters[f.id] ?? []).filter((x) => x !== optId);
+                      go({ f: encodeFilters({ ...filters, [f.id]: next }) });
+                    }}
+                    className="inline-flex items-center gap-1 rounded-full border border-[#e5e5e5] bg-[#f8f8f8] px-3 py-1 text-xs text-[#222222] hover:border-black"
+                  >
+                    {pickLocale(f, "name", locale)}: {label} <X className="h-3 w-3" />
+                  </button>
+                );
+              }),
+            )}
+          </div>
+        )}
 
         {visualResult && (
           <div className="mt-4 space-y-3 border border-[#e5e5e5] bg-[#f8f8f8] p-4">
@@ -446,7 +547,14 @@ function ShopPage() {
               </Button>
             </div>
           ) : (
-            <ProductGrid products={data.items} />
+            <div
+              className={cn(
+                "transition-opacity duration-200",
+                routing && "pointer-events-none opacity-50",
+              )}
+            >
+              <ProductGrid products={data.items} />
+            </div>
           )}
 
           {pages > 1 && (
@@ -499,453 +607,29 @@ function ShopPage() {
         </div>
       </div>
 
-      <FiltersModal
+      <FilterModal
         open={filterOpen}
         onOpenChange={setFilterOpen}
-        categories={categories}
-        current={category}
-        facets={data.facets}
-        brands={brands}
-        selectedBrands={selectedBrands}
-        sale={!!search.sale}
-        filters={filters}
-        min={search.min}
-        max={search.max}
         total={data.total}
-        onCategory={(slug) => go({ c: slug, f: undefined })}
-        onToggleFacet={(attr, opt) => {
-          const cur = new Set(filters[attr] ?? []);
-          if (cur.has(opt)) cur.delete(opt);
-          else cur.add(opt);
-          go({ f: encodeFilters({ ...filters, [attr]: [...cur] }) });
-        }}
-        onToggleBrand={(brand) => {
-          const cur = new Set(selectedBrands);
-          if (cur.has(brand)) cur.delete(brand);
-          else cur.add(brand);
-          const next = [...cur].join(",");
-          go({ b: next || undefined });
-        }}
-        onToggleSale={(next) => go({ sale: next || undefined })}
-        onPrice={(min, max) => go({ min, max })}
-        onClearAll={() =>
+        pending={queued || routing}
+        brands={brands}
+        facets={data.facets}
+        draft={draft}
+        onChange={commit}
+        onClear={() => {
+          clearTimeout(timer.current);
+          setQueued(false);
+          setDraft({ b: [], sale: false, stock: false, f: {}, min: undefined, max: undefined });
           go({
             f: undefined,
             min: undefined,
             max: undefined,
             b: undefined,
             sale: undefined,
-          })
-        }
+            stock: undefined,
+          });
+        }}
       />
     </StoreLayout>
-  );
-}
-
-function FiltersModal({
-  open,
-  onOpenChange,
-  categories,
-  current,
-  facets,
-  brands,
-  selectedBrands,
-  sale,
-  filters,
-  min,
-  max,
-  total,
-  onCategory,
-  onToggleFacet,
-  onToggleBrand,
-  onToggleSale,
-  onPrice,
-  onClearAll,
-}: {
-  open: boolean;
-  onOpenChange: (v: boolean) => void;
-  categories: PublicCategory[];
-  current: PublicCategory | null;
-  facets: Facet[];
-  brands: { name: string; count: number }[];
-  selectedBrands: string[];
-  sale: boolean;
-  filters: Record<string, string[]>;
-  min: number | undefined;
-  max: number | undefined;
-  total: number;
-  onCategory: (slug: string | undefined) => void;
-  onToggleFacet: (attr: string, opt: string) => void;
-  onToggleBrand: (brand: string) => void;
-  onToggleSale: (next: boolean) => void;
-  onPrice: (min: number | undefined, max: number | undefined) => void;
-  onClearAll: () => void;
-}) {
-  const { tr, locale } = useI18n();
-  const [activeTab, setActiveTab] = useState<string>("price");
-  const [brandSearch, setBrandSearch] = useState("");
-  const [pmin, setPmin] = useState(min?.toString() ?? "");
-  const [pmax, setPmax] = useState(max?.toString() ?? "");
-
-  useEffect(() => {
-    setPmin(min?.toString() ?? "");
-    setPmax(max?.toString() ?? "");
-  }, [min, max]);
-
-  const tabs = useMemo(() => {
-    const list: { id: string; label: string; badge?: number }[] = [
-      { id: "categories", label: tr("Catégories", "الأقسام") },
-      {
-        id: "price",
-        label: tr("Prix", "السعر"),
-        badge: (min !== undefined ? 1 : 0) + (max !== undefined ? 1 : 0),
-      },
-      ...(brands.length > 0
-        ? [
-            {
-              id: "brands",
-              label: tr("Marques", "العلامات"),
-              badge: selectedBrands.length,
-            },
-          ]
-        : []),
-      { id: "sale", label: tr("Promotions", "التخفيضات"), badge: sale ? 1 : 0 },
-      ...facets.map((f) => ({
-        id: `facet:${f.id}`,
-        label: pickLocale(f, "name", locale),
-        badge: (filters[f.id] ?? []).length,
-      })),
-    ];
-    return list;
-  }, [brands.length, facets, filters, locale, max, min, sale, selectedBrands.length, tr]);
-
-  useEffect(() => {
-    if (!tabs.some((t) => t.id === activeTab)) setActiveTab(tabs[0]?.id ?? "price");
-  }, [activeTab, tabs]);
-
-  const roots = categories.filter((c) => !c.parent_id);
-  const filteredBrands = brands.filter((b) =>
-    b.name.toLowerCase().includes(brandSearch.trim().toLowerCase()),
-  );
-  const activeFacet = activeTab.startsWith("facet:")
-    ? facets.find((f) => f.id === activeTab.slice(6))
-    : undefined;
-
-  function applyPrice(e: FormEvent) {
-    e.preventDefault();
-    const a = pmin.trim() === "" ? undefined : Number(pmin);
-    const b = pmax.trim() === "" ? undefined : Number(pmax);
-    onPrice(
-      a !== undefined && Number.isFinite(a) && a >= 0 ? a : undefined,
-      b !== undefined && Number.isFinite(b) && b >= 0 ? b : undefined,
-    );
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[85vh] max-w-[820px] flex-col gap-0 overflow-hidden rounded-none p-0">
-        <DialogHeader className="border-b border-[#e5e5e5] px-5 py-4 text-start">
-          <DialogTitle className="text-sm font-bold uppercase tracking-wider text-black">
-            {tr("Filtres", "التصفية")}
-          </DialogTitle>
-        </DialogHeader>
-
-        <div className="grid min-h-[340px] flex-1 grid-cols-[140px_1fr] overflow-hidden sm:grid-cols-[220px_1fr]">
-          <div className="overflow-y-auto border-e border-[#e5e5e5] bg-[#f8f8f8]">
-            {tabs.map((t) => {
-              const isOn = activeTab === t.id;
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => setActiveTab(t.id)}
-                  className={cn(
-                    "flex w-full items-center justify-between border-b border-[#e5e5e5] px-4 py-3 text-start text-xs font-medium transition",
-                    isOn
-                      ? "border-s-2 border-s-black bg-white font-semibold text-black"
-                      : "text-[#666666] hover:bg-white/60 hover:text-black",
-                  )}
-                >
-                  <span className="truncate">{t.label}</span>
-                  {t.badge ? (
-                    <span className="ms-1.5 rounded-full bg-black px-1.5 py-0.5 text-[10px] font-bold text-white">
-                      {t.badge}
-                    </span>
-                  ) : null}
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="overflow-y-auto bg-white p-5">
-            {activeTab === "categories" && (
-              <ul className="space-y-1 text-sm">
-                <li>
-                  <button
-                    type="button"
-                    onClick={() => onCategory(undefined)}
-                    className={cn(
-                      "w-full px-2 py-1.5 text-start transition hover:bg-[#f8f8f8]",
-                      !current && "bg-[#f8f8f8] font-semibold text-black",
-                    )}
-                  >
-                    {tr("Tous les produits", "كل المنتجات")}
-                  </button>
-                </li>
-                {roots.map((r) => {
-                  const kids = categories.filter((c) => c.parent_id === r.id);
-                  const isOpen = current && (current.id === r.id || current.parent_id === r.id);
-                  return (
-                    <li key={r.id}>
-                      <button
-                        type="button"
-                        onClick={() => onCategory(r.slug)}
-                        className={cn(
-                          "w-full px-2 py-1.5 text-start transition hover:bg-[#f8f8f8]",
-                          current?.id === r.id && "bg-[#f8f8f8] font-semibold text-black",
-                        )}
-                      >
-                        {pickLocale(r, "name", locale)}
-                      </button>
-                      {isOpen && kids.length > 0 && (
-                        <ul className="ms-3 border-s border-[#e5e5e5] ps-2">
-                          {kids.map((k) => (
-                            <li key={k.id}>
-                              <button
-                                type="button"
-                                onClick={() => onCategory(k.slug)}
-                                className={cn(
-                                  "w-full px-2 py-1 text-start text-[#666666] hover:bg-[#f8f8f8] hover:text-black",
-                                  current?.id === k.id && "font-semibold text-black",
-                                )}
-                              >
-                                {pickLocale(k, "name", locale)}
-                              </button>
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-
-            {activeTab === "price" && (
-              <form onSubmit={applyPrice} className="space-y-4">
-                <p className="text-xs font-bold uppercase tracking-wider text-black">
-                  {tr("Fourchette de prix (DT)", "نطاق السعر (د.ت)")}
-                </p>
-                <div className="flex items-center gap-2">
-                  <Input
-                    type="number"
-                    min={0}
-                    inputMode="decimal"
-                    placeholder={tr("Min", "من")}
-                    value={pmin}
-                    onChange={(e) => setPmin(e.target.value)}
-                    className="h-10 rounded-none border-[#cfcfcf]"
-                    aria-label={tr("Prix minimum", "أدنى سعر")}
-                  />
-                  <span className="text-[#666666]">–</span>
-                  <Input
-                    type="number"
-                    min={0}
-                    inputMode="decimal"
-                    placeholder={tr("Max", "إلى")}
-                    value={pmax}
-                    onChange={(e) => setPmax(e.target.value)}
-                    className="h-10 rounded-none border-[#cfcfcf]"
-                    aria-label={tr("Prix maximum", "أعلى سعر")}
-                  />
-                </div>
-                <Button
-                  type="submit"
-                  variant="outline"
-                  className="h-9 rounded-none border-black px-5 text-xs font-semibold uppercase tracking-wider text-black hover:bg-black hover:text-white"
-                >
-                  {tr("Appliquer le prix", "تطبيق السعر")}
-                </Button>
-              </form>
-            )}
-
-            {activeTab === "brands" && (
-              <div className="space-y-3">
-                <div className="relative">
-                  <Search className="pointer-events-none absolute start-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#666666]" />
-                  <Input
-                    type="search"
-                    value={brandSearch}
-                    onChange={(e) => setBrandSearch(e.target.value)}
-                    placeholder={tr("Rechercher une marque…", "ابحث عن علامة…")}
-                    className="h-9 rounded-none border-[#e5e5e5] ps-8 text-xs"
-                  />
-                </div>
-                <div className="space-y-1">
-                  {filteredBrands.map((b) => {
-                    const on = selectedBrands.includes(b.name);
-                    return (
-                      <button
-                        key={b.name}
-                        type="button"
-                        aria-pressed={on}
-                        onClick={() => onToggleBrand(b.name)}
-                        className="flex w-full items-center justify-between px-1 py-1.5 text-start text-sm hover:bg-[#f8f8f8]"
-                      >
-                        <span className="flex items-center gap-2.5">
-                          <span
-                            className={cn(
-                              "grid h-4 w-4 place-items-center border border-[#cfcfcf]",
-                              on && "border-black bg-black text-white",
-                            )}
-                          >
-                            {on && <Check className="h-3 w-3" />}
-                          </span>
-                          <span className={cn(on ? "font-semibold text-black" : "text-[#222222]")}>
-                            {b.name}
-                          </span>
-                        </span>
-                        <span className="text-xs text-[#666666]">({b.count})</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {activeTab === "sale" && (
-              <div className="space-y-3">
-                <p className="text-xs font-bold uppercase tracking-wider text-black">
-                  {tr("Offres & Promotions", "العروض والتخفيضات")}
-                </p>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={sale}
-                  onClick={() => onToggleSale(!sale)}
-                  className="flex w-full items-center justify-between border border-[#e5e5e5] px-4 py-3 text-sm"
-                >
-                  <span className="font-medium text-[#111111]">
-                    {tr("Uniquement les articles en promotion", "المنتجات المخفضة فقط")}
-                  </span>
-                  <span
-                    className={cn(
-                      "inline-flex h-5 w-9 items-center rounded-full p-0.5 transition",
-                      sale ? "justify-end bg-black" : "justify-start bg-[#cfcfcf]",
-                    )}
-                  >
-                    <span className="h-4 w-4 rounded-full bg-white" />
-                  </span>
-                </button>
-              </div>
-            )}
-
-            {activeFacet && (
-              <div className="space-y-3">
-                <p className="text-xs font-bold uppercase tracking-wider text-black">
-                  {pickLocale(activeFacet, "name", locale)}
-                </p>
-                {activeFacet.type === "color" ? (
-                  <div className="flex flex-wrap gap-2.5">
-                    {activeFacet.options.map((o) => {
-                      const on = (filters[activeFacet.id] ?? []).includes(o.id);
-                      const label = (locale === "ar" && o.label_ar) || o.label_fr || o.value;
-                      return (
-                        <button
-                          key={o.id}
-                          type="button"
-                          title={label}
-                          aria-label={label}
-                          aria-pressed={on}
-                          onClick={() => onToggleFacet(activeFacet.id, o.id)}
-                          className={cn(
-                            "flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs transition",
-                            on
-                              ? "border-black bg-black text-white"
-                              : "border-[#e5e5e5] bg-white text-[#222222] hover:border-black",
-                          )}
-                        >
-                          <span
-                            className="h-4 w-4 rounded-full border border-black/15"
-                            style={{ backgroundColor: o.color_hex ?? undefined }}
-                          />
-                          {label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                ) : activeFacet.options.every((o) => (o.label_fr || o.value).length <= 6) ? (
-                  <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
-                    {activeFacet.options.map((o) => {
-                      const on = (filters[activeFacet.id] ?? []).includes(o.id);
-                      const label = (locale === "ar" && o.label_ar) || o.label_fr || o.value;
-                      return (
-                        <button
-                          key={o.id}
-                          type="button"
-                          aria-pressed={on}
-                          onClick={() => onToggleFacet(activeFacet.id, o.id)}
-                          className={cn(
-                            "h-9 rounded-full border px-2 text-xs font-semibold transition",
-                            on
-                              ? "border-black bg-black text-white"
-                              : "border-[#e5e5e5] bg-white text-[#222222] hover:border-black",
-                          )}
-                        >
-                          {label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <div className="space-y-1">
-                    {activeFacet.options.map((o) => {
-                      const on = (filters[activeFacet.id] ?? []).includes(o.id);
-                      const label = (locale === "ar" && o.label_ar) || o.label_fr || o.value;
-                      return (
-                        <button
-                          key={o.id}
-                          type="button"
-                          aria-pressed={on}
-                          onClick={() => onToggleFacet(activeFacet.id, o.id)}
-                          className="flex w-full items-center gap-2.5 px-1 py-1.5 text-start text-sm hover:bg-[#f8f8f8]"
-                        >
-                          <span
-                            className={cn(
-                              "grid h-4 w-4 place-items-center border border-[#cfcfcf]",
-                              on && "border-black bg-black text-white",
-                            )}
-                          >
-                            {on && <Check className="h-3 w-3" />}
-                          </span>
-                          <span>{label}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        </div>
-
-        <div className="flex items-center justify-between border-t border-[#e5e5e5] bg-white px-5 py-3">
-          <button
-            type="button"
-            onClick={onClearAll}
-            className="text-xs font-semibold uppercase tracking-wider text-[#666666] underline underline-offset-4 hover:text-black"
-          >
-            {tr("Tout effacer", "مسح الكل")}
-          </button>
-          <Button
-            type="button"
-            onClick={() => onOpenChange(false)}
-            className="h-10 rounded-none bg-black px-6 text-xs font-semibold uppercase tracking-wider text-white hover:bg-[#1a1a1a]"
-          >
-            {tr(`Voir (${total})`, `عرض (${total})`)}
-          </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
   );
 }
