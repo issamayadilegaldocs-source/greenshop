@@ -437,7 +437,7 @@ function Index() {
         title={tr("Votre Maison Mérite le Meilleur Prix !", "منزلك يستحق أفضل سعر!")}
         slug="maison"
       />
-      <WideBanner photoId={10497369} to="Urban Lab" />
+      <WideBanner photoId={20752060} extraIds={[27204279, 10497369]} to="Urban Lab" />
       <CategoryRow
         title={tr("Des Promos Qui Ont du Style !", "عروض بأناقة!")}
         slug="femme"

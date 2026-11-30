@@ -79,12 +79,21 @@ export function TriBanners() {
   );
 }
 
-export function WideBanner({ photoId, to }: { photoId: number; to: string }) {
+export function WideBanner({
+  photoId,
+  extraIds,
+  to,
+}: {
+  photoId: number;
+  extraIds?: number[];
+  to: string;
+}) {
   return (
     <section className={WRAP}>
       <Link to="/shop" search={{ q: to }} className="block">
         <PhotoBanner
           photoId={photoId}
+          {...(extraIds ? { extraIds } : {})}
           text="/demo/banners/wide-1-text.svg"
           className="aspect-[1600/400]"
         />
