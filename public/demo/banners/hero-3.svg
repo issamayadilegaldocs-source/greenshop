@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 475" width="1600" height="475">
+<defs><filter id="b"><feGaussianBlur stdDeviation="42.75"/></filter>
+<linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".95"/><stop offset="1" stop-color="#e8d5b5"/></linearGradient></defs>
+<rect width="1600" height="475" fill="#141414"/>
+<g filter="url(#b)"><circle cx="80.0" cy="71.25" r="213.75" fill="#c1121f"/><circle cx="880.0000000000001" cy="498.75" r="190.0" fill="#c1121f"/><circle cx="1568.0" cy="47.5" r="166.25" fill="#8f0d17"/></g>
+<g transform="translate(1016.0,127.0)"><path d="M0 120 L200 0 L400 120 L400 260 L0 260Z" fill="url(#g)"/><rect x="160" y="150" width="80" height="110" fill="#141414"/></g>
+<text x="112.00000000000001" y="118.75" font-family="Arial Black,Impact,Helvetica,sans-serif" font-size="100" fill="#fff" font-weight="900">MAISON</text><text x="112.00000000000001" y="223.75" font-family="Arial Black,Impact,Helvetica,sans-serif" font-size="100" fill="#ff2d3f" font-weight="900">& DÉCO</text><text x="112.00000000000001" y="336.75" font-family="Helvetica,Arial,sans-serif" font-size="26.125" fill="#fff" opacity=".9">Livraison partout en Tunisie</text></svg>

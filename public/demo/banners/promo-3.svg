@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 450" width="900" height="450">
+<defs><filter id="b"><feGaussianBlur stdDeviation="40.5"/></filter>
+<linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".95"/><stop offset="1" stop-color="#ffd1d6"/></linearGradient></defs>
+<rect width="900" height="450" fill="#141414"/>
+<g filter="url(#b)"><circle cx="45.0" cy="67.5" r="202.5" fill="#c1121f"/><circle cx="495.00000000000006" cy="472.5" r="180.0" fill="#c1121f"/><circle cx="882.0" cy="45.0" r="157.5" fill="#8f0d17"/></g>
+<circle cx="684.0" cy="234.0" r="135.0" fill="url(#g)"/>
+<text x="63.00000000000001" y="112.5" font-family="Arial Black,Impact,Helvetica,sans-serif" font-size="72" fill="#fff" font-weight="900">PETIT</text><text x="63.00000000000001" y="188.10000000000002" font-family="Arial Black,Impact,Helvetica,sans-serif" font-size="72" fill="#ff2d3f" font-weight="900">NUAGE</text><text x="63.00000000000001" y="271.70000000000005" font-family="Helvetica,Arial,sans-serif" font-size="24.75" fill="#fff" opacity=".9">Essentiels. Made better.</text></svg>
