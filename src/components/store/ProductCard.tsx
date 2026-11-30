@@ -1,17 +1,24 @@
 import { Link } from "@tanstack/react-router";
-import { Heart, Star } from "lucide-react";
+import { Heart, Plus } from "lucide-react";
+import { useState } from "react";
 import { toast } from "sonner";
 import type { ProductCardData } from "@/lib/shop.functions";
 import { pickLocale, useI18n } from "@/lib/i18n";
 import { useWishlist } from "@/lib/wishlist";
 import { cn } from "@/lib/utils";
 import { PriceTag, discountPercent } from "./PriceTag";
+import { QuickViewDialog } from "./QuickViewDialog";
+
+/** Serve a lighter rendition for grid cards when the host supports a width param (Pexels). */
+const thumb = (url: string) => url.replace("w=900", "w=520");
 
 export function ProductCard({ product }: { product: ProductCardData }) {
   const { locale, tr } = useI18n();
   const wishlist = useWishlist();
+  const [quickOpen, setQuickOpen] = useState(false);
   const saved = wishlist.has(product.id);
   const name = pickLocale(product, "name", locale);
+  const displayTitle = product.brand ? `${product.brand} - ${name}` : name;
   const off = discountPercent(product.price, product.promo_price);
 
   async function onToggleWish(e: React.MouseEvent) {
@@ -29,78 +36,93 @@ export function ProductCard({ product }: { product: ProductCardData }) {
     }
   }
 
+  function onQuickView(e: React.MouseEvent) {
+    e.preventDefault();
+    e.stopPropagation();
+    setQuickOpen(true);
+  }
+
   return (
-    <Link
-      to="/product/$slug"
-      params={{ slug: product.slug }}
-      className="group flex flex-col gap-2 bg-card transition"
-    >
-      <div className="relative aspect-[3/4] overflow-hidden bg-muted">
-        {product.image ? (
-          <img
-            src={product.image}
-            alt={name}
-            width={600}
-            height={600}
-            loading="lazy"
-            decoding="async"
-            className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
-          />
-        ) : (
-          <span className="grid h-full w-full place-items-center font-display text-5xl font-bold text-primary/20">
-            {name.charAt(0)}
-          </span>
-        )}
-        <div className="absolute start-2 top-2 flex flex-col items-start gap-1">
-          {off > 0 && (
-            <span className="rounded bg-highlight px-1.5 py-0.5 text-[11px] font-bold text-highlight-foreground">
-              -{off}%
+    <>
+      <Link
+        to="/product/$slug"
+        params={{ slug: product.slug }}
+        className="group flex flex-col gap-2 bg-white transition"
+      >
+        <div className="relative aspect-[10/13] overflow-hidden bg-[#f8f8f8]">
+          {product.image ? (
+            <img
+              src={thumb(product.image)}
+              alt={displayTitle}
+              width={600}
+              height={780}
+              loading="lazy"
+              decoding="async"
+              className="h-full w-full animate-in fade-in object-cover transition-transform duration-500 group-hover:scale-[1.04]"
+            />
+          ) : (
+            <span className="grid h-full w-full place-items-center font-display text-5xl font-light text-black/20">
+              {name.charAt(0)}
             </span>
           )}
-          {!product.in_stock && (
-            <span className="rounded-md bg-background/90 px-2 py-0.5 text-xs font-medium text-muted-foreground">
-              {tr("Épuisé", "نفد المخزون")}
-            </span>
-          )}
+          <div className="absolute start-2.5 top-2.5 flex flex-col items-start gap-1">
+            {off > 0 && (
+              <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-bold text-[#c42020]">
+                -{off}%
+              </span>
+            )}
+            {product.is_new && (
+              <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-bold uppercase text-[#00ba00]">
+                {tr("NOUVEAU", "جديد")}
+              </span>
+            )}
+            {!product.in_stock && (
+              <span className="rounded-full bg-white/95 px-2.5 py-0.5 text-[11px] font-semibold text-[#666666]">
+                {tr("Épuisé", "نفد المخزون")}
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={onQuickView}
+            aria-label={tr("Aperçu rapide", "معاينة سريعة")}
+            className="absolute bottom-2.5 end-2.5 grid h-[34px] w-[34px] place-items-center rounded-full bg-white text-[#111111] shadow-sm transition hover:bg-black hover:text-white"
+          >
+            <Plus className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={onToggleWish}
+            aria-label={
+              saved
+                ? tr("Retirer des favoris", "إزالة من المفضلة")
+                : tr("Ajouter aux favoris", "إضافة إلى المفضلة")
+            }
+            className={cn(
+              "absolute end-2.5 top-2.5 grid h-[34px] w-[34px] place-items-center rounded-none bg-white transition",
+              saved ? "text-[#c42020]" : "text-[#222222] hover:bg-black hover:text-white",
+            )}
+          >
+            <Heart className={cn("h-4 w-4", saved && "fill-current")} />
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={onToggleWish}
-          aria-label={
-            saved
-              ? tr("Retirer des favoris", "إزالة من المفضلة")
-              : tr("Ajouter aux favoris", "إضافة إلى المفضلة")
-          }
-          className={cn(
-            "absolute end-2 top-2 grid h-8 w-8 place-items-center rounded-none bg-background transition hover:scale-105",
-            saved ? "text-rose-600" : "text-muted-foreground hover:text-rose-600",
-          )}
-        >
-          <Heart className={cn("h-4 w-4", saved && "fill-current")} />
-        </button>
-      </div>
-      <div className="flex flex-1 flex-col gap-1">
-        {product.brand && (
-          <p className="text-[11px] font-bold uppercase text-foreground">{product.brand}</p>
-        )}
-        <p className="line-clamp-2 text-[13px] leading-snug text-muted-foreground">{name}</p>
-        {product.rating_count > 0 && (
-          <p className="flex items-center gap-1 text-xs text-muted-foreground">
-            <Star className="h-3.5 w-3.5 fill-warning text-warning" />{" "}
-            {product.rating_avg.toFixed(1)} ({product.rating_count})
+        <div className="flex flex-1 flex-col gap-1 px-0.5 pb-1">
+          <p className="line-clamp-2 text-[13px] font-light leading-[1.35] text-[#111111]">
+            {displayTitle}
           </p>
-        )}
-        <div className="mt-auto pt-1">
-          <PriceTag price={product.price} promo={product.promo_price} />
+          <div className="mt-auto pt-0.5">
+            <PriceTag price={product.price} promo={product.promo_price} />
+          </div>
         </div>
-      </div>
-    </Link>
+      </Link>
+      <QuickViewDialog slug={product.slug} open={quickOpen} onOpenChange={setQuickOpen} />
+    </>
   );
 }
 
 export function ProductGrid({ products }: { products: ProductCardData[] }) {
   return (
-    <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-5 lg:grid-cols-4">
+    <div className="grid grid-cols-2 gap-x-[2px] gap-y-4 md:grid-cols-3 md:gap-x-[3px] lg:grid-cols-4 lg:gap-x-[3px] lg:gap-y-5">
       {products.map((p) => (
         <ProductCard key={p.id} product={p} />
       ))}

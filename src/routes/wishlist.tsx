@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Heart } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { StoreLayout } from "@/components/store/StoreLayout";
+import { AccountShell } from "@/components/store/AccountShell";
 import { ProductGrid } from "@/components/store/ProductCard";
 import { useWishlist } from "@/lib/wishlist";
 import { getProductsByIds } from "@/lib/catalog.functions";
@@ -34,11 +34,11 @@ function WishlistPage() {
   });
 
   return (
-    <StoreLayout>
-      <div className="mx-auto max-w-7xl px-4 py-10">
+    <AccountShell active="wishlist">
+      <div className="space-y-6">
         <div className="mb-8 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="flex items-center gap-2.5 text-2xl font-bold md:text-3xl">
+            <h1 className="flex items-center gap-2.5 text-lg font-semibold">
               <Heart className="h-6 w-6 fill-primary text-primary" />
               {tr("Mes favoris", "المفضلة")}
             </h1>
@@ -77,6 +77,6 @@ function WishlistPage() {
           <ProductGrid products={q.data ?? []} />
         )}
       </div>
-    </StoreLayout>
+    </AccountShell>
   );
 }

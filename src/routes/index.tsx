@@ -17,7 +17,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { StoreLayout } from "@/components/store/StoreLayout";
-import { FlashSaleBanner } from "@/components/store/FlashSaleBanner";
 import { HeroCarousel } from "@/components/store/HeroCarousel";
 import { CategoryTile } from "@/components/store/CategoryTile";
 import { JsonLd } from "@/components/store/JsonLd";
@@ -31,10 +30,18 @@ import {
 } from "@/lib/catalog.functions";
 import { homeProductsQuery, type ProductCardData } from "@/lib/shop.functions";
 import { ProductCard } from "@/components/store/ProductCard";
+import { PhotoBanner } from "@/components/store/PhotoBanner";
+import { ROW_ITEM, ScrollRow } from "@/components/store/ScrollRow";
+import {
+  BrandsStrip,
+  CategoryRow,
+  SeoBlock,
+  TriBanners,
+  WideBanner,
+} from "@/components/store/HomeSections";
 import { useRecentlyViewed } from "@/lib/wishlist";
 import { pickLocale, useI18n } from "@/lib/i18n";
 import { dbErrorMessage } from "@/lib/format";
-import heroImage from "@/assets/hero-flatlay.jpg";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -97,9 +104,15 @@ function Index() {
   };
 
   // Discounted products for Special Offers
-  const promoProducts = [...home.featured, ...home.newest, ...home.best.items]
+  const allPromo = [...home.featured, ...home.newest, ...home.best.items]
     .filter((p, idx, arr) => arr.findIndex((x) => x.id === p.id) === idx)
     .filter((p) => p.promo_price != null && p.promo_price < p.price);
+  // Keep "Offres spéciales" different from "Sélection phare" when there are enough discounted items.
+  const shownIds = new Set(
+    (home.featured.length ? home.featured : home.best.items).map((p) => p.id),
+  );
+  const freshPromo = allPromo.filter((p) => !shownIds.has(p.id));
+  const promoProducts = freshPromo.length >= 5 ? freshPromo : allPromo;
 
   // Offers first (product rows right under the hero), categories after: same rhythm as the reference site.
   const PRIORITY = ["hero_banner", "best_sellers", "special_offers", "featured_categories"];
@@ -128,7 +141,10 @@ function Index() {
           "testimonials",
           "newsletter",
         ];
-  const orderedKeys = [...orderedKeysRaw].sort(byPriority);
+  // Reference home has no testimonials/steps/newsletter blocks (newsletter lives in the footer).
+  const orderedKeys = orderedKeysRaw
+    .filter((k) => !["testimonials", "newsletter", "featured_categories"].includes(k))
+    .sort(byPriority);
 
   return (
     <StoreLayout>
@@ -142,7 +158,6 @@ function Index() {
           buildWebsiteSearchJsonLd(settings.store_name || "Maison Noura"),
         ]}
       />
-      <FlashSaleBanner />
       {isSectionOn("hero_banner") && (
         <>
           <HeroCarousel
@@ -161,7 +176,9 @@ function Index() {
                 ),
                 cta: tr("Découvrir la collection", "اكتشف التشكيلة"),
                 to: "/shop",
-                image: heroImage,
+                image: "/demo/banners/hero-1-text.svg",
+                photoId: 5868738,
+                extraIds: [5868278, 5868275],
               },
               {
                 eyebrow: tr("Offres du moment", "عروض الموسم"),
@@ -170,7 +187,9 @@ function Index() {
                 cta: tr("Voir les offres", "عرض العروض"),
                 to: "/shop",
                 search: { sort: "price_asc" },
-                image: heroImage,
+                image: "/demo/banners/hero-2-text.svg",
+                photoId: 15591723,
+                extraIds: [10497369, 4339598],
               },
               {
                 eyebrow: tr("Nouveautés", "وصل حديثاً"),
@@ -179,7 +198,9 @@ function Index() {
                 cta: tr("Voir les nouveautés", "عرض الجديد"),
                 to: "/shop",
                 search: { sort: "new" },
-                image: heroImage,
+                image: "/demo/banners/hero-3-text.svg",
+                photoId: 4108801,
+                extraIds: [14715785, 30981355],
               },
             ]}
           />
@@ -257,9 +278,10 @@ function Index() {
             );
           }
 
-          if (key === "new_arrivals" && brands.length >= 2) {
+          if (key === "new_arrivals") {
             return (
               <div key={key}>
+                <PromoBanners brands={brands} />
                 <ProductSection
                   title={sectionTitle("new_arrivals", "Nouveautés", "وصل حديثاً")}
                   subtitle={sectionSub(
@@ -270,40 +292,7 @@ function Index() {
                   products={home.newest}
                   search={{ sort: "new" }}
                 />
-                <section className="mx-auto max-w-7xl px-4 pt-16">
-                  <h2 className="mb-6 text-lg font-semibold">
-                    {tr("Les marques à la une", "العلامات المميزة")}
-                  </h2>
-                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
-                    {brands.map((b) => (
-                      <Link
-                        key={b}
-                        to="/shop"
-                        search={{ q: b }}
-                        className="grid aspect-[3/2] place-items-center border text-center text-sm font-bold uppercase tracking-wide transition hover:bg-foreground hover:text-background"
-                      >
-                        {b}
-                      </Link>
-                    ))}
-                  </div>
-                </section>
               </div>
-            );
-          }
-
-          if (key === "new_arrivals") {
-            return (
-              <ProductSection
-                key={key}
-                title={sectionTitle("new_arrivals", "Nouveautés", "وصل حديثاً")}
-                subtitle={sectionSub(
-                  "new_arrivals",
-                  "Derniers arrivages prêts à expédier",
-                  "أحدث المنتجات الجاهزة للشحن",
-                )}
-                products={home.newest}
-                search={{ sort: "new" }}
-              />
             );
           }
 
@@ -442,7 +431,53 @@ function Index() {
 
           return null;
         })}
+
+      <TriBanners />
+      <CategoryRow
+        title={tr("Votre Maison Mérite le Meilleur Prix !", "منزلك يستحق أفضل سعر!")}
+        slug="maison"
+      />
+      <WideBanner photoId={10497369} to="Urban Lab" />
+      <CategoryRow
+        title={tr("Des Promos Qui Ont du Style !", "عروض بأناقة!")}
+        slug="femme"
+        sort="price_asc"
+      />
+      <CategoryRow title={tr("Mode Homme", "أزياء الرجال")} slug="homme" />
+      <CategoryRow title={tr("Parfums", "عطور")} slug="parfums-femme" />
+      <CategoryRow title={tr("Beauté", "الجمال")} slug="beaute" />
+      <CategoryRow title={tr("Enfants", "الأطفال")} slug="enfants" />
+      <BrandsStrip brands={brands} />
+      <SeoBlock storeName={settings.store_name || "Maison Noura"} />
     </StoreLayout>
+  );
+}
+
+/** Promo banner images (demo artwork in /demo/banners): 2x2 brand tiles + wide flash-sale strip. */
+function PromoBanners({ brands }: { brands: string[] }) {
+  const tiles = [
+    { name: "promo-1", photoId: 10497369 },
+    { name: "promo-2", photoId: 4339598 },
+    { name: "promo-3", photoId: 34043977 },
+    { name: "promo-4", photoId: 6636262 },
+  ];
+  return (
+    <section className="mx-auto w-full px-4 pt-14 lg:w-4/5">
+      <div className="grid gap-3.5 md:grid-cols-2">
+        {tiles.map((t, i) => (
+          <Link key={t.name} to="/shop" search={brands[i] ? { q: brands[i] } : {}}>
+            <PhotoBanner
+              photoId={t.photoId}
+              text={`/demo/banners/${t.name}-text.svg`}
+              className="aspect-[2/1]"
+            />
+          </Link>
+        ))}
+      </div>
+      <Link to="/shop" search={{ sort: "price_asc" }} className="mt-3.5 block">
+        <img src="/demo/banners/flash.svg" alt="" loading="lazy" className="w-full" />
+      </Link>
+    </section>
   );
 }
 
@@ -511,11 +546,9 @@ function ProductSection({
   const { tr } = useI18n();
   if (!products.length) return null;
   return (
-    <section className="mx-auto max-w-7xl overflow-x-clip px-4 pt-16">
-      <div className="mb-6 flex items-end justify-between gap-4">
-        <div>
-          <h2 className="text-lg font-semibold">{title}</h2>
-        </div>
+    <section className="mx-auto w-full lg:w-4/5 overflow-x-clip px-4 pt-14">
+      <div className="mb-5 flex items-end justify-between gap-4">
+        <h2 className="text-lg font-semibold">{title}</h2>
         <Link
           to="/shop"
           search={search}
@@ -524,13 +557,13 @@ function ProductSection({
           {tr("Voir plus", "عرض المزيد")}
         </Link>
       </div>
-      <div className="-mx-4 flex snap-x gap-4 overflow-x-auto px-4 pb-2 [scrollbar-width:thin]">
+      <ScrollRow>
         {products.slice(0, 12).map((p) => (
-          <div key={p.id} className="w-[44%] shrink-0 snap-start sm:w-[30%] lg:w-[23%]">
+          <div key={p.id} className={ROW_ITEM}>
             <ProductCard product={p} />
           </div>
         ))}
-      </div>
+      </ScrollRow>
     </section>
   );
 }

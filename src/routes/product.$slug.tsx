@@ -8,10 +8,10 @@ import {
   Heart,
   Minus,
   PackageX,
+  Share2,
   Plus,
   RotateCcw,
   ShieldCheck,
-  ShoppingBag,
   Star,
   Truck,
   Zap,
@@ -19,8 +19,9 @@ import {
 import { Button } from "@/components/ui/button";
 import { StoreLayout } from "@/components/store/StoreLayout";
 import { JsonLd } from "@/components/store/JsonLd";
-import { PriceTag, discountPercent } from "@/components/store/PriceTag";
-import { ProductGrid } from "@/components/store/ProductCard";
+import { discountPercent } from "@/components/store/PriceTag";
+import { ProductCard, ProductGrid } from "@/components/store/ProductCard";
+import { ROW_ITEM, ScrollRow } from "@/components/store/ScrollRow";
 import {
   absoluteAssetUrl,
   buildBreadcrumbJsonLd,
@@ -28,6 +29,7 @@ import {
   canonicalUrl,
 } from "@/lib/growth/seo";
 import {
+  homeProductsQuery,
   productQuery,
   type ProductDetail,
   type PublicVariant,
@@ -46,7 +48,7 @@ import { buildWhatsappExpressUrl } from "@/lib/commerce/conversion";
 import { MAX_LINE_QTY, useCart } from "@/lib/cart";
 import { recordRecentlyViewed, useWishlist } from "@/lib/wishlist";
 import { pickLocale, useI18n } from "@/lib/i18n";
-import { formatDate } from "@/lib/format";
+import { formatDate, formatTND } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/product/$slug")({
@@ -299,7 +301,7 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
   return (
     <StoreLayout>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: productJsonLd }} />
-      <div className="mx-auto max-w-7xl px-4 py-8">
+      <div className="mx-auto w-full px-4 py-8 lg:w-5/6">
         <nav
           className="mb-5 flex flex-wrap items-center gap-1 text-xs text-muted-foreground"
           aria-label={tr("Fil d'Ariane", "مسار التنقل")}
@@ -331,7 +333,7 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
 
         <div className="grid gap-8 lg:grid-cols-2 lg:gap-12">
           <div className="space-y-3">
-            <div className="relative aspect-square overflow-hidden rounded-2xl border bg-primary-soft">
+            <div className="relative aspect-[4/5] overflow-hidden bg-muted">
               {images[imageIndex] ? (
                 <img
                   src={images[imageIndex]!.url}
@@ -346,8 +348,8 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
                 </span>
               )}
               {off > 0 && (
-                <span className="absolute start-3 top-3 rounded-md bg-highlight px-2.5 py-1 text-sm font-bold text-highlight-foreground">
-                  -{off}%
+                <span className="absolute start-3 top-3 rounded-full bg-foreground px-3 py-1 text-[11px] font-bold uppercase text-background">
+                  {tr("Promo", "عرض")}
                 </span>
               )}
             </div>
@@ -387,7 +389,7 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
                   {product.brand}
                 </p>
               )}
-              <h1 className="text-3xl font-bold leading-tight md:text-4xl">{name}</h1>
+              <h1 className="text-2xl font-normal leading-tight md:text-[28px]">{name}</h1>
               {product.rating_count > 0 && (
                 <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
                   <Stars value={product.rating_avg} /> {product.rating_avg.toFixed(1)} ·{" "}
@@ -396,7 +398,25 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
               )}
             </div>
 
-            <PriceTag price={price} promo={promo} size="lg" />
+            <div>
+              <p className="flex flex-wrap items-center gap-3">
+                <span className="text-xl">{tr("Prix", "السعر")} :</span>
+                <span className="text-lg font-medium">{formatTND(promo ?? price, locale)}</span>
+                {off > 0 && (
+                  <>
+                    <span className="text-muted-foreground line-through">
+                      {formatTND(price, locale)}
+                    </span>
+                    <span className="rounded-full bg-foreground px-2.5 py-0.5 text-xs font-bold text-background">
+                      -{off}%
+                    </span>
+                  </>
+                )}
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {tr("Taxes incluses", "شامل الضرائب")}
+              </p>
+            </div>
 
             {axes.map((axis: VariantAxis) => {
               const selected = axis.options.find((o: FacetOption) => o.id === selection[axis.id]);
@@ -448,9 +468,9 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
                           aria-pressed={on}
                           onClick={() => choose(axis.id, o.id)}
                           className={cn(
-                            "min-w-12 rounded-lg border px-3 py-2 text-sm font-medium transition",
+                            "min-w-10 border px-3 py-2 text-sm font-medium transition",
                             on
-                              ? "border-primary bg-primary-soft text-primary"
+                              ? "border-foreground bg-background text-foreground ring-1 ring-foreground"
                               : "bg-card hover:border-primary/50",
                             state !== "ok" && "text-muted-foreground line-through decoration-1",
                           )}
@@ -467,7 +487,7 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
             <StockLine variant={variant} />
 
             <div className="flex flex-wrap items-center gap-3">
-              <div className="flex items-center rounded-lg border">
+              <div className="flex items-center rounded-full border">
                 <Button
                   type="button"
                   variant="ghost"
@@ -494,11 +514,11 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
               </div>
               <Button
                 size="lg"
-                className="flex-1"
+                variant="outline"
+                className="min-w-[200px] flex-1 rounded-none text-xs font-semibold uppercase"
                 disabled={!variant || available <= 0}
                 onClick={addToCart}
               >
-                <ShoppingBag />{" "}
                 {!variant
                   ? tr("Combinaison indisponible", "هذا الاختيار غير متوفر")
                   : available <= 0
@@ -508,7 +528,7 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
               <Button
                 type="button"
                 size="lg"
-                variant="secondary"
+                className="min-w-[200px] flex-1 rounded-none text-xs font-semibold uppercase"
                 disabled={!variant || available <= 0}
                 onClick={buyNow}
               >
@@ -538,6 +558,26 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
                 {tr(`Voir mon panier (${cart.count})`, `عرض سلتي (${cart.count})`)} →
               </Link>
             )}
+            <button
+              type="button"
+              className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+              onClick={async () => {
+                const url = window.location.href;
+                try {
+                  if (navigator.share && /Android|iPhone|iPad|Mobi/i.test(navigator.userAgent))
+                    await navigator.share({ title: name, url });
+                  else {
+                    await navigator.clipboard.writeText(url);
+                    toast.success(tr("Lien copié", "تم نسخ الرابط"));
+                  }
+                } catch (e) {
+                  // Dismissed share sheet is fine; a refused clipboard shows the link instead.
+                  if ((e as Error).name !== "AbortError") toast.message(url);
+                }
+              }}
+            >
+              <Share2 className="h-3.5 w-3.5" /> {tr("Partager", "مشاركة")}
+            </button>
             {variant && available > 0 && (
               <Button
                 asChild
@@ -565,48 +605,78 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
               </Button>
             )}
 
-            <ul className="grid gap-2 rounded-2xl border bg-muted/40 p-4 text-sm sm:grid-cols-3">
-              <li className="flex items-center gap-2">
-                <Banknote className="h-4 w-4 text-primary" />{" "}
-                {tr("Paiement à la livraison", "الدفع عند الاستلام")}
-              </li>
-              <li className="flex items-center gap-2">
-                <Truck className="h-4 w-4 text-primary" />{" "}
-                {tr("Livraison partout en Tunisie", "توصيل لكامل تونس")}
-              </li>
-              <li className="flex items-center gap-2">
-                <RotateCcw className="h-4 w-4 text-primary" /> {tr("Retours simples", "إرجاع سهل")}
-              </li>
-            </ul>
-
-            {description && (
-              <section className="space-y-2">
-                <h2 className="text-lg font-semibold">{tr("Description", "الوصف")}</h2>
-                <p className="whitespace-pre-line leading-relaxed text-muted-foreground">
-                  {description}
-                </p>
-              </section>
-            )}
-
-            <section className="space-y-2">
-              <h2 className="text-lg font-semibold">{tr("Caractéristiques", "الخصائص")}</h2>
-              <dl className="divide-y rounded-xl border text-sm">
-                {product.model && <SpecRow k={tr("Modèle", "الطراز")} v={product.model} />}
-                {specs.map((s: Spec) => (
-                  <SpecRow
-                    key={s.name_fr}
-                    k={pickLocale(s, "name", locale)}
-                    v={locale === "ar" ? s.value_ar : s.value_fr}
-                  />
-                ))}
-                {product.warranty && (
-                  <SpecRow k={tr("Garantie", "الضمان")} v={product.warranty} icon />
-                )}
-                <SpecRow k={tr("Référence", "المرجع")} v={variant?.sku ?? product.sku} />
-              </dl>
-            </section>
+            <div className="space-y-5 border-t pt-5 text-[13px]">
+              <div>
+                <h2 className="text-xs font-semibold uppercase tracking-wide">
+                  {tr("Informations produit", "معلومات المنتج")}
+                </h2>
+                <ul className="mt-2 space-y-1 text-muted-foreground">
+                  <li>
+                    <b className="text-foreground">SKU :</b> {variant?.sku ?? product.sku}
+                  </li>
+                  {category && (
+                    <li>
+                      <b className="text-foreground">{tr("Catégorie", "الفئة")} :</b>{" "}
+                      <Link to="/shop" search={{ c: category.slug }} className="hover:underline">
+                        {pickLocale(category, "name", locale)}
+                      </Link>
+                    </li>
+                  )}
+                </ul>
+              </div>
+              <div className="border-t pt-5">
+                <h2 className="text-xs font-semibold uppercase tracking-wide">
+                  {tr("Livraison & retours", "التوصيل والإرجاع")}
+                </h2>
+                <ul className="mt-3 grid gap-3 text-xs text-muted-foreground sm:grid-cols-3">
+                  <li className="flex items-start gap-2">
+                    <Truck className="mt-0.5 h-4 w-4 shrink-0" />
+                    {tr("Livraison partout en Tunisie", "توصيل لكامل تونس")}
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <RotateCcw className="mt-0.5 h-4 w-4 shrink-0" />
+                    {tr("Retours simples", "إرجاع سهل")}
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <Banknote className="mt-0.5 h-4 w-4 shrink-0" />
+                    {tr("Paiement à la livraison", "الدفع عند الاستلام")}
+                  </li>
+                </ul>
+              </div>
+              <div>
+                <h2 className="text-xs font-semibold uppercase tracking-wide">
+                  {tr("Paiement sécurisé", "دفع آمن")}
+                </h2>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <span className="rounded-full border px-3 py-1 text-[10px] font-semibold uppercase">
+                    {tr("Espèces à la livraison", "نقداً عند الاستلام")}
+                  </span>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
+
+        <ProductTabs
+          description={description}
+          brand={product.brand}
+          specsRows={
+            <>
+              {product.model && <SpecRow k={tr("Modèle", "الطراز")} v={product.model} />}
+              {specs.map((sp: Spec) => (
+                <SpecRow
+                  key={sp.name_fr}
+                  k={pickLocale(sp, "name", locale)}
+                  v={locale === "ar" ? sp.value_ar : sp.value_fr}
+                />
+              ))}
+              {product.warranty && (
+                <SpecRow k={tr("Garantie", "الضمان")} v={product.warranty} icon />
+              )}
+              <SpecRow k={tr("Référence", "المرجع")} v={variant?.sku ?? product.sku} />
+            </>
+          }
+        />
 
         <section className="mt-16">
           <h2 className="text-2xl font-semibold">{tr("Avis clients", "آراء الحرفاء")}</h2>
@@ -642,10 +712,12 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
           )}
         </section>
 
+        <AlsoLike excludeSlug={product.slug} />
+
         {related.length > 0 && (
           <section className="mt-16">
-            <h2 className="mb-5 text-2xl font-semibold">
-              {tr("Vous aimerez aussi", "قد يعجبك أيضاً")}
+            <h2 className="mb-5 text-center text-sm font-semibold uppercase tracking-[0.15em]">
+              {tr("Produits similaires", "منتجات مشابهة")}
             </h2>
             <ProductGrid products={related} />
           </section>
@@ -706,5 +778,90 @@ function Stars({ value }: { value: number }) {
         />
       ))}
     </span>
+  );
+}
+
+function ProductTabs({
+  description,
+  brand,
+  specsRows,
+}: {
+  description: string | null | undefined;
+  brand: string | null | undefined;
+  specsRows: React.ReactNode;
+}) {
+  const { tr } = useI18n();
+  type TabKey = "desc" | "info" | "brand";
+  const [tab, setTab] = useState<TabKey>("desc");
+  const [more, setMore] = useState(false);
+  const tabs: { k: TabKey; label: string }[] = [
+    { k: "desc", label: tr("Description", "الوصف") },
+    { k: "info", label: tr("Informations complémentaires", "معلومات إضافية") },
+    ...(brand ? [{ k: "brand" as const, label: tr("Marque", "العلامة") }] : []),
+  ];
+  return (
+    <section className="mt-14 rounded-2xl border bg-card">
+      <div className="flex gap-2 overflow-x-auto bg-muted/50 p-3">
+        {tabs.map((x) => (
+          <button
+            key={x.k}
+            type="button"
+            onClick={() => setTab(x.k)}
+            className={`whitespace-nowrap rounded-md px-4 py-2 text-xs font-semibold transition ${
+              tab === x.k ? "bg-black text-white" : "bg-white text-foreground hover:bg-white/80"
+            }`}
+          >
+            {x.label}
+          </button>
+        ))}
+      </div>
+      <div className="p-5 text-sm">
+        {tab === "desc" && (
+          <div>
+            <p
+              className={`whitespace-pre-line leading-relaxed text-muted-foreground ${
+                more ? "" : "line-clamp-3"
+              }`}
+            >
+              {description}
+            </p>
+            {(description?.length ?? 0) > 220 && (
+              <button
+                type="button"
+                className="mt-2 text-xs font-semibold"
+                onClick={() => setMore((v) => !v)}
+              >
+                {more ? tr("Réduire", "عرض أقل") : tr("Lire la suite", "اقرأ المزيد")} ⌄
+              </button>
+            )}
+          </div>
+        )}
+        {tab === "info" && <dl className="divide-y rounded-xl border text-sm">{specsRows}</dl>}
+        {tab === "brand" && <p className="font-semibold uppercase">{brand}</p>}
+      </div>
+    </section>
+  );
+}
+
+function AlsoLike({ excludeSlug }: { excludeSlug: string }) {
+  const { tr } = useI18n();
+  const { data } = useQuery(homeProductsQuery());
+  const items = [...(data?.featured ?? []), ...(data?.best.items ?? [])]
+    .filter((p, i, a) => p.slug !== excludeSlug && a.findIndex((x) => x.id === p.id) === i)
+    .slice(0, 10);
+  if (items.length === 0) return null;
+  return (
+    <section className="mt-16">
+      <h2 className="mb-5 text-center text-sm font-semibold uppercase tracking-[0.15em]">
+        {tr("Vous pourriez aussi aimer", "قد يعجبك أيضاً")}
+      </h2>
+      <ScrollRow>
+        {items.map((p) => (
+          <div key={p.id} className={ROW_ITEM}>
+            <ProductCard product={p} />
+          </div>
+        ))}
+      </ScrollRow>
+    </section>
   );
 }

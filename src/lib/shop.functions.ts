@@ -56,6 +56,7 @@ export type ProductCardData = {
   rating_avg: number;
   rating_count: number;
   is_featured: boolean;
+  is_new?: boolean;
   in_stock: boolean;
   category_slug?: string;
 };
@@ -76,7 +77,7 @@ export type Facet = {
 };
 
 const CARD_COLUMNS =
-  "id, slug, name_fr, name_ar, brand, price, promo_price, rating_avg, rating_count, is_featured, product_images(url, position)";
+  "id, slug, name_fr, name_ar, brand, price, promo_price, rating_avg, rating_count, is_featured, published_at, product_images(url, position)";
 
 const CATEGORY_COLUMNS =
   "id,parent_id,name_fr,name_ar,slug,description_fr,description_ar,image_url,display_order";
@@ -135,6 +136,8 @@ async function loadCards(sb: Sb, ids: string[], categoryIds: string[]): Promise<
         rating_avg: Number(p.rating_avg),
         rating_count: p.rating_count,
         is_featured: p.is_featured,
+        is_new:
+          !!p.published_at && Date.now() - new Date(p.published_at).getTime() < 30 * 86_400_000,
         in_stock: (stock.get(p.id) ?? 0) > 0,
       };
       return [p.id, card] as const;
@@ -431,7 +434,7 @@ export const SHOP_SORTS = [
   "rating",
 ] as const;
 export type ShopSort = (typeof SHOP_SORTS)[number];
-export const SHOP_PAGE_SIZE = 12;
+export const SHOP_PAGE_SIZE = 64;
 
 const pgUuid = () =>
   z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
@@ -444,6 +447,8 @@ const shopInput = z.object({
   min: z.number().min(0).max(1_000_000).optional(),
   max: z.number().min(0).max(1_000_000).optional(),
   f: z.record(pgUuid(), z.array(pgUuid()).max(30)).optional(),
+  brands: z.array(z.string().max(80)).max(30).optional(),
+  sale: z.boolean().optional(),
 });
 export type ShopInput = z.input<typeof shopInput>;
 
@@ -483,6 +488,7 @@ function getMockShopResult(data: ShopInput, category: PublicCategory | null) {
     pageSize: SHOP_PAGE_SIZE,
     category,
     facets: [] as Facet[],
+    brands: [] as { name: string; count: number }[],
   };
 }
 
@@ -499,6 +505,8 @@ function canonicalShopCacheKey(data: ShopInput): string {
     min: data.min ?? null,
     max: data.max ?? null,
     f: sortedFilters,
+    b: [...(data.brands ?? [])].sort().join(","),
+    sale: data.sale ?? false,
   })}`;
 }
 
@@ -535,6 +543,10 @@ export const listShopProducts = createServerFn({ method: "GET" })
         if (data.q?.trim()) args._q = data.q.trim();
         if (data.min != null) args._min_price = data.min;
         if (data.max != null) args._max_price = data.max;
+        // Brand / on-sale filters need migration 0057; only send them when asked for.
+        const extra = args as Record<string, unknown>;
+        if (data.brands?.length) extra["_brands"] = data.brands;
+        if (data.sale) extra["_on_sale"] = true;
         const { data: rows, error } = await sb.rpc("search_products", args);
         if (error) {
           if (
@@ -602,7 +614,30 @@ export const listShopProducts = createServerFn({ method: "GET" })
               .filter((f) => f.options.length > 0);
           }
         }
-        return { items, total, page, pageSize: SHOP_PAGE_SIZE, category, facets };
+        // Brand list (with counts) for the filter modal, over the category subtree.
+        const treeIds = new Set<string>();
+        if (category) {
+          const stack = [category.id];
+          while (stack.length) {
+            const id = stack.pop()!;
+            treeIds.add(id);
+            for (const c of activeCategories) if (c.parent_id === id) stack.push(c.id);
+          }
+        }
+        const { data: brandRows } = await sb
+          .from("products")
+          .select("brand")
+          .eq("status", "published")
+          .in("category_id", category ? [...treeIds] : activeCategories.map((c) => c.id))
+          .not("brand", "is", null)
+          .limit(5000);
+        const brandCount = new Map<string, number>();
+        for (const r of brandRows ?? [])
+          if (r.brand) brandCount.set(r.brand, (brandCount.get(r.brand) ?? 0) + 1);
+        const brands = [...brandCount.entries()]
+          .sort((a, b) => a[0].localeCompare(b[0]))
+          .map(([name, count]) => ({ name, count }));
+        return { items, total, page, pageSize: SHOP_PAGE_SIZE, category, facets, brands };
       },
     ),
   );

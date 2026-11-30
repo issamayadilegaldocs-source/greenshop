@@ -30,7 +30,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { StoreLayout } from "@/components/store/StoreLayout";
+import { AccountShell } from "@/components/store/AccountShell";
 import { OrderStatusBadge, PaymentStatusBadge } from "@/components/store/OrderStatus";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
@@ -277,11 +277,11 @@ function MyOrdersPage() {
   }
 
   return (
-    <StoreLayout>
-      <div className="mx-auto max-w-3xl space-y-6 px-4 py-10">
+    <AccountShell active="orders">
+      <div className="space-y-6">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h1 className="text-3xl font-bold">{t("account.orders")}</h1>
+            <h1 className="text-lg font-semibold">{t("account.orders")}</h1>
             <p className="mt-1 text-sm text-muted-foreground">
               {tr(
                 "Suivez vos commandes passées avec votre compte.",
@@ -801,6 +801,6 @@ function MyOrdersPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </StoreLayout>
+    </AccountShell>
   );
 }

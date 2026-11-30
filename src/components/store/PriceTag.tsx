@@ -25,25 +25,21 @@ export function PriceTag({
       {from && (
         <span className="text-xs text-muted-foreground">{tr("à partir de", "ابتداءً من")}</span>
       )}
-      <span
-        className={cn(
-          "font-sans font-medium",
-          size === "lg" ? "text-3xl" : size === "sm" ? "text-sm" : "text-lg",
-          onSale && "text-highlight",
-        )}
-      >
-        {formatTND(onSale ? promo : price, locale)}
-      </span>
       {onSale && (
         <span
-          className={cn(
-            "text-muted-foreground line-through",
-            size === "lg" ? "text-base" : "text-xs",
-          )}
+          className={cn("text-[#666666] line-through", size === "lg" ? "text-base" : "text-xs")}
         >
           {formatTND(price, locale)}
         </span>
       )}
+      <span
+        className={cn(
+          "font-sans font-bold text-black",
+          size === "lg" ? "text-3xl" : size === "sm" ? "text-[13px]" : "text-[14px]",
+        )}
+      >
+        {formatTND(onSale ? promo : price, locale)}
+      </span>
     </div>
   );
 }

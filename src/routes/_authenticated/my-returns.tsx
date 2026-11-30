@@ -4,7 +4,7 @@ import { ArrowLeft, RotateCcw } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { StoreLayout } from "@/components/store/StoreLayout";
+import { AccountShell } from "@/components/store/AccountShell";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { useI18n } from "@/lib/i18n";
@@ -113,11 +113,11 @@ function MyReturnsPage() {
   });
 
   return (
-    <StoreLayout>
-      <div className="mx-auto max-w-3xl space-y-6 px-4 py-10">
+    <AccountShell active="returns">
+      <div className="space-y-6">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h1 className="text-3xl font-bold">{tr("Mes retours", "مرتجعاتي")}</h1>
+            <h1 className="text-lg font-semibold">{tr("Mes retours", "مرتجعاتي")}</h1>
             <p className="mt-1 text-sm text-muted-foreground">
               {tr(
                 "Suivez l'avancement de vos demandes de retour et remboursements.",
@@ -319,6 +319,6 @@ function MyReturnsPage() {
           </ul>
         )}
       </div>
-    </StoreLayout>
+    </AccountShell>
   );
 }

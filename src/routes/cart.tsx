@@ -36,6 +36,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { StoreLayout } from "@/components/store/StoreLayout";
+import { CategoryRow } from "@/components/store/HomeSections";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import {
@@ -622,10 +623,34 @@ function CartPage() {
 
   return (
     <StoreLayout>
-      <div className="mx-auto max-w-6xl px-4 py-10">
-        <h1 className="text-3xl font-bold">{tr("Mon panier", "سلتي")}</h1>
+      <div className="mx-auto w-full px-4 py-10 lg:w-5/6">
+        <h1 className="text-4xl font-light">{tr("Mon panier", "سلتي")}</h1>
+        {(() => {
+          const threshold = settings.data?.free_delivery_threshold ?? 0;
+          if (!threshold) return null;
+          const left = Math.max(0, threshold - totals.subtotal);
+          const pct = Math.min(100, (totals.subtotal / threshold) * 100);
+          return (
+            <div className="mt-4 border bg-muted/30 p-4">
+              <p className="text-sm font-medium">
+                {left > 0
+                  ? tr(
+                      `Plus que ${formatTND(left, locale)} pour la livraison offerte !`,
+                      `باقي ${formatTND(left, locale)} للحصول على توصيل مجاني!`,
+                    )
+                  : tr("Bravo, la livraison est offerte !", "مبروك، التوصيل مجاني!")}
+              </p>
+              <div className="mt-2 h-1.5 w-full overflow-hidden bg-border">
+                <div
+                  className="h-full bg-highlight transition-all duration-700"
+                  style={{ width: `${pct}%` }}
+                />
+              </div>
+            </div>
+          );
+        })()}
         <div className="mt-6 grid gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
-          <ul className="divide-y rounded-2xl border bg-card shadow-card">
+          <ul className="divide-y rounded-none border bg-card">
             {priced.map(({ item, line, unit, missing, soldOut }) => {
               const name =
                 (locale === "ar" && (line?.name_ar ?? item.name_ar)) ||
@@ -642,7 +667,7 @@ function CartPage() {
                   <Link
                     to="/product/$slug"
                     params={{ slug: line?.slug ?? item.slug }}
-                    className="h-24 w-24 shrink-0 overflow-hidden rounded-xl bg-primary-soft"
+                    className="h-24 w-24 shrink-0 overflow-hidden rounded-none bg-primary-soft"
                   >
                     {(line?.image ?? item.image) && (
                       <img
@@ -726,7 +751,7 @@ function CartPage() {
           </ul>
 
           <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
-            <div className="space-y-3 rounded-2xl border bg-card p-5 shadow-card">
+            <div className="space-y-3 rounded-none border bg-card p-5">
               <p className="font-semibold">{tr("Récapitulatif", "الملخص")}</p>
               <Row k={tr("Sous-total", "المجموع الفرعي")} v={formatTND(totals.subtotal, locale)} />
               <Row
@@ -817,7 +842,7 @@ function CartPage() {
 
               <Button
                 size="lg"
-                className="w-full text-base font-semibold shadow-md"
+                className="w-full rounded-none text-xs font-semibold uppercase tracking-wide"
                 disabled={sellable.length === 0 || !lines.isSuccess || lines.isFetching}
                 onClick={() => setIsCheckoutOpen(true)}
               >
@@ -825,7 +850,7 @@ function CartPage() {
                 {tr("Commander maintenant", "إتمام الطلب الآن")} →
               </Button>
             </div>
-            <p className="flex items-center gap-2 rounded-2xl border bg-muted/40 p-4 text-sm">
+            <p className="flex items-center gap-2 rounded-none border bg-muted/40 p-4 text-sm">
               <Banknote className="h-4 w-4 shrink-0 text-primary" />{" "}
               {tr(
                 "Vous payez en espèces au livreur, à la réception.",
@@ -835,6 +860,7 @@ function CartPage() {
           </aside>
         </div>
       </div>
+      <CategoryRow title={tr("Vous aimerez aussi", "قد يعجبك أيضاً")} slug="femme" sort="popular" />
 
       {/* Modal Commander */}
       <Dialog open={isCheckoutOpen} onOpenChange={setIsCheckoutOpen}>

@@ -9,6 +9,10 @@ export type ShopSearch = {
   max?: number;
   /** filters encoded as "attrId:opt,opt;attrId:opt" */
   f?: string;
+  /** brand names, comma separated */
+  b?: string;
+  /** only discounted products */
+  sale?: boolean;
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -56,6 +60,17 @@ export function validateShopSearch(s: Record<string, unknown>): ShopSearch {
     const enc = encodeFilters(parseFilters(s["f"]));
     if (enc) out.f = enc;
   }
+  if (typeof s["b"] === "string") {
+    const b = s["b"]
+      .split(",")
+      .map((x) => x.trim())
+      .filter(Boolean)
+      .slice(0, 30)
+      .join(",");
+    if (b) out.b = b;
+  }
+  if (s["sale"] === true || s["sale"] === "true" || s["sale"] === 1 || s["sale"] === "1")
+    out.sale = true;
   return out;
 }
 
@@ -69,5 +84,7 @@ export function toShopInput(s: ShopSearch): ShopInput {
   if (s.max !== undefined) input.max = s.max;
   const f = parseFilters(s.f);
   if (Object.keys(f).length) input.f = f;
+  if (s.b) input.brands = s.b.split(",").filter(Boolean);
+  if (s.sale) input.sale = true;
   return input;
 }

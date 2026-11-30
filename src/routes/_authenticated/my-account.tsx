@@ -22,7 +22,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { StoreLayout } from "@/components/store/StoreLayout";
+import { AccountShell } from "@/components/store/AccountShell";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { useI18n, type Locale } from "@/lib/i18n";
@@ -50,10 +50,10 @@ export const Route = createFileRoute("/_authenticated/my-account")({
 function MyAccountPage() {
   const { t, tr } = useI18n();
   return (
-    <StoreLayout>
-      <div className="mx-auto max-w-4xl space-y-8 px-4 py-10">
+    <AccountShell active="profile">
+      <div className="space-y-6">
         <div className="flex flex-wrap items-end justify-between gap-3">
-          <h1 className="text-3xl font-bold">{t("account.title")}</h1>
+          <h1 className="text-lg font-semibold">{t("account.title")}</h1>
           <div className="flex flex-wrap gap-2">
             <Button asChild variant="outline" size="sm">
               <Link to="/my-orders">{t("account.orders")}</Link>
@@ -66,7 +66,7 @@ function MyAccountPage() {
         <ProfileCard />
         <AddressesCard />
       </div>
-    </StoreLayout>
+    </AccountShell>
   );
 }
 
@@ -117,7 +117,7 @@ function ProfileCard() {
   });
 
   return (
-    <section className="rounded-2xl border bg-card p-6 shadow-card">
+    <section className="rounded-xl border bg-card p-6">
       <h2 className="text-lg font-semibold">{t("account.profile")}</h2>
       {profile.isLoading ? (
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
@@ -261,7 +261,7 @@ function AddressesCard() {
   }
 
   return (
-    <section className="rounded-2xl border bg-card p-6 shadow-card">
+    <section className="rounded-xl border bg-card p-6">
       <div className="flex items-center justify-between gap-4">
         <h2 className="text-lg font-semibold">{t("account.addresses")}</h2>
         <Button size="sm" variant="outline" onClick={() => setOpen(true)}>

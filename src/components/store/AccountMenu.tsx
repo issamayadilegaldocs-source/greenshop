@@ -34,10 +34,9 @@ export function AccountMenu() {
 
   if (!user) {
     return (
-      <Button asChild size="sm" className="h-8 w-8 px-0 sm:h-8 sm:w-auto sm:px-3">
+      <Button asChild variant="ghost" size="icon" className="h-8 w-8 sm:h-9 sm:w-9">
         <Link to="/auth" search={{ redirect: undefined }} aria-label={t("nav.signin")}>
           <User />
-          <span className="hidden sm:inline">{t("nav.signin")}</span>
         </Link>
       </Button>
     );

@@ -68,11 +68,13 @@ function GoogleLogo() {
 }
 
 function AuthPage() {
-  const { t } = useI18n();
+  const { t, tr } = useI18n();
   const { redirect } = Route.useSearch();
   const navigate = useNavigate();
   const { user, loading } = useAuth();
   const [mode, setMode] = useState<"signin" | "signup" | "forgot">("signin");
+  // Sign-in is email-first (like the reference): password step appears after "Continuer".
+  const [emailDone, setEmailDone] = useState(false);
   const [busy, setBusy] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -138,30 +140,31 @@ function AuthPage() {
 
   return (
     <div className="grid min-h-screen lg:grid-cols-2">
-      <div className="relative hidden flex-col justify-between bg-hero p-10 text-ink-foreground lg:flex">
-        <Logo inverted />
-        <div>
-          <h2 className="max-w-md text-4xl font-bold leading-tight">{t("home.hero.title")}</h2>
-          <p className="mt-4 max-w-sm text-ink-foreground/75">{t("footer.cod")}</p>
-        </div>
-        <p className="text-xs text-ink-foreground/60">© Maison Noura</p>
+      <div className="relative hidden flex-col justify-center bg-black p-12 text-white lg:flex">
+        <h2 className="text-3xl font-light uppercase tracking-[0.15em]">Maison Noura</h2>
+        <p className="mt-3 max-w-sm text-xs text-white/80">
+          «{" "}
+          {tr(
+            "La mode à portée de main, pour un shopping sans détour !",
+            "الموضة في متناول يدك، لتسوق بلا عناء!",
+          )}{" "}
+          »
+        </p>
       </div>
       <div className="flex flex-col">
         <div className="flex items-center justify-between p-4">
           <div className="lg:hidden">
             <Logo />
           </div>
-          <Link
-            to="/"
-            className="hidden text-sm text-muted-foreground hover:text-foreground lg:inline"
-          >
-            ← {t("nav.home")}
-          </Link>
+          <span className="hidden lg:inline" />
           <LanguageToggle />
         </div>
         <div className="flex flex-1 items-center justify-center px-4 pb-16">
           <div className="w-full max-w-sm">
-            <h1 className="text-2xl font-bold">
+            <div className="mb-10 hidden justify-center lg:flex">
+              <Logo />
+            </div>
+            <h1 className="text-xl font-semibold">
               {mode === "signup"
                 ? t("auth.title.signup")
                 : mode === "forgot"
@@ -169,6 +172,28 @@ function AuthPage() {
                   : t("auth.title.signin")}
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">{t("auth.subtitle")}</p>
+
+            {mode !== "forgot" && (
+              <div className="mt-5 grid grid-cols-2 gap-1 rounded-md border bg-muted/40 p-1 text-[13px]">
+                {(["signin", "signup"] as const).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => {
+                      setMode(m);
+                      setEmailDone(false);
+                    }}
+                    className={`rounded px-3 py-2 font-medium transition ${
+                      mode === m ? "bg-white shadow-sm" : "text-muted-foreground"
+                    }`}
+                  >
+                    {m === "signin"
+                      ? tr("Se connecter", "تسجيل الدخول")
+                      : tr("Créer un compte", "إنشاء حساب")}
+                  </button>
+                ))}
+              </div>
+            )}
 
             {mode !== "forgot" && (
               <>
@@ -190,7 +215,18 @@ function AuthPage() {
               </>
             )}
 
-            <form onSubmit={onSubmit} className="space-y-4" noValidate={false}>
+            <form
+              onSubmit={(e) => {
+                if (mode === "signin" && !emailDone) {
+                  e.preventDefault();
+                  if (email.trim()) setEmailDone(true);
+                  return;
+                }
+                onSubmit(e);
+              }}
+              className="space-y-4"
+              noValidate={false}
+            >
               {mode === "signup" && (
                 <div className="space-y-1.5">
                   <Label htmlFor="fullName">{t("auth.fullName")}</Label>
@@ -216,7 +252,7 @@ function AuthPage() {
                   dir="ltr"
                 />
               </div>
-              {mode !== "forgot" && (
+              {mode !== "forgot" && (mode !== "signin" || emailDone) && (
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
                     <Label htmlFor="password">{t("auth.password")}</Label>
@@ -242,14 +278,20 @@ function AuthPage() {
                   />
                 </div>
               )}
-              <Button type="submit" className="h-10 w-full" disabled={busy}>
+              <Button
+                type="submit"
+                className="h-10 w-full rounded-none text-xs font-semibold uppercase tracking-wide"
+                disabled={busy}
+              >
                 {busy
                   ? t("common.loading")
-                  : mode === "signup"
-                    ? t("auth.submit.signup")
-                    : mode === "forgot"
-                      ? t("common.save")
-                      : t("auth.submit.signin")}
+                  : mode === "signin" && !emailDone
+                    ? tr("Continuer", "متابعة")
+                    : mode === "signup"
+                      ? t("auth.submit.signup")
+                      : mode === "forgot"
+                        ? t("common.save")
+                        : t("auth.submit.signin")}
               </Button>
             </form>
 
@@ -262,6 +304,12 @@ function AuthPage() {
                 {mode === "signup" ? t("auth.switch.toSignin") : t("auth.switch.toSignup")}
               </button>
               <p className="text-xs text-muted-foreground">{t("auth.guestHint")}</p>
+              <Link
+                to="/"
+                className="mt-2 inline-block text-xs text-muted-foreground hover:text-foreground"
+              >
+                ‹ {tr("Retour à la boutique", "العودة إلى المتجر")}
+              </Link>
             </div>
           </div>
         </div>

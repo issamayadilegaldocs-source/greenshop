@@ -2,14 +2,14 @@ import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
-  ChevronDown,
   Heart,
   Loader2,
+  Mail,
   Menu,
   MessageCircle,
   Phone,
   Search,
-  ShoppingBag,
+  ShoppingCart,
 } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Input } from "@/components/ui/input";
@@ -27,6 +27,7 @@ import {
 import { dbErrorMessage, formatTND } from "@/lib/format";
 import { buildWhatsappDirectUrl } from "@/lib/commerce/conversion";
 import { pickLocale, useI18n } from "@/lib/i18n";
+import { cn } from "@/lib/utils";
 import { Logo } from "./Logo";
 import { LanguageToggle } from "./LanguageToggle";
 import { AccountMenu } from "./AccountMenu";
@@ -53,35 +54,56 @@ function CategoryNavItem({
       <Link
         to="/shop"
         search={{ c: category.slug }}
-        className="inline-flex h-10 items-center gap-1 whitespace-nowrap px-3 text-base font-medium hover:bg-accent"
+        className="relative inline-flex h-10 items-center whitespace-nowrap px-2.5 text-[14px] font-medium text-[#222222] transition hover:text-black after:absolute after:inset-x-2.5 after:bottom-1 after:h-[2px] after:origin-center after:scale-x-0 after:bg-black after:transition-transform group-hover:after:scale-x-100 2xl:px-3 2xl:text-[15px]"
       >
         {name}
-        {children.length > 0 && (
-          <ChevronDown className="h-3.5 w-3.5 opacity-60 transition group-hover:rotate-180 group-focus-within:rotate-180" />
-        )}
       </Link>
       {children.length > 0 && (
-        <div className="invisible absolute start-0 top-full z-50 min-w-60 border bg-popover p-2 opacity-0 shadow-xl transition group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100">
-          <Link
-            to="/shop"
-            search={{ c: category.slug }}
-            className="block px-3 py-2 text-sm font-semibold hover:bg-accent"
-          >
-            {tr("Voir tout", "عرض الكل")} — {name}
-          </Link>
-          <ul className="max-h-[60vh] overflow-y-auto">
-            {children.map((c) => (
-              <li key={c.id}>
-                <Link
-                  to="/shop"
-                  search={{ c: c.slug }}
-                  className="block px-3 py-1.5 text-sm tracking-normal text-muted-foreground hover:bg-accent hover:text-foreground"
-                >
-                  {pickLocale(c, "name", locale)}
-                </Link>
-              </li>
-            ))}
-          </ul>
+        <div className="invisible absolute start-0 top-full z-50 w-[520px] translate-y-1 border bg-popover opacity-0 shadow-xl transition duration-200 group-focus-within:visible group-focus-within:translate-y-0 group-focus-within:opacity-100 group-hover:visible group-hover:translate-y-0 group-hover:opacity-100">
+          <div className="grid grid-cols-[1fr_190px]">
+            <div className="p-3">
+              <Link
+                to="/shop"
+                search={{ c: category.slug }}
+                className="block px-3 py-2 text-sm font-semibold hover:bg-accent"
+              >
+                {tr("Voir tout", "عرض الكل")} — {name}
+              </Link>
+              <ul className="max-h-[60vh] overflow-y-auto">
+                {children.map((c) => (
+                  <li key={c.id}>
+                    <Link
+                      to="/shop"
+                      search={{ c: c.slug }}
+                      className="block px-3 py-1.5 text-sm tracking-normal text-muted-foreground transition hover:bg-accent hover:text-foreground"
+                    >
+                      {pickLocale(c, "name", locale)}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <Link
+              to="/shop"
+              search={{ c: category.slug }}
+              className="relative block overflow-hidden bg-muted"
+              aria-hidden
+              tabIndex={-1}
+            >
+              {category.image_url ? (
+                <img
+                  src={category.image_url.replace("w=900", "w=400")}
+                  alt=""
+                  loading="lazy"
+                  referrerPolicy="no-referrer"
+                  className="h-full w-full object-cover"
+                />
+              ) : null}
+              <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-3 text-sm font-bold uppercase text-white">
+                {name}
+              </span>
+            </Link>
+          </div>
         </div>
       )}
     </div>
@@ -107,7 +129,7 @@ function FooterNewsletter() {
       }}
       className="space-y-2"
     >
-      <label htmlFor="footer-newsletter" className="text-sm font-semibold">
+      <label htmlFor="footer-newsletter" className="text-xs font-semibold uppercase tracking-wide">
         {tr("Inscrivez-vous à notre newsletter", "اشترك في نشرتنا البريدية")}
       </label>
       <div className="flex gap-2">
@@ -118,15 +140,15 @@ function FooterNewsletter() {
           dir="ltr"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          placeholder="votre@email.tn"
-          className="h-10 border-ink-foreground/30 bg-transparent text-ink-foreground placeholder:text-ink-foreground/50"
+          placeholder={tr("votreadresse@mail.com", "بريدك الإلكتروني")}
+          className="h-11 rounded-full border-white/20 bg-[#1a1a1a] px-4 text-white placeholder:text-white/50"
         />
         <Button
           type="submit"
           disabled={sub.isPending}
-          className="h-10 bg-white text-ink hover:bg-white/90"
+          className="h-11 w-11 shrink-0 rounded-full bg-[#1a1a1a] text-white hover:bg-white hover:text-black"
         >
-          {sub.isPending ? <Loader2 className="animate-spin" /> : tr("OK", "موافق")}
+          {sub.isPending ? <Loader2 className="animate-spin" /> : "→"}
         </Button>
       </div>
     </form>
@@ -188,9 +210,9 @@ function SearchBox({ className }: { className?: string }) {
             setValue(e.target.value);
             setOpen(true);
           }}
-          placeholder={t("nav.search")}
+          placeholder={tr("que cherchez-vous ?", "عمّ تبحث؟")}
           aria-label={t("nav.search")}
-          className="h-10 rounded-none border-border bg-muted/40 ps-9 text-[13px]"
+          className="h-9 rounded-none border-[#e5e5e5] bg-white ps-9 text-[13px] shadow-none placeholder:text-[#666666]"
         />
         {open && debounced.length >= 2 && list.length > 0 && (
           <div className="absolute inset-x-0 top-full z-50 mt-1.5 overflow-hidden rounded-2xl border bg-card shadow-xl">
@@ -252,19 +274,145 @@ function WishlistButton() {
 }
 
 function CartButton() {
-  const { count, ready } = useCart();
-  const { tr } = useI18n();
+  const { items, count, ready, setQty, remove } = useCart();
+  const { tr, locale } = useI18n();
+  const [open, setOpen] = useState(false);
+  const subtotal = items.reduce((sum, i) => sum + i.unitPrice * i.qty, 0);
+  const close = () => setOpen(false);
   return (
-    <Button asChild variant="ghost" size="icon" className="relative h-8 w-8 sm:h-9 sm:w-9">
-      <Link to="/cart" aria-label={tr("Panier", "السلة")}>
-        <ShoppingBag />
-        {ready && count > 0 && (
-          <span className="absolute -end-0.5 -top-0.5 grid h-5 min-w-5 place-items-center rounded-full bg-primary px-1 text-[10px] font-bold text-primary-foreground">
-            {count > 99 ? "99+" : count}
-          </span>
+    <Sheet open={open} onOpenChange={setOpen}>
+      <SheetTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="relative h-8 w-8 sm:h-9 sm:w-9"
+          aria-label={tr("Panier", "السلة")}
+        >
+          <ShoppingCart />
+          {ready && count > 0 && (
+            <span
+              key={count}
+              className="absolute -end-0.5 -top-0.5 grid h-5 min-w-5 animate-in zoom-in-50 place-items-center rounded-full bg-primary px-1 text-[10px] font-bold text-primary-foreground duration-300"
+            >
+              {count > 99 ? "99+" : count}
+            </span>
+          )}
+        </Button>
+      </SheetTrigger>
+      <SheetContent
+        side={locale === "ar" ? "left" : "right"}
+        className="flex w-full flex-col gap-0 p-0 sm:max-w-[420px]"
+      >
+        <SheetHeader className="border-b p-5 text-start">
+          <SheetTitle className="text-sm font-semibold uppercase tracking-[0.12em]">
+            {tr("Mon panier", "سلتي")}{" "}
+            <span className="font-normal text-muted-foreground">({count})</span>
+          </SheetTitle>
+        </SheetHeader>
+        {items.length === 0 ? (
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 px-8 text-center">
+            <span className="grid h-20 w-20 place-items-center rounded-full bg-muted">
+              <ShoppingCart className="h-7 w-7 text-muted-foreground" />
+            </span>
+            <p className="text-xs font-semibold uppercase tracking-[0.12em]">
+              {tr("Votre panier est vide", "سلتك فارغة")}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              {tr(
+                "Ajoutez vos articles préférés pour les retrouver ici.",
+                "أضف منتجاتك المفضلة لتجدها هنا.",
+              )}
+            </p>
+            <Button
+              asChild
+              className="mt-2 rounded-none text-xs font-semibold uppercase"
+              onClick={close}
+            >
+              <Link to="/shop">{tr("Continuer mes achats", "متابعة التسوق")}</Link>
+            </Button>
+          </div>
+        ) : (
+          <>
+            <ul className="flex-1 divide-y overflow-y-auto">
+              {items.map((it) => (
+                <li key={it.variantId} className="flex gap-3 p-4">
+                  <Link
+                    to="/product/$slug"
+                    params={{ slug: it.slug }}
+                    onClick={close}
+                    className="h-24 w-20 shrink-0 overflow-hidden bg-muted"
+                  >
+                    {it.image && (
+                      <img
+                        src={it.image.replace("w=900", "w=200")}
+                        alt=""
+                        referrerPolicy="no-referrer"
+                        className="h-full w-full object-cover"
+                      />
+                    )}
+                  </Link>
+                  <div className="flex min-w-0 flex-1 flex-col">
+                    <p className="line-clamp-2 text-[13px] font-medium">
+                      {locale === "ar" && it.name_ar ? it.name_ar : it.name_fr}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {locale === "ar" ? it.label_ar : it.label_fr}
+                    </p>
+                    <div className="mt-auto flex items-center justify-between">
+                      <div className="flex items-center rounded-full border text-sm">
+                        <button
+                          type="button"
+                          className="h-7 w-7"
+                          aria-label="-"
+                          onClick={() =>
+                            it.qty <= 1 ? remove(it.variantId) : setQty(it.variantId, it.qty - 1)
+                          }
+                        >
+                          −
+                        </button>
+                        <span className="w-6 text-center text-xs tabular-nums">{it.qty}</span>
+                        <button
+                          type="button"
+                          className="h-7 w-7"
+                          aria-label="+"
+                          onClick={() => setQty(it.variantId, it.qty + 1)}
+                        >
+                          +
+                        </button>
+                      </div>
+                      <span className="text-sm font-semibold">
+                        {formatTND(it.unitPrice * it.qty, locale)}
+                      </span>
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <div className="space-y-3 border-t p-5">
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-muted-foreground">{tr("Sous-total", "المجموع الفرعي")}</span>
+                <span className="font-semibold">{formatTND(subtotal, locale)}</span>
+              </div>
+              <Button
+                asChild
+                variant="outline"
+                className="w-full rounded-none text-xs font-semibold uppercase"
+                onClick={close}
+              >
+                <Link to="/cart">{tr("Voir le panier", "عرض السلة")}</Link>
+              </Button>
+              <Button
+                asChild
+                className="w-full rounded-none text-xs font-semibold uppercase"
+                onClick={close}
+              >
+                <Link to="/cart">{tr("Commander", "إتمام الطلب")}</Link>
+              </Button>
+            </div>
+          </>
         )}
-      </Link>
-    </Button>
+      </SheetContent>
+    </Sheet>
   );
 }
 
@@ -275,6 +423,13 @@ export function StoreLayout({ children }: { children: ReactNode }) {
   const { data: settings } = useQuery(storeSettingsQuery());
   const announcement = settings ? pickLocale(settings, "announcement", locale) : "";
   const [hydrated, setHydrated] = useState(false);
+  const pathname = useRouterState({ select: (st) => st.location.pathname });
+  // Top nav = the Femme / Homme / Enfants / Beauté / Maison roots when they exist (reference layout).
+  const roots = categories.filter((c) => !c.parent_id);
+  const drestRoots = roots.filter((c) =>
+    ["femme", "homme", "enfants", "beaute", "maison"].includes(c.slug),
+  );
+  const navRoots = (drestRoots.length >= 3 ? drestRoots : roots).slice(0, 6);
 
   useEffect(() => {
     setHydrated(true);
@@ -282,19 +437,18 @@ export function StoreLayout({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex min-h-screen flex-col bg-background">
-      <div className="bg-ink text-ink-foreground">
-        <div className="mx-auto grid max-w-[1600px] grid-cols-[1fr_auto] items-center gap-2 px-4 py-1 text-xs font-medium md:grid-cols-[1fr_auto_1fr]">
-          <span className="hidden items-center gap-1.5 md:flex">
-            {settings?.support_phone && (
-              <>
-                <Phone className="h-3.5 w-3.5" />
-                <span dir="ltr">
-                  {tr("Commandez au", "اطلب على")} {settings.support_phone}
-                </span>
-              </>
+      <div className="bg-[#222] text-ink-foreground">
+        <div className="grid grid-cols-[1fr_auto] items-center gap-2 px-[2%] py-2.5 text-xs font-semibold md:grid-cols-[1fr_auto_1fr]">
+          <span className="hidden md:block" />
+          <span className="truncate text-center">
+            {settings?.support_phone ? (
+              <span dir="ltr">
+                {tr("Commandez au", "اطلب على")} {settings.support_phone}
+              </span>
+            ) : (
+              announcement
             )}
           </span>
-          <span className="truncate text-center">{announcement}</span>
           <span className="flex justify-end">
             <LanguageToggle className="h-7 text-ink-foreground hover:bg-white/10 hover:text-ink-foreground" />
           </span>
@@ -309,243 +463,242 @@ export function StoreLayout({ children }: { children: ReactNode }) {
           dans l'éditeur SQL Supabase pour charger le catalogue.
         </div>
       )}
-      <header className="sticky top-0 z-40 border-b bg-background/90 backdrop-blur">
-        <div className="mx-auto flex h-[68px] max-w-[1600px] items-center gap-2 px-3 sm:gap-4 sm:px-4">
-          <Sheet>
-            <SheetTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-8 w-8 shrink-0 md:hidden"
-                aria-label="Menu"
+      <header className="sticky top-0 z-40 border-b border-[#e5e5e5] bg-white">
+        <div className="flex h-[68px] items-center justify-between gap-2 px-3 lg:grid lg:grid-cols-[1fr_auto_1fr] lg:gap-4 lg:px-[1.8%]">
+          <div className="flex items-center gap-1">
+            <Sheet>
+              <SheetTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-8 w-8 shrink-0 lg:hidden"
+                  aria-label="Menu"
+                >
+                  <Menu />
+                </Button>
+              </SheetTrigger>
+              <SheetContent
+                side={locale === "ar" ? "right" : "left"}
+                className="w-72 overflow-y-auto"
               >
-                <Menu />
-              </Button>
-            </SheetTrigger>
-            <SheetContent side={locale === "ar" ? "right" : "left"} className="w-72">
-              <SheetHeader>
-                <SheetTitle className="text-start">Maison Noura</SheetTitle>
-              </SheetHeader>
-              <nav className="mt-2 flex flex-col gap-1 px-4">
-                <Link to="/" className="rounded-md px-2 py-2 text-sm font-medium hover:bg-accent">
-                  {t("nav.home")}
-                </Link>
-                <Link
-                  to="/shop"
-                  className="rounded-md px-2 py-2 text-sm font-medium hover:bg-accent"
-                >
-                  {t("nav.shop")}
-                </Link>
-                <Link
-                  to="/categories"
-                  className="rounded-md px-2 py-2 text-sm font-medium hover:bg-accent"
-                >
-                  {t("nav.categories")}
-                </Link>
-                <Link
-                  to="/blog"
-                  className="rounded-md px-2 py-2 text-sm font-medium hover:bg-accent"
-                >
-                  {tr("Blog & Guides", "المدونة والأدلة")}
-                </Link>
-                <Link
-                  to="/track-order"
-                  className="rounded-md px-2 py-2 text-sm font-medium hover:bg-accent"
-                >
-                  {t("nav.track")}
-                </Link>
-                <Link
-                  to="/my-orders"
-                  className="rounded-md px-2 py-2 text-sm font-medium hover:bg-accent"
-                >
-                  {t("account.orders")}
-                </Link>
-                <Link
-                  to="/my-returns"
-                  className="rounded-md px-2 py-2 text-sm font-medium hover:bg-accent"
-                >
-                  {tr("Mes retours", "مرتجعاتي")}
-                </Link>
-                <Link
-                  to="/contact"
-                  className="rounded-md px-2 py-2 text-sm font-medium hover:bg-accent"
-                >
-                  {tr("Contact", "اتصل بنا")}
-                </Link>
-                {categories
-                  .filter((c) => !c.parent_id)
-                  .map((c) => (
-                    <div key={c.id}>
-                      <Link
-                        to="/shop"
-                        search={{ c: c.slug }}
-                        className="block rounded-md px-4 py-1.5 text-sm font-semibold hover:bg-accent"
-                      >
-                        {pickLocale(c, "name", locale)}
-                      </Link>
-                      {categories
-                        .filter((x) => x.parent_id === c.id)
-                        .map((x) => (
-                          <Link
-                            key={x.id}
-                            to="/shop"
-                            search={{ c: x.slug }}
-                            className="block rounded-md py-1 ps-8 pe-2 text-sm text-muted-foreground hover:bg-accent"
-                          >
-                            {pickLocale(x, "name", locale)}
-                          </Link>
-                        ))}
-                    </div>
-                  ))}
-              </nav>
-            </SheetContent>
-          </Sheet>
-          <nav className="hidden items-center font-medium tracking-[0.04em] md:flex [&_a]:text-base">
-            <Button asChild variant="ghost" size="sm">
+                <SheetHeader>
+                  <SheetTitle className="text-start">
+                    {settings?.store_name || "Maison Noura"}
+                  </SheetTitle>
+                </SheetHeader>
+                <nav className="mt-2 flex flex-col gap-1 px-4 pb-6">
+                  <Link to="/" className="rounded-md px-2 py-2 text-sm font-medium hover:bg-accent">
+                    {t("nav.home")}
+                  </Link>
+                  <Link
+                    to="/shop"
+                    className="rounded-md px-2 py-2 text-sm font-medium hover:bg-accent"
+                  >
+                    {t("nav.shop")}
+                  </Link>
+                  <Link
+                    to="/categories"
+                    className="rounded-md px-2 py-2 text-sm font-medium hover:bg-accent"
+                  >
+                    {t("nav.categories")}
+                  </Link>
+                  <Link
+                    to="/blog"
+                    className="rounded-md px-2 py-2 text-sm font-medium hover:bg-accent"
+                  >
+                    {tr("Blog & Guides", "المدونة والأدلة")}
+                  </Link>
+                  <Link
+                    to="/track-order"
+                    className="rounded-md px-2 py-2 text-sm font-medium hover:bg-accent"
+                  >
+                    {t("nav.track")}
+                  </Link>
+                  <Link
+                    to="/my-orders"
+                    className="rounded-md px-2 py-2 text-sm font-medium hover:bg-accent"
+                  >
+                    {t("account.orders")}
+                  </Link>
+                  <Link
+                    to="/my-returns"
+                    className="rounded-md px-2 py-2 text-sm font-medium hover:bg-accent"
+                  >
+                    {tr("Mes retours", "مرتجعاتي")}
+                  </Link>
+                  <Link
+                    to="/contact"
+                    className="rounded-md px-2 py-2 text-sm font-medium hover:bg-accent"
+                  >
+                    {tr("Contact", "اتصل بنا")}
+                  </Link>
+                  {categories
+                    .filter((c) => !c.parent_id)
+                    .map((c) => (
+                      <div key={c.id}>
+                        <Link
+                          to="/shop"
+                          search={{ c: c.slug }}
+                          className="block rounded-md px-4 py-1.5 text-sm font-semibold hover:bg-accent"
+                        >
+                          {pickLocale(c, "name", locale)}
+                        </Link>
+                        {categories
+                          .filter((x) => x.parent_id === c.id)
+                          .map((x) => (
+                            <Link
+                              key={x.id}
+                              to="/shop"
+                              search={{ c: x.slug }}
+                              className="block rounded-md py-1 ps-8 pe-2 text-sm text-muted-foreground hover:bg-accent"
+                            >
+                              {pickLocale(x, "name", locale)}
+                            </Link>
+                          ))}
+                      </div>
+                    ))}
+                </nav>
+              </SheetContent>
+            </Sheet>
+            <nav className="hidden items-center lg:flex">
               <Link
                 to="/"
                 activeOptions={{ exact: true }}
-                activeProps={{ className: "text-primary" }}
+                activeProps={{ className: "text-black font-semibold" }}
+                className="inline-flex h-10 items-center whitespace-nowrap px-2.5 text-[14px] font-medium text-[#222222] transition hover:text-black 2xl:px-3 2xl:text-[15px]"
               >
                 {t("nav.home")}
               </Link>
-            </Button>
-            <Button asChild variant="ghost" size="sm">
-              <Link to="/shop" activeProps={{ className: "text-primary" }}>
-                {t("nav.shop")}
-              </Link>
-            </Button>
-            {categories
-              .filter((c) => !c.parent_id)
-              .slice(0, 6)
-              .map((c) => (
+              {navRoots.map((c) => (
                 <CategoryNavItem
                   key={c.id}
                   category={c}
                   children={categories.filter((x) => x.parent_id === c.id)}
                 />
               ))}
-            <Button asChild variant="ghost" size="sm">
-              <Link to="/blog" activeProps={{ className: "text-primary" }}>
-                {tr("Blog", "المدونة")}
-              </Link>
-            </Button>
-          </nav>
-          <Logo />
-          <div className="ms-auto flex shrink-0 items-center gap-0.5 sm:gap-1.5">
-            <SearchBox className="me-3 hidden w-60 xl:block" />
+            </nav>
+          </div>
+          <div className="flex justify-center">
+            <Logo label={settings?.store_name || "Maison Noura"} />
+          </div>
+          <div className="flex shrink-0 items-center justify-end gap-0.5 sm:gap-1.5">
+            <SearchBox className="me-2 hidden w-48 lg:block xl:w-56" />
+            <AccountMenu />
             <WishlistButton />
             <CartButton />
-            <AccountMenu />
           </div>
         </div>
-        <div className="border-t px-4 py-2 xl:hidden">
+        <div className="border-t border-[#e5e5e5] px-4 py-2 lg:hidden">
           <SearchBox />
         </div>
       </header>
-      <main className="flex-1 overflow-x-clip">{children}</main>
-      <footer className="mt-16 bg-ink text-ink-foreground [&_.text-muted-foreground]:text-ink-foreground/70 [&_.text-foreground]:text-ink-foreground [&_a:hover]:text-ink-foreground [&_.border-t]:border-ink-foreground/15">
-        <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="space-y-3">
-            <Logo inverted />
-            <p className="max-w-xs text-sm text-muted-foreground">{t("brand.tagline")}</p>
+      <main key={pathname} className="flex-1 animate-in fade-in overflow-x-clip duration-300">
+        {children}
+      </main>
+      <footer className="mt-16 bg-black text-white">
+        <div className="mx-auto grid max-w-[1400px] gap-10 px-6 py-12 md:grid-cols-[1.6fr_1fr_1fr_1.2fr]">
+          <div className="space-y-4">
+            <Logo inverted label={settings?.store_name || "Maison Noura"} />
             <FooterNewsletter />
-            {settings?.support_phone && (
-              <p dir="ltr" className="text-start text-sm font-medium text-foreground">
-                {settings.support_phone}
-              </p>
-            )}
-            {settings?.support_email && (
-              <p dir="ltr" className="text-start text-xs text-muted-foreground">
-                {settings.support_email}
-              </p>
-            )}
           </div>
-          <div className="text-sm">
-            <p className="font-semibold">{t("nav.categories")}</p>
-            <ul className="mt-3 space-y-2 text-muted-foreground">
-              {categories
-                .filter((c) => !c.parent_id)
-                .slice(0, 6)
-                .map((c) => (
-                  <li key={c.id}>
-                    <Link to="/shop" search={{ c: c.slug }} className="hover:text-foreground">
-                      {pickLocale(c, "name", locale)}
-                    </Link>
-                  </li>
-                ))}
-            </ul>
-          </div>
-          <div className="text-sm">
-            <p className="font-semibold">{tr("Aide & Service client", "المساعدة وخدمة الحرفاء")}</p>
-            <ul className="mt-3 space-y-2 text-muted-foreground">
+          <div className="text-[13px]">
+            <p className="text-sm font-bold uppercase tracking-widest text-white">
+              {tr("Mon compte", "حسابي")}
+            </p>
+            <ul className="mt-4 space-y-2.5 text-white/75">
               <li>
-                <Link to="/track-order" className="hover:text-foreground">
+                <Link to="/my-account" className="hover:text-white">
+                  {tr("Connexion", "تسجيل الدخول")}
+                </Link>
+              </li>
+              <li>
+                <Link to="/my-orders" className="hover:text-white">
+                  {t("account.orders")}
+                </Link>
+              </li>
+              <li>
+                <Link to="/track-order" className="hover:text-white">
                   {t("nav.track")}
                 </Link>
               </li>
               <li>
-                <Link to="/livraison-retours" className="hover:text-foreground">
-                  {tr("Livraison, Retours & FAQ", "التوصيل، الإرجاع والأسئلة الشائعة")}
+                <Link to="/cart" className="hover:text-white">
+                  {tr("Mon panier", "سلتي")}
                 </Link>
               </li>
               <li>
-                <Link to="/blog" className="hover:text-foreground">
-                  {tr("Blog & Guides d'achat", "المدونة وأدلة الشراء")}
-                </Link>
-              </li>
-              <li>
-                <Link
-                  to="/page/$slug"
-                  params={{ slug: "guide-tailles" }}
-                  className="hover:text-foreground"
-                >
-                  {tr("Guide des tailles", "دليل المقاسات")}
-                </Link>
-              </li>
-              <li>
-                <Link to="/contact" className="hover:text-foreground">
-                  {tr("Nous contacter", "اتصل بنا")}
-                </Link>
-              </li>
-              <li>
-                <Link to="/my-orders" className="hover:text-foreground">
-                  {tr("Mes commandes & Fidélité", "طلبياتي ونقاط الولاء")}
+                <Link to="/wishlist" className="hover:text-white">
+                  {tr("Favoris", "المفضلة")}
                 </Link>
               </li>
             </ul>
           </div>
-          <div className="space-y-2 text-sm text-muted-foreground">
-            <p className="font-semibold text-foreground">
-              {tr("Informations légales", "معلومات قانونية")}
+          <div className="text-[13px]">
+            <p className="text-sm font-bold uppercase tracking-widest text-white">
+              {tr("Liens utiles", "روابط مفيدة")}
             </p>
-            <ul className="mt-3 space-y-2">
+            <ul className="mt-4 space-y-2.5 text-white/75">
               <li>
-                <Link
-                  to="/page/$slug"
-                  params={{ slug: "a-propos" }}
-                  className="hover:text-foreground"
-                >
+                <Link to="/livraison-retours" className="hover:text-white">
+                  {tr("Retours & Échanges", "الإرجاع والاستبدال")}
+                </Link>
+              </li>
+              <li>
+                <Link to="/livraison-retours" className="hover:text-white">
+                  {tr("Livraison à domicile", "التوصيل إلى المنزل")}
+                </Link>
+              </li>
+              <li>
+                <Link to="/my-orders" className="hover:text-white">
+                  {tr("Mon compte & mes commandes", "حسابي وطلبياتي")}
+                </Link>
+              </li>
+              <li>
+                <Link to="/page/$slug" params={{ slug: "a-propos" }} className="hover:text-white">
                   {tr("À propos", "من نحن")}
                 </Link>
               </li>
-              <li>
-                <Link to="/cgv" className="hover:text-foreground">
-                  {tr("Conditions Générales de Vente", "الشروط العامة للبيع")}
-                </Link>
-              </li>
-              <li>
-                <Link to="/politique-confidentialite" className="hover:text-foreground">
-                  {tr("Politique de confidentialité", "سياسة الخصوصية")}
-                </Link>
-              </li>
             </ul>
-            <p className="pt-2 text-xs">{t("footer.cod")}</p>
+          </div>
+          <div className="text-[13px]">
+            <p className="text-sm font-bold uppercase tracking-widest text-white">
+              {tr("Contact", "اتصل بنا")}
+            </p>
+            <ul className="mt-4 space-y-2.5 text-white/75">
+              {settings?.support_phone && (
+                <li className="flex items-center gap-2" dir="ltr">
+                  <Phone className="h-4 w-4" /> {settings.support_phone}
+                </li>
+              )}
+              {settings?.support_email && (
+                <li className="flex items-center gap-2" dir="ltr">
+                  <Mail className="h-4 w-4" /> {settings.support_email}
+                </li>
+              )}
+            </ul>
           </div>
         </div>
-        <div className="border-t py-4 text-center text-xs text-muted-foreground">
-          © {new Date().getFullYear()} {settings?.store_name || "Maison Noura"}.{" "}
-          {t("footer.rights")}
+        <div className="border-t border-white/15">
+          <div className="mx-auto flex max-w-[1400px] flex-wrap items-center justify-between gap-3 px-6 py-4 text-[11px] text-white/80">
+            <span>
+              © {new Date().getFullYear()} {settings?.store_name || "Maison Noura"}.{" "}
+              {t("footer.rights")}
+            </span>
+            <span className="flex gap-5 uppercase">
+              <Link to="/livraison-retours" className="hover:text-white">
+                FAQs
+              </Link>
+              <Link to="/contact" className="hover:text-white">
+                {tr("Contactez-nous", "اتصل بنا")}
+              </Link>
+              <Link to="/cgv" className="hover:text-white">
+                CGV
+              </Link>
+              <Link to="/politique-confidentialite" className="hover:text-white">
+                {tr("Politique de confidentialité", "سياسة الخصوصية")}
+              </Link>
+            </span>
+          </div>
         </div>
       </footer>
       {hydrated && settings?.support_phone && (
