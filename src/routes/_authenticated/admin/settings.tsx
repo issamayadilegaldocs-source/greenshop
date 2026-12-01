@@ -990,6 +990,7 @@ function MfaSecurityPanel() {
     secret: string;
   } | null>(null);
   const [code, setCode] = useState("");
+  const [challengeCode, setChallengeCode] = useState("");
   const [valuation, setValuation] = useState<"FIFO" | "CMP">("FIFO");
   const [codDays, setCodDays] = useState("7");
 
@@ -1079,6 +1080,25 @@ function MfaSecurityPanel() {
     onError: (e) => toast.error(dbErrorMessage(e)),
   });
 
+  const elevateM = useMutation({
+    mutationFn: async (factorId: string) => {
+      const ch = await supabase.auth.mfa.challenge({ factorId });
+      if (ch.error) throw new Error(ch.error.message);
+      const vr = await supabase.auth.mfa.verify({
+        factorId,
+        challengeId: ch.data.id,
+        code: challengeCode.trim(),
+      });
+      if (vr.error) throw new Error(vr.error.message);
+    },
+    onSuccess: () => {
+      setChallengeCode("");
+      qc.invalidateQueries({ queryKey: ["admin", "mfa", "factors"] });
+      toast.success(tr("Session élevée au niveau AAL2", "تم توثيق الجلسة (AAL2)"));
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
+  });
+
   const saveGovM = useMutation({
     mutationFn: async (e: FormEvent) => {
       e.preventDefault();
@@ -1119,6 +1139,36 @@ function MfaSecurityPanel() {
             {tr("Niveau session :", "مستوى الجلسة :")} {factorsQ.data?.aal?.toUpperCase() ?? "AAL1"}
           </Badge>
         </div>
+
+        {factorsQ.data?.aal !== "aal2" &&
+          factorsQ.data?.totp.some((f) => f.status === "verified") && (
+            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-300 bg-amber-50/70 p-3 text-xs dark:bg-amber-950/30">
+              <span className="font-medium text-amber-900 dark:text-amber-200">
+                {tr(
+                  "Vérification MFA requise pour accéder aux autres modules admin :",
+                  "التحقق الثنائي مطلوب للوصول لبقية الإدارة :",
+                )}
+              </span>
+              <Input
+                value={challengeCode}
+                onChange={(e) => setChallengeCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                placeholder="123456"
+                inputMode="numeric"
+                className="h-8 w-28 bg-background"
+              />
+              <Button
+                size="sm"
+                className="h-8"
+                disabled={challengeCode.length < 6 || elevateM.isPending}
+                onClick={() => {
+                  const f = factorsQ.data?.totp.find((x) => x.status === "verified");
+                  if (f) elevateM.mutate(f.id);
+                }}
+              >
+                {tr("Valider AAL2", "تأكيد AAL2")}
+              </Button>
+            </div>
+          )}
 
         {(factorsQ.data?.totp.length ?? 0) > 0 && (
           <ul className="divide-y rounded-lg border">

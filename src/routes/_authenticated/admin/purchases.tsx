@@ -93,6 +93,8 @@ function PurchasesPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [activePoId, setActivePoId] = useState<string | null>(null);
   const [supplierId, setSupplierId] = useState("");
+  const [originFilter, setOriginFilter] = useState<"ALL" | "LOCAL" | "IMPORT">("ALL");
+  const [dueDate, setDueDate] = useState("");
   const [expectedAt, setExpectedAt] = useState("");
   const [notes, setNotes] = useState("");
   const [lines, setLines] = useState<DraftLine[]>([]);
@@ -144,9 +146,17 @@ function PurchasesPage() {
   }
 
   const createMut = useMutation({
-    mutationFn: () =>
-      createPurchaseOrder({
+    mutationFn: () => {
+      const sup = (suppliersQ.data ?? []).find((s) => s.id === supplierId);
+      const inferredOrigin: "IMPORT" | "LOCAL" =
+        sup?.origin_type ??
+        (["tunisie", "tunisia", "tn"].includes((sup?.country ?? "").toLowerCase())
+          ? "LOCAL"
+          : "IMPORT");
+      return createPurchaseOrder({
         supplier_id: supplierId,
+        origin_type: inferredOrigin,
+        due_date: dueDate || null,
         expected_at: expectedAt || null,
         notes,
         items: lines.map((l) => ({
@@ -158,7 +168,8 @@ function PurchasesPage() {
           unit_cost_tnd: Math.max(0, Number(l.unit_cost_tnd)),
           unit_weight_grams: Math.max(0, Math.floor(Number(l.unit_weight_grams || 0))),
         })),
-      }),
+      });
+    },
     onSuccess: (newId) => {
       setCreateOpen(false);
       setActivePoId(newId);
@@ -252,7 +263,25 @@ function PurchasesPage() {
           </TabsTrigger>
         </TabsList>
 
-        <TabsContent value="orders">
+        <TabsContent value="orders" className="space-y-4">
+          <div className="flex items-center gap-1 rounded-lg border bg-muted/40 p-1 text-xs w-fit">
+            {(["ALL", "LOCAL", "IMPORT"] as const).map((o) => (
+              <button
+                key={o}
+                type="button"
+                onClick={() => setOriginFilter(o)}
+                className={`rounded-md px-3 py-1 font-medium transition ${
+                  originFilter === o ? "bg-background shadow-xs" : "text-muted-foreground"
+                }`}
+              >
+                {o === "ALL"
+                  ? tr("Tous les circuits", "كل المسارات")
+                  : o === "LOCAL"
+                    ? tr("Achats Locaux", "المشتريات المحلية")
+                    : tr("Importations", "الاستيراد")}
+              </button>
+            ))}
+          </div>
           {posQ.error ? (
             <ErrorState error={posQ.error} onRetry={() => posQ.refetch()} />
           ) : posQ.isLoading ? (
@@ -285,61 +314,80 @@ function PurchasesPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y">
-                    {(posQ.data ?? []).map((po) => {
-                      const st = PO_STATUS_LABELS[po.status];
-                      return (
-                        <tr key={po.id} className="hover:bg-muted/30">
-                          <td className="px-4 py-3 font-mono font-semibold">{po.po_number}</td>
-                          <td className="px-4 py-3">
-                            <p className="font-medium">{po.suppliers?.name ?? "—"}</p>
-                            <p className="text-xs text-muted-foreground">
-                              {formatDate(po.created_at, locale)}
-                            </p>
-                          </td>
-                          <td className="px-4 py-3 text-end font-semibold text-primary tabular-nums">
-                            {formatTND(Number(po.total_tnd), locale)}
-                          </td>
-                          <td className="px-4 py-3">
-                            <Badge variant={po.status === "RECEIVED" ? "default" : "secondary"}>
-                              {st ? tr(st[0], st[1]) : po.status}
-                            </Badge>
-                          </td>
-                          <td className="px-4 py-3 text-end">
-                            <div className="flex items-center justify-end gap-1">
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() => setActivePoId(po.id)}
-                              >
-                                {tr("Gérer / Réceptionner", "إدارة واستلام")}
-                              </Button>
-                              {(po.status === "DRAFT" || po.status === "CANCELLED") && (
-                                <Button
-                                  size="icon"
-                                  variant="ghost"
-                                  className="h-8 w-8 text-destructive"
-                                  aria-label={tr("Supprimer", "حذف")}
-                                  onClick={() => {
-                                    if (
-                                      window.confirm(
-                                        tr(
-                                          `Supprimer le bon de commande ${po.po_number} ?`,
-                                          `حذف أمر الشراء ${po.po_number}؟`,
-                                        ),
-                                      )
-                                    ) {
-                                      deletePoMut.mutate(po.id);
-                                    }
-                                  }}
+                    {(posQ.data ?? [])
+                      .filter(
+                        (po) =>
+                          originFilter === "ALL" || (po.origin_type ?? "LOCAL") === originFilter,
+                      )
+                      .map((po) => {
+                        const st = PO_STATUS_LABELS[po.status];
+                        return (
+                          <tr key={po.id} className="hover:bg-muted/30">
+                            <td className="px-4 py-3 font-mono font-semibold">
+                              <div className="flex items-center gap-2">
+                                <span>{po.po_number}</span>
+                                <Badge
+                                  variant={
+                                    (po.origin_type ?? "LOCAL") === "IMPORT"
+                                      ? "default"
+                                      : "secondary"
+                                  }
+                                  className="text-[10px]"
                                 >
-                                  <Trash2 className="h-4 w-4" />
+                                  {po.origin_type ?? "LOCAL"}
+                                </Badge>
+                              </div>
+                            </td>
+                            <td className="px-4 py-3">
+                              <p className="font-medium">{po.suppliers?.name ?? "—"}</p>
+                              <p className="text-xs text-muted-foreground">
+                                {formatDate(po.created_at, locale)}
+                              </p>
+                            </td>
+                            <td className="px-4 py-3 text-end font-semibold text-primary tabular-nums">
+                              {formatTND(Number(po.total_tnd), locale)}
+                            </td>
+                            <td className="px-4 py-3">
+                              <Badge variant={po.status === "RECEIVED" ? "default" : "secondary"}>
+                                {st ? tr(st[0], st[1]) : po.status}
+                              </Badge>
+                            </td>
+                            <td className="px-4 py-3 text-end">
+                              <div className="flex items-center justify-end gap-1">
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => setActivePoId(po.id)}
+                                >
+                                  {tr("Gérer / Réceptionner", "إدارة واستلام")}
                                 </Button>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
+                                {(po.status === "DRAFT" || po.status === "CANCELLED") && (
+                                  <Button
+                                    size="icon"
+                                    variant="ghost"
+                                    className="h-8 w-8 text-destructive"
+                                    aria-label={tr("Supprimer", "حذف")}
+                                    onClick={() => {
+                                      if (
+                                        window.confirm(
+                                          tr(
+                                            `Supprimer le bon de commande ${po.po_number} ?`,
+                                            `حذف أمر الشراء ${po.po_number}؟`,
+                                          ),
+                                        )
+                                      ) {
+                                        deletePoMut.mutate(po.id);
+                                      }
+                                    }}
+                                  >
+                                    <Trash2 className="h-4 w-4" />
+                                  </Button>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
                   </tbody>
                 </table>
               </div>
@@ -462,7 +510,11 @@ function PurchasesPage() {
                 onChange={(e) => setExpectedAt(e.target.value)}
               />
             </div>
-            <div className="space-y-1 md:col-span-2">
+            <div className="space-y-1">
+              <Label>{tr("Échéance paiement", "تاريخ استحقاق الدفع")}</Label>
+              <Input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+            </div>
+            <div className="space-y-1">
               <Label>{tr("Notes", "ملاحظات")}</Label>
               <Input value={notes} onChange={(e) => setNotes(e.target.value)} />
             </div>

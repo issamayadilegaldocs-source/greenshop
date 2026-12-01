@@ -105,11 +105,18 @@ async function handleDailyOps({ request }: { request: Request }) {
   }
 
   const outbox = await processOutbox(serviceClient(), 100).catch(() => null);
+  const { data: auditRunId } = await admin
+    .rpc("run_audit_total", { _scope: "scheduled-daily", _app_version: "1.0.0" })
+    .then(
+      (r) => r,
+      () => ({ data: null }),
+    );
 
   return new Response(
     JSON.stringify({
       ok: true,
       executed_at: nowIso,
+      audit_run_id: auditRunId ?? null,
       notification_outbox: outbox,
       deactivated_flash_sales: deactivatedFlashSales,
       pending_abandoned_carts_24h: abandonedRes.count ?? 0,

@@ -15,6 +15,8 @@ export type ResolvedAiConfig = {
   falApiKey: string | undefined;
   replicateApiToken: string | undefined;
   assistantEnabled: boolean;
+  aiEnabled: boolean;
+  monthlyBudgetUsd: number | null;
   openaiSource: "database" | "env" | "none";
 };
 
@@ -25,6 +27,8 @@ type DbRow = {
   fal_api_key: string | null;
   replicate_api_token: string | null;
   assistant_enabled: boolean | null;
+  ai_enabled?: boolean | null;
+  monthly_budget_usd?: number | null;
 };
 
 /**
@@ -49,7 +53,7 @@ export async function resolveAiConfig(
       const { data } = await (supabaseAdmin as any)
         .from("ai_provider_settings")
         .select(
-          "openai_api_key, ai_model, image_model, fal_api_key, replicate_api_token, assistant_enabled",
+          "openai_api_key, ai_model, image_model, fal_api_key, replicate_api_token, assistant_enabled, ai_enabled, monthly_budget_usd",
         )
         .eq("id", true)
         .maybeSingle();
@@ -89,8 +93,49 @@ export async function resolveAiConfig(
     falApiKey: dbFal ?? envFal,
     replicateApiToken: dbRep ?? envRep,
     assistantEnabled: dbRow?.assistant_enabled ?? true,
+    aiEnabled: dbRow?.ai_enabled ?? true,
+    monthlyBudgetUsd: dbRow?.monthly_budget_usd != null ? Number(dbRow.monthly_budget_usd) : null,
     openaiSource: dbOpenAi ? "database" : envOpenAi ? "env" : "none",
   };
+}
+
+/**
+ * Verifies that AI is globally enabled and has not exceeded the configured
+ * monthly USD budget ceiling (Section 14 P0/P1).
+ */
+export async function assertAiAllowed(
+  authClient?: SupabaseClient<Database>,
+): Promise<ResolvedAiConfig> {
+  const cfg = await resolveAiConfig(authClient);
+  if (!cfg.aiEnabled) {
+    throw new Error("Les fonctions IA sont actuellement désactivées par l'administrateur.");
+  }
+  if (cfg.monthlyBudgetUsd !== null && cfg.monthlyBudgetUsd > 0 && supabaseServiceRoleKey()) {
+    try {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const monthStart = new Date();
+      monthStart.setDate(1);
+      monthStart.setHours(0, 0, 0, 0);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { data } = await (supabaseAdmin as any)
+        .from("ai_usage_logs")
+        .select("estimated_cost_usd")
+        .gte("created_at", monthStart.toISOString());
+      const spent = (data ?? []).reduce(
+        (s: number, r: { estimated_cost_usd?: number | null }) =>
+          s + Number(r.estimated_cost_usd ?? 0),
+        0,
+      );
+      if (spent >= cfg.monthlyBudgetUsd) {
+        throw new Error(
+          `Plafond mensuel IA atteint (${spent.toFixed(2)} / ${cfg.monthlyBudgetUsd.toFixed(2)} USD).`,
+        );
+      }
+    } catch (err) {
+      if (err instanceof Error && err.message.includes("Plafond mensuel IA")) throw err;
+    }
+  }
+  return cfg;
 }
 
 export async function testOpenAiKey(

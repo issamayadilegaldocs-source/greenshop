@@ -304,6 +304,8 @@ const FALLBACK_SETTINGS: Database["public"]["Tables"]["store_settings"]["Row"] =
   announcement_ar: "توصيل مجاني ابتداءً من 220 د.ت — الدفع عند الاستلام",
   default_low_stock_threshold: 5,
   return_window_days: 14,
+  cod_reconcile_alert_days: 7,
+  stock_valuation_method: "FIFO",
   commission_fixed_fee: 0,
   condition_options: ["new", "like_new", "good"],
   default_commission_pct: 10,

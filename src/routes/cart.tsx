@@ -1131,8 +1131,8 @@ function CartPage() {
                       {tr("Paiement à la livraison (COD — Espèces)", "الدفع عند الاستلام (نقداً)")}
                     </SelectItem>
                     {(onlineGatewaysQ.data ?? []).map((g) => (
-                      <SelectItem key={g.provider_code} value={g.provider_code}>
-                        💳 {g.display_name}
+                      <SelectItem key={g.provider_code} value={g.provider_code} disabled>
+                        💳 {g.display_name} ({tr("Bientôt disponible", "قريباً")})
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -1141,7 +1141,10 @@ function CartPage() {
               <p className="text-muted-foreground">
                 {paymentChoice === "cod"
                   ? `✓ ${tr("Paiement à la réception en espèces", "الدفع عند الاستلام نقداً")}`
-                  : `✓ ${tr("Paiement électronique sécurisé TND (confirmation instantanée)", "دفع إلكتروني آمن بالدينار التونسي")}`}
+                  : tr(
+                      "Paiement électronique en attente de validation prestataire.",
+                      "الدفع الإلكتروني قيد التفعيل.",
+                    )}
               </p>
             </div>
             <DialogFooter className="gap-2 sm:gap-0">

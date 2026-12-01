@@ -1,10 +1,12 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { storeSettingsQuery } from "@/lib/catalog.functions";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
+  Banknote,
   CheckCircle2,
+  Clock,
   Copy,
   Download,
   Loader2,
@@ -12,17 +14,21 @@ import {
   Plus,
   Printer,
   RefreshCw,
+  Search,
   ShieldAlert,
   Trash2,
   Truck,
   Wallet,
   Webhook,
+  X,
 } from "lucide-react";
+import { AdminFilterBar, AdminKpiCard, useAdminConfirm } from "@/components/admin/ui";
 import {
   CarrierApiConfigList,
   CarrierApiDispatchDialog,
 } from "@/components/admin/delivery/CarrierApiPanel";
 import { DeliveryZonesPanel } from "@/components/admin/delivery/DeliveryZonesPanel";
+import { CodAgingPerformancePanel } from "@/components/admin/delivery/CodAgingPerformancePanel";
 import { syncCarrierTracking } from "@/lib/ops/carrier.functions";
 import {
   buildThermalLabelHtml,
@@ -97,7 +103,10 @@ function DeliveryPage() {
   const { tr, locale } = useI18n();
   const { data: storeSettings } = useQuery(storeSettingsQuery());
   const qc = useQueryClient();
+  const { confirm, dialog: confirmDialog } = useAdminConfirm();
 
+  const [shipSearch, setShipSearch] = useState("");
+  const [shipStatusFilter, setShipStatusFilter] = useState<string>("__all__");
   const [createOpen, setCreateOpen] = useState(false);
   const [apiDispatchOpen, setApiDispatchOpen] = useState(false);
   const [providerOpen, setProviderOpen] = useState(false);
@@ -302,6 +311,22 @@ function DeliveryPage() {
 
   const shipments = useMemo(() => shipmentsQ.data ?? [], [shipmentsQ.data]);
 
+  const filteredShipments = useMemo(() => {
+    const term = shipSearch.trim().toLowerCase();
+    return shipments.filter((s) => {
+      if (shipStatusFilter !== "__all__" && s.status !== shipStatusFilter) return false;
+      if (!term) return true;
+      return (
+        s.order_reference.toLowerCase().includes(term) ||
+        (s.tracking_number ?? "").toLowerCase().includes(term) ||
+        s.customer_name.toLowerCase().includes(term) ||
+        s.customer_phone.toLowerCase().includes(term) ||
+        s.city.toLowerCase().includes(term) ||
+        (s.delivery_providers?.name ?? "").toLowerCase().includes(term)
+      );
+    });
+  }, [shipments, shipSearch, shipStatusFilter]);
+
   const codKpis = useMemo(() => {
     const totalCod = shipments.reduce((s, x) => s + Number(x.cod_amount_tnd), 0);
     const totalFees = shipments.reduce(
@@ -344,7 +369,8 @@ function DeliveryPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      {confirmDialog}
       <PageHeader
         icon={Truck}
         title={tr(
@@ -402,68 +428,142 @@ function DeliveryPage() {
       />
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-2xl border bg-card p-4 shadow-card">
-          <p className="text-xs text-muted-foreground">{tr("Montant COD total", "إجمالي COD")}</p>
-          <p className="mt-1 text-2xl font-bold tabular-nums">
-            {formatTND(codKpis.totalCod, locale)}
-          </p>
-        </div>
-        <div className="rounded-2xl border bg-card p-4 shadow-card">
-          <p className="text-xs text-muted-foreground">
-            {tr("Frais & commissions transporteurs", "مصاريف وعمولات التوصيل")}
-          </p>
-          <p className="mt-1 text-2xl font-bold tabular-nums text-amber-700">
-            {formatTND(codKpis.totalFees, locale)}
-          </p>
-        </div>
-        <div className="rounded-2xl border bg-card p-4 shadow-card">
-          <p className="text-xs text-muted-foreground">
-            {tr("Net COD réconcilié", "صافي COD المسوّى")}
-          </p>
-          <p className="mt-1 text-2xl font-bold tabular-nums text-emerald-700">
-            {formatTND(codKpis.reconciledNet, locale)}
-          </p>
-        </div>
-        <div className="rounded-2xl border bg-card p-4 shadow-card">
-          <p className="text-xs text-muted-foreground">
-            {tr("En attente de règlement", "في انتظار التحصيل")}
-          </p>
-          <p className="mt-1 text-2xl font-bold tabular-nums text-primary">
-            {formatTND(codKpis.pendingNet, locale)}
-          </p>
-        </div>
+        <AdminKpiCard
+          icon={Banknote}
+          label={tr("Montant COD total", "إجمالي COD")}
+          value={formatTND(codKpis.totalCod, locale)}
+          hint={tr(`${shipments.length} colis suivis`, `${shipments.length} طرد`)}
+          tone="primary"
+        />
+        <AdminKpiCard
+          icon={Truck}
+          label={tr("Frais & commissions", "مصاريف وعمولات التوصيل")}
+          value={formatTND(codKpis.totalFees, locale)}
+          tone="warning"
+        />
+        <AdminKpiCard
+          icon={CheckCircle2}
+          label={tr("Net COD réconcilié", "صافي COD المسوّى")}
+          value={formatTND(codKpis.reconciledNet, locale)}
+          tone="success"
+        />
+        <AdminKpiCard
+          icon={Clock}
+          label={tr("En attente de règlement", "في انتظار التحصيل")}
+          value={formatTND(codKpis.pendingNet, locale)}
+          tone={codKpis.pendingNet > 0 ? "info" : "neutral"}
+        />
       </div>
 
-      <Tabs defaultValue="shipments" className="space-y-6">
-        <TabsList className="flex h-auto flex-wrap justify-start gap-1">
-          <TabsTrigger value="shipments">
-            {tr("Expéditions & Suivi", "الشحنات والتتبع")} ({shipments.length})
-          </TabsTrigger>
-          <TabsTrigger value="cod">{tr("Réconciliation COD", "تسوية COD")}</TabsTrigger>
-          <TabsTrigger value="zones">{tr("Zones et tarifs", "المناطق والتعريفات")}</TabsTrigger>
-          <TabsTrigger value="providers">
-            {tr("Transporteurs Tunisie", "شركات التوصيل")} ({providersQ.data?.length ?? 0})
-          </TabsTrigger>
-          <TabsTrigger value="carrier-api">
-            <PlugZap className="me-1 h-3.5 w-3.5" />
-            {tr("Connecteurs API TN", "ربط API شركات التوصيل")}
-          </TabsTrigger>
-          <TabsTrigger value="blacklist">
-            <ShieldAlert className="me-1 h-3.5 w-3.5" />
-            {tr("Anti-Retour COD", "القائمة السوداء COD")} ({blacklistQ.data?.length ?? 0})
-          </TabsTrigger>
-          <TabsTrigger value="webhooks">
-            <Webhook className="me-1 h-3.5 w-3.5" />
-            {tr("Webhooks API", "روابط Webhook")} ({webhookLogsQ.data?.length ?? 0})
-          </TabsTrigger>
-        </TabsList>
+      <Tabs defaultValue="shipments" className="space-y-5">
+        <div className="rounded-xl border bg-card p-1.5 shadow-card">
+          <TabsList className="flex h-auto flex-wrap justify-start gap-1 bg-transparent p-0">
+            <TabsTrigger
+              value="shipments"
+              className="text-xs data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
+            >
+              {tr("Expéditions & Suivi", "الشحنات والتتبع")} ({shipments.length})
+            </TabsTrigger>
+            <TabsTrigger
+              value="cod"
+              className="text-xs data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
+            >
+              {tr("Réconciliation COD", "تسوية COD")}
+            </TabsTrigger>
+            <TabsTrigger
+              value="performance"
+              className="text-xs data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
+            >
+              {tr("Ancienneté & Perf.", "الأقدمية والأداء")}
+            </TabsTrigger>
+            <TabsTrigger
+              value="zones"
+              className="text-xs data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
+            >
+              {tr("Zones & Tarifs", "المناطق والتعريفات")}
+            </TabsTrigger>
+            <TabsTrigger
+              value="providers"
+              className="text-xs data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
+            >
+              {tr("Transporteurs TN", "شركات التوصيل")} ({providersQ.data?.length ?? 0})
+            </TabsTrigger>
+            <TabsTrigger
+              value="carrier-api"
+              className="text-xs data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
+            >
+              <PlugZap className="me-1 h-3.5 w-3.5" />
+              {tr("API Transporteurs", "ربط API")}
+            </TabsTrigger>
+            <TabsTrigger
+              value="blacklist"
+              className="text-xs data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
+            >
+              <ShieldAlert className="me-1 h-3.5 w-3.5" />
+              {tr("Liste Noire COD", "القائمة السوداء")} ({blacklistQ.data?.length ?? 0})
+            </TabsTrigger>
+            <TabsTrigger
+              value="webhooks"
+              className="text-xs data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
+            >
+              <Webhook className="me-1 h-3.5 w-3.5" />
+              {tr("Webhooks", "Webhook")} ({webhookLogsQ.data?.length ?? 0})
+            </TabsTrigger>
+          </TabsList>
+        </div>
 
         <TabsContent value="shipments">
+          {shipments.length > 0 && (
+            <AdminFilterBar>
+              <div className="relative min-w-[220px] flex-1">
+                <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  value={shipSearch}
+                  onChange={(e) => setShipSearch(e.target.value)}
+                  placeholder={tr(
+                    "Réf., n° de suivi, client, ville, transporteur…",
+                    "مرجع، رقم تتبع، حريف، مدينة…",
+                  )}
+                  className="h-9 ps-9 text-sm"
+                />
+              </div>
+              <Select value={shipStatusFilter} onValueChange={setShipStatusFilter}>
+                <SelectTrigger className="h-9 w-48 text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__all__">
+                    {tr("Tous les statuts colis", "كل حالات الطرود")}
+                  </SelectItem>
+                  {(Object.keys(SHIP_STATUS_LABELS) as DeliveryShipmentRow["status"][]).map((k) => (
+                    <SelectItem key={k} value={k}>
+                      {tr(SHIP_STATUS_LABELS[k][0], SHIP_STATUS_LABELS[k][1])}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {(shipSearch || shipStatusFilter !== "__all__") && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="h-9 text-xs"
+                  onClick={() => {
+                    setShipSearch("");
+                    setShipStatusFilter("__all__");
+                  }}
+                >
+                  <X className="h-3.5 w-3.5" />
+                  {tr("Réinitialiser", "إعادة ضبط")}
+                </Button>
+              )}
+            </AdminFilterBar>
+          )}
           {shipmentsQ.error ? (
             <ErrorState error={shipmentsQ.error} onRetry={() => shipmentsQ.refetch()} />
           ) : shipmentsQ.isLoading ? (
-            <Skeleton className="h-72 rounded-2xl" />
-          ) : !shipments.length ? (
+            <Skeleton className="h-72 rounded-xl" />
+          ) : !filteredShipments.length ? (
             <EmptyState
               icon={Truck}
               title={tr("Aucun colis expédié", "لا توجد طرود بعد")}
@@ -478,10 +578,10 @@ function DeliveryPage() {
               }
             />
           ) : (
-            <div className="overflow-hidden rounded-2xl border bg-card shadow-card">
+            <div className="overflow-hidden rounded-xl border bg-card shadow-card">
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
-                  <thead className="border-b bg-muted/40 text-xs uppercase text-muted-foreground">
+                  <thead className="border-b bg-muted/40 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                     <tr>
                       <th className="px-4 py-3 text-start">
                         {tr("Commande / Tracking", "الطلبية / التتبع")}
@@ -498,13 +598,32 @@ function DeliveryPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y">
-                    {shipments.map((s) => (
+                    {filteredShipments.map((s) => (
                       <tr key={s.id} className="hover:bg-muted/20">
                         <td className="px-4 py-3">
-                          <p className="font-mono font-semibold">{s.order_reference}</p>
-                          <p className="font-mono text-xs text-muted-foreground">
-                            {s.tracking_number || "—"}
-                          </p>
+                          <Link
+                            to="/admin/orders/$orderId"
+                            params={{ orderId: s.order_id }}
+                            className="font-mono font-bold text-primary hover:underline"
+                          >
+                            {s.order_reference}
+                          </Link>
+                          <div className="mt-0.5 flex items-center gap-1 font-mono text-xs text-muted-foreground">
+                            <span>{s.tracking_number || "—"}</span>
+                            {s.tracking_number && (
+                              <button
+                                type="button"
+                                className="hover:text-primary"
+                                onClick={() => {
+                                  void navigator.clipboard.writeText(s.tracking_number!);
+                                  toast.success(tr("N° de suivi copié", "تم نسخ رقم التتبع"));
+                                }}
+                                aria-label="Copier"
+                              >
+                                <Copy className="h-3 w-3" />
+                              </button>
+                            )}
+                          </div>
                         </td>
                         <td className="px-4 py-3">
                           <p className="font-medium">{s.customer_name}</p>
@@ -580,18 +699,17 @@ function DeliveryPage() {
                               variant="ghost"
                               className="h-8 w-8 text-destructive"
                               aria-label={tr("Supprimer", "حذف")}
-                              onClick={() => {
-                                if (
-                                  window.confirm(
-                                    tr(
-                                      `Supprimer l'expédition ${s.order_reference} ?`,
-                                      `حذف الطرد ${s.order_reference}؟`,
-                                    ),
-                                  )
-                                ) {
-                                  delShipMut.mutate(s.id);
-                                }
-                              }}
+                              onClick={() =>
+                                confirm({
+                                  title: tr(
+                                    `Supprimer l'expédition ${s.order_reference} ?`,
+                                    `حذف الطرد ${s.order_reference}؟`,
+                                  ),
+                                  confirmLabel: tr("Supprimer", "حذف"),
+                                  destructive: true,
+                                  onConfirm: () => delShipMut.mutate(s.id),
+                                })
+                              }
                             >
                               <Trash2 className="h-4 w-4" />
                             </Button>
@@ -608,6 +726,10 @@ function DeliveryPage() {
 
         <TabsContent value="zones">
           <DeliveryZonesPanel />
+        </TabsContent>
+
+        <TabsContent value="performance">
+          <CodAgingPerformancePanel shipments={shipmentsQ.data ?? []} />
         </TabsContent>
 
         <TabsContent value="carrier-api">
@@ -699,18 +821,17 @@ function DeliveryPage() {
                 provider={prov}
                 saving={providerMut.isPending}
                 onSave={(patch) => providerMut.mutate({ id: prov.id, patch })}
-                onDelete={() => {
-                  if (
-                    window.confirm(
-                      tr(
-                        `Supprimer le transporteur « ${prov.name} » ?`,
-                        `حذف شركة التوصيل « ${prov.name} »؟`,
-                      ),
-                    )
-                  ) {
-                    delProvMut.mutate(prov.id);
-                  }
-                }}
+                onDelete={() =>
+                  confirm({
+                    title: tr(
+                      `Supprimer le transporteur « ${prov.name} » ?`,
+                      `حذف شركة التوصيل « ${prov.name} »؟`,
+                    ),
+                    confirmLabel: tr("Supprimer", "حذف"),
+                    destructive: true,
+                    onConfirm: () => delProvMut.mutate(prov.id),
+                  })
+                }
               />
             ))}
           </div>

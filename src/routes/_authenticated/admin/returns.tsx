@@ -25,6 +25,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { EmptyState, ErrorState, PageHeader } from "@/components/admin/AdminShell";
+import { AdminFilterBar, AdminStatusPill, type AdminTone } from "@/components/admin/ui";
+import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
 import { useI18n } from "@/lib/i18n";
 import { dbErrorMessage, formatDate, formatTND } from "@/lib/format";
@@ -68,6 +70,14 @@ const NEXT: Partial<Record<ReturnStatus, ReturnStatus[]>> = {
   received: [],
   rejected: [],
   processed: [],
+};
+
+const RETURN_TONE: Record<ReturnStatus, AdminTone> = {
+  requested: "warning",
+  approved: "info",
+  received: "violet",
+  processed: "success",
+  rejected: "danger",
 };
 
 function AdminReturnsPage() {
@@ -244,22 +254,55 @@ function AdminReturnsPage() {
       />
       <CreateReturnDialog open={createOpen} onOpenChange={setCreateOpen} />
 
-      <div className="mb-4 flex flex-wrap gap-3">
+      {/* Interactive Return Status Pipeline */}
+      <div className="mb-4 flex flex-wrap gap-2">
+        {(
+          [
+            { key: ALL, label: tr("Tous", "الكل") },
+            ...(Object.keys(RETURN_STATUS_LABELS) as ReturnStatus[]).map((s) => ({
+              key: s,
+              label: tr(RETURN_STATUS_LABELS[s][0], RETURN_STATUS_LABELS[s][1]),
+            })),
+          ] as { key: string; label: string }[]
+        ).map((tab) => {
+          const activeTab = status === tab.key;
+          return (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => setStatus(tab.key)}
+              className={cn(
+                "rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-all",
+                activeTab
+                  ? "border-primary bg-primary text-primary-foreground shadow-xs"
+                  : "border-border bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground",
+              )}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
+      <AdminFilterBar>
         <div className="relative min-w-[220px] flex-1">
           <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder={tr("Réf. retour / commande…", "مرجع الإرجاع / الطلب…")}
-            className="ps-9"
+            placeholder={tr(
+              "Réf. retour, commande, client, motif…",
+              "مرجع الإرجاع / الطلب / الحريف…",
+            )}
+            className="h-9 ps-9"
           />
         </div>
         <Select value={status} onValueChange={setStatus}>
-          <SelectTrigger className="w-48">
+          <SelectTrigger className="h-9 w-48 text-xs">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value={ALL}>{tr("Tous", "الكل")}</SelectItem>
+            <SelectItem value={ALL}>{tr("Tous les statuts", "كل الحالات")}</SelectItem>
             {(Object.keys(RETURN_STATUS_LABELS) as ReturnStatus[]).map((s) => (
               <SelectItem key={s} value={s}>
                 {tr(RETURN_STATUS_LABELS[s][0], RETURN_STATUS_LABELS[s][1])}
@@ -267,7 +310,7 @@ function AdminReturnsPage() {
             ))}
           </SelectContent>
         </Select>
-      </div>
+      </AdminFilterBar>
 
       {list.isLoading ? (
         <div className="space-y-2">
@@ -289,7 +332,10 @@ function AdminReturnsPage() {
       ) : (
         <ul className="space-y-3">
           {filtered.map((r) => (
-            <li key={r.id} className="rounded-2xl border bg-card p-4">
+            <li
+              key={r.id}
+              className="rounded-xl border bg-card p-4 shadow-card transition-colors hover:border-primary/30"
+            >
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -332,9 +378,11 @@ function AdminReturnsPage() {
                   </p>
                 </div>
                 <div className="flex flex-col items-end gap-2">
-                  <Badge variant="secondary">
-                    {tr(RETURN_STATUS_LABELS[r.status][0], RETURN_STATUS_LABELS[r.status][1])}
-                  </Badge>
+                  <AdminStatusPill
+                    label={tr(RETURN_STATUS_LABELS[r.status][0], RETURN_STATUS_LABELS[r.status][1])}
+                    tone={RETURN_TONE[r.status]}
+                    pulse={r.status === "requested"}
+                  />
                   {r.refund_amount > 0 && (
                     <span className="text-sm font-medium">
                       {formatTND(r.refund_amount, locale)}

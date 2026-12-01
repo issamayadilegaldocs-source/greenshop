@@ -319,6 +319,14 @@ function ImportsPage() {
                       </td>
                       <td className="px-4 py-3 text-end font-semibold text-primary tabular-nums">
                         {formatTND(expSum, locale)}
+                        {Number(s.estimated_expenses_tnd ?? 0) > 0 && (
+                          <p className="text-[11px] font-normal text-muted-foreground">
+                            {tr("Est.:", "تقدير:")}{" "}
+                            {formatTND(Number(s.estimated_expenses_tnd), locale)} (
+                            {expSum - Number(s.estimated_expenses_tnd) >= 0 ? "+" : ""}
+                            {formatTND(expSum - Number(s.estimated_expenses_tnd), locale)})
+                          </p>
+                        )}
                       </td>
                       <td className="px-4 py-3">
                         <Badge variant={s.status === "COMPLETED" ? "default" : "secondary"}>

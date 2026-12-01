@@ -80,32 +80,57 @@ export const ORDER_ACTION_HELP: Partial<Record<OrderStatus, [string, string]>> =
 export function orderStatusBadgeClass(status: OrderStatus): string {
   switch (status) {
     case "pending":
-      return "bg-amber-100 text-amber-900 hover:bg-amber-100";
+      return "bg-amber-50 text-amber-900 border border-amber-200/90 hover:bg-amber-50";
     case "confirmed":
+      return "bg-sky-50 text-sky-900 border border-sky-200/90 hover:bg-sky-50";
     case "preparing":
-      return "bg-sky-100 text-sky-900 hover:bg-sky-100";
+      return "bg-indigo-50 text-indigo-900 border border-indigo-200/90 hover:bg-indigo-50";
     case "shipped":
+      return "bg-violet-50 text-violet-900 border border-violet-200/90 hover:bg-violet-50";
     case "out_for_delivery":
-      return "bg-indigo-100 text-indigo-900 hover:bg-indigo-100";
+      return "bg-cyan-50 text-cyan-900 border border-cyan-200/90 hover:bg-cyan-50";
     case "delivered":
-      return "bg-emerald-100 text-emerald-900 hover:bg-emerald-100";
+      return "bg-emerald-50 text-emerald-900 border border-emerald-200/90 hover:bg-emerald-50";
     case "cancelled":
-      return "bg-rose-100 text-rose-900 hover:bg-rose-100";
+      return "bg-rose-50 text-rose-900 border border-rose-200/90 hover:bg-rose-50";
     case "returned":
-      return "bg-orange-100 text-orange-900 hover:bg-orange-100";
+      return "bg-orange-50 text-orange-900 border border-orange-200/90 hover:bg-orange-50";
     default:
       return "";
+  }
+}
+
+export function orderStatusDotClass(status: OrderStatus): string {
+  switch (status) {
+    case "pending":
+      return "bg-amber-500";
+    case "confirmed":
+      return "bg-sky-500";
+    case "preparing":
+      return "bg-indigo-500";
+    case "shipped":
+      return "bg-violet-500";
+    case "out_for_delivery":
+      return "bg-cyan-500";
+    case "delivered":
+      return "bg-emerald-500";
+    case "cancelled":
+      return "bg-rose-500";
+    case "returned":
+      return "bg-orange-500";
+    default:
+      return "bg-muted-foreground";
   }
 }
 
 export function paymentStatusBadgeClass(status: PaymentStatus): string {
   switch (status) {
     case "paid":
-      return "bg-emerald-100 text-emerald-900 hover:bg-emerald-100";
+      return "bg-emerald-50 text-emerald-900 border border-emerald-200/90 hover:bg-emerald-50";
     case "refunded":
-      return "bg-orange-100 text-orange-900 hover:bg-orange-100";
+      return "bg-orange-50 text-orange-900 border border-orange-200/90 hover:bg-orange-50";
     default:
-      return "bg-muted text-muted-foreground hover:bg-muted";
+      return "bg-slate-100 text-slate-700 border border-slate-200/90 hover:bg-slate-100";
   }
 }
 

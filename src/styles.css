@@ -146,6 +146,70 @@
   --brass: oklch(0.82 0.06 100);
 }
 
+/* Dedicated Admin Back-Office Theme (scoped — storefront stays untouched) */
+.admin-theme {
+  --radius: 0.625rem;
+  --background: #f4f6f5;
+  --foreground: #0f172a;
+  --card: #ffffff;
+  --card-foreground: #0f172a;
+  --popover: #ffffff;
+  --popover-foreground: #0f172a;
+  --primary: #154734;
+  --primary-foreground: #ffffff;
+  --primary-soft: #e8f3ee;
+  --secondary: #edf2f0;
+  --secondary-foreground: #154734;
+  --muted: #eef2f0;
+  --muted-foreground: #52606d;
+  --accent: #e8f3ee;
+  --accent-foreground: #154734;
+  --ink: #0f1f1a;
+  --ink-foreground: #ffffff;
+  --highlight: #c2410c;
+  --highlight-foreground: #ffffff;
+  --brass: #b45309;
+  --success: #059669;
+  --success-foreground: #ffffff;
+  --warning: #d97706;
+  --warning-foreground: #78350f;
+  --info: #0284c7;
+  --info-foreground: #ffffff;
+  --destructive: #dc2626;
+  --destructive-foreground: #ffffff;
+  --border: #e2e8e5;
+  --input: #cbd5d1;
+  --ring: #154734;
+  --chart-1: #154734;
+  --chart-2: #0284c7;
+  --chart-3: #d97706;
+  --chart-4: #7c3aed;
+  --chart-5: #e11d48;
+  --sidebar: #0e1f19;
+  --sidebar-foreground: #c7d4cf;
+  --sidebar-primary: #34d399;
+  --sidebar-primary-foreground: #06281c;
+  --sidebar-accent: #18342a;
+  --sidebar-accent-foreground: #f8fafc;
+  --sidebar-border: #1e3b31;
+  --sidebar-ring: #34d399;
+  --shadow-card: 0 1px 2px rgba(14, 31, 25, 0.04), 0 6px 20px -10px rgba(14, 31, 25, 0.08);
+}
+
+.admin-theme .admin-sidebar-scroll::-webkit-scrollbar {
+  width: 5px;
+}
+.admin-theme .admin-sidebar-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.admin-theme .admin-sidebar-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 9999px;
+}
+.admin-theme .admin-sidebar-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.25);
+}
+
 @layer base {
   * {
     border-color: var(--color-border);

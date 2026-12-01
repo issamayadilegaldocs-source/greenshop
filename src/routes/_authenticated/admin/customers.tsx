@@ -41,6 +41,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { EmptyState, ErrorState, PageHeader } from "@/components/admin/AdminShell";
+import { AdminFilterBar, AdminKpiCard, useAdminConfirm } from "@/components/admin/ui";
 import { OrderStatusBadge } from "@/components/store/OrderStatus";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
@@ -121,6 +122,7 @@ function AdminCustomersPage() {
   const { tr, locale } = useI18n();
   const { user } = useAuth();
   const qc = useQueryClient();
+  const { confirm, dialog: confirmDialog } = useAdminConfirm();
 
   const [q, setQ] = useState("");
   const [debounced, setDebounced] = useState("");
@@ -419,24 +421,58 @@ function AdminCustomersPage() {
 
   return (
     <div className="space-y-5">
+      {confirmDialog}
       <PageHeader
         icon={Users}
         title={tr("Clients & CRM 360°", "الحرفاء وإدارة العلاقات CRM")}
         description={tr(
-          "Créez, modifiez ou archivez vos clients, segmentez automatiquement (VIP, fidèles, retours) et suivez la timeline 360°.",
+          "Segmentez vos clients (VIP, fidèles, retours) et consultez leur historique 360°.",
           "إنشاء وتعديل وحذف الحرفاء، تصنيف تلقائي، السجل الزمني الكامل وتفضيلات التواصل.",
         )}
         actions={
-          <Button onClick={openCreate}>
-            <Plus /> {tr("Nouveau client", "حريف جديد")}
+          <Button size="sm" onClick={openCreate}>
+            <Plus className="h-4 w-4" /> {tr("Nouveau client", "حريف جديد")}
           </Button>
         }
       />
+
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <AdminKpiCard
+          icon={Users}
+          label={tr("Clients actifs", "الحرفاء النشطون")}
+          value={customers.length}
+          tone="primary"
+          active={segmentFilter === "all"}
+          onClick={() => setSegmentFilter("all")}
+        />
+        <AdminKpiCard
+          label={tr("Clients VIP", "حرفاء VIP")}
+          value={customers.filter((c) => c.segments.includes("vip")).length}
+          tone="success"
+          active={segmentFilter === "vip"}
+          onClick={() => setSegmentFilter("vip")}
+        />
+        <AdminKpiCard
+          label={tr("Clients fidèles", "حرفاء متكررون")}
+          value={customers.filter((c) => c.segments.includes("returning")).length}
+          tone="info"
+          active={segmentFilter === "returning"}
+          onClick={() => setSegmentFilter("returning")}
+        />
+        <AdminKpiCard
+          label={tr("À surveiller (Retours/Annul.)", "إرجاع / إلغاء متكرر")}
+          value={customers.filter((c) => c.segments.includes("frequent_returns")).length}
+          tone="warning"
+          active={segmentFilter === "frequent_returns"}
+          onClick={() => setSegmentFilter("frequent_returns")}
+        />
+      </div>
 
       {/* Segment Filter Pills */}
       <div className="flex flex-wrap gap-2">
         <Button
           size="sm"
+          className="rounded-full"
           variant={segmentFilter === "all" ? "default" : "outline"}
           onClick={() => setSegmentFilter("all")}
         >
@@ -448,6 +484,7 @@ function AdminCustomersPage() {
             <Button
               key={code}
               size="sm"
+              className="rounded-full"
               variant={segmentFilter === code ? "default" : "outline"}
               onClick={() => setSegmentFilter(code)}
             >
@@ -457,18 +494,23 @@ function AdminCustomersPage() {
         })}
       </div>
 
-      <div className="relative max-w-md">
-        <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder={tr(
-            "Nom, e-mail, téléphone, gouvernorat…",
-            "الاسم، البريد، الهاتف، الولاية…",
-          )}
-          className="ps-9"
-        />
-      </div>
+      <AdminFilterBar className="mb-0">
+        <div className="relative min-w-[220px] flex-1">
+          <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder={tr(
+              "Nom, e-mail, téléphone, gouvernorat…",
+              "الاسم، البريد، الهاتف، الولاية…",
+            )}
+            className="h-9 ps-9"
+          />
+        </div>
+        <span className="text-xs font-medium text-muted-foreground tabular-nums">
+          {filtered.length} {tr("résultat(s)", "نتيجة")}
+        </span>
+      </AdminFilterBar>
 
       {profilesQ.isLoading || ordersQ.isLoading ? (
         <Skeleton className="h-72 rounded-2xl" />
@@ -551,18 +593,17 @@ function AdminCustomersPage() {
                           className="h-8 w-8 text-destructive"
                           aria-label={tr("Supprimer", "حذف")}
                           disabled={deleteCustomerMut.isPending}
-                          onClick={() => {
-                            if (
-                              window.confirm(
-                                tr(
-                                  `Supprimer / archiver le client « ${c.name} » ?`,
-                                  `حذف / أرشفة الحريف « ${c.name} »؟`,
-                                ),
-                              )
-                            ) {
-                              deleteCustomerMut.mutate(c);
-                            }
-                          }}
+                          onClick={() =>
+                            confirm({
+                              title: tr(
+                                `Supprimer / archiver le client « ${c.name} » ?`,
+                                `حذف / أرشفة الحريف « ${c.name} »؟`,
+                              ),
+                              confirmLabel: tr("Confirmer", "تأكيد"),
+                              destructive: true,
+                              onConfirm: () => deleteCustomerMut.mutate(c),
+                            })
+                          }
                         >
                           <Trash2 className="h-4 w-4" />
                         </Button>

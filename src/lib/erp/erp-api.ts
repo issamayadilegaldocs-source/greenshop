@@ -27,6 +27,7 @@ export type SupplierRow = {
   website: string | null;
   payment_terms: string | null;
   currency: CurrencyCode;
+  origin_type?: "IMPORT" | "LOCAL";
   lead_time_days: number;
   rating: number;
   notes: string | null;
@@ -76,6 +77,8 @@ export type PurchaseOrderRow = {
   total_foreign: number;
   total_tnd: number;
   payment_status: "unpaid" | "partial" | "paid";
+  origin_type?: "IMPORT" | "LOCAL";
+  due_date?: string | null;
   expected_at: string | null;
   notes: string | null;
   created_at: string;
@@ -111,6 +114,7 @@ export type ImportShipmentRow = {
   actual_arrival: string | null;
   allocation_method: "quantity" | "weight" | "volume" | "value" | "manual";
   total_expenses_tnd: number;
+  estimated_expenses_tnd?: number;
   notes: string | null;
   created_at: string;
   suppliers?: { name: string } | null;
@@ -176,10 +180,17 @@ export async function fetchSuppliers(): Promise<SupplierRow[]> {
 }
 
 export async function saveSupplier(input: Partial<SupplierRow> & { name: string }) {
+  const country = input.country?.trim() || "Tunisie";
+  const inferredOrigin: "IMPORT" | "LOCAL" = ["tunisie", "tunisia", "tn"].includes(
+    country.toLowerCase(),
+  )
+    ? "LOCAL"
+    : "IMPORT";
   const payload = {
     name: input.name.trim(),
     company_name: input.company_name?.trim() || null,
-    country: input.country?.trim() || "Tunisie",
+    country,
+    origin_type: input.origin_type ?? inferredOrigin,
     contact_person: input.contact_person?.trim() || null,
     email: input.email?.trim() || null,
     phone: input.phone?.trim() || null,
@@ -273,6 +284,8 @@ export async function fetchCatalogVariantsForPo() {
 
 export async function createPurchaseOrder(input: {
   supplier_id: string;
+  origin_type?: "IMPORT" | "LOCAL";
+  due_date?: string | null;
   discount_tnd?: number;
   expected_at?: string | null;
   notes?: string;
@@ -307,6 +320,8 @@ export async function createPurchaseOrder(input: {
       subtotal_foreign: subtotal,
       total_foreign: totalTnd,
       total_tnd: totalTnd,
+      origin_type: input.origin_type ?? "LOCAL",
+      due_date: input.due_date || null,
       expected_at: input.expected_at || null,
       notes: input.notes?.trim() || null,
     })

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { ArrowRightLeft, Building2, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
 import { EmptyState, ErrorState, PageHeader } from "@/components/admin/AdminShell";
+import { useAdminConfirm } from "@/components/admin/ui";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -49,6 +50,7 @@ export const Route = createFileRoute("/_authenticated/admin/warehouses")({
 function WarehousesPage() {
   const { tr, locale } = useI18n();
   const qc = useQueryClient();
+  const { confirm, dialog: confirmDialog } = useAdminConfirm();
 
   const [whOpen, setWhOpen] = useState(false);
   const [whForm, setWhForm] = useState({
@@ -138,7 +140,8 @@ function WarehousesPage() {
   const whMap = new Map((warehousesQ.data ?? []).map((w) => [w.id, w.name_fr]));
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      {confirmDialog}
       <PageHeader
         icon={Building2}
         title={tr("Multi-Entrepôts & Click & Collect", "المستودعات ونقاط السحب")}
@@ -228,9 +231,14 @@ function WarehousesPage() {
                             size="icon"
                             variant="ghost"
                             className="h-8 w-8 text-destructive"
-                            onClick={() => {
-                              if (window.confirm(`Supprimer ${w.name_fr} ?`)) delWhM.mutate(w.id);
-                            }}
+                            onClick={() =>
+                              confirm({
+                                title: tr(`Supprimer l'entrepôt « ${w.name_fr} » ?`, `حذف المستودع « ${w.name_fr} »؟`),
+                                confirmLabel: tr("Supprimer", "حذف"),
+                                destructive: true,
+                                onConfirm: () => delWhM.mutate(w.id),
+                              })
+                            }
                           >
                             <Trash2 className="h-4 w-4" />
                           </Button>

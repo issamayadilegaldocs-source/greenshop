@@ -53,6 +53,7 @@ const EMPTY_SUPPLIER = {
   name: "",
   company_name: "",
   country: "Tunisie",
+  origin_type: "LOCAL" as "IMPORT" | "LOCAL",
   contact_person: "",
   email: "",
   phone: "",
@@ -68,6 +69,7 @@ function SuppliersPage() {
   const { tr, locale } = useI18n();
   const qc = useQueryClient();
   const [q, setQ] = useState("");
+  const [originFilter, setOriginFilter] = useState<"ALL" | "IMPORT" | "LOCAL">("ALL");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [form, setForm] = useState(EMPTY_SUPPLIER);
 
@@ -95,6 +97,7 @@ function SuppliersPage() {
         name: form.name,
         company_name: form.company_name,
         country: form.country,
+        origin_type: form.origin_type,
         contact_person: form.contact_person,
         email: form.email,
         phone: form.phone,
@@ -161,6 +164,7 @@ function SuppliersPage() {
       name: s.name,
       company_name: s.company_name ?? "",
       country: s.country,
+      origin_type: s.origin_type ?? "LOCAL",
       contact_person: s.contact_person ?? "",
       email: s.email ?? "",
       phone: s.phone ?? "",
@@ -187,6 +191,7 @@ function SuppliersPage() {
   }
 
   const filtered = (suppliersQ.data ?? []).filter((s) => {
+    if (originFilter !== "ALL" && (s.origin_type ?? "LOCAL") !== originFilter) return false;
     const term = q.trim().toLowerCase();
     if (!term) return true;
     return [s.name, s.company_name, s.country, s.contact_person, s.email]
@@ -227,14 +232,30 @@ function SuppliersPage() {
         </TabsList>
 
         <TabsContent value="suppliers" className="space-y-4">
-          <div className="relative max-w-md">
-            <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder={tr("Nom, société, pays, contact…", "الاسم، الشركة، البلد…")}
-              className="ps-9"
-            />
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="relative min-w-60 flex-1 max-w-md">
+              <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder={tr("Nom, société, pays, contact…", "الاسم، الشركة، البلد…")}
+                className="ps-9"
+              />
+            </div>
+            <div className="flex items-center gap-1 rounded-lg border bg-muted/40 p-1 text-xs">
+              {(["ALL", "LOCAL", "IMPORT"] as const).map((o) => (
+                <button
+                  key={o}
+                  type="button"
+                  onClick={() => setOriginFilter(o)}
+                  className={`rounded-md px-2.5 py-1 font-medium transition ${
+                    originFilter === o ? "bg-background shadow-xs" : "text-muted-foreground"
+                  }`}
+                >
+                  {o === "ALL" ? tr("Tous", "الكل") : o}
+                </button>
+              ))}
+            </div>
           </div>
 
           {suppliersQ.error ? (
@@ -257,6 +278,13 @@ function SuppliersPage() {
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
                         <h3 className="font-semibold">{s.name}</h3>
+                        <Badge
+                          variant={
+                            (s.origin_type ?? "LOCAL") === "IMPORT" ? "default" : "secondary"
+                          }
+                        >
+                          {s.origin_type ?? "LOCAL"}
+                        </Badge>
                         <Badge variant="outline">{s.country}</Badge>
                         <Badge variant="secondary">TND</Badge>
                       </div>
@@ -448,6 +476,23 @@ function SuppliersPage() {
                 value={form.country}
                 onChange={(e) => setForm({ ...form, country: e.target.value })}
               />
+            </div>
+            <div className="space-y-1">
+              <Label>{tr("Circuit d'approvisionnement", "مسار التوريد")}</Label>
+              <Select
+                value={form.origin_type}
+                onValueChange={(v) => setForm({ ...form, origin_type: v as "IMPORT" | "LOCAL" })}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="LOCAL">{tr("LOCAL (Tunisie)", "محلي (تونس)")}</SelectItem>
+                  <SelectItem value="IMPORT">
+                    {tr("IMPORT (International)", "استيراد (دولي)")}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
             </div>
             <div className="space-y-1">
               <Label>{tr("Délai livraison (jours)", "مدة التوريد (أيام)")}</Label>

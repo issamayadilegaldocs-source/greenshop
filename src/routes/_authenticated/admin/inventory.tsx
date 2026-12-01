@@ -5,12 +5,16 @@ import { toast } from "sonner";
 import {
   AlertTriangle,
   Boxes,
+  Clock,
   History,
   Loader2,
+  PackageCheck,
   ScanBarcode,
   Search,
   SlidersHorizontal,
+  Truck,
 } from "lucide-react";
+import { AdminFilterBar, AdminKpiCard, AdminStatusPill } from "@/components/admin/ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -33,6 +37,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  PhysicalInventoryTab,
+  StockBatchesTab,
+} from "@/components/admin/inventory/InventoryExtras";
 import {
   Sheet,
   SheetContent,
@@ -202,216 +211,304 @@ function InventoryPage() {
     (r) => !lowOnly || r.available <= r.low_stock_threshold,
   );
   const pages = Math.max(1, Math.ceil((list.data?.count ?? 0) / PAGE));
-  const lowCount = (list.data?.rows ?? []).filter(
+  const allLoadedRows = list.data?.rows ?? [];
+  const lowCount = allLoadedRows.filter(
     (r) => r.is_active && r.available <= r.low_stock_threshold,
   ).length;
+  const totalAvailable = allLoadedRows.reduce((s, r) => s + r.available, 0);
+  const totalReserved = allLoadedRows.reduce((s, r) => s + r.reserved, 0);
+  const totalIncoming = allLoadedRows.reduce((s, r) => s + r.incoming, 0);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
         icon={Boxes}
-        title={tr("Stock", "المخزون")}
+        title={tr("Stock & Inventaire", "المخزون والجرد")}
         description={tr(
-          "Disponible, réservé par les commandes, endommagé et en arrivage, par variante.",
-          "المتوفر، المحجوز، التالف والقادم لكل متغير.",
+          "Disponible, réservé par les commandes, lots Import/Local et inventaires physiques.",
+          "المتوفر، المحجوز، دفعات الاستيراد والمحلي والجرد الفعلي.",
         )}
       />
 
-      <div className="flex flex-wrap items-center gap-3">
-        <form
-          className="relative w-full sm:w-64"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const exact = rows.find((r) => r.sku.toLowerCase() === q.trim().toLowerCase());
-            if (exact) {
-              setAdjust(exact);
-              toast.success(`SKU ${exact.sku} scanné`);
-            }
-          }}
-        >
-          <ScanBarcode className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-primary" />
-          <Input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder={tr("Scan code-barres / SKU + Entrée", "مسح الباركود / SKU")}
-            className="border-primary/40 ps-9"
-          />
-        </form>
-        <div className="relative min-w-60 flex-1">
-          <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder={tr("Référence de variante…", "مرجع المتغير…")}
-            className="ps-9"
-          />
-        </div>
-        <label className="flex items-center gap-2 text-sm">
-          <Switch checked={lowOnly} onCheckedChange={setLowOnly} />{" "}
-          {tr("Stock faible uniquement", "المخزون المنخفض فقط")}
-          {lowCount > 0 && (
-            <Badge variant="outline" className="border-highlight/40 text-highlight">
-              {lowCount}
-            </Badge>
-          )}
-        </label>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <AdminKpiCard
+          icon={PackageCheck}
+          label={tr("Unités disponibles", "الوحدات المتوفرة")}
+          value={totalAvailable}
+          hint={tr(`${list.data?.count ?? 0} variantes`, `${list.data?.count ?? 0} متغيرات`)}
+          tone="success"
+        />
+        <AdminKpiCard
+          icon={Clock}
+          label={tr("Réservées (commandes)", "محجوزة للطلبات")}
+          value={totalReserved}
+          hint={tr("En attente d'expédition", "بانتظار الشحن")}
+          tone="info"
+        />
+        <AdminKpiCard
+          icon={Truck}
+          label={tr("En arrivage fournisseur", "قادم من المورد")}
+          value={totalIncoming}
+          tone="violet"
+        />
+        <AdminKpiCard
+          icon={AlertTriangle}
+          label={tr("Alertes stock faible", "تنبيهات المخزون")}
+          value={lowCount}
+          hint={tr("Cliquer pour filtrer", "اضغط للتصفية")}
+          tone={lowCount > 0 ? "warning" : "success"}
+          active={lowOnly}
+          onClick={() => setLowOnly((v) => !v)}
+        />
       </div>
 
-      {list.error ? (
-        <ErrorState error={list.error} onRetry={() => list.refetch()} />
-      ) : list.isLoading ? (
-        <Skeleton className="h-96 rounded-2xl" />
-      ) : rows.length === 0 ? (
-        <EmptyState
-          icon={Boxes}
-          title={
-            lowOnly
-              ? tr("Aucun stock faible", "لا يوجد مخزون منخفض")
-              : tr("Aucune variante", "لا توجد متغيرات")
-          }
-          description={tr(
-            "Le stock apparaît ici dès qu'un produit est créé.",
-            "يظهر المخزون هنا بمجرد إنشاء منتج.",
-          )}
-          action={
-            <Button asChild variant="outline">
-              <Link to="/admin/products">{tr("Voir les produits", "عرض المنتجات")}</Link>
-            </Button>
-          }
-        />
-      ) : (
-        <div className="overflow-hidden rounded-2xl border bg-card shadow-card">
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[860px] text-sm">
-              <thead className="border-b bg-muted/40 text-xs uppercase text-muted-foreground">
-                <tr>
-                  <th className="px-4 py-3 text-start font-medium">
-                    {tr("Produit / variante", "المنتج / المتغير")}
-                  </th>
-                  <th className="px-4 py-3 text-end font-medium">{tr("Disponible", "متوفر")}</th>
-                  <th className="px-4 py-3 text-end font-medium">{tr("Réservé", "محجوز")}</th>
-                  <th className="px-4 py-3 text-end font-medium">{tr("Endommagé", "تالف")}</th>
-                  <th className="px-4 py-3 text-end font-medium">{tr("En arrivage", "قادم")}</th>
-                  <th className="px-4 py-3 text-end font-medium">{tr("Seuil", "الحد")}</th>
-                  <th className="px-4 py-3" />
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {rows.map((r) => {
-                  const low = r.available <= r.low_stock_threshold;
-                  return (
-                    <tr
-                      key={r.variant_id}
-                      className={cn("hover:bg-muted/30", !r.is_active && "opacity-60")}
-                    >
-                      <td className="px-4 py-3">
-                        <div className="flex items-center gap-3">
-                          <span className="h-10 w-10 shrink-0 overflow-hidden rounded-lg bg-primary-soft">
-                            {r.image && (
-                              <img
-                                src={r.image}
-                                alt=""
-                                className="h-full w-full object-cover"
-                                loading="lazy"
-                              />
-                            )}
-                          </span>
-                          <div className="min-w-0">
-                            <Link
-                              to="/admin/products/$productId"
-                              params={{ productId: r.product_id }}
-                              className="font-medium hover:text-primary"
-                            >
-                              {r.product_name}
-                            </Link>
-                            <p className="text-xs text-muted-foreground">
-                              {[r.label, r.sku].filter(Boolean).join(" · ")}
-                              {!r.is_active && ` · ${tr("inactive", "غير نشط")}`}
-                            </p>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-4 py-3 text-end">
-                        <span
-                          className={cn(
-                            "font-semibold tabular-nums",
-                            r.available === 0 ? "text-destructive" : low ? "text-highlight" : "",
-                          )}
-                        >
-                          {r.available}
-                        </span>
-                        {low && (
-                          <AlertTriangle
-                            className="ms-1 inline h-3.5 w-3.5 text-highlight"
-                            aria-label={tr("Stock faible", "مخزون منخفض")}
-                          />
-                        )}
-                      </td>
-                      <td className="px-4 py-3 text-end tabular-nums text-muted-foreground">
-                        {r.reserved}
-                      </td>
-                      <td className="px-4 py-3 text-end tabular-nums text-muted-foreground">
-                        {r.damaged}
-                      </td>
-                      <td className="px-4 py-3 text-end tabular-nums text-muted-foreground">
-                        {r.incoming}
-                      </td>
-                      <td className="px-4 py-3 text-end">
-                        <ThresholdInput row={r} />
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="flex justify-end gap-1">
-                          <Button size="sm" variant="outline" onClick={() => setAdjust(r)}>
-                            <SlidersHorizontal /> {tr("Ajuster", "تعديل")}
-                          </Button>
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className="h-8 w-8"
-                            onClick={() => setHistory(r)}
-                            aria-label={tr("Historique", "السجل")}
-                          >
-                            <History />
-                          </Button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-          <div className="flex items-center justify-between border-t px-4 py-3 text-sm text-muted-foreground">
-            <span>
-              {list.data?.count ?? 0} {tr("variantes", "متغيرات")}
-            </span>
-            <div className="flex items-center gap-2">
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={page === 0}
-                onClick={() => setPage((p) => p - 1)}
-              >
-                {tr("Précédent", "السابق")}
-              </Button>
-              <span>
-                {page + 1} / {pages}
-              </span>
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={page + 1 >= pages}
-                onClick={() => setPage((p) => p + 1)}
-              >
-                {tr("Suivant", "التالي")}
-              </Button>
-            </div>
-          </div>
+      <Tabs defaultValue="variants" className="space-y-4">
+        <div className="rounded-xl border bg-card p-1.5 shadow-card">
+          <TabsList className="flex h-auto flex-wrap justify-start gap-1 bg-transparent p-0">
+            <TabsTrigger
+              value="variants"
+              className="text-xs data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
+            >
+              {tr("Stock par variante", "المخزون حسب المتغير")}
+            </TabsTrigger>
+            <TabsTrigger
+              value="batches"
+              className="text-xs data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
+            >
+              {tr("Lots & Origine (IMPORT/LOCAL)", "الدفعات والمصدر")}
+            </TabsTrigger>
+            <TabsTrigger
+              value="counts"
+              className="text-xs data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
+            >
+              {tr("Inventaire physique", "الجرد الفعلي")}
+            </TabsTrigger>
+          </TabsList>
         </div>
-      )}
 
-      <AdjustDialog row={adjust} onClose={() => setAdjust(null)} />
-      <HistorySheet row={history} onClose={() => setHistory(null)} locale={locale} />
+        <TabsContent value="variants" className="space-y-4">
+          <AdminFilterBar className="mb-0">
+            <form
+              className="relative w-full sm:w-64"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const exact = rows.find((r) => r.sku.toLowerCase() === q.trim().toLowerCase());
+                if (exact) {
+                  setAdjust(exact);
+                  toast.success(`SKU ${exact.sku} scanné`);
+                }
+              }}
+            >
+              <ScanBarcode className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-primary" />
+              <Input
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder={tr("Scan code-barres / SKU + Entrée", "مسح الباركود / SKU")}
+                className="h-9 border-primary/35 bg-primary-soft/20 ps-9 text-xs"
+              />
+            </form>
+            <div className="relative min-w-60 flex-1">
+              <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder={tr("Référence de variante ou produit…", "مرجع المتغير أو المنتج…")}
+                className="h-9 ps-9"
+              />
+            </div>
+            <label className="flex cursor-pointer items-center gap-2 text-xs font-medium">
+              <Switch checked={lowOnly} onCheckedChange={setLowOnly} />
+              {tr("Stock faible uniquement", "المخزون المنخفض فقط")}
+              {lowCount > 0 && (
+                <Badge variant="outline" className="border-amber-300 bg-amber-50 text-amber-900">
+                  {lowCount}
+                </Badge>
+              )}
+            </label>
+          </AdminFilterBar>
+
+          {list.error ? (
+            <ErrorState error={list.error} onRetry={() => list.refetch()} />
+          ) : list.isLoading ? (
+            <Skeleton className="h-96 rounded-2xl" />
+          ) : rows.length === 0 ? (
+            <EmptyState
+              icon={Boxes}
+              title={
+                lowOnly
+                  ? tr("Aucun stock faible", "لا يوجد مخزون منخفض")
+                  : tr("Aucune variante", "لا توجد متغيرات")
+              }
+              description={tr(
+                "Le stock apparaît ici dès qu'un produit est créé.",
+                "يظهر المخزون هنا بمجرد إنشاء منتج.",
+              )}
+              action={
+                <Button asChild variant="outline">
+                  <Link to="/admin/products">{tr("Voir les produits", "عرض المنتجات")}</Link>
+                </Button>
+              }
+            />
+          ) : (
+            <div className="overflow-hidden rounded-2xl border bg-card shadow-card">
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[860px] text-sm">
+                  <thead className="border-b bg-muted/40 text-xs uppercase text-muted-foreground">
+                    <tr>
+                      <th className="px-4 py-3 text-start font-medium">
+                        {tr("Produit / variante", "المنتج / المتغير")}
+                      </th>
+                      <th className="px-4 py-3 text-end font-medium">
+                        {tr("Disponible", "متوفر")}
+                      </th>
+                      <th className="px-4 py-3 text-end font-medium">{tr("Réservé", "محجوز")}</th>
+                      <th className="px-4 py-3 text-end font-medium">{tr("Endommagé", "تالف")}</th>
+                      <th className="px-4 py-3 text-end font-medium">
+                        {tr("En arrivage", "قادم")}
+                      </th>
+                      <th className="px-4 py-3 text-end font-medium">{tr("Seuil", "الحد")}</th>
+                      <th className="px-4 py-3" />
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y">
+                    {rows.map((r) => {
+                      const low = r.available <= r.low_stock_threshold;
+                      return (
+                        <tr
+                          key={r.variant_id}
+                          className={cn("hover:bg-muted/30", !r.is_active && "opacity-60")}
+                        >
+                          <td className="px-4 py-3">
+                            <div className="flex items-center gap-3">
+                              <span className="h-10 w-10 shrink-0 overflow-hidden rounded-lg bg-primary-soft">
+                                {r.image && (
+                                  <img
+                                    src={r.image}
+                                    alt=""
+                                    className="h-full w-full object-cover"
+                                    loading="lazy"
+                                  />
+                                )}
+                              </span>
+                              <div className="min-w-0">
+                                <Link
+                                  to="/admin/products/$productId"
+                                  params={{ productId: r.product_id }}
+                                  className="font-medium hover:text-primary"
+                                >
+                                  {r.product_name}
+                                </Link>
+                                <p className="text-xs text-muted-foreground">
+                                  {[r.label, r.sku].filter(Boolean).join(" · ")}
+                                  {!r.is_active && ` · ${tr("inactive", "غير نشط")}`}
+                                </p>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="px-4 py-3 text-end">
+                            <div className="inline-flex items-center justify-end gap-2">
+                              <span
+                                className={cn(
+                                  "font-bold tabular-nums",
+                                  r.available === 0
+                                    ? "text-rose-700"
+                                    : low
+                                      ? "text-amber-700"
+                                      : "text-emerald-700",
+                                )}
+                              >
+                                {r.available}
+                              </span>
+                              {r.available === 0 ? (
+                                <AdminStatusPill
+                                  label={tr("Rupture", "نفد")}
+                                  tone="danger"
+                                  className="px-1.5 py-0 text-[10px]"
+                                />
+                              ) : low ? (
+                                <AdminStatusPill
+                                  label={tr("Faible", "منخفض")}
+                                  tone="warning"
+                                  className="px-1.5 py-0 text-[10px]"
+                                />
+                              ) : null}
+                            </div>
+                          </td>
+                          <td className="px-4 py-3 text-end tabular-nums text-muted-foreground">
+                            {r.reserved}
+                          </td>
+                          <td className="px-4 py-3 text-end tabular-nums text-muted-foreground">
+                            {r.damaged}
+                          </td>
+                          <td className="px-4 py-3 text-end tabular-nums text-muted-foreground">
+                            {r.incoming}
+                          </td>
+                          <td className="px-4 py-3 text-end">
+                            <ThresholdInput row={r} />
+                          </td>
+                          <td className="px-4 py-3">
+                            <div className="flex justify-end gap-1">
+                              <Button size="sm" variant="outline" onClick={() => setAdjust(r)}>
+                                <SlidersHorizontal /> {tr("Ajuster", "تعديل")}
+                              </Button>
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                className="h-8 w-8"
+                                onClick={() => setHistory(r)}
+                                aria-label={tr("Historique", "السجل")}
+                              >
+                                <History />
+                              </Button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              <div className="flex items-center justify-between border-t px-4 py-3 text-sm text-muted-foreground">
+                <span>
+                  {list.data?.count ?? 0} {tr("variantes", "متغيرات")}
+                </span>
+                <div className="flex items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={page === 0}
+                    onClick={() => setPage((p) => p - 1)}
+                  >
+                    {tr("Précédent", "السابق")}
+                  </Button>
+                  <span>
+                    {page + 1} / {pages}
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={page + 1 >= pages}
+                    onClick={() => setPage((p) => p + 1)}
+                  >
+                    {tr("Suivant", "التالي")}
+                  </Button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          <AdjustDialog row={adjust} onClose={() => setAdjust(null)} />
+          <HistorySheet row={history} onClose={() => setHistory(null)} locale={locale} />
+        </TabsContent>
+
+        <TabsContent value="batches">
+          <StockBatchesTab />
+        </TabsContent>
+
+        <TabsContent value="counts">
+          <PhysicalInventoryTab />
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

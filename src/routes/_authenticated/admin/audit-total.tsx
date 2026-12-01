@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Clock,
   Download,
+  FileText,
   HelpCircle,
   Loader2,
   Play,
@@ -194,6 +195,7 @@ function AuditTotalPage() {
       id: string;
       resolution_status?: ResolutionStatus;
       assigned_to?: string;
+      due_date?: string | null;
     }) => {
       const updates: Record<string, unknown> = {};
       if (patch.resolution_status !== undefined) {
@@ -203,6 +205,9 @@ function AuditTotalPage() {
       }
       if (patch.assigned_to !== undefined) {
         updates["assigned_to"] = patch.assigned_to.trim() || null;
+      }
+      if (patch.due_date !== undefined) {
+        updates["due_date"] = patch.due_date || null;
       }
       const { error } = await db.from("audit_findings").update(updates).eq("id", patch.id);
       if (error) throw new Error(error.message);
@@ -268,6 +273,51 @@ function AuditTotalPage() {
     URL.revokeObjectURL(url);
   }
 
+  function exportPdf() {
+    if (!findings.length || !activeRun) return;
+    const escHtml = (s: unknown) =>
+      String(s ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    const rowsHtml = findings
+      .map(
+        (f) => `<tr>
+          <td>${escHtml(f.domain)}</td>
+          <td><strong>${escHtml(f.title_fr)}</strong><br/><small>${escHtml(f.description_fr)}</small></td>
+          <td>${escHtml(f.status)}</td>
+          <td>${escHtml(f.severity)}</td>
+          <td>${escHtml(f.assigned_to ?? "—")}</td>
+          <td>${escHtml(f.due_date ?? "—")}</td>
+          <td>${escHtml(f.resolution_status)}</td>
+        </tr>`,
+      )
+      .join("");
+    const html = `<!doctype html><html lang="fr"><head><meta charset="utf-8"/>
+      <title>AUDIT TOTAL — Maison Noura</title>
+      <style>body{font-family:system-ui,sans-serif;padding:24px;color:#111}
+      h1{margin:0 0 4px}p.meta{color:#555;font-size:13px;margin:0 0 16px}
+      table{width:100%;border-collapse:collapse;font-size:12px}
+      th,td{border:1px solid #ddd;padding:8px;text-align:left;vertical-align:top}
+      th{background:#f5f5f5}</style></head><body>
+      <h1>AUDIT TOTAL — Maison Noura</h1>
+      <p class="meta">Score : <strong>${activeRun.score_100}/100</strong> · Date : ${escHtml(activeRun.started_at)} · Par : ${escHtml(activeRun.actor_email ?? "système")} · Périmètre : ${escHtml(activeRun.scope)}</p>
+      <p class="meta">${escHtml(activeRun.methodology)}</p>
+      <table><thead><tr><th>Domaine</th><th>Contrôle</th><th>Statut</th><th>Gravité</th><th>Responsable</th><th>Échéance</th><th>Résolution</th></tr></thead>
+      <tbody>${rowsHtml}</tbody></table></body></html>`;
+    const w = window.open("", "_blank", "width=1024,height=768");
+    if (!w) {
+      toast.error(
+        tr("Autorisez les pop-ups pour imprimer le PDF.", "اسمح بالنوافذ المنبثقة للطباعة."),
+      );
+      return;
+    }
+    w.document.write(html);
+    w.document.close();
+    w.focus();
+    w.print();
+  }
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -279,10 +329,16 @@ function AuditTotalPage() {
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {findings.length > 0 && (
-              <Button variant="outline" size="sm" onClick={exportCsv}>
-                <Download className="me-1.5 h-4 w-4" />
-                {tr("Exporter CSV", "تصدير CSV")}
-              </Button>
+              <>
+                <Button variant="outline" size="sm" onClick={exportCsv}>
+                  <Download className="me-1.5 h-4 w-4" />
+                  {tr("Exporter CSV", "تصدير CSV")}
+                </Button>
+                <Button variant="outline" size="sm" onClick={exportPdf}>
+                  <FileText className="me-1.5 h-4 w-4" />
+                  {tr("Rapport PDF", "تقرير PDF")}
+                </Button>
+              </>
             )}
             <Button size="sm" onClick={() => runMutation.mutate()} disabled={runMutation.isPending}>
               {runMutation.isPending ? (
@@ -501,11 +557,11 @@ function AuditTotalPage() {
                     </div>
 
                     {f.status !== "OK" && (
-                      <div className="flex shrink-0 flex-wrap items-center gap-2 lg:w-80">
+                      <div className="flex shrink-0 flex-wrap items-center gap-2 lg:w-96">
                         <Input
                           defaultValue={f.assigned_to ?? ""}
                           placeholder={tr("Responsable…", "المسؤول…")}
-                          className="h-8 flex-1 text-xs"
+                          className="h-8 min-w-28 flex-1 text-xs"
                           onBlur={(e) => {
                             if (e.target.value !== (f.assigned_to ?? "")) {
                               updateFindingMutation.mutate({
@@ -514,6 +570,17 @@ function AuditTotalPage() {
                               });
                             }
                           }}
+                        />
+                        <Input
+                          type="date"
+                          defaultValue={f.due_date ?? ""}
+                          className="h-8 w-36 text-xs"
+                          onChange={(e) =>
+                            updateFindingMutation.mutate({
+                              id: f.id,
+                              due_date: e.target.value || null,
+                            })
+                          }
                         />
                         <Select
                           value={f.resolution_status}
@@ -524,7 +591,7 @@ function AuditTotalPage() {
                             })
                           }
                         >
-                          <SelectTrigger className="h-8 w-36 text-xs">
+                          <SelectTrigger className="h-8 w-32 text-xs">
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
@@ -536,6 +603,19 @@ function AuditTotalPage() {
                             <SelectItem value="accepted">{tr("Acceptée", "مقبولة")}</SelectItem>
                           </SelectContent>
                         </Select>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-8 px-2 text-xs"
+                          onClick={() => {
+                            setDomainFilter(f.domain);
+                            runMutation.mutate();
+                          }}
+                          disabled={runMutation.isPending}
+                          title={tr("Réexécuter le contrôle", "إعادة فحص هذا العنصر")}
+                        >
+                          <RefreshCw className="h-3.5 w-3.5" />
+                        </Button>
                       </div>
                     )}
                   </CardContent>

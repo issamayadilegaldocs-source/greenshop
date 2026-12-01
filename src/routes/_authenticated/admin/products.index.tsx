@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import {
   Camera,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Copy,
@@ -17,7 +18,16 @@ import {
   Star,
   Trash2,
   Upload,
+  X,
 } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { AdminFilterBar } from "@/components/admin/ui";
+import { cn } from "@/lib/utils";
 import { Textarea } from "@/components/ui/textarea";
 import { bulkImportCsvProducts, parseProductsCsv } from "@/lib/ops/warehouse-pos-api";
 import { exportProductsToExcel, parseExcelProductsFile } from "@/lib/ops/excel-products";
@@ -292,7 +302,7 @@ function ProductsPage() {
       .join(" › ");
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
         icon={Package}
         title={tr("Produits", "المنتجات")}
@@ -302,24 +312,38 @@ function ProductsPage() {
         )}
         actions={
           canManage ? (
-            <div className="flex flex-wrap gap-2">
-              <Button type="button" variant="outline" onClick={exportExcel}>
-                <Download /> {tr("Exporter Excel", "تصدير Excel")}
-              </Button>
-              <Button type="button" variant="outline" onClick={exportCsv}>
-                <Download /> {tr("Exporter CSV", "تصدير CSV")}
-              </Button>
-              <Button type="button" variant="outline" onClick={() => setCsvOpen(true)}>
-                <Upload /> {tr("Importer Excel / CSV", "استيراد Excel / CSV")}
-              </Button>
-              <Button asChild variant="outline">
+            <div className="flex flex-wrap items-center gap-2">
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button type="button" variant="outline" size="sm" className="bg-card">
+                    <Download className="h-4 w-4" />
+                    {tr("Import / Export", "استيراد / تصدير")}
+                    <ChevronDown className="h-3.5 w-3.5 opacity-60" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-52">
+                  <DropdownMenuItem onClick={() => setCsvOpen(true)}>
+                    <Upload className="h-4 w-4 text-primary" />
+                    {tr("Importer Excel / CSV", "استيراد Excel / CSV")}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={exportExcel}>
+                    <Download className="h-4 w-4" />
+                    {tr("Exporter Excel (.xlsx)", "تصدير Excel")}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={exportCsv}>
+                    <Download className="h-4 w-4" />
+                    {tr("Exporter CSV", "تصدير CSV")}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+              <Button asChild variant="outline" size="sm" className="bg-card">
                 <Link to="/admin/products/$productId" params={{ productId: "new" }}>
-                  <Camera /> {tr("Créer par photo IA", "إنشاء من صورة IA")}
+                  <Camera className="h-4 w-4 text-primary" /> {tr("Par photo IA", "من صورة IA")}
                 </Link>
               </Button>
-              <Button asChild>
+              <Button asChild size="sm">
                 <Link to="/admin/products/$productId" params={{ productId: "new" }}>
-                  <Plus /> {tr("Nouveau produit", "منتج جديد")}
+                  <Plus className="h-4 w-4" /> {tr("Nouveau produit", "منتج جديد")}
                 </Link>
               </Button>
             </div>
@@ -327,31 +351,45 @@ function ProductsPage() {
         }
       />
 
+      {/* Quick Status Pills */}
       <div className="flex flex-wrap gap-2">
+        {(
+          [
+            { key: ALL, label: tr("Tous", "الكل") },
+            ...Object.entries(STATUS_LABELS).map(([k, v]) => ({
+              key: k,
+              label: tr(v[0], v[1]),
+            })),
+          ] as { key: string; label: string }[]
+        ).map((tab) => (
+          <button
+            key={tab.key}
+            type="button"
+            onClick={() => setStatus(tab.key)}
+            className={cn(
+              "rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-all",
+              status === tab.key
+                ? "border-primary bg-primary text-primary-foreground shadow-xs"
+                : "border-border bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground",
+            )}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      <AdminFilterBar className="mb-0">
         <div className="relative min-w-60 flex-1">
           <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder={tr("Nom, référence ou marque…", "الاسم، المرجع أو العلامة…")}
-            className="ps-9"
+            placeholder={tr("Nom, référence SKU ou marque…", "الاسم، المرجع أو العلامة…")}
+            className="h-9 ps-9"
           />
         </div>
-        <Select value={status} onValueChange={setStatus}>
-          <SelectTrigger className="w-40">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ALL}>{tr("Tous les statuts", "كل الحالات")}</SelectItem>
-            {Object.entries(STATUS_LABELS).map(([k, v]) => (
-              <SelectItem key={k} value={k}>
-                {tr(v[0], v[1])}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
         <Select value={cat} onValueChange={setCat}>
-          <SelectTrigger className="w-56">
+          <SelectTrigger className="h-9 w-56 text-xs">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -363,7 +401,23 @@ function ProductsPage() {
             ))}
           </SelectContent>
         </Select>
-      </div>
+        {(debounced || status !== ALL || cat !== ALL) && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-9 text-xs"
+            onClick={() => {
+              setQ("");
+              setStatus(ALL);
+              setCat(ALL);
+            }}
+          >
+            <X className="h-3.5 w-3.5" />
+            {tr("Réinitialiser", "إعادة ضبط")}
+          </Button>
+        )}
+      </AdminFilterBar>
 
       {canManage && selectedIds.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary-soft/60 px-4 py-2.5 text-sm">

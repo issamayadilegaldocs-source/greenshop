@@ -1,36 +1,41 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
+  Archive,
   ArrowLeft,
+  ArrowRight,
+  Banknote,
+  CheckCircle2,
+  ChevronDown,
+  Copy,
   FileText,
+  History,
   Loader2,
   Mail,
+  MapPin,
   MessageCircle,
+  MoreVertical,
+  Package,
   Phone,
   Printer,
+  RefreshCw,
   RotateCcw,
   ShieldAlert,
+  ShieldCheck,
   ShoppingBag,
   Tag,
+  TrendingUp,
   Truck,
+  User,
   Wallet,
+  XCircle,
 } from "lucide-react";
 import { CarrierApiDispatchDialog } from "@/components/admin/delivery/CarrierApiPanel";
 import { CreateReturnDialog } from "@/components/admin/returns/CreateReturnDialog";
+import { ContactAttemptsCard } from "@/components/admin/orders/ContactAttemptsCard";
 import { Badge } from "@/components/ui/badge";
-import { fetchTaxSettings } from "@/lib/bi/bi-api";
-import { storeSettingsQuery } from "@/lib/catalog.functions";
-import { sendOrderEmailAction } from "@/lib/email/email.functions";
-import { addCodBlacklistEntry, fetchCodBlacklist } from "@/lib/ops/ops-api";
-import {
-  buildThermalLabelHtml,
-  buildTunisianInvoiceHtml,
-  computeCodTrustScore,
-  normalizeTunisianPhone,
-  openPrintableWindow,
-} from "@/lib/ops/tunisia-ops";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -39,17 +44,48 @@ import { Skeleton } from "@/components/ui/skeleton";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { ErrorState, PageHeader } from "@/components/admin/AdminShell";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { ErrorState } from "@/components/admin/AdminShell";
+import {
+  AdminSectionCard,
+  AdminStatusPill,
+  useAdminConfirm,
+  type AdminTone,
+} from "@/components/admin/ui";
 import {
   OrderStatusBadge,
-  OrderTimeline,
+  OrderTrackingStepper,
   PaymentStatusBadge,
 } from "@/components/store/OrderStatus";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchTaxSettings } from "@/lib/bi/bi-api";
+import { storeSettingsQuery } from "@/lib/catalog.functions";
+import { sendOrderEmailAction } from "@/lib/email/email.functions";
+import { syncCarrierTracking } from "@/lib/ops/carrier.functions";
+import {
+  addCodBlacklistEntry,
+  fetchCodBlacklist,
+  type DeliveryShipmentRow,
+} from "@/lib/ops/ops-api";
+import {
+  buildThermalLabelHtml,
+  buildTunisianInvoiceHtml,
+  computeCodTrustScore,
+  normalizeTunisianPhone,
+  openPrintableWindow,
+} from "@/lib/ops/tunisia-ops";
 import { useI18n } from "@/lib/i18n";
 import { useAuth } from "@/hooks/use-auth";
 import { dbErrorMessage, formatDate, formatTND } from "@/lib/format";
@@ -63,6 +99,7 @@ import {
   type PaymentStatus,
   type ReturnStatus,
 } from "@/lib/orders";
+import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/admin/orders/$orderId")({
   head: () => ({
@@ -123,12 +160,93 @@ type OrderDetail = {
   } | null;
 };
 
+const SHIPMENT_STATUS_META: Record<
+  DeliveryShipmentRow["status"],
+  { fr: string; ar: string; tone: AdminTone }
+> = {
+  created: { fr: "Étiquette créée", ar: "تم الإنشاء", tone: "neutral" },
+  picked_up: { fr: "Ramassé", ar: "تم الاستلام", tone: "info" },
+  in_transit: { fr: "En transit", ar: "في الطريق", tone: "violet" },
+  out_for_delivery: { fr: "En livraison", ar: "قيد التوصيل", tone: "info" },
+  delivered: { fr: "Livré", ar: "تم التسليم", tone: "success" },
+  failed_delivery: { fr: "Échec livraison", ar: "فشل التوصيل", tone: "danger" },
+  returned_to_origin: { fr: "Retour expéditeur", ar: "مُرجع للمرسل", tone: "warning" },
+};
+
+const NEXT_STEP_GUIDANCE: Record<
+  OrderStatus,
+  { titleFr: string; titleAr: string; hintFr: string; hintAr: string; tone: string }
+> = {
+  pending: {
+    titleFr: "Action requise : Confirmer cette commande",
+    titleAr: "إجراء مطلوب: تأكيد هذا الطلب",
+    hintFr:
+      "Appelez ou envoyez un WhatsApp au client, vérifiez le score COD, puis confirmez. Le stock reste réservé jusqu'à l'expédition.",
+    hintAr:
+      "اتصل بالحريف أو أرسل له واتساب، تحقق من موثوقية COD ثم أكّد الطلب. يبقى المخزون محجوزاً حتى الشحن.",
+    tone: "border-amber-200 bg-amber-50/70 text-amber-950",
+  },
+  confirmed: {
+    titleFr: "Prête à préparer",
+    titleAr: "جاهز للتحضير",
+    hintFr: "Passez la commande en préparation, imprimez l'étiquette 10×15 et préparez le colis.",
+    hintAr: "حوّل الطلب إلى قيد التحضير، اطبع الملصق 10×15 وحضّر الطرد.",
+    tone: "border-sky-200 bg-sky-50/70 text-sky-950",
+  },
+  preparing: {
+    titleFr: "Prête à expédier au transporteur",
+    titleAr: "جاهز للشحن عبر شركة التوصيل",
+    hintFr:
+      "Créez l'expédition via API transporteur ou marquez Expédiée. Le stock réservé sera alors consommé.",
+    hintAr: "أنشئ الشحنة عبر API شركة التوصيل أو علّمه كمشحون لاستهلاك المخزون المحجوز.",
+    tone: "border-indigo-200 bg-indigo-50/70 text-indigo-950",
+  },
+  shipped: {
+    titleFr: "Colis en transit",
+    titleAr: "الطرد في الطريق",
+    hintFr:
+      "Suivez le colis via le transporteur puis passez en livraison ou marquez Livrée dès réception.",
+    hintAr: "تابع الطرد مع شركة التوصيل ثم حدّث الحالة عند التسليم.",
+    tone: "border-violet-200 bg-violet-50/70 text-violet-950",
+  },
+  out_for_delivery: {
+    titleFr: "Livreur en route chez le client",
+    titleAr: "الموصل في طريقه للحريف",
+    hintFr: "Marquez Livrée une fois le colis remis au client pour enregistrer la vente.",
+    hintAr: "علّم الطلب كمسلّم فور استلام الحريف لتسجيل المبيعات.",
+    tone: "border-cyan-200 bg-cyan-50/70 text-cyan-950",
+  },
+  delivered: {
+    titleFr: "Commande livrée avec succès",
+    titleAr: "تم تسليم الطلب بنجاح",
+    hintFr: "Vérifiez l'encaissement COD ou créez un retour SAV si le client le demande.",
+    hintAr: "تحقق من تحصيل الدفع عند الاستلام أو أنشئ إرجاعاً عند الحاجة.",
+    tone: "border-emerald-200 bg-emerald-50/70 text-emerald-950",
+  },
+  cancelled: {
+    titleFr: "Commande annulée",
+    titleAr: "طلب ملغى",
+    hintFr: "Le stock a été libéré automatiquement. Aucune action requise.",
+    hintAr: "تم تحرير المخزون تلقائياً. لا يوجد إجراء مطلوب.",
+    tone: "border-rose-200 bg-rose-50/60 text-rose-950",
+  },
+  returned: {
+    titleFr: "Commande retournée",
+    titleAr: "طلب مرتجع",
+    hintFr: "Les articles et écritures financières ont été régularisés.",
+    hintAr: "تمت تسوية المخزون والقيود المالية تلقائياً.",
+    tone: "border-orange-200 bg-orange-50/60 text-orange-950",
+  },
+};
+
 function AdminOrderDetailPage() {
   const { orderId } = Route.useParams();
   const { tr, locale } = useI18n();
   const qc = useQueryClient();
   const navigate = useNavigate();
   const { isAdmin } = useAuth();
+  const { confirm, dialog: confirmDialog } = useAdminConfirm();
+
   const [target, setTarget] = useState<OrderStatus | null>(null);
   const [note, setNote] = useState("");
   const [collectOpen, setCollectOpen] = useState(false);
@@ -137,6 +255,10 @@ function AdminOrderDetailPage() {
   const [collectAmount, setCollectAmount] = useState("");
   const [collectNote, setCollectNote] = useState("");
   const [createReturnOpen, setCreateReturnOpen] = useState(false);
+  const [emailDialog, setEmailDialog] = useState<{
+    kind: "confirmation" | "invoice";
+    email: string;
+  } | null>(null);
 
   const returnsQ = useQuery({
     queryKey: ["admin", "order", orderId, "returns"],
@@ -186,7 +308,47 @@ function AdminOrderDetailPage() {
     },
   });
 
+  const shipmentsQ = useQuery({
+    queryKey: ["admin", "order", orderId, "shipments"],
+    queryFn: async () => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { data, error } = await (supabase as any)
+        .from("delivery_shipments")
+        .select("*, delivery_providers(name, code)")
+        .eq("order_id", orderId)
+        .order("created_at", { ascending: false });
+      if (error) return [];
+      return (data ?? []) as DeliveryShipmentRow[];
+    },
+  });
+
   const { data: storeSettings } = useQuery(storeSettingsQuery());
+
+  const batchAllocationsQ = useQuery({
+    queryKey: ["admin", "order", orderId, "batches"],
+    enabled: isAdmin,
+    queryFn: async () => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { data, error } = await (supabase as any)
+        .from("order_batch_allocations")
+        .select(
+          "id, order_item_id, origin_type, quantity, unit_cost_tnd, valuation_method, released_at, stock_batches(batch_number)",
+        )
+        .eq("order_id", orderId)
+        .is("released_at", null);
+      if (error) return [];
+      return (data ?? []) as {
+        id: string;
+        order_item_id: string;
+        origin_type: "IMPORT" | "LOCAL";
+        quantity: number;
+        unit_cost_tnd: number;
+        valuation_method: string;
+        stock_batches?: { batch_number: string } | null;
+      }[];
+    },
+  });
+
   const taxQ = useQuery({
     queryKey: ["admin", "finances", "tax-settings"],
     queryFn: fetchTaxSettings,
@@ -201,6 +363,22 @@ function AdminOrderDetailPage() {
       return (data ?? []).filter((r) => normalizeTunisianPhone(r.phone) === norm);
     },
   });
+
+  const syncShipmentMut = useMutation({
+    mutationFn: (shipmentId: string) => syncCarrierTracking({ data: { shipmentId } }),
+    onSuccess: (res) => {
+      toast.success(
+        tr(
+          `Suivi synchronisé (${res.updated} mise(s) à jour)`,
+          `تمت مزامنة التتبع (${res.updated} تحديث)`,
+        ),
+      );
+      qc.invalidateQueries({ queryKey: ["admin", "order", orderId] });
+      qc.invalidateQueries({ queryKey: ["admin", "order", orderId, "shipments"] });
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
+  });
+
   const blacklistMut = useMutation({
     mutationFn: () =>
       addCodBlacklistEntry({
@@ -217,20 +395,22 @@ function AdminOrderDetailPage() {
   });
 
   const emailMut = useMutation({
-    mutationFn: (kind: "confirmation" | "invoice") => {
-      const targetEmail =
-        detail.data?.email ||
-        window.prompt(
-          tr("Adresse e-mail du client :", "البريد الإلكتروني للحريف:"),
-          detail.data?.email ?? "",
-        ) ||
-        "";
-      if (!targetEmail.trim()) throw new Error(tr("Envoi annulé (e-mail manquant)", "تم الإلغاء"));
+    mutationFn: ({
+      kind,
+      recipientEmail,
+    }: {
+      kind: "confirmation" | "invoice";
+      recipientEmail: string;
+    }) => {
+      if (!recipientEmail.trim()) {
+        throw new Error(tr("Adresse e-mail requise", "البريد الإلكتروني مطلوب"));
+      }
       return sendOrderEmailAction({
-        data: { orderId, kind, recipientEmail: targetEmail.trim(), locale },
+        data: { orderId, kind, recipientEmail: recipientEmail.trim(), locale },
       });
     },
     onSuccess: (res) => {
+      setEmailDialog(null);
       if (res.sent) {
         toast.success(
           tr(`E-mail envoyé à ${res.to} via ${res.provider}`, `تم الإرسال إلى ${res.to}`),
@@ -247,7 +427,6 @@ function AdminOrderDetailPage() {
     onError: (e) => toast.error(dbErrorMessage(e)),
   });
 
-  // RPC added in migration 0044; not in the generated types yet.
   const archiveMut = useMutation({
     mutationFn: async () => {
       const rpc = (
@@ -269,7 +448,14 @@ function AdminOrderDetailPage() {
     },
     onSuccess: () => {
       toast.success(tr("Commande archivée", "تمت أرشفة الطلب"));
-      for (const k of ["orders", "finances", "inventory", "dashboard", "crm-orders"]) {
+      for (const k of [
+        "orders",
+        "finances",
+        "inventory",
+        "dashboard",
+        "crm-orders",
+        "nav-badges",
+      ]) {
         qc.invalidateQueries({ queryKey: ["admin", k] });
       }
       void navigate({ to: "/admin/orders" });
@@ -291,8 +477,8 @@ function AdminOrderDetailPage() {
     onSuccess: () => {
       toast.success(
         tr(
-          `Statut : ${ORDER_STATUS_LABELS[target!][0]}`,
-          `الحالة: ${ORDER_STATUS_LABELS[target!][1]}`,
+          `Statut mis à jour : ${ORDER_STATUS_LABELS[target!][0]}`,
+          `تم تحديث الحالة: ${ORDER_STATUS_LABELS[target!][1]}`,
         ),
       );
       setTarget(null);
@@ -304,6 +490,7 @@ function AdminOrderDetailPage() {
       qc.invalidateQueries({ queryKey: ["admin", "inventory"] });
       qc.invalidateQueries({ queryKey: ["admin", "returns"] });
       qc.invalidateQueries({ queryKey: ["admin", "dashboard"] });
+      qc.invalidateQueries({ queryKey: ["admin", "nav-badges"] });
     },
     onError: (e) => toast.error(dbErrorMessage(e)),
   });
@@ -321,28 +508,41 @@ function AdminOrderDetailPage() {
       if (error) throw error;
     },
     onSuccess: () => {
-      toast.success(tr("Paiement encaissé", "تم تحصيل الدفع"));
+      toast.success(tr("Paiement COD encaissé", "تم تحصيل الدفع"));
       setCollectOpen(false);
       setCollector("");
       setCollectNote("");
       qc.invalidateQueries({ queryKey: ["admin", "order", orderId] });
-      qc.invalidateQueries({ queryKey: ["admin", "order", orderId, "returns"] });
       qc.invalidateQueries({ queryKey: ["admin", "orders"] });
       qc.invalidateQueries({ queryKey: ["admin", "finances"] });
-      qc.invalidateQueries({ queryKey: ["admin", "inventory"] });
-      qc.invalidateQueries({ queryKey: ["admin", "returns"] });
       qc.invalidateQueries({ queryKey: ["admin", "dashboard"] });
-      qc.invalidateQueries({ queryKey: ["admin", "finances"] });
     },
     onError: (e) => toast.error(dbErrorMessage(e)),
   });
 
+  const marginSummary = useMemo(() => {
+    const o = detail.data;
+    if (!o) return null;
+    const totalCost = o.order_items.reduce(
+      (s, i) => s + Number(i.unit_cost || 0) * Number(i.quantity || 0),
+      0,
+    );
+    const netProductSales = Math.max(0, Number(o.subtotal) - Number(o.discount_total));
+    const margin = netProductSales - totalCost;
+    const pct = netProductSales > 0 ? (margin / netProductSales) * 100 : 0;
+    return { totalCost, netProductSales, margin, pct };
+  }, [detail.data]);
+
   if (detail.isLoading) {
     return (
       <div className="space-y-4">
-        <Skeleton className="h-10 w-64" />
-        <Skeleton className="h-48" />
-        <Skeleton className="h-64" />
+        <Skeleton className="h-12 w-72 rounded-xl" />
+        <Skeleton className="h-28 rounded-xl" />
+        <Skeleton className="h-32 rounded-xl" />
+        <div className="grid gap-6 lg:grid-cols-3">
+          <Skeleton className="h-80 rounded-xl lg:col-span-2" />
+          <Skeleton className="h-80 rounded-xl" />
+        </div>
       </div>
     );
   }
@@ -352,25 +552,119 @@ function AdminOrderDetailPage() {
   }
 
   const o = detail.data;
-  const next = ORDER_TRANSITIONS[o.status] ?? [];
+  const nextStatuses = ORDER_TRANSITIONS[o.status] ?? [];
+  const primaryNext = nextStatuses.find((s) => s !== "cancelled" && s !== "returned") ?? null;
+  const secondaryNext = nextStatuses.filter(
+    (s) => s !== primaryNext && s !== "cancelled" && s !== "returned",
+  );
+  const canCancel = nextStatuses.includes("cancelled");
+  const canMarkReturned = nextStatuses.includes("returned");
+  const primaryShipment = shipmentsQ.data?.[0] ?? null;
+
   const wa = `https://wa.me/216${o.phone.replace(/\D/g, "").replace(/^216/, "")}?text=${encodeURIComponent(
-    `Bonjour ${o.customer_name}, concernant votre commande ${o.reference} Maison Noura…`,
+    `Bonjour ${o.customer_name}, concernant votre commande ${o.reference} (${storeSettings?.store_name || "Maison Noura"})…`,
   )}`;
   const tel = `tel:+216${o.phone.replace(/\D/g, "").replace(/^216/, "")}`;
 
+  const normPhone = normalizeTunisianPhone(o.phone);
+  const blEntry = (blacklistQ.data ?? []).find((b) => b.phone_normalized === normPhone);
+  const phoneHist = phoneHistoryQ.data ?? [];
+  const deliveredHist = phoneHist.filter((x) => x.status === "delivered").length;
+  const cancelledHist = phoneHist.filter((x) => x.status === "cancelled").length;
+  const returnedHist = phoneHist.filter((x) => x.status === "returned").length;
+  const trust = computeCodTrustScore({
+    deliveredCount: deliveredHist,
+    cancelledCount: cancelledHist,
+    returnedCount: returnedHist,
+    isBlacklisted: Boolean(blEntry),
+    ...(blEntry ? { blacklistLevel: blEntry.risk_level } : {}),
+  });
+  const trustTone: AdminTone =
+    trust.tier === "blocked" || trust.tier === "high_risk"
+      ? "danger"
+      : trust.tier === "caution"
+        ? "warning"
+        : "success";
+
+  const guidance = NEXT_STEP_GUIDANCE[o.status];
+
+  function triggerEmail(kind: "confirmation" | "invoice") {
+    if (o.email) {
+      emailMut.mutate({ kind, recipientEmail: o.email });
+    } else {
+      setEmailDialog({ kind, email: "" });
+    }
+  }
+
+  function printDoc(mode: "invoice" | "delivery_note") {
+    if (mode === "invoice" && !taxQ.data?.fiscal_id) {
+      toast.warning(
+        tr(
+          "Matricule fiscal vide : renseignez-le dans Finances → Fiscalité avant d'envoyer la facture.",
+          "المعرّف الجبائي فارغ: أدخله في المالية ← الجباية قبل إرسال الفاتورة.",
+        ),
+      );
+    }
+    openPrintableWindow(
+      buildTunisianInvoiceHtml({
+        mode,
+        storeName: storeSettings?.store_name || "Maison Noura",
+        fiscalId: taxQ.data?.fiscal_id ?? "",
+        supportPhone: storeSettings?.support_phone || "",
+        orderReference: o.reference,
+        orderDate: formatDate(o.created_at, "fr"),
+        customerName: o.customer_name,
+        phone: o.phone,
+        city: o.city,
+        address: o.address,
+        items: o.order_items.map((i) => ({
+          name: i.product_name,
+          qty: i.quantity,
+          unitPrice: Number(i.unit_price),
+          lineTotal: Number(i.line_total),
+        })),
+        deliveryFee: Number(o.delivery_fee),
+        discountTotal: Number(o.discount_total),
+        totalTtc: Number(o.total),
+        vatRatePct: Number(taxQ.data?.vat_rate_pct ?? 19),
+        stampDutyTnd: mode === "invoice" ? Number(taxQ.data?.stamp_duty_tnd ?? 1) : 0,
+      }),
+    );
+  }
+
+  function printLabel() {
+    openPrintableWindow(
+      buildThermalLabelHtml({
+        storeName: storeSettings?.store_name || "Maison Noura",
+        orderReference: o.reference,
+        trackingNumber: primaryShipment?.tracking_number ?? null,
+        carrierName: primaryShipment?.delivery_providers?.name ?? null,
+        customerName: o.customer_name,
+        phone: o.phone,
+        city: o.city,
+        address: o.address,
+        codAmountTnd: Number(o.total),
+      }),
+    );
+  }
+
+  function copyText(text: string, label: string) {
+    void navigator.clipboard.writeText(text);
+    toast.success(`${label} ${tr("copié", "تم النسخ")}`);
+  }
+
   return (
-    <div>
-      <div className="mb-4">
-        <Button asChild variant="ghost" size="sm">
-          <Link to="/admin/orders">
-            <ArrowLeft /> {tr("Retour aux commandes", "العودة للطلبات")}
-          </Link>
-        </Button>
-      </div>
+    <div className="space-y-5">
+      {confirmDialog}
 
       <CarrierApiDispatchDialog
         open={carrierDispatchOpen}
-        onOpenChange={setCarrierDispatchOpen}
+        onOpenChange={(open) => {
+          setCarrierDispatchOpen(open);
+          if (!open) {
+            qc.invalidateQueries({ queryKey: ["admin", "order", orderId, "shipments"] });
+          }
+        }}
         defaultOrderId={o.id}
         orders={[
           {
@@ -384,399 +678,854 @@ function AdminOrderDetailPage() {
         ]}
       />
 
-      <PageHeader
-        icon={ShoppingBag}
-        title={o.reference}
-        description={`${o.customer_name} · ${formatDate(o.created_at, locale, true)}`}
-        actions={
-          <div className="flex flex-wrap gap-2">
-            <Button asChild variant="outline" size="sm">
-              <a href={tel}>
-                <Phone /> {tr("Appeler", "اتصال")}
-              </a>
-            </Button>
-            <Button asChild variant="outline" size="sm">
-              <a href={wa} target="_blank" rel="noreferrer">
-                <MessageCircle /> WhatsApp
-              </a>
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={emailMut.isPending}
-              onClick={() => emailMut.mutate("confirmation")}
-            >
-              <Mail /> {tr("E-mail Confirmation", "بريد التأكيد")}
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={emailMut.isPending}
-              onClick={() => emailMut.mutate("invoice")}
-            >
-              <Mail /> {tr("E-mail Facture", "بريد الفاتورة")}
-            </Button>
-            {o.status !== "cancelled" && o.status !== "returned" && (
-              <Button variant="secondary" size="sm" onClick={() => setCarrierDispatchOpen(true)}>
-                <Truck /> {tr("Expédier via API", "إرسال عبر API")}
-              </Button>
-            )}
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                if (!taxQ.data?.fiscal_id) {
-                  toast.warning(
-                    tr(
-                      "Matricule fiscal vide : renseignez-le dans Finances → Fiscalité avant d'envoyer la facture.",
-                      "المعرّف الجبائي فارغ: أدخله في المالية ← الجباية قبل إرسال الفاتورة.",
-                    ),
-                  );
-                }
-                openPrintableWindow(
-                  buildTunisianInvoiceHtml({
-                    mode: "invoice",
-                    storeName: storeSettings?.store_name || "Maison Noura",
-                    fiscalId: taxQ.data?.fiscal_id ?? "",
-                    supportPhone: storeSettings?.support_phone || "",
-                    orderReference: o.reference,
-                    orderDate: formatDate(o.created_at, "fr"),
-                    customerName: o.customer_name,
-                    phone: o.phone,
-                    city: o.city,
-                    address: o.address,
-                    items: o.order_items.map((i) => ({
-                      name: i.product_name,
-                      qty: i.quantity,
-                      unitPrice: Number(i.unit_price),
-                      lineTotal: Number(i.line_total),
-                    })),
-                    deliveryFee: Number(o.delivery_fee),
-                    discountTotal: Number(o.discount_total),
-                    totalTtc: Number(o.total),
-                    vatRatePct: Number(taxQ.data?.vat_rate_pct ?? 19),
-                    stampDutyTnd: Number(taxQ.data?.stamp_duty_tnd ?? 1),
-                  }),
-                );
-              }}
-            >
-              <FileText /> {tr("Facture PDF TN", "فاتورة PDF")}
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() =>
-                openPrintableWindow(
-                  buildTunisianInvoiceHtml({
-                    mode: "delivery_note",
-                    storeName: storeSettings?.store_name || "Maison Noura",
-                    fiscalId: taxQ.data?.fiscal_id ?? "",
-                    supportPhone: storeSettings?.support_phone || "",
-                    orderReference: o.reference,
-                    orderDate: formatDate(o.created_at, "fr"),
-                    customerName: o.customer_name,
-                    phone: o.phone,
-                    city: o.city,
-                    address: o.address,
-                    items: o.order_items.map((i) => ({
-                      name: i.product_name,
-                      qty: i.quantity,
-                      unitPrice: Number(i.unit_price),
-                      lineTotal: Number(i.line_total),
-                    })),
-                    deliveryFee: Number(o.delivery_fee),
-                    discountTotal: Number(o.discount_total),
-                    totalTtc: Number(o.total),
-                    vatRatePct: Number(taxQ.data?.vat_rate_pct ?? 19),
-                    stampDutyTnd: 0,
-                  }),
-                )
-              }
-            >
-              <Printer /> {tr("Bon de livraison", "وصل تسليم")}
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() =>
-                openPrintableWindow(
-                  buildThermalLabelHtml({
-                    storeName: storeSettings?.store_name || "Maison Noura",
-                    orderReference: o.reference,
-                    customerName: o.customer_name,
-                    phone: o.phone,
-                    city: o.city,
-                    address: o.address,
-                    codAmountTnd: Number(o.total),
-                  }),
-                )
-              }
-            >
-              <Tag /> {tr("Étiquette 10×15", "ملصق 10×15")}
-            </Button>
-            {isAdmin && (
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={archiveMut.isPending}
-                onClick={() => {
-                  if (
-                    window.confirm(
-                      tr(
-                        "Archiver cette commande de test ? Elle sort des rapports et le stock est restitué.",
-                        "أرشفة طلب الاختبار؟ سيُحذف من التقارير ويُعاد المخزون.",
-                      ),
-                    )
-                  ) {
-                    archiveMut.mutate();
-                  }
-                }}
-              >
-                {tr("Archiver (test)", "أرشفة (اختبار)")}
-              </Button>
-            )}
+      {/* Clean Top Navigation + Structured Header */}
+      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-4">
+        <div className="space-y-2">
+          <Button
+            asChild
+            variant="ghost"
+            size="sm"
+            className="-ms-2 h-7 px-2 text-xs text-muted-foreground"
+          >
+            <Link to="/admin/orders">
+              <ArrowLeft className="h-3.5 w-3.5 rtl:rotate-180" />
+              {tr("Retour aux commandes", "العودة للطلبات")}
+            </Link>
+          </Button>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="font-mono text-2xl font-bold tracking-tight text-foreground">
+              {o.reference}
+            </h1>
+            <OrderStatusBadge status={o.status} />
+            <PaymentStatusBadge status={o.payment_status} />
+            <AdminStatusPill
+              label={`COD ${trust.score}/100 · ${locale === "ar" ? trust.labelAr : trust.labelFr}`}
+              tone={trustTone}
+              icon={trust.tier === "safe" ? ShieldCheck : ShieldAlert}
+            />
           </div>
-        }
-      />
-
-      <div className="mb-6 flex flex-wrap items-center gap-2">
-        <OrderStatusBadge status={o.status} />
-        <PaymentStatusBadge status={o.payment_status} />
-        {(() => {
-          const norm = normalizeTunisianPhone(o.phone);
-          const bl = (blacklistQ.data ?? []).find((b) => b.phone_normalized === norm);
-          const hist = phoneHistoryQ.data ?? [];
-          const trust = computeCodTrustScore({
-            deliveredCount: hist.filter((x) => x.status === "delivered").length,
-            cancelledCount: hist.filter((x) => x.status === "cancelled").length,
-            returnedCount: hist.filter((x) => x.status === "returned").length,
-            isBlacklisted: Boolean(bl),
-            ...(bl ? { blacklistLevel: bl.risk_level } : {}),
-          });
-          return (
-            <>
-              <Badge
-                variant={
-                  trust.tier === "blocked" || trust.tier === "high_risk"
-                    ? "destructive"
-                    : trust.tier === "caution"
-                      ? "outline"
-                      : "secondary"
-                }
-              >
-                <ShieldAlert className="me-1 h-3.5 w-3.5" />
-                Score COD: {trust.score}/100 · {locale === "ar" ? trust.labelAr : trust.labelFr}
-              </Badge>
-              {!bl && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="h-7 text-xs text-destructive"
-                  disabled={blacklistMut.isPending}
-                  onClick={() => {
-                    if (
-                      window.confirm(
-                        tr(
-                          `Ajouter ${o.phone} à la liste noire anti-faux COD ?`,
-                          `إضافة ${o.phone} إلى القائمة السوداء؟`,
-                        ),
-                      )
-                    ) {
-                      blacklistMut.mutate();
-                    }
-                  }}
-                >
-                  {tr("Mettre en liste noire", "حظر الرقم")}
-                </Button>
-              )}
-            </>
-          );
-        })()}
-      </div>
-
-      <div className="mb-6 flex flex-wrap gap-2 print:hidden">
-        {next.map((s) => (
-          <Button
-            key={s}
-            variant={s === "cancelled" ? "destructive" : "default"}
-            size="sm"
-            onClick={() => {
-              setTarget(s);
-              setNote("");
-            }}
-          >
-            {tr(ORDER_ACTION_LABELS[s]?.[0] ?? s, ORDER_ACTION_LABELS[s]?.[1] ?? s)}
-          </Button>
-        ))}
-        {o.status === "delivered" && o.payment_status === "unpaid" && (
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => {
-              setCollectAmount(String(o.total));
-              setCollectOpen(true);
-            }}
-          >
-            <Wallet /> {tr("Encaisser COD", "تحصيل الدفع")}
-          </Button>
-        )}
-        {o.status === "delivered" && (
-          <Button size="sm" variant="outline" onClick={() => setCreateReturnOpen(true)}>
-            <RotateCcw /> {tr("Créer un retour", "إنشاء إرجاع")}
-          </Button>
-        )}
-      </div>
-
-      <div className="grid gap-6 lg:grid-cols-3">
-        <div className="space-y-6 lg:col-span-2">
-          <section className="rounded-2xl border bg-card p-5">
-            <h2 className="mb-3 font-semibold">{tr("Articles", "المنتجات")}</h2>
-            <ul className="divide-y">
-              {o.order_items.map((item) => (
-                <li key={item.id} className="flex gap-3 py-3 text-sm">
-                  {item.image_url ? (
-                    <img
-                      src={item.image_url}
-                      alt=""
-                      className="h-14 w-14 rounded-lg object-cover"
-                    />
-                  ) : (
-                    <span className="grid h-14 w-14 place-items-center rounded-lg bg-muted">—</span>
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <p className="font-medium">{item.product_name}</p>
-                    {item.variant_label && (
-                      <p className="text-xs text-muted-foreground">{item.variant_label}</p>
-                    )}
-                    <p className="text-xs text-muted-foreground" dir="ltr">
-                      {item.sku} · ×{item.quantity}
-                    </p>
-                  </div>
-                  <div className="text-end">
-                    <p className="font-medium">{formatTND(item.line_total, locale)}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {formatTND(item.unit_price, locale)}
-                    </p>
-                  </div>
-                </li>
-              ))}
-            </ul>
-            <div className="mt-3 space-y-1 border-t pt-3 text-sm">
-              <Row k={tr("Sous-total", "المجموع الفرعي")} v={formatTND(o.subtotal, locale)} />
-              {o.discount_total > 0 && (
-                <Row
-                  k={
-                    o.promo_code
-                      ? tr(`Remise (${o.promo_code})`, `خصم (${o.promo_code})`)
-                      : tr("Remise", "الخصم")
-                  }
-                  v={`−${formatTND(o.discount_total, locale)}`}
-                />
-              )}
-              <Row k={tr("Livraison", "التوصيل")} v={formatTND(o.delivery_fee, locale)} />
-              <Row k={tr("Total", "المجموع")} v={formatTND(o.total, locale)} bold />
-            </div>
-          </section>
-
-          <section className="rounded-2xl border bg-card p-5">
-            <h2 className="mb-3 font-semibold">{tr("Historique", "السجل")}</h2>
-            <ul className="space-y-3 text-sm">
-              {o.order_status_history.map((h) => (
-                <li key={h.id} className="flex gap-3">
-                  <OrderStatusBadge status={h.to_status} />
-                  <div>
-                    <p className="text-muted-foreground">
-                      {formatDate(h.created_at, locale, true)}
-                    </p>
-                    {h.note && <p>{h.note}</p>}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </section>
+          <p className="text-xs text-muted-foreground">
+            {o.customer_name} · {o.city} · {tr("Créée le", "أُنشئت في")}{" "}
+            {formatDate(o.created_at, locale, true)} ·{" "}
+            <span className="font-semibold text-foreground tabular-nums">
+              {formatTND(o.total, locale)}
+            </span>
+          </p>
         </div>
 
-        <div className="space-y-6">
-          <section className="rounded-2xl border bg-card p-5">
-            <h2 className="mb-3 font-semibold">{tr("Client & livraison", "الحريف والتوصيل")}</h2>
-            <dl className="space-y-2 text-sm">
-              <div>
-                <dt className="text-muted-foreground">{tr("Nom", "الاسم")}</dt>
-                <dd className="font-medium">{o.customer_name}</dd>
-              </div>
-              <div>
-                <dt className="text-muted-foreground">{tr("Téléphone", "الهاتف")}</dt>
-                <dd dir="ltr">{o.phone}</dd>
-              </div>
-              {o.email && (
-                <div>
-                  <dt className="text-muted-foreground">Email</dt>
-                  <dd dir="ltr">{o.email}</dd>
-                </div>
-              )}
-              <div>
-                <dt className="text-muted-foreground">{tr("Adresse", "العنوان")}</dt>
-                <dd>
-                  {o.address}
-                  <br />
-                  {o.city}
-                </dd>
-              </div>
-              {o.instructions && (
-                <div>
-                  <dt className="text-muted-foreground">{tr("Instructions", "تعليمات")}</dt>
-                  <dd>{o.instructions}</dd>
-                </div>
-              )}
-            </dl>
-          </section>
-
-          <section className="rounded-2xl border bg-card p-5">
-            <h2 className="mb-3 font-semibold">{tr("Suivi", "التتبع")}</h2>
-            <OrderTimeline
-              status={o.status}
-              history={o.order_status_history.map((h) => ({
-                to_status: h.to_status,
-                created_at: h.created_at,
-              }))}
-            />
-          </section>
-
-          {o.cash_collections && (
-            <section className="rounded-2xl border bg-card p-5 text-sm">
-              <h2 className="mb-2 font-semibold">{tr("Encaissement", "التحصيل")}</h2>
-              <p>
-                {formatTND(o.cash_collections.amount_collected, locale)} ·{" "}
-                {o.cash_collections.collected_by_name}
-              </p>
-              <p className="text-muted-foreground">
-                {formatDate(o.cash_collections.collected_at, locale, true)}
-              </p>
-              {o.cash_collections.note && <p className="mt-1">{o.cash_collections.note}</p>}
-            </section>
-          )}
-
-          <section className="rounded-2xl border bg-card p-5 text-sm">
-            <div className="mb-3 flex items-center justify-between gap-2">
-              <h2 className="font-semibold">{tr("Retours associés", "المرتجعات المرتبطة")}</h2>
-              <Link
-                to="/admin/returns"
-                className="text-xs font-medium text-primary hover:underline"
+        {/* Organized 3-cluster Action Bar (replaces 10 flat buttons) */}
+        <div className="flex flex-wrap items-center gap-2 print:hidden">
+          {/* Contact dropdown */}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" size="sm" className="bg-card">
+                <Phone className="h-4 w-4" />
+                {tr("Contacter", "تواصل")}
+                <ChevronDown className="h-3.5 w-3.5 opacity-60" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-52">
+              <DropdownMenuLabel>{tr("Canaux client", "قنوات الحريف")}</DropdownMenuLabel>
+              <DropdownMenuItem asChild>
+                <a href={tel}>
+                  <Phone className="h-4 w-4 text-primary" />
+                  {tr("Appeler", "اتصال")} ({o.phone})
+                </a>
+              </DropdownMenuItem>
+              <DropdownMenuItem asChild>
+                <a href={wa} target="_blank" rel="noreferrer">
+                  <MessageCircle className="h-4 w-4 text-emerald-600" />
+                  WhatsApp
+                </a>
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                disabled={emailMut.isPending}
+                onClick={() => triggerEmail("confirmation")}
               >
-                {tr("Tous les retours", "كل المرتجعات")}
-              </Link>
+                <Mail className="h-4 w-4" />
+                {tr("E-mail de confirmation", "بريد التأكيد")}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                disabled={emailMut.isPending}
+                onClick={() => triggerEmail("invoice")}
+              >
+                <Mail className="h-4 w-4" />
+                {tr("E-mail Facture PDF", "بريد الفاتورة")}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+
+          {/* Documents dropdown */}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" size="sm" className="bg-card">
+                <Printer className="h-4 w-4" />
+                {tr("Documents", "الوثائق")}
+                <ChevronDown className="h-3.5 w-3.5 opacity-60" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-52">
+              <DropdownMenuLabel>{tr("Impression & PDF", "الطباعة وPDF")}</DropdownMenuLabel>
+              <DropdownMenuItem onClick={printLabel}>
+                <Tag className="h-4 w-4 text-primary" />
+                {tr("Étiquette thermique 10×15", "ملصق حراري 10×15")}
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => printDoc("delivery_note")}>
+                <Printer className="h-4 w-4" />
+                {tr("Bon de livraison", "وصل تسليم")}
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => printDoc("invoice")}>
+                <FileText className="h-4 w-4" />
+                {tr("Facture PDF Tunisie", "فاتورة PDF")}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+
+          {/* Primary contextual CTA */}
+          {o.status === "delivered" && o.payment_status === "unpaid" ? (
+            <Button
+              size="sm"
+              onClick={() => {
+                setCollectAmount(String(o.total));
+                setCollectOpen(true);
+              }}
+            >
+              <Wallet className="h-4 w-4" />
+              {tr("Encaisser COD", "تحصيل COD")}
+            </Button>
+          ) : primaryNext ? (
+            <Button
+              size="sm"
+              onClick={() => {
+                setTarget(primaryNext);
+                setNote("");
+              }}
+            >
+              <ArrowRight className="h-4 w-4 rtl:rotate-180" />
+              {tr(
+                ORDER_ACTION_LABELS[primaryNext]?.[0] ?? primaryNext,
+                ORDER_ACTION_LABELS[primaryNext]?.[1] ?? primaryNext,
+              )}
+            </Button>
+          ) : null}
+
+          {/* More actions overflow menu */}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" size="icon" className="h-8 w-8 bg-card" aria-label="Plus">
+                <MoreVertical className="h-4 w-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-56">
+              {o.status !== "cancelled" && o.status !== "returned" && (
+                <DropdownMenuItem onClick={() => setCarrierDispatchOpen(true)}>
+                  <Truck className="h-4 w-4 text-primary" />
+                  {tr("Expédier via API transporteur", "إرسال عبر API شركة التوصيل")}
+                </DropdownMenuItem>
+              )}
+              {o.status === "delivered" && (
+                <DropdownMenuItem onClick={() => setCreateReturnOpen(true)}>
+                  <RotateCcw className="h-4 w-4" />
+                  {tr("Créer un retour SAV", "إنشاء إرجاع")}
+                </DropdownMenuItem>
+              )}
+              {canMarkReturned && (
+                <DropdownMenuItem
+                  onClick={() => {
+                    setTarget("returned");
+                    setNote("");
+                  }}
+                >
+                  <RotateCcw className="h-4 w-4 text-orange-600" />
+                  {tr("Marquer toute la commande retournée", "تعليم الطلب كمرتجع")}
+                </DropdownMenuItem>
+              )}
+              {!blEntry && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    className="text-destructive focus:text-destructive"
+                    onClick={() =>
+                      confirm({
+                        title: tr(
+                          "Mettre ce numéro en liste noire COD ?",
+                          "حظر هذا الرقم في القائمة السوداء؟",
+                        ),
+                        description: tr(
+                          `Le numéro ${o.phone} sera signalé comme bloqué sur toutes les futures commandes.`,
+                          `سيتم تعليم الرقم ${o.phone} كمحظور في جميع الطلبات المستقبلية.`,
+                        ),
+                        confirmLabel: tr("Bloquer le numéro", "حظر الرقم"),
+                        destructive: true,
+                        onConfirm: () => blacklistMut.mutate(),
+                      })
+                    }
+                  >
+                    <ShieldAlert className="h-4 w-4" />
+                    {tr("Mettre en liste noire COD", "إضافة للقائمة السوداء")}
+                  </DropdownMenuItem>
+                </>
+              )}
+              {isAdmin && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    className="text-destructive focus:text-destructive"
+                    disabled={archiveMut.isPending}
+                    onClick={() =>
+                      confirm({
+                        title: tr("Archiver cette commande de test ?", "أرشفة طلب الاختبار؟"),
+                        description: tr(
+                          "Elle sera retirée des rapports/chiffres d'affaires et le stock sera restitué automatiquement.",
+                          "سيُحذف من التقارير والمبيعات وسيُعاد المخزون تلقائياً.",
+                        ),
+                        confirmLabel: tr("Archiver la commande", "أرشفة الطلب"),
+                        destructive: true,
+                        onConfirm: () => archiveMut.mutate(),
+                      })
+                    }
+                  >
+                    <Archive className="h-4 w-4" />
+                    {tr("Archiver (commande test)", "أرشفة (اختبار)")}
+                  </DropdownMenuItem>
+                </>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      </div>
+
+      {/* Guided Next-Step Banner */}
+      <div
+        className={cn(
+          "flex flex-wrap items-center justify-between gap-4 rounded-xl border px-4 py-3.5 print:hidden",
+          guidance.tone,
+        )}
+      >
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-bold">{tr(guidance.titleFr, guidance.titleAr)}</p>
+          <p className="mt-0.5 text-xs opacity-90">{tr(guidance.hintFr, guidance.hintAr)}</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {primaryNext && (
+            <Button
+              size="sm"
+              onClick={() => {
+                setTarget(primaryNext);
+                setNote("");
+              }}
+            >
+              <CheckCircle2 className="h-4 w-4" />
+              {tr(
+                ORDER_ACTION_LABELS[primaryNext]?.[0] ?? primaryNext,
+                ORDER_ACTION_LABELS[primaryNext]?.[1] ?? primaryNext,
+              )}
+            </Button>
+          )}
+          {secondaryNext.map((s) => (
+            <Button
+              key={s}
+              size="sm"
+              variant="outline"
+              className="bg-card"
+              onClick={() => {
+                setTarget(s);
+                setNote("");
+              }}
+            >
+              {tr(ORDER_ACTION_LABELS[s]?.[0] ?? s, ORDER_ACTION_LABELS[s]?.[1] ?? s)}
+            </Button>
+          ))}
+          {o.status === "preparing" && !primaryShipment && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="bg-card"
+              onClick={() => setCarrierDispatchOpen(true)}
+            >
+              <Truck className="h-4 w-4" />
+              {tr("Expédier via API", "إرسال عبر API")}
+            </Button>
+          )}
+          {o.status === "delivered" && o.payment_status === "unpaid" && (
+            <Button
+              size="sm"
+              onClick={() => {
+                setCollectAmount(String(o.total));
+                setCollectOpen(true);
+              }}
+            >
+              <Wallet className="h-4 w-4" />
+              {tr("Encaisser COD", "تحصيل COD")}
+            </Button>
+          )}
+          {o.status === "delivered" && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="bg-card"
+              onClick={() => setCreateReturnOpen(true)}
+            >
+              <RotateCcw className="h-4 w-4" />
+              {tr("Créer un retour", "إنشاء إرجاع")}
+            </Button>
+          )}
+          {canCancel && (
+            <Button
+              size="sm"
+              variant="ghost"
+              className="text-rose-700 hover:bg-rose-100 hover:text-rose-900"
+              onClick={() => {
+                setTarget("cancelled");
+                setNote("");
+              }}
+            >
+              <XCircle className="h-4 w-4" />
+              {tr("Annuler", "إلغاء")}
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {/* Full-Width Horizontal Hero Tracking Stepper */}
+      <OrderTrackingStepper
+        status={o.status}
+        history={o.order_status_history.map((h) => ({
+          to_status: h.to_status,
+          created_at: h.created_at,
+          note: h.note,
+        }))}
+      />
+
+      {/* Main 2-Column Workspace */}
+      <div className="grid gap-5 lg:grid-cols-3">
+        {/* Left Column (2/3): Articles, Margin, Contact Attempts, Unified History */}
+        <div className="space-y-5 lg:col-span-2">
+          <AdminSectionCard
+            icon={ShoppingBag}
+            title={tr("Articles & Détail financier", "المنتجات والتفاصيل المالية")}
+            description={tr(
+              `${o.order_items.reduce((s, i) => s + i.quantity, 0)} unité(s) · Paiement ${o.payment_method}`,
+              `${o.order_items.reduce((s, i) => s + i.quantity, 0)} قطعة · الدفع ${o.payment_method}`,
+            )}
+            noPadding
+          >
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="border-b bg-muted/30 text-start text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  <tr>
+                    <th className="px-5 py-2.5 text-start">{tr("Produit", "المنتج")}</th>
+                    <th className="px-3 py-2.5 text-center">{tr("Qté", "الكمية")}</th>
+                    <th className="px-3 py-2.5 text-end">{tr("P.U.", "السعر")}</th>
+                    <th className="px-5 py-2.5 text-end">{tr("Total", "المجموع")}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  {o.order_items.map((item) => (
+                    <tr key={item.id} className="hover:bg-muted/20">
+                      <td className="px-5 py-3">
+                        <div className="flex items-center gap-3">
+                          {item.image_url ? (
+                            <img
+                              src={item.image_url}
+                              alt=""
+                              className="h-12 w-12 shrink-0 rounded-lg border object-cover"
+                            />
+                          ) : (
+                            <span className="grid h-12 w-12 shrink-0 place-items-center rounded-lg border bg-muted text-muted-foreground">
+                              <Package className="h-4 w-4" />
+                            </span>
+                          )}
+                          <div className="min-w-0">
+                            <p className="font-semibold text-foreground">{item.product_name}</p>
+                            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                              {item.variant_label && (
+                                <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] font-medium text-foreground">
+                                  {item.variant_label}
+                                </span>
+                              )}
+                              <span className="font-mono text-[11px]" dir="ltr">
+                                {item.sku}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-3 py-3 text-center font-semibold tabular-nums">
+                        ×{item.quantity}
+                      </td>
+                      <td className="px-3 py-3 text-end text-muted-foreground tabular-nums">
+                        {formatTND(item.unit_price, locale)}
+                      </td>
+                      <td className="px-5 py-3 text-end font-semibold tabular-nums">
+                        {formatTND(item.line_total, locale)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-            {!returnsQ.data?.length ? (
+
+            {/* Financial Totals */}
+            <div className="border-t bg-muted/15 px-5 py-4">
+              <div className="ms-auto max-w-xs space-y-1.5 text-sm">
+                <Row
+                  k={tr("Sous-total articles", "المجموع الفرعي")}
+                  v={formatTND(o.subtotal, locale)}
+                />
+                {o.discount_total > 0 && (
+                  <Row
+                    k={
+                      o.promo_code
+                        ? tr(`Remise (${o.promo_code})`, `خصم (${o.promo_code})`)
+                        : tr("Remise", "الخصم")
+                    }
+                    v={`−${formatTND(o.discount_total, locale)}`}
+                    accent="text-emerald-700"
+                  />
+                )}
+                <Row
+                  k={tr("Frais de livraison", "رسوم التوصيل")}
+                  v={formatTND(o.delivery_fee, locale)}
+                />
+                <div className="mt-2 flex items-center justify-between border-t pt-2.5 text-base font-bold">
+                  <span>{tr("Total TTC à payer", "المجموع النهائي")}</span>
+                  <span className="text-primary tabular-nums">{formatTND(o.total, locale)}</span>
+                </div>
+              </div>
+
+              {/* Admin-only Margin & FIFO Traceability */}
+              {isAdmin && marginSummary && (
+                <div className="mt-4 rounded-xl border border-primary/15 bg-primary-soft/30 p-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary">
+                      <TrendingUp className="h-3.5 w-3.5" />
+                      {tr("Rentabilité commande (Admin uniquement)", "هامش الربح (للإدارة فقط)")}
+                    </span>
+                    <div className="flex flex-wrap items-center gap-3 text-xs tabular-nums">
+                      <span className="text-muted-foreground">
+                        {tr("Coût achat", "التكلفة")} :{" "}
+                        <strong className="text-foreground">
+                          {formatTND(marginSummary.totalCost, locale)}
+                        </strong>
+                      </span>
+                      <span className="text-muted-foreground">
+                        {tr("Marge brute", "الهامش")} :{" "}
+                        <strong
+                          className={
+                            marginSummary.margin >= 0 ? "text-emerald-700" : "text-rose-700"
+                          }
+                        >
+                          {formatTND(marginSummary.margin, locale)} ({marginSummary.pct.toFixed(1)}
+                          %)
+                        </strong>
+                      </span>
+                    </div>
+                  </div>
+                  {(batchAllocationsQ.data?.length ?? 0) > 0 && (
+                    <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-primary/10 pt-2.5 text-xs">
+                      <span className="text-[11px] font-medium text-muted-foreground">
+                        {tr("Lots FIFO :", "الدفعات:")}
+                      </span>
+                      {batchAllocationsQ.data!.map((a) => (
+                        <span
+                          key={a.id}
+                          className="inline-flex items-center gap-1.5 rounded-md border bg-card px-2 py-0.5 text-[11px]"
+                        >
+                          <Badge
+                            variant={a.origin_type === "IMPORT" ? "default" : "secondary"}
+                            className="px-1 py-0 text-[9px]"
+                          >
+                            {a.origin_type}
+                          </Badge>
+                          <span className="font-mono">
+                            {a.stock_batches?.batch_number ?? tr("Défaut", "افتراضي")}
+                          </span>
+                          <span className="tabular-nums">×{a.quantity}</span>
+                          <span className="text-muted-foreground tabular-nums">
+                            ({formatTND(Number(a.unit_cost_tnd), locale)})
+                          </span>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </AdminSectionCard>
+
+          <ContactAttemptsCard orderId={o.id} />
+
+          {/* Clean Chronological Status History */}
+          <AdminSectionCard
+            icon={History}
+            title={tr("Journal des statuts", "سجل تغييرات الحالة")}
+            description={tr(
+              "Traçabilité complète de chaque étape validée",
+              "تتبع كامل لكل مرحلة تم التحقق منها",
+            )}
+          >
+            {o.order_status_history.length === 0 ? (
+              <p className="text-xs text-muted-foreground">
+                {tr("Aucun événement enregistré.", "لا توجد أحداث مسجلة.")}
+              </p>
+            ) : (
+              <ol className="relative space-y-4 before:absolute before:bottom-2 before:start-2.5 before:top-2 before:w-0.5 before:bg-border">
+                {[...o.order_status_history].reverse().map((h) => (
+                  <li key={h.id} className="relative flex items-start gap-3 ps-7 text-sm">
+                    <span className="absolute start-1 top-1.5 h-3.5 w-3.5 rounded-full border-2 border-primary bg-card" />
+                    <div className="min-w-0 flex-1 rounded-lg border bg-muted/20 px-3.5 py-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <OrderStatusBadge status={h.to_status} />
+                        <span className="text-xs text-muted-foreground tabular-nums">
+                          {formatDate(h.created_at, locale, true)}
+                        </span>
+                      </div>
+                      {h.note && <p className="mt-1.5 text-xs text-foreground">{h.note}</p>}
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </AdminSectionCard>
+        </div>
+
+        {/* Right Column (1/3): Customer & COD Trust, Carrier Tracking, Cash Collection, Returns */}
+        <div className="space-y-5">
+          {/* Customer & COD Trust Card */}
+          <AdminSectionCard
+            icon={User}
+            title={tr("Client & Adresse", "الحريف والعنوان")}
+            actions={
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-7 px-2 text-xs"
+                onClick={() =>
+                  copyText(
+                    `${o.customer_name}\n${o.phone}\n${o.address}, ${o.city}`,
+                    tr("Adresse", "العنوان"),
+                  )
+                }
+              >
+                <Copy className="h-3.5 w-3.5" />
+                {tr("Copier", "نسخ")}
+              </Button>
+            }
+          >
+            <div className="space-y-3 text-sm">
+              <div>
+                <p className="font-semibold text-foreground">{o.customer_name}</p>
+                <div className="mt-1 flex items-center gap-2">
+                  <span className="font-mono text-xs text-muted-foreground" dir="ltr">
+                    {o.phone}
+                  </span>
+                  <button
+                    type="button"
+                    className="text-muted-foreground hover:text-primary"
+                    onClick={() => copyText(o.phone, tr("Téléphone", "الهاتف"))}
+                    aria-label="Copier téléphone"
+                  >
+                    <Copy className="h-3 w-3" />
+                  </button>
+                </div>
+                {o.email && (
+                  <p className="mt-0.5 text-xs text-muted-foreground" dir="ltr">
+                    {o.email}
+                  </p>
+                )}
+              </div>
+
+              <div className="flex gap-2">
+                <Button asChild size="sm" variant="outline" className="h-8 flex-1 text-xs">
+                  <a href={tel}>
+                    <Phone className="h-3.5 w-3.5" />
+                    {tr("Appeler", "اتصال")}
+                  </a>
+                </Button>
+                <Button asChild size="sm" variant="outline" className="h-8 flex-1 text-xs">
+                  <a href={wa} target="_blank" rel="noreferrer">
+                    <MessageCircle className="h-3.5 w-3.5 text-emerald-600" />
+                    WhatsApp
+                  </a>
+                </Button>
+              </div>
+
+              <div className="rounded-lg border bg-muted/20 p-3 text-xs">
+                <p className="mb-1 flex items-center gap-1 font-semibold text-foreground">
+                  <MapPin className="h-3.5 w-3.5 text-primary" />
+                  {o.city}
+                </p>
+                <p className="text-muted-foreground">{o.address}</p>
+                {o.instructions && (
+                  <p className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1.5 font-medium text-amber-900">
+                    {o.instructions}
+                  </p>
+                )}
+              </div>
+
+              {/* COD Trust Meter */}
+              <div className="rounded-lg border bg-muted/20 p-3 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold text-foreground">
+                    {tr("Fiabilité COD", "موثوقية COD")}
+                  </span>
+                  <span className="font-bold tabular-nums">{trust.score}/100</span>
+                </div>
+                <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-muted">
+                  <div
+                    className={cn(
+                      "h-full rounded-full transition-all",
+                      trust.score >= 70
+                        ? "bg-emerald-500"
+                        : trust.score >= 40
+                          ? "bg-amber-500"
+                          : "bg-rose-500",
+                    )}
+                    style={{ width: `${trust.score}%` }}
+                  />
+                </div>
+                <p className="mt-1.5 text-[11px] text-muted-foreground">
+                  {locale === "ar" ? trust.labelAr : trust.labelFr}
+                </p>
+                <div className="mt-2 grid grid-cols-3 gap-1 border-t pt-2 text-center text-[11px] tabular-nums">
+                  <div>
+                    <p className="font-bold text-emerald-700">{deliveredHist}</p>
+                    <p className="text-muted-foreground">{tr("Livrées", "مسلّمة")}</p>
+                  </div>
+                  <div>
+                    <p className="font-bold text-rose-700">{cancelledHist}</p>
+                    <p className="text-muted-foreground">{tr("Annulées", "ملغاة")}</p>
+                  </div>
+                  <div>
+                    <p className="font-bold text-orange-700">{returnedHist}</p>
+                    <p className="text-muted-foreground">{tr("Retours", "مرتجعة")}</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </AdminSectionCard>
+
+          {/* Integrated Carrier & Parcel Tracking Card */}
+          <AdminSectionCard
+            icon={Truck}
+            title={tr("Suivi Transporteur & Colis", "تتبع شركة التوصيل والطرد")}
+            actions={
+              <Link
+                to="/admin/delivery"
+                className="text-xs font-semibold text-primary hover:underline"
+              >
+                {tr("Livraisons", "التوصيل")}
+              </Link>
+            }
+          >
+            {!primaryShipment ? (
+              <div className="space-y-3 text-xs">
+                <p className="text-muted-foreground">
+                  {tr(
+                    "Aucun colis transporteur encore associé à cette commande.",
+                    "لا يوجد طرد مرتبط بشركة التوصيل لهذا الطلب بعد.",
+                  )}
+                </p>
+                {o.status !== "cancelled" && o.status !== "returned" && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="w-full"
+                    onClick={() => setCarrierDispatchOpen(true)}
+                  >
+                    <Truck className="h-4 w-4 text-primary" />
+                    {tr("Créer / Expédier via API", "إنشاء / إرسال عبر API")}
+                  </Button>
+                )}
+              </div>
+            ) : (
+              <div className="space-y-3 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-foreground">
+                    {primaryShipment.delivery_providers?.name ?? tr("Transporteur", "شركة التوصيل")}
+                  </span>
+                  <AdminStatusPill
+                    label={tr(
+                      SHIPMENT_STATUS_META[primaryShipment.status]?.fr ?? primaryShipment.status,
+                      SHIPMENT_STATUS_META[primaryShipment.status]?.ar ?? primaryShipment.status,
+                    )}
+                    tone={SHIPMENT_STATUS_META[primaryShipment.status]?.tone ?? "neutral"}
+                  />
+                </div>
+
+                {primaryShipment.tracking_number && (
+                  <div className="flex items-center justify-between rounded-lg border bg-muted/30 px-3 py-2">
+                    <div>
+                      <p className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                        {tr("N° de suivi", "رقم التتبع")}
+                      </p>
+                      <p className="font-mono text-sm font-bold text-primary">
+                        {primaryShipment.tracking_number}
+                      </p>
+                    </div>
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="ghost"
+                      className="h-7 w-7"
+                      onClick={() =>
+                        copyText(primaryShipment.tracking_number!, tr("N° de suivi", "رقم التتبع"))
+                      }
+                    >
+                      <Copy className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
+                )}
+
+                <div className="space-y-1 rounded-lg border p-2.5 tabular-nums">
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">{tr("COD colis", "مبلغ COD")}</span>
+                    <span className="font-medium">
+                      {formatTND(primaryShipment.cod_amount_tnd, locale)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">{tr("Frais + comm.", "المصاريف")}</span>
+                    <span className="text-amber-700">
+                      −
+                      {formatTND(
+                        Number(primaryShipment.carrier_fee_tnd) +
+                          Number(primaryShipment.carrier_commission_tnd),
+                        locale,
+                      )}
+                    </span>
+                  </div>
+                  <div className="flex justify-between border-t pt-1 font-semibold">
+                    <span>{tr("Net à recevoir", "الصافي")}</span>
+                    <span className="text-emerald-700">
+                      {formatTND(primaryShipment.net_payable_tnd, locale)}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-8 flex-1 text-xs"
+                    disabled={syncShipmentMut.isPending}
+                    onClick={() => syncShipmentMut.mutate(primaryShipment.id)}
+                  >
+                    {syncShipmentMut.isPending ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <RefreshCw className="h-3.5 w-3.5" />
+                    )}
+                    {tr("Synchroniser", "مزامنة")}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-8 flex-1 text-xs"
+                    onClick={printLabel}
+                  >
+                    <Tag className="h-3.5 w-3.5" />
+                    {tr("Étiquette", "ملصق")}
+                  </Button>
+                </div>
+              </div>
+            )}
+          </AdminSectionCard>
+
+          {/* Cash Collection Card */}
+          <AdminSectionCard
+            icon={Banknote}
+            title={tr("Encaissement COD", "تحصيل الدفع COD")}
+            actions={<PaymentStatusBadge status={o.payment_status} />}
+          >
+            {o.cash_collections ? (
+              <div className="space-y-1.5 text-xs">
+                <p className="text-base font-bold text-emerald-700 tabular-nums">
+                  {formatTND(o.cash_collections.amount_collected, locale)}
+                </p>
+                <p className="text-foreground">
+                  {tr("Encaissé par", "حصّله")} :{" "}
+                  <strong>{o.cash_collections.collected_by_name}</strong>
+                </p>
+                <p className="text-muted-foreground tabular-nums">
+                  {formatDate(o.cash_collections.collected_at, locale, true)}
+                </p>
+                {o.cash_collections.note && (
+                  <p className="mt-1 rounded bg-muted/40 p-2 text-muted-foreground">
+                    {o.cash_collections.note}
+                  </p>
+                )}
+              </div>
+            ) : o.status === "delivered" && o.payment_status === "unpaid" ? (
+              <div className="space-y-3 text-xs">
+                <p className="text-amber-900">
+                  {tr(
+                    `Commande livrée mais ${formatTND(o.total, locale)} restent à encaisser.`,
+                    `الطلب مسلّم ولكن ${formatTND(o.total, locale)} لم تُحصّل بعد.`,
+                  )}
+                </p>
+                <Button
+                  size="sm"
+                  className="w-full"
+                  onClick={() => {
+                    setCollectAmount(String(o.total));
+                    setCollectOpen(true);
+                  }}
+                >
+                  <Wallet className="h-4 w-4" />
+                  {tr("Enregistrer l'encaissement COD", "تسجيل التحصيل")}
+                </Button>
+              </div>
+            ) : (
               <p className="text-xs text-muted-foreground">
                 {tr(
-                  "Aucun retour enregistré sur cette commande.",
-                  "لا توجد مرتجعات مسجلة لهذا الطلب.",
+                  "L'encaissement COD sera disponible dès que la commande sera marquée Livrée.",
+                  "يتاح تحصيل COD بمجرد تعليم الطلب كمسلّم.",
                 )}
               </p>
+            )}
+          </AdminSectionCard>
+
+          {/* Returns Card */}
+          <AdminSectionCard
+            icon={RotateCcw}
+            title={tr("Retours SAV associés", "المرتجعات المرتبطة")}
+            actions={
+              <Link
+                to="/admin/returns"
+                className="text-xs font-semibold text-primary hover:underline"
+              >
+                {tr("Voir tout", "الكل")}
+              </Link>
+            }
+          >
+            {!returnsQ.data?.length ? (
+              <div className="space-y-2.5 text-xs">
+                <p className="text-muted-foreground">
+                  {tr(
+                    "Aucun retour enregistré sur cette commande.",
+                    "لا توجد مرتجعات مسجلة لهذا الطلب.",
+                  )}
+                </p>
+                {o.status === "delivered" && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="w-full"
+                    onClick={() => setCreateReturnOpen(true)}
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    {tr("Créer un retour", "إنشاء إرجاع")}
+                  </Button>
+                )}
+              </div>
             ) : (
               <ul className="space-y-2.5">
                 {returnsQ.data.map((ret) => (
-                  <li key={ret.id} className="rounded-xl border bg-muted/20 p-3">
+                  <li key={ret.id} className="rounded-lg border bg-muted/20 p-3">
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-mono text-xs font-bold text-primary">
                         {ret.reference}
@@ -789,7 +1538,7 @@ function AdminOrderDetailPage() {
                       </Badge>
                     </div>
                     <p className="mt-1 text-xs text-muted-foreground">{ret.reason}</p>
-                    <div className="mt-1 flex items-center justify-between text-xs">
+                    <div className="mt-1.5 flex items-center justify-between text-xs tabular-nums">
                       <span className="text-muted-foreground">
                         {formatDate(ret.created_at, locale, true)}
                       </span>
@@ -803,7 +1552,7 @@ function AdminOrderDetailPage() {
                 ))}
               </ul>
             )}
-          </section>
+          </AdminSectionCard>
         </div>
       </div>
 
@@ -813,6 +1562,7 @@ function AdminOrderDetailPage() {
         orderId={orderId}
       />
 
+      {/* Status Transition Dialog */}
       <Dialog
         open={!!target}
         onOpenChange={(open) => {
@@ -829,22 +1579,30 @@ function AdminOrderDetailPage() {
                   )
                 : ""}
             </DialogTitle>
+            {target && ORDER_ACTION_HELP[target] && (
+              <DialogDescription>
+                {tr(ORDER_ACTION_HELP[target]![0], ORDER_ACTION_HELP[target]![1])}
+              </DialogDescription>
+            )}
           </DialogHeader>
-          {target && ORDER_ACTION_HELP[target] && (
-            <p className="text-sm text-muted-foreground">
-              {tr(ORDER_ACTION_HELP[target]![0], ORDER_ACTION_HELP[target]![1])}
-            </p>
-          )}
           <div className="space-y-1.5">
             <Label>
               {target === "cancelled"
-                ? tr("Motif d'annulation", "سبب الإلغاء")
-                : tr("Note (facultatif)", "ملاحظة (اختياري)")}
+                ? tr("Motif d'annulation (obligatoire)", "سبب الإلغاء (إجباري)")
+                : tr("Note interne (facultatif)", "ملاحظة داخلية (اختياري)")}
             </Label>
             <Textarea
               value={note}
               onChange={(e) => setNote(e.target.value)}
               maxLength={500}
+              placeholder={
+                target === "cancelled"
+                  ? tr(
+                      "Ex: Client injoignable après 3 essais…",
+                      "مثال: الحريف غير متاح بعد 3 محاولات…",
+                    )
+                  : tr("Commentaire sur cette étape…", "تعليق حول هذه المرحلة…")
+              }
               className="min-h-24"
             />
           </div>
@@ -857,17 +1615,24 @@ function AdminOrderDetailPage() {
               disabled={updateStatus.isPending || (target === "cancelled" && !note.trim())}
               onClick={() => updateStatus.mutate()}
             >
-              {updateStatus.isPending ? <Loader2 className="animate-spin" /> : null}
-              {tr("Valider", "تأكيد")}
+              {updateStatus.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+              {tr("Valider le changement", "تأكيد التحديث")}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
+      {/* Collect COD Dialog */}
       <Dialog open={collectOpen} onOpenChange={setCollectOpen}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{tr("Encaisser le paiement COD", "تحصيل دفع الاستلام")}</DialogTitle>
+            <DialogDescription>
+              {tr(
+                "Enregistre l'encaissement espèces/livreur et met à jour le journal financier.",
+                "يسجّل التحصيل النقدي ويحدّث السجل المالي.",
+              )}
+            </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
             <div className="space-y-1.5">
@@ -885,7 +1650,10 @@ function AdminOrderDetailPage() {
                 value={collector}
                 onChange={(e) => setCollector(e.target.value)}
                 maxLength={80}
-                placeholder={tr("Nom du livreur / caissier", "اسم الموصل / الصندوق")}
+                placeholder={tr(
+                  "Nom du livreur / transporteur / caissier",
+                  "اسم الموصل / شركة التوصيل",
+                )}
               />
             </div>
             <div className="space-y-1.5">
@@ -906,8 +1674,61 @@ function AdminOrderDetailPage() {
               disabled={collect.isPending || !collector.trim() || !collectAmount}
               onClick={() => collect.mutate()}
             >
-              {collect.isPending ? <Loader2 className="animate-spin" /> : null}
-              {tr("Enregistrer", "حفظ")}
+              {collect.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+              {tr("Enregistrer l'encaissement", "حفظ التحصيل")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Recipient Email Dialog (replaces window.prompt) */}
+      <Dialog open={!!emailDialog} onOpenChange={(open) => !open && setEmailDialog(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              {emailDialog?.kind === "invoice"
+                ? tr("Envoyer la facture par e-mail", "إرسال الفاتورة بالبريد")
+                : tr("Envoyer la confirmation par e-mail", "إرسال التأكيد بالبريد")}
+            </DialogTitle>
+            <DialogDescription>
+              {tr(
+                "Cette commande ne contient pas encore d'adresse e-mail client. Saisissez-la ci-dessous.",
+                "لا يحتوي هذا الطلب على بريد إلكتروني بعد. أدخله أدناه.",
+              )}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-1.5">
+            <Label>{tr("Adresse e-mail du client", "البريد الإلكتروني للحريف")}</Label>
+            <Input
+              type="email"
+              dir="ltr"
+              value={emailDialog?.email ?? ""}
+              onChange={(e) =>
+                setEmailDialog((prev) => (prev ? { ...prev, email: e.target.value } : null))
+              }
+              placeholder="client@exemple.tn"
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEmailDialog(null)}>
+              {tr("Annuler", "إلغاء")}
+            </Button>
+            <Button
+              disabled={emailMut.isPending || !emailDialog?.email.trim()}
+              onClick={() =>
+                emailDialog &&
+                emailMut.mutate({
+                  kind: emailDialog.kind,
+                  recipientEmail: emailDialog.email.trim(),
+                })
+              }
+            >
+              {emailMut.isPending ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Mail className="h-4 w-4" />
+              )}
+              {tr("Envoyer", "إرسال")}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -916,11 +1737,11 @@ function AdminOrderDetailPage() {
   );
 }
 
-function Row({ k, v, bold }: { k: string; v: string; bold?: boolean }) {
+function Row({ k, v, accent }: { k: string; v: string; accent?: string }) {
   return (
-    <div className={`flex justify-between ${bold ? "pt-1 text-base font-semibold" : ""}`}>
-      <span className={bold ? undefined : "text-muted-foreground"}>{k}</span>
-      <span className={bold ? "text-primary" : undefined}>{v}</span>
+    <div className="flex justify-between gap-4">
+      <span className="text-muted-foreground">{k}</span>
+      <span className={cn("font-medium tabular-nums", accent)}>{v}</span>
     </div>
   );
 }
