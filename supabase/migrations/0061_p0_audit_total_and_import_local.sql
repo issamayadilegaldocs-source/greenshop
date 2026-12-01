@@ -420,7 +420,7 @@ begin
   -- 4. Commandes: incohérence de total
   select count(*) into v_cnt
   from public.orders o
-  where abs(o.total - (o.subtotal + o.delivery_fee - o.discount_amount)) > 0.05;
+  where abs(o.total - (o.subtotal + o.delivery_fee - o.discount_total)) > 0.05;
   insert into public.audit_findings (run_id, domain, check_key, title_fr, title_ar, status, severity, description_fr, description_ar, impact_fr, recommended_action, evidence)
   values (
     v_run_id, 'Commandes', 'orders_total_mismatch',
@@ -439,10 +439,11 @@ begin
   from public.orders o
   where o.status = 'delivered'
     and o.payment_method = 'cod'
+    and o.payment_status != 'paid'
     and o.delivered_at < now() - make_interval(days => v_alert_days)
     and not exists (
       select 1 from public.cash_collections cc
-      where cc.order_id = o.id and cc.status in ('collected', 'reconciled')
+      where cc.order_id = o.id and cc.amount_collected >= cc.amount_expected
     );
   insert into public.audit_findings (run_id, domain, check_key, title_fr, title_ar, status, severity, description_fr, description_ar, impact_fr, recommended_action, evidence)
   values (
@@ -573,3 +574,5 @@ end;
 $$;
 revoke all on function public.run_audit_total(text, text) from public;
 grant execute on function public.run_audit_total(text, text) to authenticated;
+
+notify pgrst, 'reload schema';
