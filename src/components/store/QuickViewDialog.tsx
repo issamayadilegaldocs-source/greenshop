@@ -77,7 +77,7 @@ export function QuickViewDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl gap-0 overflow-hidden rounded-none p-0">
+      <DialogContent className="animate-fade-slide max-w-2xl gap-0 overflow-hidden rounded-none p-0">
         {q.isLoading || !detail ? (
           <div className="flex h-72 items-center justify-center">
             <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
@@ -205,7 +205,7 @@ export function QuickViewDialog({
                     type="button"
                     disabled={available <= 0}
                     onClick={onAddToCart}
-                    className="h-10 flex-1 rounded-none bg-black text-xs font-semibold uppercase tracking-wider text-white hover:bg-[#1a1a1a]"
+                    className="btn-animation h-10 flex-1 rounded-none bg-black text-xs font-semibold uppercase tracking-wider text-white hover:bg-[#1a1a1a]"
                   >
                     <ShoppingBag className="me-1.5 h-4 w-4" />
                     {tr("Ajouter au panier", "أضف إلى السلة")}

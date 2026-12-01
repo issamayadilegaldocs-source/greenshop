@@ -13,6 +13,8 @@ export type ShopSearch = {
   b?: string;
   /** only discounted products */
   sale?: boolean;
+  /** only in-stock products */
+  stock?: boolean;
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -71,6 +73,8 @@ export function validateShopSearch(s: Record<string, unknown>): ShopSearch {
   }
   if (s["sale"] === true || s["sale"] === "true" || s["sale"] === 1 || s["sale"] === "1")
     out.sale = true;
+  if (s["stock"] === true || s["stock"] === "true" || s["stock"] === 1 || s["stock"] === "1")
+    out.stock = true;
   return out;
 }
 
@@ -86,5 +90,6 @@ export function toShopInput(s: ShopSearch): ShopInput {
   if (Object.keys(f).length) input.f = f;
   if (s.b) input.brands = s.b.split(",").filter(Boolean);
   if (s.sale) input.sale = true;
+  if (s.stock) input.inStock = true;
   return input;
 }

@@ -64,6 +64,15 @@
 --   0049_checkout_idempotency_loyalty_giftcard.sql
 --   0050_phone_otp.sql
 --   0051_notification_outbox.sql
+--   0052_demo_articles_drest_layout.sql
+--   0053_more_demo_articles.sql
+--   0054_drest_subcategories_demo.sql
+--   0055_more_demo_articles_per_category.sql
+--   0056_five_more_demo_articles_per_category.sql
+--   0057_search_products_brand_sale_filters.sql
+--   0058_six_more_demo_articles_per_category.sql
+--   0059_replace_green_demo_images.sql
+--   0060_drest_catalog_and_stock_filter.sql
 -- =========================================================
 
 -- ===== 0000_clean_old_supabase =====
@@ -15350,6 +15359,1216 @@ end;
 $$;
 revoke all on function public.complete_notification(uuid, boolean, text) from public, anon, authenticated;
 grant execute on function public.complete_notification(uuid, boolean, text) to service_role;
+
+-- ===== 0052_demo_articles_drest_layout.sql =====
+-- Demo articles for the Femme / Homme / Enfants / Beauté / Maison root categories (see 0047).
+-- Additive and idempotent: one default variant per product, stock via _move_stock.
+do $seed$
+declare
+  r record;
+  v_cat uuid;
+  v_pid uuid;
+  v_vid uuid;
+begin
+  for r in
+    select * from (values
+      -- slug, root category slug, name_fr, name_ar, brand, price, promo, cost, image, featured, stock
+      ('robe-longue-fluide-sable','femme','Robe longue fluide - Sable','فستان طويل انسيابي - رملي','Atelier Soleil',129.000,99.000,52.000,'/demo/robe-ete-fleurie.jpg',true,24),
+      ('chemise-lin-femme-ecru','femme','Chemise en lin - Écru','قميص كتان - عاجي','Atelier Soleil',89.000,null,36.000,'/demo/chemise-lin.jpg',false,30),
+      ('sweat-capuche-femme-gris','femme','Sweat à capuche oversize - Gris','سويت بقبعة واسعة - رمادي','Urban Lab',79.000,59.000,31.000,'/demo/sweat-capuche.jpg',true,40),
+      ('tshirt-coton-bio-femme','femme','T-shirt en coton bio - Blanc','تيشرت قطن عضوي - أبيض','Urban Lab',39.000,null,14.000,'/demo/tshirt-coton-bio.jpg',false,60),
+      ('sweat-capuche-homme-noir','homme','Sweat à capuche essentiel - Noir','سويت بقبعة أساسي - أسود','Urban Lab',89.000,69.000,34.000,'/demo/sweat-capuche.jpg',true,35),
+      ('tshirt-coton-bio-homme','homme','T-shirt en coton bio - Gris chiné','تيشرت قطن عضوي - رمادي','Urban Lab',45.000,35.000,16.000,'/demo/tshirt-coton-bio.jpg',false,50),
+      ('chemise-lin-homme-sauge','homme','Chemise en lin - Sauge','قميص كتان - أخضر مريمية','Atelier Soleil',99.000,null,40.000,'/demo/chemise-lin.jpg',false,28),
+      ('tshirt-enfant-coton-bio','enfants','T-shirt enfant coton bio','تيشرت أطفال قطن عضوي','Petit Nuage',29.000,24.000,10.000,'/demo/tshirt-coton-bio.jpg',false,45),
+      ('sweat-enfant-capuche','enfants','Sweat enfant à capuche','سويت أطفال بقبعة','Petit Nuage',55.000,null,21.000,'/demo/sweat-capuche.jpg',true,32),
+      ('coffret-soin-eclat','beaute','Coffret soin éclat - 3 pièces','طقم عناية بالإشراق - 3 قطع','Maison Noura Beauté',119.000,89.000,45.000,'/demo/ecouteurs-sans-fil.jpg',true,25),
+      ('lampe-table-douce-lumiere','maison','Lampe de table lumière douce','مصباح طاولة بإضاءة هادئة','Maison Noura Maison',119.000,95.000,52.000,'/demo/lampe-table.jpg',true,18),
+      ('mugs-gres-duo-naturel','maison','Duo de mugs en grès - Naturel','طقم كوبين من الخزف - طبيعي','Maison Noura Maison',54.000,44.000,22.000,'/demo/mugs-ceramique.jpg',false,40)
+    ) as t(slug, root_slug, name_fr, name_ar, brand, price, promo, cost, image, featured, stock)
+  loop
+    select id into v_cat from public.categories where slug = r.root_slug;
+    continue when v_cat is null;
+
+    v_pid := md5('product-' || r.slug)::uuid;
+    insert into public.products (
+      id, category_id, name_fr, name_ar, slug, sku, description_fr, description_ar,
+      brand, price, promo_price, status, has_variants, is_featured, published_at
+    ) values (
+      v_pid, v_cat, r.name_fr, r.name_ar, r.slug, 'MN-' || upper(left(md5(r.slug), 8)),
+      r.name_fr || E'.\n\nQualité soignée, livraison partout en Tunisie et paiement à la réception.',
+      r.name_ar || E'.\n\nجودة عالية، توصيل لكامل تونس والدفع عند الاستلام.',
+      r.brand, r.price, r.promo, 'published', false, r.featured, now()
+    ) on conflict (id) do nothing;
+
+    insert into public.product_private (product_id, purchase_price, internal_notes)
+    values (v_pid, r.cost, 'Article de démonstration')
+    on conflict (product_id) do nothing;
+
+    insert into public.product_images (id, product_id, url, alt, position)
+    values (md5('img-' || r.slug)::uuid, v_pid, r.image, r.name_fr, 0)
+    on conflict (id) do nothing;
+
+    v_vid := md5('variant-' || r.slug)::uuid;
+    insert into public.product_variants (id, product_id, sku, price, promo_price, is_active, is_default, position)
+    values (v_vid, v_pid, 'MN-' || upper(left(md5(r.slug), 8)) || '-DEF', r.price, r.promo, true, true, 1)
+    on conflict (id) do nothing;
+
+    if not exists (
+      select 1 from public.inventory_movements where variant_id = v_vid and movement_type = 'initial'
+    ) then
+      perform public._move_stock(v_vid, null, 'available', r.stock, 'initial', 'Stock initial — démo', null, null, null);
+    end if;
+  end loop;
+end
+$seed$;
+
+-- ===== 0053_more_demo_articles.sql =====
+-- More demo articles (own SVG artwork in public/demo/products). Same shape as 0052.
+-- Demo articles for the Femme / Homme / Enfants / Beauté / Maison root categories (see 0047).
+-- Additive and idempotent: one default variant per product, stock via _move_stock.
+do $seed$
+declare
+  r record;
+  v_cat uuid;
+  v_pid uuid;
+  v_vid uuid;
+begin
+  for r in
+    select * from (values
+      ('robe-rouge-soiree','femme','Robe de soirée - Rouge','فستان سهرة - أحمر','Atelier Soleil',159.000,119.000,60.000,'/demo/products/robe-rouge.svg',true,20),
+      ('sneakers-blanches-femme','femme','Sneakers blanches - Femme','حذاء رياضي أبيض - نسائي','Urban Lab',139.000,99.000,55.000,'/demo/products/sneakers-blanches.svg',true,35),
+      ('sac-cuir-bandouliere','femme','Sac bandoulière en cuir','حقيبة جلدية بحمالة كتف','Atelier Soleil',189.000,149.000,80.000,'/demo/products/sac-cuir.svg',true,15),
+      ('jean-slim-homme-bleu','homme','Jean slim - Bleu délavé','جينز سليم - أزرق','Urban Lab',99.000,79.000,38.000,'/demo/products/jean-slim.svg',false,40),
+      ('montre-acier-homme','homme','Montre en acier - Argent','ساعة فولاذية - فضي','Chrono Tunis',249.000,199.000,110.000,'/demo/products/montre-acier.svg',true,12),
+      ('baskets-sport-homme','homme','Baskets de sport - Rouge','حذاء رياضي - أحمر','Urban Lab',169.000,129.000,70.000,'/demo/products/baskets-sport.svg',false,30),
+      ('combinaison-enfant-bleue','enfants','Combinaison enfant - Bleu','بذلة أطفال - أزرق','Petit Nuage',49.000,39.000,18.000,'/demo/products/combinaison-enfant.svg',false,36),
+      ('parfum-ambre-50ml','beaute','Eau de parfum Ambre - 50 ml','عطر العنبر - 50 مل','Maison Noura Beauté',189.000,149.000,75.000,'/demo/products/parfum-ambre.svg',true,22),
+      ('palette-maquillage-nude','beaute','Palette maquillage - Nude','باليت مكياج - نيود','Maison Noura Beauté',69.000,49.000,22.000,'/demo/products/palette-maquillage.svg',false,45),
+      ('batterie-cuisine-11p','maison','Batterie de cuisine 11 pièces','طقم أواني طبخ 11 قطعة','Maison Noura Maison',245.000,189.000,110.000,'/demo/products/batterie-cuisine.svg',true,10),
+      ('drap-housse-gaufre','maison','Drap-housse gaufré - Beige','ملاءة مطاطية بملمس مضلع - بيج','Maison Noura Maison',89.000,69.000,32.000,'/demo/products/drap-housse.svg',false,28),
+      ('lot-coussins-deco','maison','Lot de 2 coussins déco - Sauge','طقم وسادتين ديكور - أخضر','Maison Noura Maison',59.000,45.000,20.000,'/demo/products/coussins-deco.svg',false,33)
+    ) as t(slug, root_slug, name_fr, name_ar, brand, price, promo, cost, image, featured, stock)
+  loop
+    select id into v_cat from public.categories where slug = r.root_slug;
+    continue when v_cat is null;
+
+    v_pid := md5('product-' || r.slug)::uuid;
+    insert into public.products (
+      id, category_id, name_fr, name_ar, slug, sku, description_fr, description_ar,
+      brand, price, promo_price, status, has_variants, is_featured, published_at
+    ) values (
+      v_pid, v_cat, r.name_fr, r.name_ar, r.slug, 'MN-' || upper(left(md5(r.slug), 8)),
+      r.name_fr || E'.\n\nQualité soignée, livraison partout en Tunisie et paiement à la réception.',
+      r.name_ar || E'.\n\nجودة عالية، توصيل لكامل تونس والدفع عند الاستلام.',
+      r.brand, r.price, r.promo, 'published', false, r.featured, now()
+    ) on conflict (id) do nothing;
+
+    insert into public.product_private (product_id, purchase_price, internal_notes)
+    values (v_pid, r.cost, 'Article de démonstration')
+    on conflict (product_id) do nothing;
+
+    insert into public.product_images (id, product_id, url, alt, position)
+    values (md5('img-' || r.slug)::uuid, v_pid, r.image, r.name_fr, 0)
+    on conflict (id) do nothing;
+
+    v_vid := md5('variant-' || r.slug)::uuid;
+    insert into public.product_variants (id, product_id, sku, price, promo_price, is_active, is_default, position)
+    values (v_vid, v_pid, 'MN-' || upper(left(md5(r.slug), 8)) || '-DEF', r.price, r.promo, true, true, 1)
+    on conflict (id) do nothing;
+
+    if not exists (
+      select 1 from public.inventory_movements where variant_id = v_vid and movement_type = 'initial'
+    ) then
+      perform public._move_stock(v_vid, null, 'available', r.stock, 'initial', 'Stock initial — démo', null, null, null);
+    end if;
+  end loop;
+end
+$seed$;
+
+-- ===== 0054_drest_subcategories_demo.sql =====
+-- Drest-style sub-categories (Femme / Homme / Enfants / Beauté / Maison) with demo articles.
+-- Additive and idempotent. Images: local /demo files or Pexels URLs (demo data only).
+insert into public.categories (id, parent_id, name_fr, name_ar, slug, image_url, display_order, is_active)
+select md5('cat-' || v.slug)::uuid, p.id, v.name_fr, v.name_ar, v.slug, v.image, v.ord, true
+from (values
+  ('femme','vetements-femme','Vêtements','ملابس','/demo/robe-ete-fleurie.jpg',1),
+  ('femme','pantalons-jeans-femme','Pantalons & Jeans','بناطيل وجينز','https://images.pexels.com/photos/6764143/pexels-photo-6764143.jpeg?auto=compress&cs=tinysrgb&w=900',2),
+  ('femme','chaussures-femme','Chaussures','أحذية','https://images.pexels.com/photos/10497369/pexels-photo-10497369.jpeg?auto=compress&cs=tinysrgb&w=900',3),
+  ('femme','montres-femme','Montres','ساعات','https://images.pexels.com/photos/190819/pexels-photo-190819.jpeg?auto=compress&cs=tinysrgb&w=900',4),
+  ('femme','sport-femme','Sport','رياضة','https://images.pexels.com/photos/11117152/pexels-photo-11117152.jpeg?auto=compress&cs=tinysrgb&w=900',5),
+  ('femme','lingerie','Lingerie','ملابس داخلية','https://images.pexels.com/photos/9132316/pexels-photo-9132316.jpeg?auto=compress&cs=tinysrgb&w=900',6),
+  ('femme','parfums-femme','Parfums','عطور','https://images.pexels.com/photos/16722477/pexels-photo-16722477.jpeg?auto=compress&cs=tinysrgb&w=900',7),
+  ('femme','accessoires-femme','Accessoires','إكسسوارات','https://images.pexels.com/photos/2986445/pexels-photo-2986445.jpeg?auto=compress&cs=tinysrgb&w=900',8),
+  ('homme','vetements-homme','Vêtements','ملابس','/demo/sweat-capuche.jpg',1),
+  ('homme','pantalons-jeans-homme','Pantalons & Jeans','بناطيل وجينز','https://images.pexels.com/photos/6764143/pexels-photo-6764143.jpeg?auto=compress&cs=tinysrgb&w=900',2),
+  ('homme','chaussures-homme','Chaussures','أحذية','https://images.pexels.com/photos/293406/pexels-photo-293406.jpeg?auto=compress&cs=tinysrgb&w=900',3),
+  ('homme','montres-homme','Montres','ساعات','https://images.pexels.com/photos/190819/pexels-photo-190819.jpeg?auto=compress&cs=tinysrgb&w=900',4),
+  ('homme','sport-homme','Sport','رياضة','https://images.pexels.com/photos/10726876/pexels-photo-10726876.jpeg?auto=compress&cs=tinysrgb&w=900',5),
+  ('homme','parfums-homme','Parfums','عطور','https://images.pexels.com/photos/16722477/pexels-photo-16722477.jpeg?auto=compress&cs=tinysrgb&w=900',6),
+  ('homme','accessoires-homme','Accessoires','إكسسوارات','https://images.pexels.com/photos/28719728/pexels-photo-28719728.jpeg?auto=compress&cs=tinysrgb&w=900',7),
+  ('enfants','vetements-enfants','Vêtements','ملابس','https://images.pexels.com/photos/34043977/pexels-photo-34043977.jpeg?auto=compress&cs=tinysrgb&w=900',1),
+  ('enfants','chaussures-enfants','Chaussures','أحذية','https://images.pexels.com/photos/10497369/pexels-photo-10497369.jpeg?auto=compress&cs=tinysrgb&w=900',2),
+  ('enfants','jouets','Jouets','ألعاب','https://images.pexels.com/photos/3662945/pexels-photo-3662945.jpeg?auto=compress&cs=tinysrgb&w=900',3),
+  ('beaute','maquillage','Maquillage','مكياج','https://images.pexels.com/photos/1340925/pexels-photo-1340925.jpeg?auto=compress&cs=tinysrgb&w=900',1),
+  ('beaute','soins-visage','Soins du visage','العناية بالوجه','https://images.pexels.com/photos/7795687/pexels-photo-7795687.jpeg?auto=compress&cs=tinysrgb&w=900',2),
+  ('beaute','parfums-beaute','Parfums','عطور','https://images.pexels.com/photos/16722477/pexels-photo-16722477.jpeg?auto=compress&cs=tinysrgb&w=900',3),
+  ('beaute','cheveux','Cheveux','الشعر','https://images.pexels.com/photos/13573918/pexels-photo-13573918.jpeg?auto=compress&cs=tinysrgb&w=900',4),
+  ('maison','cuisine','Cuisine','المطبخ','https://images.pexels.com/photos/30981355/pexels-photo-30981355.jpeg?auto=compress&cs=tinysrgb&w=900',1),
+  ('maison','linge-de-lit','Linge de lit','مفروشات','https://images.pexels.com/photos/4108801/pexels-photo-4108801.jpeg?auto=compress&cs=tinysrgb&w=900',2),
+  ('maison','decoration','Décoration','ديكور','https://images.pexels.com/photos/14715785/pexels-photo-14715785.jpeg?auto=compress&cs=tinysrgb&w=900',3),
+  ('maison','salle-de-bain','Salle de bain','الحمام','https://images.pexels.com/photos/4404976/pexels-photo-4404976.jpeg?auto=compress&cs=tinysrgb&w=900',4)
+) as v(root_slug, slug, name_fr, name_ar, image, ord)
+join public.categories p on p.slug = v.root_slug
+on conflict (slug) do nothing;
+
+do $seed$
+declare
+  r record;
+  v_cat uuid;
+  v_pid uuid;
+  v_vid uuid;
+begin
+  for r in
+    select * from (values
+      ('vetements-femme-1','vetements-femme','Robe fleurie d''été','فستان صيفي مزهر','Atelier Soleil',119.000,89.000,53.550,'/demo/robe-ete-fleurie.jpg',true,24),
+      ('vetements-femme-2','vetements-femme','Blouse en lin - Écru','بلوزة كتان - عاجي','Atelier Soleil',79.000,null,35.550,'/demo/robe-ete-fleurie.jpg',false,25),
+      ('pantalons-jeans-femme-1','pantalons-jeans-femme','Jean mom taille haute','جينز مرتفع الخصر','Urban Lab',109.000,85.000,49.050,'https://images.pexels.com/photos/6764143/pexels-photo-6764143.jpeg?auto=compress&cs=tinysrgb&w=900',true,27),
+      ('pantalons-jeans-femme-2','pantalons-jeans-femme','Pantalon large fluide','بنطلون واسع انسيابي','Urban Lab',95.000,null,42.750,'https://images.pexels.com/photos/6764143/pexels-photo-6764143.jpeg?auto=compress&cs=tinysrgb&w=900',false,28),
+      ('chaussures-femme-1','chaussures-femme','Baskets blanches classiques','حذاء رياضي أبيض كلاسيكي','Urban Lab',139.000,109.000,62.550,'https://images.pexels.com/photos/10497369/pexels-photo-10497369.jpeg?auto=compress&cs=tinysrgb&w=900',true,30),
+      ('chaussures-femme-2','chaussures-femme','Baskets plateforme','حذاء رياضي بنعل مرتفع','Urban Lab',149.000,null,67.050,'https://images.pexels.com/photos/10497369/pexels-photo-10497369.jpeg?auto=compress&cs=tinysrgb&w=900',false,31),
+      ('montres-femme-1','montres-femme','Montre bracelet acier - Argent','ساعة بسوار فولاذي - فضي','Chrono Tunis',229.000,179.000,103.050,'https://images.pexels.com/photos/190819/pexels-photo-190819.jpeg?auto=compress&cs=tinysrgb&w=900',true,33),
+      ('montres-femme-2','montres-femme','Montre élégante - Doré','ساعة أنيقة - ذهبي','Chrono Tunis',249.000,null,112.050,'https://images.pexels.com/photos/190819/pexels-photo-190819.jpeg?auto=compress&cs=tinysrgb&w=900',false,34),
+      ('sport-femme-1','sport-femme','Legging sport taille haute','ليجين رياضي مرتفع الخصر','Active Lab',69.000,49.000,31.050,'https://images.pexels.com/photos/11117152/pexels-photo-11117152.jpeg?auto=compress&cs=tinysrgb&w=900',true,36),
+      ('sport-femme-2','sport-femme','Brassière de sport','صدرية رياضية','Active Lab',45.000,null,20.250,'https://images.pexels.com/photos/11117152/pexels-photo-11117152.jpeg?auto=compress&cs=tinysrgb&w=900',false,37),
+      ('lingerie-1','lingerie','Ensemble dentelle - Blanc','طقم دانتيل - أبيض','Douceur',89.000,69.000,40.050,'https://images.pexels.com/photos/9132316/pexels-photo-9132316.jpeg?auto=compress&cs=tinysrgb&w=900',true,39),
+      ('lingerie-2','lingerie','Nuisette satin','قميص نوم ساتان','Douceur',79.000,null,35.550,'https://images.pexels.com/photos/9132316/pexels-photo-9132316.jpeg?auto=compress&cs=tinysrgb&w=900',false,40),
+      ('parfums-femme-1','parfums-femme','Eau de parfum Rose - 50 ml','عطر الورد - 50 مل','Maison Noura Beauté',169.000,129.000,76.050,'https://images.pexels.com/photos/16722477/pexels-photo-16722477.jpeg?auto=compress&cs=tinysrgb&w=900',true,42),
+      ('parfums-femme-2','parfums-femme','Eau de parfum Vanille - 100 ml','عطر الفانيلا - 100 مل','Maison Noura Beauté',219.000,null,98.550,'https://images.pexels.com/photos/16722477/pexels-photo-16722477.jpeg?auto=compress&cs=tinysrgb&w=900',false,43),
+      ('accessoires-femme-1','accessoires-femme','Lunettes de soleil papillon','نظارات شمسية فراشة','Atelier Soleil',59.000,45.000,26.550,'https://images.pexels.com/photos/2986445/pexels-photo-2986445.jpeg?auto=compress&cs=tinysrgb&w=900',true,45),
+      ('accessoires-femme-2','accessoires-femme','Foulard en soie - Imprimé','وشاح حرير مطبوع','Atelier Soleil',49.000,null,22.050,'https://images.pexels.com/photos/2986445/pexels-photo-2986445.jpeg?auto=compress&cs=tinysrgb&w=900',false,46),
+      ('vetements-homme-1','vetements-homme','Sweat à capuche - Gris','سويت بقبعة - رمادي','Urban Lab',89.000,69.000,40.050,'/demo/sweat-capuche.jpg',true,24),
+      ('vetements-homme-2','vetements-homme','T-shirt coton - Blanc','تيشرت قطن - أبيض','Urban Lab',39.000,null,17.550,'/demo/sweat-capuche.jpg',false,25),
+      ('pantalons-jeans-homme-1','pantalons-jeans-homme','Jean droit - Bleu brut','جينز مستقيم - أزرق','Urban Lab',109.000,85.000,49.050,'https://images.pexels.com/photos/6764143/pexels-photo-6764143.jpeg?auto=compress&cs=tinysrgb&w=900',true,27),
+      ('pantalons-jeans-homme-2','pantalons-jeans-homme','Chino - Beige','بنطلون شينو - بيج','Urban Lab',89.000,null,40.050,'https://images.pexels.com/photos/6764143/pexels-photo-6764143.jpeg?auto=compress&cs=tinysrgb&w=900',false,28),
+      ('chaussures-homme-1','chaussures-homme','Chaussures cuir - Marron','حذاء جلد - بني','Chrono Tunis',189.000,149.000,85.050,'https://images.pexels.com/photos/293406/pexels-photo-293406.jpeg?auto=compress&cs=tinysrgb&w=900',true,30),
+      ('chaussures-homme-2','chaussures-homme','Baskets urbaines - Blanc','حذاء رياضي - أبيض','Urban Lab',139.000,null,62.550,'https://images.pexels.com/photos/293406/pexels-photo-293406.jpeg?auto=compress&cs=tinysrgb&w=900',false,31),
+      ('montres-homme-1','montres-homme','Chronographe acier - Argent','كرونوغراف فولاذي - فضي','Chrono Tunis',289.000,229.000,130.050,'https://images.pexels.com/photos/190819/pexels-photo-190819.jpeg?auto=compress&cs=tinysrgb&w=900',true,33),
+      ('montres-homme-2','montres-homme','Montre classique - Noir','ساعة كلاسيكية - أسود','Chrono Tunis',199.000,null,89.550,'https://images.pexels.com/photos/190819/pexels-photo-190819.jpeg?auto=compress&cs=tinysrgb&w=900',false,34),
+      ('sport-homme-1','sport-homme','Baskets running','حذاء جري','Active Lab',159.000,119.000,71.550,'https://images.pexels.com/photos/10726876/pexels-photo-10726876.jpeg?auto=compress&cs=tinysrgb&w=900',true,36),
+      ('sport-homme-2','sport-homme','Short de sport','شورت رياضي','Active Lab',45.000,null,20.250,'https://images.pexels.com/photos/10726876/pexels-photo-10726876.jpeg?auto=compress&cs=tinysrgb&w=900',false,37),
+      ('parfums-homme-1','parfums-homme','Eau de parfum Bois - 100 ml','عطر الخشب - 100 مل','Maison Noura Beauté',199.000,159.000,89.550,'https://images.pexels.com/photos/16722477/pexels-photo-16722477.jpeg?auto=compress&cs=tinysrgb&w=900',true,39),
+      ('parfums-homme-2','parfums-homme','Eau de toilette Frais - 50 ml','ماء تواليت منعش - 50 مل','Maison Noura Beauté',119.000,null,53.550,'https://images.pexels.com/photos/16722477/pexels-photo-16722477.jpeg?auto=compress&cs=tinysrgb&w=900',false,40),
+      ('accessoires-homme-1','accessoires-homme','Ceinture cuir - Noir','حزام جلد - أسود','Chrono Tunis',59.000,45.000,26.550,'https://images.pexels.com/photos/28719728/pexels-photo-28719728.jpeg?auto=compress&cs=tinysrgb&w=900',true,42),
+      ('accessoires-homme-2','accessoires-homme','Lunettes de soleil aviateur','نظارات شمسية طيار','Chrono Tunis',69.000,null,31.050,'https://images.pexels.com/photos/28719728/pexels-photo-28719728.jpeg?auto=compress&cs=tinysrgb&w=900',false,43),
+      ('vetements-enfants-1','vetements-enfants','Ensemble jogging enfant - Bleu','طقم رياضي للأطفال - أزرق','Petit Nuage',59.000,45.000,26.550,'https://images.pexels.com/photos/34043977/pexels-photo-34043977.jpeg?auto=compress&cs=tinysrgb&w=900',true,24),
+      ('vetements-enfants-2','vetements-enfants','Robe fillette - Bleu','فستان بنات - أزرق','Petit Nuage',49.000,null,22.050,'https://images.pexels.com/photos/34043977/pexels-photo-34043977.jpeg?auto=compress&cs=tinysrgb&w=900',false,25),
+      ('chaussures-enfants-1','chaussures-enfants','Baskets enfant - Blanc','حذاء رياضي للأطفال - أبيض','Petit Nuage',69.000,55.000,31.050,'https://images.pexels.com/photos/10497369/pexels-photo-10497369.jpeg?auto=compress&cs=tinysrgb&w=900',true,27),
+      ('chaussures-enfants-2','chaussures-enfants','Sandales enfant','صندل للأطفال','Petit Nuage',39.000,null,17.550,'https://images.pexels.com/photos/10497369/pexels-photo-10497369.jpeg?auto=compress&cs=tinysrgb&w=900',false,28),
+      ('jouets-1','jouets','Animaux en bois - Set de 12','حيوانات خشبية - 12 قطعة','Petit Nuage',49.000,39.000,22.050,'https://images.pexels.com/photos/3662945/pexels-photo-3662945.jpeg?auto=compress&cs=tinysrgb&w=900',true,30),
+      ('jouets-2','jouets','Cubes de construction en bois','مكعبات بناء خشبية','Petit Nuage',59.000,null,26.550,'https://images.pexels.com/photos/3662945/pexels-photo-3662945.jpeg?auto=compress&cs=tinysrgb&w=900',false,31),
+      ('maquillage-1','maquillage','Palette de fards - Terre','باليت ظلال - ترابي','Maison Noura Beauté',69.000,49.000,31.050,'https://images.pexels.com/photos/1340925/pexels-photo-1340925.jpeg?auto=compress&cs=tinysrgb&w=900',true,24),
+      ('maquillage-2','maquillage','Rouge à lèvres mat - Rose','أحمر شفاه مطفي - وردي','Maison Noura Beauté',29.000,null,13.050,'https://images.pexels.com/photos/1340925/pexels-photo-1340925.jpeg?auto=compress&cs=tinysrgb&w=900',false,25),
+      ('soins-visage-1','soins-visage','Crème hydratante - 50 ml','كريم مرطب - 50 مل','Maison Noura Beauté',59.000,45.000,26.550,'https://images.pexels.com/photos/7795687/pexels-photo-7795687.jpeg?auto=compress&cs=tinysrgb&w=900',true,27),
+      ('soins-visage-2','soins-visage','Sérum éclat vitamine C','سيروم الإشراق فيتامين C','Maison Noura Beauté',79.000,null,35.550,'https://images.pexels.com/photos/7795687/pexels-photo-7795687.jpeg?auto=compress&cs=tinysrgb&w=900',false,28),
+      ('parfums-beaute-1','parfums-beaute','Coffret parfum - 3 miniatures','علبة عطور - 3 عبوات صغيرة','Maison Noura Beauté',149.000,119.000,67.050,'https://images.pexels.com/photos/16722477/pexels-photo-16722477.jpeg?auto=compress&cs=tinysrgb&w=900',true,30),
+      ('parfums-beaute-2','parfums-beaute','Brume parfumée Fleurs','بخاخ معطر بالأزهار','Maison Noura Beauté',39.000,null,17.550,'https://images.pexels.com/photos/16722477/pexels-photo-16722477.jpeg?auto=compress&cs=tinysrgb&w=900',false,31),
+      ('cheveux-1','cheveux','Shampoing & après-shampoing','شامبو وبلسم','Maison Noura Beauté',49.000,39.000,22.050,'https://images.pexels.com/photos/13573918/pexels-photo-13573918.jpeg?auto=compress&cs=tinysrgb&w=900',true,33),
+      ('cheveux-2','cheveux','Masque capillaire nourrissant','ماسك مغذي للشعر','Maison Noura Beauté',35.000,null,15.750,'https://images.pexels.com/photos/13573918/pexels-photo-13573918.jpeg?auto=compress&cs=tinysrgb&w=900',false,34),
+      ('cuisine-1','cuisine','Batterie de cuisine inox - 8 pièces','طقم أواني ستانلس - 8 قطع','Maison Noura Maison',289.000,229.000,130.050,'https://images.pexels.com/photos/30981355/pexels-photo-30981355.jpeg?auto=compress&cs=tinysrgb&w=900',true,24),
+      ('cuisine-2','cuisine','Set de poêles antiadhésives','طقم مقالي غير لاصقة','Maison Noura Maison',129.000,null,58.050,'https://images.pexels.com/photos/30981355/pexels-photo-30981355.jpeg?auto=compress&cs=tinysrgb&w=900',false,25),
+      ('linge-de-lit-1','linge-de-lit','Parure de lit coton - Beige','طقم سرير قطن - بيج','Maison Noura Maison',149.000,119.000,67.050,'https://images.pexels.com/photos/4108801/pexels-photo-4108801.jpeg?auto=compress&cs=tinysrgb&w=900',true,27),
+      ('linge-de-lit-2','linge-de-lit','Housse de couette - Blanc','غطاء لحاف - أبيض','Maison Noura Maison',99.000,null,44.550,'https://images.pexels.com/photos/4108801/pexels-photo-4108801.jpeg?auto=compress&cs=tinysrgb&w=900',false,28),
+      ('decoration-1','decoration','Vase céramique - Blanc','مزهرية خزف - أبيض','Maison Noura Maison',59.000,45.000,26.550,'https://images.pexels.com/photos/14715785/pexels-photo-14715785.jpeg?auto=compress&cs=tinysrgb&w=900',true,30),
+      ('decoration-2','decoration','Coussins déco - Lot de 2','وسادات ديكور - 2 قطع','Maison Noura Maison',55.000,null,24.750,'https://images.pexels.com/photos/14715785/pexels-photo-14715785.jpeg?auto=compress&cs=tinysrgb&w=900',false,31),
+      ('salle-de-bain-1','salle-de-bain','Serviettes de bain - Lot de 3','مناشف حمام - 3 قطع','Maison Noura Maison',79.000,59.000,35.550,'https://images.pexels.com/photos/4404976/pexels-photo-4404976.jpeg?auto=compress&cs=tinysrgb&w=900',true,33),
+      ('salle-de-bain-2','salle-de-bain','Tapis de bain antidérapant','سجادة حمام مانعة للانزلاق','Maison Noura Maison',35.000,null,15.750,'https://images.pexels.com/photos/4404976/pexels-photo-4404976.jpeg?auto=compress&cs=tinysrgb&w=900',false,34)
+    ) as t(slug, cat_slug, name_fr, name_ar, brand, price, promo, cost, image, featured, stock)
+  loop
+    select id into v_cat from public.categories where slug = r.cat_slug;
+    continue when v_cat is null;
+
+    v_pid := md5('product-' || r.slug)::uuid;
+    insert into public.products (
+      id, category_id, name_fr, name_ar, slug, sku, description_fr, description_ar,
+      brand, price, promo_price, status, has_variants, is_featured, published_at
+    ) values (
+      v_pid, v_cat, r.name_fr, r.name_ar, r.slug, 'MN-' || upper(left(md5(r.slug), 8)),
+      r.name_fr || E'.\n\nQualité soignée, livraison partout en Tunisie et paiement à la réception.',
+      r.name_ar || E'.\n\nجودة عالية، توصيل لكامل تونس والدفع عند الاستلام.',
+      r.brand, r.price, r.promo, 'published', false, r.featured, now()
+    ) on conflict (id) do nothing;
+
+    insert into public.product_private (product_id, purchase_price, internal_notes)
+    values (v_pid, r.cost, 'Article de démonstration')
+    on conflict (product_id) do nothing;
+
+    insert into public.product_images (id, product_id, url, alt, position)
+    values (md5('img-' || r.slug)::uuid, v_pid, r.image, r.name_fr, 0)
+    on conflict (id) do nothing;
+
+    v_vid := md5('variant-' || r.slug)::uuid;
+    insert into public.product_variants (id, product_id, sku, price, promo_price, is_active, is_default, position)
+    values (v_vid, v_pid, 'MN-' || upper(left(md5(r.slug), 8)) || '-DEF', r.price, r.promo, true, true, 1)
+    on conflict (id) do nothing;
+
+    if not exists (
+      select 1 from public.inventory_movements where variant_id = v_vid and movement_type = 'initial'
+    ) then
+      perform public._move_stock(v_vid, null, 'available', r.stock, 'initial', 'Stock initial — démo', null, null, null);
+    end if;
+  end loop;
+end
+$seed$;
+
+-- ===== 0055_more_demo_articles_per_category.sql =====
+-- 2 more demo articles per sub-category (see 0054). Additive and idempotent.
+do $seed$
+declare
+  r record;
+  v_cat uuid;
+  v_pid uuid;
+  v_vid uuid;
+begin
+  for r in
+    select * from (values
+      ('vetements-femme-3','vetements-femme','Robe longue satinée - Rouge','فستان ساتان طويل - أحمر','Atelier Soleil',159.000,119.000,71.550,'https://images.pexels.com/photos/38962062/pexels-photo-38962062.jpeg?auto=compress&cs=tinysrgb&w=900',false,26),
+      ('vetements-femme-4','vetements-femme','Ensemble soirée - Noir','طقم سهرة - أسود','Atelier Soleil',189.000,null,85.050,'https://images.pexels.com/photos/19152363/pexels-photo-19152363.jpeg?auto=compress&cs=tinysrgb&w=900',false,27),
+      ('pantalons-jeans-femme-3','pantalons-jeans-femme','Jean taille haute - Bleu clair','جينز مرتفع الخصر - أزرق فاتح','Urban Lab',115.000,89.000,51.750,'https://images.pexels.com/photos/4109797/pexels-photo-4109797.jpeg?auto=compress&cs=tinysrgb&w=900',false,27),
+      ('pantalons-jeans-femme-4','pantalons-jeans-femme','Jean droit - Noir','جينز مستقيم - أسود','Urban Lab',105.000,null,47.250,'https://images.pexels.com/photos/1082529/pexels-photo-1082529.jpeg?auto=compress&cs=tinysrgb&w=900',false,28),
+      ('chaussures-femme-3','chaussures-femme','Baskets montantes - Blanc','حذاء رياضي عالي - أبيض','Urban Lab',155.000,119.000,69.750,'https://images.pexels.com/photos/12628400/pexels-photo-12628400.jpeg?auto=compress&cs=tinysrgb&w=900',false,28),
+      ('chaussures-femme-4','chaussures-femme','Baskets confort - Beige','حذاء رياضي مريح - بيج','Urban Lab',129.000,null,58.050,'https://images.pexels.com/photos/11946032/pexels-photo-11946032.jpeg?auto=compress&cs=tinysrgb&w=900',false,29),
+      ('montres-femme-3','montres-femme','Montre minimaliste - Argent','ساعة بسيطة - فضي','Chrono Tunis',169.000,129.000,76.050,'https://images.pexels.com/photos/128206/pexels-photo-128206.jpeg?auto=compress&cs=tinysrgb&w=900',false,29),
+      ('montres-femme-4','montres-femme','Montre cadran bleu','ساعة بميناء أزرق','Chrono Tunis',199.000,null,89.550,'https://images.pexels.com/photos/15921384/pexels-photo-15921384.jpeg?auto=compress&cs=tinysrgb&w=900',false,30),
+      ('sport-femme-3','sport-femme','Ensemble sport - Bleu','طقم رياضي - أزرق','Active Lab',119.000,89.000,53.550,'https://images.pexels.com/photos/11117152/pexels-photo-11117152.jpeg?auto=compress&cs=tinysrgb&w=900',false,30),
+      ('sport-femme-4','sport-femme','Legging seamless - Noir','ليجين بدون خياطة - أسود','Active Lab',59.000,null,26.550,'https://images.pexels.com/photos/8483347/pexels-photo-8483347.jpeg?auto=compress&cs=tinysrgb&w=900',false,31),
+      ('lingerie-3','lingerie','Soutien-gorge dentelle - Noir','صدرية دانتيل - أسود','Douceur',55.000,45.000,24.750,'https://images.pexels.com/photos/14192241/pexels-photo-14192241.jpeg?auto=compress&cs=tinysrgb&w=900',false,31),
+      ('lingerie-4','lingerie','Ensemble lingerie - Blanc','طقم ملابس داخلية - أبيض','Douceur',95.000,null,42.750,'https://images.pexels.com/photos/9132316/pexels-photo-9132316.jpeg?auto=compress&cs=tinysrgb&w=900',false,32),
+      ('parfums-femme-3','parfums-femme','Eau de parfum Fleur - 30 ml','عطر الزهور - 30 مل','Maison Noura Beauté',99.000,79.000,44.550,'https://images.pexels.com/photos/35824747/pexels-photo-35824747.jpeg?auto=compress&cs=tinysrgb&w=900',false,32),
+      ('parfums-femme-4','parfums-femme','Eau de parfum Ambre - 75 ml','عطر العنبر - 75 مل','Maison Noura Beauté',179.000,null,80.550,'https://images.pexels.com/photos/1653085/pexels-photo-1653085.jpeg?auto=compress&cs=tinysrgb&w=900',false,33),
+      ('accessoires-femme-3','accessoires-femme','Sac bandoulière cuir - Marron','حقيبة جلد بحمالة - بني','Atelier Soleil',189.000,149.000,85.050,'https://images.pexels.com/photos/31450726/pexels-photo-31450726.jpeg?auto=compress&cs=tinysrgb&w=900',false,33),
+      ('accessoires-femme-4','accessoires-femme','Sac à main structuré','حقيبة يد مهيكلة','Atelier Soleil',169.000,null,76.050,'https://images.pexels.com/photos/6650009/pexels-photo-6650009.jpeg?auto=compress&cs=tinysrgb&w=900',false,34),
+      ('vetements-homme-3','vetements-homme','Chemise lin - Écru','قميص كتان - عاجي','Urban Lab',99.000,79.000,44.550,'/demo/chemise-lin.jpg',false,34),
+      ('vetements-homme-4','vetements-homme','Polo piqué - Blanc','بولو قطن - أبيض','Urban Lab',59.000,null,26.550,'/demo/tshirt-coton-bio.jpg',false,35),
+      ('pantalons-jeans-homme-3','pantalons-jeans-homme','Jean slim - Noir','جينز سليم - أسود','Urban Lab',115.000,89.000,51.750,'https://images.pexels.com/photos/4109797/pexels-photo-4109797.jpeg?auto=compress&cs=tinysrgb&w=900',false,35),
+      ('pantalons-jeans-homme-4','pantalons-jeans-homme','Jean regular - Bleu','جينز عادي - أزرق','Urban Lab',99.000,null,44.550,'https://images.pexels.com/photos/1082529/pexels-photo-1082529.jpeg?auto=compress&cs=tinysrgb&w=900',false,36),
+      ('chaussures-homme-3','chaussures-homme','Mocassins cuir - Marron','موكاسان جلد - بني','Chrono Tunis',179.000,139.000,80.550,'https://images.pexels.com/photos/186035/pexels-photo-186035.jpeg?auto=compress&cs=tinysrgb&w=900',false,36),
+      ('chaussures-homme-4','chaussures-homme','Chaussures de ville - Noir','حذاء رسمي - أسود','Chrono Tunis',199.000,null,89.550,'https://images.pexels.com/photos/7034913/pexels-photo-7034913.jpeg?auto=compress&cs=tinysrgb&w=900',false,37),
+      ('montres-homme-3','montres-homme','Montre automatique - Acier','ساعة أوتوماتيك - فولاذ','Chrono Tunis',329.000,259.000,148.050,'https://images.pexels.com/photos/128206/pexels-photo-128206.jpeg?auto=compress&cs=tinysrgb&w=900',false,37),
+      ('montres-homme-4','montres-homme','Montre cadran bleu - Homme','ساعة بميناء أزرق - رجالي','Chrono Tunis',219.000,null,98.550,'https://images.pexels.com/photos/15921384/pexels-photo-15921384.jpeg?auto=compress&cs=tinysrgb&w=900',false,38),
+      ('sport-homme-3','sport-homme','Baskets training - Blanc','حذاء تدريب - أبيض','Active Lab',149.000,115.000,67.050,'https://images.pexels.com/photos/12628400/pexels-photo-12628400.jpeg?auto=compress&cs=tinysrgb&w=900',false,38),
+      ('sport-homme-4','sport-homme','Sweat sport zippé','سويت رياضي بسحاب','Active Lab',89.000,null,40.050,'/demo/sweat-capuche.jpg',false,39),
+      ('parfums-homme-3','parfums-homme','Eau de parfum Cuir - 100 ml','عطر الجلد - 100 مل','Maison Noura Beauté',209.000,169.000,94.050,'https://images.pexels.com/photos/35824747/pexels-photo-35824747.jpeg?auto=compress&cs=tinysrgb&w=900',false,39),
+      ('parfums-homme-4','parfums-homme','Coffret parfum homme','علبة عطر رجالي','Maison Noura Beauté',159.000,null,71.550,'https://images.pexels.com/photos/1653085/pexels-photo-1653085.jpeg?auto=compress&cs=tinysrgb&w=900',false,40),
+      ('accessoires-homme-3','accessoires-homme','Sac bandoulière homme','حقيبة كتف رجالية','Chrono Tunis',129.000,99.000,58.050,'https://images.pexels.com/photos/19354496/pexels-photo-19354496.jpeg?auto=compress&cs=tinysrgb&w=900',false,40),
+      ('accessoires-homme-4','accessoires-homme','Portefeuille cuir - Marron','محفظة جلد - بني','Chrono Tunis',69.000,null,31.050,'https://images.pexels.com/photos/34479698/pexels-photo-34479698.jpeg?auto=compress&cs=tinysrgb&w=900',false,41),
+      ('vetements-enfants-3','vetements-enfants','Sweat enfant - Gris','سويت أطفال - رمادي','Petit Nuage',49.000,39.000,22.050,'https://images.pexels.com/photos/34043981/pexels-photo-34043981.jpeg?auto=compress&cs=tinysrgb&w=900',false,41),
+      ('vetements-enfants-4','vetements-enfants','Tenue enfant - Denim','طقم أطفال - جينز','Petit Nuage',59.000,null,26.550,'https://images.pexels.com/photos/11764577/pexels-photo-11764577.jpeg?auto=compress&cs=tinysrgb&w=900',false,42),
+      ('chaussures-enfants-3','chaussures-enfants','Baskets enfant - Bleu','حذاء رياضي للأطفال - أزرق','Petit Nuage',65.000,49.000,29.250,'https://images.pexels.com/photos/12628400/pexels-photo-12628400.jpeg?auto=compress&cs=tinysrgb&w=900',false,42),
+      ('chaussures-enfants-4','chaussures-enfants','Chaussures premiers pas','حذاء للخطوات الأولى','Petit Nuage',45.000,null,20.250,'https://images.pexels.com/photos/11946032/pexels-photo-11946032.jpeg?auto=compress&cs=tinysrgb&w=900',false,43),
+      ('jouets-3','jouets','Jeu de blocs en bois','لعبة مكعبات خشبية','Petit Nuage',45.000,35.000,20.250,'https://images.pexels.com/photos/3662649/pexels-photo-3662649.jpeg?auto=compress&cs=tinysrgb&w=900',false,43),
+      ('jouets-4','jouets','Dinosaures en bois - Set','ديناصورات خشبية - مجموعة','Petit Nuage',39.000,null,17.550,'https://images.pexels.com/photos/3661389/pexels-photo-3661389.jpeg?auto=compress&cs=tinysrgb&w=900',false,44),
+      ('maquillage-3','maquillage','Palette neutre - 12 teintes','باليت ألوان محايدة - 12 لون','Maison Noura Beauté',59.000,45.000,26.550,'https://images.pexels.com/photos/4702570/pexels-photo-4702570.jpeg?auto=compress&cs=tinysrgb&w=900',false,44),
+      ('maquillage-4','maquillage','Palette yeux - Rose','باليت عيون - وردي','Maison Noura Beauté',65.000,null,29.250,'https://images.pexels.com/photos/5403545/pexels-photo-5403545.jpeg?auto=compress&cs=tinysrgb&w=900',false,45),
+      ('soins-visage-3','soins-visage','Crème de nuit - 50 ml','كريم ليلي - 50 مل','Maison Noura Beauté',69.000,55.000,31.050,'https://images.pexels.com/photos/5911992/pexels-photo-5911992.jpeg?auto=compress&cs=tinysrgb&w=900',false,45),
+      ('soins-visage-4','soins-visage','Crème éclat - 30 ml','كريم الإشراق - 30 مل','Maison Noura Beauté',49.000,null,22.050,'https://images.pexels.com/photos/11423198/pexels-photo-11423198.jpeg?auto=compress&cs=tinysrgb&w=900',false,46),
+      ('parfums-beaute-3','parfums-beaute','Eau de parfum Rose - 30 ml','عطر الورد - 30 مل','Maison Noura Beauté',99.000,79.000,44.550,'https://images.pexels.com/photos/35824747/pexels-photo-35824747.jpeg?auto=compress&cs=tinysrgb&w=900',false,46),
+      ('parfums-beaute-4','parfums-beaute','Coffret cadeau parfum','علبة هدية عطر','Maison Noura Beauté',189.000,null,85.050,'https://images.pexels.com/photos/1653085/pexels-photo-1653085.jpeg?auto=compress&cs=tinysrgb&w=900',false,47),
+      ('cheveux-3','cheveux','Shampoing réparateur','شامبو مصلح','Maison Noura Beauté',39.000,29.000,17.550,'https://images.pexels.com/photos/29611521/pexels-photo-29611521.jpeg?auto=compress&cs=tinysrgb&w=900',false,47),
+      ('cheveux-4','cheveux','Soin cheveux - Coffret 3','عناية بالشعر - علبة 3','Maison Noura Beauté',89.000,null,40.050,'https://images.pexels.com/photos/17576517/pexels-photo-17576517.jpeg?auto=compress&cs=tinysrgb&w=900',false,48),
+      ('cuisine-3','cuisine','Casseroles inox - Lot de 4','قدور ستانلس - 4 قطع','Maison Noura Maison',189.000,149.000,85.050,'https://images.pexels.com/photos/28726706/pexels-photo-28726706.jpeg?auto=compress&cs=tinysrgb&w=900',false,48),
+      ('cuisine-4','cuisine','Set ustensiles de cuisine','طقم أدوات مطبخ','Maison Noura Maison',69.000,null,31.050,'https://images.pexels.com/photos/187083/pexels-photo-187083.jpeg?auto=compress&cs=tinysrgb&w=900',false,49),
+      ('linge-de-lit-3','linge-de-lit','Parure de lit - Beige','طقم سرير - بيج','Maison Noura Maison',159.000,129.000,71.550,'https://images.pexels.com/photos/35747339/pexels-photo-35747339.jpeg?auto=compress&cs=tinysrgb&w=900',false,49),
+      ('linge-de-lit-4','linge-de-lit','Drap-housse coton','ملاءة مطاطية قطن','Maison Noura Maison',79.000,null,35.550,'https://images.pexels.com/photos/4108801/pexels-photo-4108801.jpeg?auto=compress&cs=tinysrgb&w=900',false,50),
+      ('decoration-3','decoration','Vases décoratifs - Lot de 3','مزهريات ديكور - 3 قطع','Maison Noura Maison',89.000,69.000,40.050,'https://images.pexels.com/photos/6580571/pexels-photo-6580571.jpeg?auto=compress&cs=tinysrgb&w=900',false,50),
+      ('decoration-4','decoration','Étagère déco - Vase & plante','رف ديكور - مزهرية ونبتة','Maison Noura Maison',75.000,null,33.750,'https://images.pexels.com/photos/5598427/pexels-photo-5598427.jpeg?auto=compress&cs=tinysrgb&w=900',false,51),
+      ('salle-de-bain-3','salle-de-bain','Serviettes éponge - Blanc','مناشف قطنية - أبيض','Maison Noura Maison',69.000,55.000,31.050,'https://images.pexels.com/photos/3610006/pexels-photo-3610006.jpeg?auto=compress&cs=tinysrgb&w=900',false,51),
+      ('salle-de-bain-4','salle-de-bain','Linge de bain - Lot de 4','مناشف حمام - 4 قطع','Maison Noura Maison',99.000,null,44.550,'https://images.pexels.com/photos/4404973/pexels-photo-4404973.jpeg?auto=compress&cs=tinysrgb&w=900',false,52)
+    ) as t(slug, cat_slug, name_fr, name_ar, brand, price, promo, cost, image, featured, stock)
+  loop
+    select id into v_cat from public.categories where slug = r.cat_slug;
+    continue when v_cat is null;
+    v_pid := md5('product-' || r.slug)::uuid;
+    insert into public.products (id, category_id, name_fr, name_ar, slug, sku, description_fr, description_ar, brand, price, promo_price, status, has_variants, is_featured, published_at)
+    values (v_pid, v_cat, r.name_fr, r.name_ar, r.slug, 'MN-' || upper(left(md5(r.slug), 8)),
+      r.name_fr || E'.\n\nQualité soignée, livraison partout en Tunisie et paiement à la réception.',
+      r.name_ar || E'.\n\nجودة عالية، توصيل لكامل تونس والدفع عند الاستلام.',
+      r.brand, r.price, r.promo, 'published', false, r.featured, now() - ((random() * 90)::int || ' days')::interval)
+    on conflict (id) do nothing;
+    insert into public.product_private (product_id, purchase_price, internal_notes) values (v_pid, r.cost, 'Article de démonstration') on conflict (product_id) do nothing;
+    insert into public.product_images (id, product_id, url, alt, position) values (md5('img-' || r.slug)::uuid, v_pid, r.image, r.name_fr, 0) on conflict (id) do nothing;
+    v_vid := md5('variant-' || r.slug)::uuid;
+    insert into public.product_variants (id, product_id, sku, price, promo_price, is_active, is_default, position)
+    values (v_vid, v_pid, 'MN-' || upper(left(md5(r.slug), 8)) || '-DEF', r.price, r.promo, true, true, 1) on conflict (id) do nothing;
+    if not exists (select 1 from public.inventory_movements where variant_id = v_vid and movement_type = 'initial') then
+      perform public._move_stock(v_vid, null, 'available', r.stock, 'initial', 'Stock initial — démo', null, null, null);
+    end if;
+  end loop;
+end
+$seed$;
+
+-- ===== 0056_five_more_demo_articles_per_category.sql =====
+-- 5 more demo articles per sub-category (see 0054/0055). Additive and idempotent.
+do $seed$
+declare
+  r record;
+  v_cat uuid;
+  v_pid uuid;
+  v_vid uuid;
+begin
+  for r in
+    select * from (values
+('vetements-femme-5','vetements-femme','Robe d''été - Blanc','فستان صيفي - أبيض','Atelier Soleil',82.000,66.000,36.900,'https://images.pexels.com/photos/30381007/pexels-photo-30381007.jpeg?auto=compress&cs=tinysrgb&w=900',false,21),
+('vetements-femme-6','vetements-femme','Blouse fluide - Rouge','بلوزة انسيابية - أحمر','Atelier Soleil',89.000,null,40.050,'https://images.pexels.com/photos/9837257/pexels-photo-9837257.jpeg?auto=compress&cs=tinysrgb&w=900',false,26),
+('vetements-femme-7','vetements-femme','Ensemble chic - Rose','طقم أنيق - وردي','Atelier Soleil',96.000,77.000,43.200,'https://images.pexels.com/photos/8593796/pexels-photo-8593796.jpeg?auto=compress&cs=tinysrgb&w=900',false,31),
+('vetements-femme-8','vetements-femme','Robe d''été - Beige','فستان صيفي - بيج','Atelier Soleil',103.000,null,46.350,'https://images.pexels.com/photos/17384016/pexels-photo-17384016.jpeg?auto=compress&cs=tinysrgb&w=900',false,36),
+('vetements-femme-9','vetements-femme','Blouse fluide - Vert','بلوزة انسيابية - أخضر','Atelier Soleil',110.000,88.000,49.500,'https://images.pexels.com/photos/18583742/pexels-photo-18583742.jpeg?auto=compress&cs=tinysrgb&w=900',false,41),
+('pantalons-jeans-femme-5','pantalons-jeans-femme','Pantalon tailleur - Beige','بنطلون رسمي - بيج','Urban Lab',95.000,76.000,42.750,'https://images.pexels.com/photos/4109797/pexels-photo-4109797.jpeg?auto=compress&cs=tinysrgb&w=900',false,22),
+('pantalons-jeans-femme-6','pantalons-jeans-femme','Jean évasé - Vert','جينز واسع - أخضر','Urban Lab',102.000,null,45.900,'https://images.pexels.com/photos/1082529/pexels-photo-1082529.jpeg?auto=compress&cs=tinysrgb&w=900',false,27),
+('pantalons-jeans-femme-7','pantalons-jeans-femme','Pantalon cargo - Noir','بنطلون كارغو - أسود','Urban Lab',109.000,87.000,49.050,'https://images.pexels.com/photos/6764143/pexels-photo-6764143.jpeg?auto=compress&cs=tinysrgb&w=900',false,32),
+('pantalons-jeans-femme-8','pantalons-jeans-femme','Pantalon tailleur - Bleu','بنطلون رسمي - أزرق','Urban Lab',116.000,null,52.200,'https://images.pexels.com/photos/11992684/pexels-photo-11992684.jpeg?auto=compress&cs=tinysrgb&w=900',false,37),
+('pantalons-jeans-femme-9','pantalons-jeans-femme','Jean évasé - Gris','جينز واسع - رمادي','Urban Lab',123.000,98.000,55.350,'https://images.pexels.com/photos/1980103/pexels-photo-1980103.jpeg?auto=compress&cs=tinysrgb&w=900',false,42),
+('chaussures-femme-5','chaussures-femme','Escarpins - Bleu','حذاء بكعب - أزرق','Urban Lab',108.000,86.000,48.600,'https://images.pexels.com/photos/11946032/pexels-photo-11946032.jpeg?auto=compress&cs=tinysrgb&w=900',false,23),
+('chaussures-femme-6','chaussures-femme','Baskets - Gris','حذاء رياضي - رمادي','Urban Lab',115.000,null,51.750,'https://images.pexels.com/photos/10726876/pexels-photo-10726876.jpeg?auto=compress&cs=tinysrgb&w=900',false,28),
+('chaussures-femme-7','chaussures-femme','Sandales - Blanc','صندل - أبيض','Urban Lab',122.000,98.000,54.900,'https://images.pexels.com/photos/134064/pexels-photo-134064.jpeg?auto=compress&cs=tinysrgb&w=900',false,33),
+('chaussures-femme-8','chaussures-femme','Escarpins - Rouge','حذاء بكعب - أحمر','Urban Lab',129.000,null,58.050,'https://images.pexels.com/photos/10497369/pexels-photo-10497369.jpeg?auto=compress&cs=tinysrgb&w=900',false,38),
+('chaussures-femme-9','chaussures-femme','Baskets - Rose','حذاء رياضي - وردي','Urban Lab',101.000,81.000,45.450,'https://images.pexels.com/photos/12628400/pexels-photo-12628400.jpeg?auto=compress&cs=tinysrgb&w=900',false,43),
+('montres-femme-5','montres-femme','Montre élégante - Rouge','ساعة أنيقة - أحمر','Chrono Tunis',161.000,129.000,72.450,'https://images.pexels.com/photos/15921384/pexels-photo-15921384.jpeg?auto=compress&cs=tinysrgb&w=900',false,24),
+('montres-femme-6','montres-femme','Montre bracelet - Rose','ساعة بسوار - وردي','Chrono Tunis',168.000,null,75.600,'https://images.pexels.com/photos/190819/pexels-photo-190819.jpeg?auto=compress&cs=tinysrgb&w=900',false,29),
+('montres-femme-7','montres-femme','Montre cadran rond - Beige','ساعة بميناء دائري - بيج','Chrono Tunis',175.000,140.000,78.750,'https://images.pexels.com/photos/128206/pexels-photo-128206.jpeg?auto=compress&cs=tinysrgb&w=900',false,34),
+('montres-femme-8','montres-femme','Montre élégante - Vert','ساعة أنيقة - أخضر','Chrono Tunis',182.000,null,81.900,'https://images.pexels.com/photos/15921384/pexels-photo-15921384.jpeg?auto=compress&cs=tinysrgb&w=900',false,39),
+('montres-femme-9','montres-femme','Montre bracelet - Noir','ساعة بسوار - أسود','Chrono Tunis',154.000,123.000,69.300,'https://images.pexels.com/photos/190819/pexels-photo-190819.jpeg?auto=compress&cs=tinysrgb&w=900',false,44),
+('sport-femme-5','sport-femme','Legging - Vert','ليجين - أخضر','Active Lab',64.000,51.000,28.800,'https://images.pexels.com/photos/8483347/pexels-photo-8483347.jpeg?auto=compress&cs=tinysrgb&w=900',false,25),
+('sport-femme-6','sport-femme','Brassière - Noir','صدرية رياضية - أسود','Active Lab',71.000,null,31.950,'https://images.pexels.com/photos/11117152/pexels-photo-11117152.jpeg?auto=compress&cs=tinysrgb&w=900',false,30),
+('sport-femme-7','sport-femme','Ensemble yoga - Bleu','طقم يوغا - أزرق','Active Lab',78.000,62.000,35.100,'https://images.pexels.com/photos/8483347/pexels-photo-8483347.jpeg?auto=compress&cs=tinysrgb&w=900',false,35),
+('sport-femme-8','sport-femme','Legging - Gris','ليجين - رمادي','Active Lab',50.000,null,22.500,'https://images.pexels.com/photos/11117152/pexels-photo-11117152.jpeg?auto=compress&cs=tinysrgb&w=900',false,40),
+('sport-femme-9','sport-femme','Brassière - Blanc','صدرية رياضية - أبيض','Active Lab',57.000,46.000,25.650,'https://images.pexels.com/photos/8483347/pexels-photo-8483347.jpeg?auto=compress&cs=tinysrgb&w=900',false,20),
+('lingerie-5','lingerie','Ensemble dentelle - Gris','طقم دانتيل - رمادي','Douceur',77.000,62.000,34.650,'https://images.pexels.com/photos/14192241/pexels-photo-14192241.jpeg?auto=compress&cs=tinysrgb&w=900',false,26),
+('lingerie-6','lingerie','Soutien-gorge - Blanc','صدرية - أبيض','Douceur',84.000,null,37.800,'https://images.pexels.com/photos/9132316/pexels-photo-9132316.jpeg?auto=compress&cs=tinysrgb&w=900',false,31),
+('lingerie-7','lingerie','Nuisette - Rouge','قميص نوم - أحمر','Douceur',91.000,73.000,40.950,'https://images.pexels.com/photos/14192241/pexels-photo-14192241.jpeg?auto=compress&cs=tinysrgb&w=900',false,36),
+('lingerie-8','lingerie','Ensemble dentelle - Rose','طقم دانتيل - وردي','Douceur',63.000,null,28.350,'https://images.pexels.com/photos/9132316/pexels-photo-9132316.jpeg?auto=compress&cs=tinysrgb&w=900',false,41),
+('lingerie-9','lingerie','Soutien-gorge - Beige','صدرية - بيج','Douceur',70.000,56.000,31.500,'https://images.pexels.com/photos/14192241/pexels-photo-14192241.jpeg?auto=compress&cs=tinysrgb&w=900',false,21),
+('parfums-femme-5','parfums-femme','Eau de parfum - Édition 1','عطر - إصدار 1','Maison Noura Beauté',110.000,88.000,49.500,'https://images.pexels.com/photos/1653085/pexels-photo-1653085.jpeg?auto=compress&cs=tinysrgb&w=900',false,27),
+('parfums-femme-6','parfums-femme','Brume parfumée - Édition 2','بخاخ معطر - إصدار 2','Maison Noura Beauté',117.000,null,52.650,'https://images.pexels.com/photos/16722477/pexels-photo-16722477.jpeg?auto=compress&cs=tinysrgb&w=900',false,32),
+('parfums-femme-7','parfums-femme','Coffret parfum - Édition 3','علبة عطر - إصدار 3','Maison Noura Beauté',89.000,71.000,40.050,'https://images.pexels.com/photos/35824747/pexels-photo-35824747.jpeg?auto=compress&cs=tinysrgb&w=900',false,37),
+('parfums-femme-8','parfums-femme','Eau de parfum - Édition 4','عطر - إصدار 4','Maison Noura Beauté',96.000,null,43.200,'https://images.pexels.com/photos/1653085/pexels-photo-1653085.jpeg?auto=compress&cs=tinysrgb&w=900',false,42),
+('parfums-femme-9','parfums-femme','Brume parfumée - Édition 5','بخاخ معطر - إصدار 5','Maison Noura Beauté',103.000,82.000,46.350,'https://images.pexels.com/photos/16722477/pexels-photo-16722477.jpeg?auto=compress&cs=tinysrgb&w=900',false,22),
+('accessoires-femme-5','accessoires-femme','Sac à main - Noir','حقيبة يد - أسود','Atelier Soleil',73.000,58.000,32.850,'https://images.pexels.com/photos/6650009/pexels-photo-6650009.jpeg?auto=compress&cs=tinysrgb&w=900',false,28),
+('accessoires-femme-6','accessoires-femme','Écharpe - Bleu','وشاح - أزرق','Atelier Soleil',80.000,null,36.000,'https://images.pexels.com/photos/4339598/pexels-photo-4339598.jpeg?auto=compress&cs=tinysrgb&w=900',false,33),
+('accessoires-femme-7','accessoires-femme','Lunettes de soleil - Gris','نظارات شمسية - رمادي','Atelier Soleil',52.000,42.000,23.400,'https://images.pexels.com/photos/2986445/pexels-photo-2986445.jpeg?auto=compress&cs=tinysrgb&w=900',false,38),
+('accessoires-femme-8','accessoires-femme','Sac à main - Blanc','حقيبة يد - أبيض','Atelier Soleil',59.000,null,26.550,'https://images.pexels.com/photos/167703/pexels-photo-167703.jpeg?auto=compress&cs=tinysrgb&w=900',false,43),
+('accessoires-femme-9','accessoires-femme','Écharpe - Rouge','وشاح - أحمر','Atelier Soleil',66.000,53.000,29.700,'https://images.pexels.com/photos/31450726/pexels-photo-31450726.jpeg?auto=compress&cs=tinysrgb&w=900',false,23),
+('vetements-homme-5','vetements-homme','Chemise - Blanc','قميص - أبيض','Urban Lab',96.000,77.000,43.200,'https://images.pexels.com/photos/8576082/pexels-photo-8576082.jpeg?auto=compress&cs=tinysrgb&w=900',false,29),
+('vetements-homme-6','vetements-homme','Veste - Rouge','جاكيت - أحمر','Urban Lab',103.000,null,46.350,'https://images.pexels.com/photos/34966923/pexels-photo-34966923.jpeg?auto=compress&cs=tinysrgb&w=900',false,34),
+('vetements-homme-7','vetements-homme','Hoodie - Rose','هودي - وردي','Urban Lab',75.000,60.000,33.750,'https://images.pexels.com/photos/19220632/pexels-photo-19220632.jpeg?auto=compress&cs=tinysrgb&w=900',false,39),
+('vetements-homme-8','vetements-homme','Chemise - Beige','قميص - بيج','Urban Lab',82.000,null,36.900,'https://images.pexels.com/photos/7741187/pexels-photo-7741187.jpeg?auto=compress&cs=tinysrgb&w=900',false,44),
+('vetements-homme-9','vetements-homme','Veste - Vert','جاكيت - أخضر','Urban Lab',89.000,71.000,40.050,'https://images.pexels.com/photos/7026775/pexels-photo-7026775.jpeg?auto=compress&cs=tinysrgb&w=900',false,24),
+('pantalons-jeans-homme-5','pantalons-jeans-homme','Jean slim - Beige','جينز سليم - بيج','Urban Lab',119.000,95.000,53.550,'https://images.pexels.com/photos/1082529/pexels-photo-1082529.jpeg?auto=compress&cs=tinysrgb&w=900',false,30),
+('pantalons-jeans-homme-6','pantalons-jeans-homme','Pantalon chino - Vert','بنطلون شينو - أخضر','Urban Lab',91.000,null,40.950,'https://images.pexels.com/photos/6764143/pexels-photo-6764143.jpeg?auto=compress&cs=tinysrgb&w=900',false,35),
+('pantalons-jeans-homme-7','pantalons-jeans-homme','Jogging - Noir','بنطلون رياضي - أسود','Urban Lab',98.000,78.000,44.100,'https://images.pexels.com/photos/4109797/pexels-photo-4109797.jpeg?auto=compress&cs=tinysrgb&w=900',false,40),
+('pantalons-jeans-homme-8','pantalons-jeans-homme','Jean slim - Bleu','جينز سليم - أزرق','Urban Lab',105.000,null,47.250,'https://images.pexels.com/photos/1082529/pexels-photo-1082529.jpeg?auto=compress&cs=tinysrgb&w=900',false,20),
+('pantalons-jeans-homme-9','pantalons-jeans-homme','Pantalon chino - Gris','بنطلون شينو - رمادي','Urban Lab',112.000,90.000,50.400,'https://images.pexels.com/photos/6764143/pexels-photo-6764143.jpeg?auto=compress&cs=tinysrgb&w=900',false,25),
+('chaussures-homme-5','chaussures-homme','Mocassins - Bleu','موكاسان - أزرق','Chrono Tunis',152.000,122.000,68.400,'https://images.pexels.com/photos/186035/pexels-photo-186035.jpeg?auto=compress&cs=tinysrgb&w=900',false,31),
+('chaussures-homme-6','chaussures-homme','Baskets - Gris','حذاء رياضي - رمادي','Chrono Tunis',124.000,null,55.800,'https://images.pexels.com/photos/7034913/pexels-photo-7034913.jpeg?auto=compress&cs=tinysrgb&w=900',false,36),
+('chaussures-homme-7','chaussures-homme','Chaussures de ville - Blanc','حذاء رسمي - أبيض','Chrono Tunis',131.000,105.000,58.950,'https://images.pexels.com/photos/10726876/pexels-photo-10726876.jpeg?auto=compress&cs=tinysrgb&w=900',false,41),
+('chaussures-homme-8','chaussures-homme','Mocassins - Rouge','موكاسان - أحمر','Chrono Tunis',138.000,null,62.100,'https://images.pexels.com/photos/12628400/pexels-photo-12628400.jpeg?auto=compress&cs=tinysrgb&w=900',false,21),
+('chaussures-homme-9','chaussures-homme','Baskets - Rose','حذاء رياضي - وردي','Chrono Tunis',145.000,116.000,65.250,'https://images.pexels.com/photos/293406/pexels-photo-293406.jpeg?auto=compress&cs=tinysrgb&w=900',false,26),
+('montres-homme-5','montres-homme','Chronographe - Rouge','كرونوغراف - أحمر','Chrono Tunis',180.000,144.000,81.000,'https://images.pexels.com/photos/128206/pexels-photo-128206.jpeg?auto=compress&cs=tinysrgb&w=900',false,32),
+('montres-homme-6','montres-homme','Montre sport - Rose','ساعة رياضية - وردي','Chrono Tunis',187.000,null,84.150,'https://images.pexels.com/photos/15921384/pexels-photo-15921384.jpeg?auto=compress&cs=tinysrgb&w=900',false,37),
+('montres-homme-7','montres-homme','Montre classique - Beige','ساعة كلاسيكية - بيج','Chrono Tunis',194.000,155.000,87.300,'https://images.pexels.com/photos/190819/pexels-photo-190819.jpeg?auto=compress&cs=tinysrgb&w=900',false,42),
+('montres-homme-8','montres-homme','Chronographe - Vert','كرونوغراف - أخضر','Chrono Tunis',201.000,null,90.450,'https://images.pexels.com/photos/128206/pexels-photo-128206.jpeg?auto=compress&cs=tinysrgb&w=900',false,22),
+('montres-homme-9','montres-homme','Montre sport - Noir','ساعة رياضية - أسود','Chrono Tunis',208.000,166.000,93.600,'https://images.pexels.com/photos/15921384/pexels-photo-15921384.jpeg?auto=compress&cs=tinysrgb&w=900',false,27),
+('sport-homme-5','sport-homme','Baskets running - Vert','حذاء جري - أخضر','Active Lab',53.000,42.000,23.850,'https://images.pexels.com/photos/12628400/pexels-photo-12628400.jpeg?auto=compress&cs=tinysrgb&w=900',false,33),
+('sport-homme-6','sport-homme','T-shirt training - Noir','تيشرت تدريب - أسود','Active Lab',60.000,null,27.000,'https://images.pexels.com/photos/19220632/pexels-photo-19220632.jpeg?auto=compress&cs=tinysrgb&w=900',false,38),
+('sport-homme-7','sport-homme','Short sport - Bleu','شورت رياضي - أزرق','Active Lab',67.000,54.000,30.150,'https://images.pexels.com/photos/10726876/pexels-photo-10726876.jpeg?auto=compress&cs=tinysrgb&w=900',false,43),
+('sport-homme-8','sport-homme','Baskets running - Gris','حذاء جري - رمادي','Active Lab',74.000,null,33.300,'https://images.pexels.com/photos/12628400/pexels-photo-12628400.jpeg?auto=compress&cs=tinysrgb&w=900',false,23),
+('sport-homme-9','sport-homme','T-shirt training - Blanc','تيشرت تدريب - أبيض','Active Lab',81.000,65.000,36.450,'https://images.pexels.com/photos/19220632/pexels-photo-19220632.jpeg?auto=compress&cs=tinysrgb&w=900',false,28),
+('parfums-homme-5','parfums-homme','Eau de parfum Bois - Édition 1','عطر الخشب - إصدار 1','Maison Noura Beauté',106.000,85.000,47.700,'https://images.pexels.com/photos/16722477/pexels-photo-16722477.jpeg?auto=compress&cs=tinysrgb&w=900',false,34),
+('parfums-homme-6','parfums-homme','Eau de toilette - Édition 2','ماء تواليت - إصدار 2','Maison Noura Beauté',113.000,null,50.850,'https://images.pexels.com/photos/35824747/pexels-photo-35824747.jpeg?auto=compress&cs=tinysrgb&w=900',false,39),
+('parfums-homme-7','parfums-homme','Coffret parfum - Édition 3','علبة عطر - إصدار 3','Maison Noura Beauté',120.000,96.000,54.000,'https://images.pexels.com/photos/1653085/pexels-photo-1653085.jpeg?auto=compress&cs=tinysrgb&w=900',false,44),
+('parfums-homme-8','parfums-homme','Eau de parfum Bois - Édition 4','عطر الخشب - إصدار 4','Maison Noura Beauté',127.000,null,57.150,'https://images.pexels.com/photos/16722477/pexels-photo-16722477.jpeg?auto=compress&cs=tinysrgb&w=900',false,24),
+('parfums-homme-9','parfums-homme','Eau de toilette - Édition 5','ماء تواليت - إصدار 5','Maison Noura Beauté',99.000,79.000,44.550,'https://images.pexels.com/photos/35824747/pexels-photo-35824747.jpeg?auto=compress&cs=tinysrgb&w=900',false,29),
+('accessoires-homme-5','accessoires-homme','Ceinture - Rose','حزام - وردي','Chrono Tunis',59.000,47.000,26.550,'https://images.pexels.com/photos/167703/pexels-photo-167703.jpeg?auto=compress&cs=tinysrgb&w=900',false,35),
+('accessoires-homme-6','accessoires-homme','Portefeuille - Beige','محفظة - بيج','Chrono Tunis',66.000,null,29.700,'https://images.pexels.com/photos/28719728/pexels-photo-28719728.jpeg?auto=compress&cs=tinysrgb&w=900',false,40),
+('accessoires-homme-7','accessoires-homme','Sac bandoulière - Vert','حقيبة كتف - أخضر','Chrono Tunis',73.000,58.000,32.850,'https://images.pexels.com/photos/34479698/pexels-photo-34479698.jpeg?auto=compress&cs=tinysrgb&w=900',false,20),
+('accessoires-homme-8','accessoires-homme','Ceinture - Noir','حزام - أسود','Chrono Tunis',80.000,null,36.000,'https://images.pexels.com/photos/19354496/pexels-photo-19354496.jpeg?auto=compress&cs=tinysrgb&w=900',false,25),
+('accessoires-homme-9','accessoires-homme','Portefeuille - Bleu','محفظة - أزرق','Chrono Tunis',52.000,42.000,23.400,'https://images.pexels.com/photos/167703/pexels-photo-167703.jpeg?auto=compress&cs=tinysrgb&w=900',false,30),
+('vetements-enfants-5','vetements-enfants','Ensemble enfant - Noir','طقم أطفال - أسود','Petit Nuage',52.000,42.000,23.400,'https://images.pexels.com/photos/34043977/pexels-photo-34043977.jpeg?auto=compress&cs=tinysrgb&w=900',false,36),
+('vetements-enfants-6','vetements-enfants','T-shirt enfant - Bleu','تيشرت أطفال - أزرق','Petit Nuage',59.000,null,26.550,'https://images.pexels.com/photos/34043981/pexels-photo-34043981.jpeg?auto=compress&cs=tinysrgb&w=900',false,41),
+('vetements-enfants-7','vetements-enfants','Robe fillette - Gris','فستان بنات - رمادي','Petit Nuage',66.000,53.000,29.700,'https://images.pexels.com/photos/11764577/pexels-photo-11764577.jpeg?auto=compress&cs=tinysrgb&w=900',false,21),
+('vetements-enfants-8','vetements-enfants','Ensemble enfant - Blanc','طقم أطفال - أبيض','Petit Nuage',73.000,null,32.850,'https://images.pexels.com/photos/20842700/pexels-photo-20842700.jpeg?auto=compress&cs=tinysrgb&w=900',false,26),
+('vetements-enfants-9','vetements-enfants','T-shirt enfant - Rouge','تيشرت أطفال - أحمر','Petit Nuage',45.000,36.000,20.250,'https://images.pexels.com/photos/6261877/pexels-photo-6261877.jpeg?auto=compress&cs=tinysrgb&w=900',false,31),
+('chaussures-enfants-5','chaussures-enfants','Baskets enfant - Blanc','حذاء رياضي للأطفال - أبيض','Petit Nuage',65.000,52.000,29.250,'https://images.pexels.com/photos/11946032/pexels-photo-11946032.jpeg?auto=compress&cs=tinysrgb&w=900',false,37),
+('chaussures-enfants-6','chaussures-enfants','Sandales enfant - Rouge','صندل للأطفال - أحمر','Petit Nuage',72.000,null,32.400,'https://images.pexels.com/photos/10497369/pexels-photo-10497369.jpeg?auto=compress&cs=tinysrgb&w=900',false,42),
+('chaussures-enfants-7','chaussures-enfants','Bottines enfant - Rose','بوط للأطفال - وردي','Petit Nuage',79.000,63.000,35.550,'https://images.pexels.com/photos/12628400/pexels-photo-12628400.jpeg?auto=compress&cs=tinysrgb&w=900',false,22),
+('chaussures-enfants-8','chaussures-enfants','Baskets enfant - Beige','حذاء رياضي للأطفال - بيج','Petit Nuage',51.000,null,22.950,'https://images.pexels.com/photos/11946032/pexels-photo-11946032.jpeg?auto=compress&cs=tinysrgb&w=900',false,27),
+('chaussures-enfants-9','chaussures-enfants','Sandales enfant - Vert','صندل للأطفال - أخضر','Petit Nuage',58.000,46.000,26.100,'https://images.pexels.com/photos/10497369/pexels-photo-10497369.jpeg?auto=compress&cs=tinysrgb&w=900',false,32),
+('jouets-5','jouets','Jeu en bois - Édition 1','لعبة خشبية - إصدار 1','Petit Nuage',48.000,38.000,21.600,'https://images.pexels.com/photos/3661389/pexels-photo-3661389.jpeg?auto=compress&cs=tinysrgb&w=900',false,38),
+('jouets-6','jouets','Blocs de construction - Édition 2','مكعبات بناء - إصدار 2','Petit Nuage',55.000,null,24.750,'https://images.pexels.com/photos/3662667/pexels-photo-3662667.jpeg?auto=compress&cs=tinysrgb&w=900',false,43),
+('jouets-7','jouets','Puzzle - Édition 3','أحجية - إصدار 3','Petit Nuage',62.000,50.000,27.900,'https://images.pexels.com/photos/3662945/pexels-photo-3662945.jpeg?auto=compress&cs=tinysrgb&w=900',false,23),
+('jouets-8','jouets','Jeu en bois - Édition 4','لعبة خشبية - إصدار 4','Petit Nuage',34.000,null,15.300,'https://images.pexels.com/photos/3662649/pexels-photo-3662649.jpeg?auto=compress&cs=tinysrgb&w=900',false,28),
+('jouets-9','jouets','Blocs de construction - Édition 5','مكعبات بناء - إصدار 5','Petit Nuage',41.000,33.000,18.450,'https://images.pexels.com/photos/3661389/pexels-photo-3661389.jpeg?auto=compress&cs=tinysrgb&w=900',false,33),
+('maquillage-5','maquillage','Palette - Édition 1','باليت ألوان - إصدار 1','Maison Noura Beauté',57.000,46.000,25.650,'https://images.pexels.com/photos/1339340/pexels-photo-1339340.jpeg?auto=compress&cs=tinysrgb&w=900',false,39),
+('maquillage-6','maquillage','Rouge à lèvres - Édition 2','أحمر شفاه - إصدار 2','Maison Noura Beauté',64.000,null,28.800,'https://images.pexels.com/photos/1340925/pexels-photo-1340925.jpeg?auto=compress&cs=tinysrgb&w=900',false,44),
+('maquillage-7','maquillage','Fond de teint - Édition 3','كريم أساس - إصدار 3','Maison Noura Beauté',36.000,29.000,16.200,'https://images.pexels.com/photos/4702570/pexels-photo-4702570.jpeg?auto=compress&cs=tinysrgb&w=900',false,24),
+('maquillage-8','maquillage','Palette - Édition 4','باليت ألوان - إصدار 4','Maison Noura Beauté',43.000,null,19.350,'https://images.pexels.com/photos/5403545/pexels-photo-5403545.jpeg?auto=compress&cs=tinysrgb&w=900',false,29),
+('maquillage-9','maquillage','Rouge à lèvres - Édition 5','أحمر شفاه - إصدار 5','Maison Noura Beauté',50.000,40.000,22.500,'https://images.pexels.com/photos/1339340/pexels-photo-1339340.jpeg?auto=compress&cs=tinysrgb&w=900',false,34),
+('soins-visage-5','soins-visage','Sérum - Édition 1','سيروم - إصدار 1','Maison Noura Beauté',70.000,56.000,31.500,'https://images.pexels.com/photos/35274769/pexels-photo-35274769.jpeg?auto=compress&cs=tinysrgb&w=900',false,40),
+('soins-visage-6','soins-visage','Crème - Édition 2','كريم - إصدار 2','Maison Noura Beauté',77.000,null,34.650,'https://images.pexels.com/photos/4841335/pexels-photo-4841335.jpeg?auto=compress&cs=tinysrgb&w=900',false,20),
+('soins-visage-7','soins-visage','Masque - Édition 3','ماسك - إصدار 3','Maison Noura Beauté',49.000,39.000,22.050,'https://images.pexels.com/photos/36105957/pexels-photo-36105957.jpeg?auto=compress&cs=tinysrgb&w=900',false,25),
+('soins-visage-8','soins-visage','Sérum - Édition 4','سيروم - إصدار 4','Maison Noura Beauté',56.000,null,25.200,'https://images.pexels.com/photos/27349054/pexels-photo-27349054.jpeg?auto=compress&cs=tinysrgb&w=900',false,30),
+('soins-visage-9','soins-visage','Crème - Édition 5','كريم - إصدار 5','Maison Noura Beauté',63.000,50.000,28.350,'https://images.pexels.com/photos/7795687/pexels-photo-7795687.jpeg?auto=compress&cs=tinysrgb&w=900',false,35),
+('parfums-beaute-5','parfums-beaute','Coffret parfum - Édition 1','علبة عطر - إصدار 1','Maison Noura Beauté',107.000,86.000,48.150,'https://images.pexels.com/photos/35824747/pexels-photo-35824747.jpeg?auto=compress&cs=tinysrgb&w=900',false,41),
+('parfums-beaute-6','parfums-beaute','Brume - Édition 2','بخاخ معطر - إصدار 2','Maison Noura Beauté',79.000,null,35.550,'https://images.pexels.com/photos/1653085/pexels-photo-1653085.jpeg?auto=compress&cs=tinysrgb&w=900',false,21),
+('parfums-beaute-7','parfums-beaute','Eau de parfum - Édition 3','عطر - إصدار 3','Maison Noura Beauté',86.000,69.000,38.700,'https://images.pexels.com/photos/16722477/pexels-photo-16722477.jpeg?auto=compress&cs=tinysrgb&w=900',false,26),
+('parfums-beaute-8','parfums-beaute','Coffret parfum - Édition 4','علبة عطر - إصدار 4','Maison Noura Beauté',93.000,null,41.850,'https://images.pexels.com/photos/35824747/pexels-photo-35824747.jpeg?auto=compress&cs=tinysrgb&w=900',false,31),
+('parfums-beaute-9','parfums-beaute','Brume - Édition 5','بخاخ معطر - إصدار 5','Maison Noura Beauté',100.000,80.000,45.000,'https://images.pexels.com/photos/1653085/pexels-photo-1653085.jpeg?auto=compress&cs=tinysrgb&w=900',false,36),
+('cheveux-5','cheveux','Shampoing - Édition 1','شامبو - إصدار 1','Maison Noura Beauté',60.000,48.000,27.000,'https://images.pexels.com/photos/29611521/pexels-photo-29611521.jpeg?auto=compress&cs=tinysrgb&w=900',false,42),
+('cheveux-6','cheveux','Après-shampoing - Édition 2','بلسم - إصدار 2','Maison Noura Beauté',32.000,null,14.400,'https://images.pexels.com/photos/17576517/pexels-photo-17576517.jpeg?auto=compress&cs=tinysrgb&w=900',false,22),
+('cheveux-7','cheveux','Masque capillaire - Édition 3','ماسك شعر - إصدار 3','Maison Noura Beauté',39.000,31.000,17.550,'https://images.pexels.com/photos/13573918/pexels-photo-13573918.jpeg?auto=compress&cs=tinysrgb&w=900',false,27),
+('cheveux-8','cheveux','Shampoing - Édition 4','شامبو - إصدار 4','Maison Noura Beauté',46.000,null,20.700,'https://images.pexels.com/photos/29611521/pexels-photo-29611521.jpeg?auto=compress&cs=tinysrgb&w=900',false,32),
+('cheveux-9','cheveux','Après-shampoing - Édition 5','بلسم - إصدار 5','Maison Noura Beauté',53.000,42.000,23.850,'https://images.pexels.com/photos/17576517/pexels-photo-17576517.jpeg?auto=compress&cs=tinysrgb&w=900',false,37),
+('cuisine-5','cuisine','Casserole - Édition 1','قدر - إصدار 1','Maison Noura Maison',103.000,82.000,46.350,'https://images.pexels.com/photos/5782042/pexels-photo-5782042.jpeg?auto=compress&cs=tinysrgb&w=900',false,43),
+('cuisine-6','cuisine','Poêle - Édition 2','مقلاة - إصدار 2','Maison Noura Maison',75.000,null,33.750,'https://images.pexels.com/photos/30981355/pexels-photo-30981355.jpeg?auto=compress&cs=tinysrgb&w=900',false,23),
+('cuisine-7','cuisine','Set ustensiles - Édition 3','طقم أدوات - إصدار 3','Maison Noura Maison',82.000,66.000,36.900,'https://images.pexels.com/photos/28726706/pexels-photo-28726706.jpeg?auto=compress&cs=tinysrgb&w=900',false,28),
+('cuisine-8','cuisine','Casserole - Édition 4','قدر - إصدار 4','Maison Noura Maison',89.000,null,40.050,'https://images.pexels.com/photos/187083/pexels-photo-187083.jpeg?auto=compress&cs=tinysrgb&w=900',false,33),
+('cuisine-9','cuisine','Poêle - Édition 5','مقلاة - إصدار 5','Maison Noura Maison',96.000,77.000,43.200,'https://images.pexels.com/photos/5782042/pexels-photo-5782042.jpeg?auto=compress&cs=tinysrgb&w=900',false,38),
+('linge-de-lit-5','linge-de-lit','Parure de lit - Noir','طقم سرير - أسود','Maison Noura Maison',101.000,81.000,45.450,'https://images.pexels.com/photos/4108801/pexels-photo-4108801.jpeg?auto=compress&cs=tinysrgb&w=900',false,44),
+('linge-de-lit-6','linge-de-lit','Housse de couette - Bleu','غطاء لحاف - أزرق','Maison Noura Maison',108.000,null,48.600,'https://images.pexels.com/photos/35747339/pexels-photo-35747339.jpeg?auto=compress&cs=tinysrgb&w=900',false,24),
+('linge-de-lit-7','linge-de-lit','Drap - Gris','ملاءة - رمادي','Maison Noura Maison',115.000,92.000,51.750,'https://images.pexels.com/photos/6636262/pexels-photo-6636262.jpeg?auto=compress&cs=tinysrgb&w=900',false,29),
+('linge-de-lit-8','linge-de-lit','Parure de lit - Blanc','طقم سرير - أبيض','Maison Noura Maison',122.000,null,54.900,'https://images.pexels.com/photos/4108801/pexels-photo-4108801.jpeg?auto=compress&cs=tinysrgb&w=900',false,34),
+('linge-de-lit-9','linge-de-lit','Housse de couette - Rouge','غطاء لحاف - أحمر','Maison Noura Maison',129.000,103.000,58.050,'https://images.pexels.com/photos/35747339/pexels-photo-35747339.jpeg?auto=compress&cs=tinysrgb&w=900',false,39),
+('decoration-5','decoration','Vase - Édition 1','مزهرية - إصدار 1','Maison Noura Maison',44.000,35.000,19.800,'https://images.pexels.com/photos/6580571/pexels-photo-6580571.jpeg?auto=compress&cs=tinysrgb&w=900',false,20),
+('decoration-6','decoration','Coussin - Édition 2','وسادة - إصدار 2','Maison Noura Maison',51.000,null,22.950,'https://images.pexels.com/photos/5598427/pexels-photo-5598427.jpeg?auto=compress&cs=tinysrgb&w=900',false,25),
+('decoration-7','decoration','Décoration murale - Édition 3','ديكور جداري - إصدار 3','Maison Noura Maison',58.000,46.000,26.100,'https://images.pexels.com/photos/20152643/pexels-photo-20152643.jpeg?auto=compress&cs=tinysrgb&w=900',false,30),
+('decoration-8','decoration','Vase - Édition 4','مزهرية - إصدار 4','Maison Noura Maison',65.000,null,29.250,'https://images.pexels.com/photos/39590354/pexels-photo-39590354.jpeg?auto=compress&cs=tinysrgb&w=900',false,35),
+('decoration-9','decoration','Coussin - Édition 5','وسادة - إصدار 5','Maison Noura Maison',72.000,58.000,32.400,'https://images.pexels.com/photos/38800611/pexels-photo-38800611.jpeg?auto=compress&cs=tinysrgb&w=900',false,40),
+('salle-de-bain-5','salle-de-bain','Serviettes - Édition 1','مناشف - إصدار 1','Maison Noura Maison',57.000,46.000,25.650,'https://images.pexels.com/photos/4404973/pexels-photo-4404973.jpeg?auto=compress&cs=tinysrgb&w=900',false,21),
+('salle-de-bain-6','salle-de-bain','Tapis de bain - Édition 2','سجادة حمام - إصدار 2','Maison Noura Maison',64.000,null,28.800,'https://images.pexels.com/photos/4404976/pexels-photo-4404976.jpeg?auto=compress&cs=tinysrgb&w=900',false,26),
+('salle-de-bain-7','salle-de-bain','Peignoir - Édition 3','روب حمام - إصدار 3','Maison Noura Maison',71.000,57.000,31.950,'https://images.pexels.com/photos/3610006/pexels-photo-3610006.jpeg?auto=compress&cs=tinysrgb&w=900',false,31),
+('salle-de-bain-8','salle-de-bain','Serviettes - Édition 4','مناشف - إصدار 4','Maison Noura Maison',78.000,null,35.100,'https://images.pexels.com/photos/4404973/pexels-photo-4404973.jpeg?auto=compress&cs=tinysrgb&w=900',false,36),
+('salle-de-bain-9','salle-de-bain','Tapis de bain - Édition 5','سجادة حمام - إصدار 5','Maison Noura Maison',50.000,40.000,22.500,'https://images.pexels.com/photos/4404976/pexels-photo-4404976.jpeg?auto=compress&cs=tinysrgb&w=900',false,41)
+    ) as t(slug, cat_slug, name_fr, name_ar, brand, price, promo, cost, image, featured, stock)
+  loop
+    select id into v_cat from public.categories where slug = r.cat_slug;
+    continue when v_cat is null;
+    v_pid := md5('product-' || r.slug)::uuid;
+    insert into public.products (id, category_id, name_fr, name_ar, slug, sku, description_fr, description_ar, brand, price, promo_price, status, has_variants, is_featured, published_at)
+    values (v_pid, v_cat, r.name_fr, r.name_ar, r.slug, 'MN-' || upper(left(md5(r.slug), 8)),
+      r.name_fr || E'.\n\nQualité soignée, livraison partout en Tunisie et paiement à la réception.',
+      r.name_ar || E'.\n\nجودة عالية، توصيل لكامل تونس والدفع عند الاستلام.',
+      r.brand, r.price, r.promo, 'published', false, r.featured, now() - ((random() * 90)::int || ' days')::interval)
+    on conflict (id) do nothing;
+    insert into public.product_private (product_id, purchase_price, internal_notes) values (v_pid, r.cost, 'Article de démonstration') on conflict (product_id) do nothing;
+    insert into public.product_images (id, product_id, url, alt, position) values (md5('img-' || r.slug)::uuid, v_pid, r.image, r.name_fr, 0) on conflict (id) do nothing;
+    v_vid := md5('variant-' || r.slug)::uuid;
+    insert into public.product_variants (id, product_id, sku, price, promo_price, is_active, is_default, position)
+    values (v_vid, v_pid, 'MN-' || upper(left(md5(r.slug), 8)) || '-DEF', r.price, r.promo, true, true, 1) on conflict (id) do nothing;
+    if not exists (select 1 from public.inventory_movements where variant_id = v_vid and movement_type = 'initial') then
+      perform public._move_stock(v_vid, null, 'available', r.stock, 'initial', 'Stock initial — démo', null, null, null);
+    end if;
+  end loop;
+end
+$seed$;
+
+-- ===== 0057_search_products_brand_sale_filters.sql =====
+-- Brand and on-sale filters for the storefront listing (category page filter modal).
+-- Adds two optional parameters; existing callers keep working through the defaults.
+drop function if exists public.search_products(text, uuid, jsonb, text, int, int, numeric, numeric);
+
+create or replace function public.search_products(
+  _q text default null,
+  _category_id uuid default null,
+  _filters jsonb default '{}'::jsonb,
+  _sort text default 'relevance',
+  _limit int default 24,
+  _offset int default 0,
+  _min_price numeric default null,
+  _max_price numeric default null,
+  _brands text[] default null,
+  _on_sale boolean default false
+) returns table (product_id uuid, total bigint)
+language sql stable security definer set search_path = public as $$
+  with recursive category_tree as (
+    select c.id
+    from public.categories c
+    where c.id = _category_id
+    union all
+    select c.id
+    from public.categories c
+    join category_tree t on c.parent_id = t.id
+  ),
+  base as (
+    select
+      p.id,
+      p.category_id,
+      p.name_fr,
+      p.name_ar,
+      p.sku,
+      p.brand,
+      p.price,
+      p.promo_price,
+      p.is_featured,
+      p.rating_avg,
+      p.rating_count,
+      p.created_at,
+      coalesce(p.published_at, p.created_at) as listed_at,
+      coalesce(vp.min_variant_price, coalesce(p.promo_price, p.price)) as effective_price,
+      coalesce(sold.total, 0)::bigint as sold,
+      lower(btrim(coalesce(_q, ''))) as q_key,
+      case
+        when coalesce(nullif(btrim(_sort), ''), 'relevance') in
+             ('relevance', 'new', 'price_asc', 'price_desc', 'popular', 'rating')
+          then coalesce(nullif(btrim(_sort), ''), 'relevance')
+        else 'relevance'
+      end as sort_key
+    from public.products p
+    left join lateral (
+      select min(coalesce(v.promo_price, v.price)) as min_variant_price
+      from public.product_variants v
+      where v.product_id = p.id and v.is_active
+    ) vp on true
+    left join lateral (
+      select sum(oi.quantity) as total
+      from public.order_items oi
+      join public.orders o on o.id = oi.order_id
+      where oi.product_id = p.id
+        and o.status not in ('cancelled', 'returned')
+    ) sold on true
+    where p.status = 'published'
+      and (p.seller_id is null or exists (
+        select 1 from public.seller_profiles sp
+        where sp.id = p.seller_id and sp.status = 'approved'
+      ))
+  ),
+  matched as (
+    select b.*
+    from base b
+    where (_category_id is null or b.category_id in (select id from category_tree))
+      and (
+        b.q_key = ''
+        or position(b.q_key in lower(b.name_fr)) > 0
+        or position(b.q_key in lower(coalesce(b.name_ar, ''))) > 0
+        or position(b.q_key in lower(b.sku)) > 0
+        or position(b.q_key in lower(coalesce(b.brand, ''))) > 0
+      )
+      and (_min_price is null or b.effective_price >= _min_price)
+      and (_max_price is null or b.effective_price <= _max_price)
+      and (_brands is null or cardinality(_brands) = 0 or b.brand = any(_brands))
+      and (not coalesce(_on_sale, false) or (b.promo_price is not null and b.promo_price < b.price))
+      and not exists (
+        select 1
+        from jsonb_each(
+          case
+            when jsonb_typeof(coalesce(_filters, '{}'::jsonb)) = 'object'
+              then coalesce(_filters, '{}'::jsonb)
+            else '{}'::jsonb
+          end
+        ) f
+        where jsonb_typeof(f.value) = 'array'
+          and jsonb_array_length(f.value) > 0
+          and not exists (
+            select 1
+            from public.product_attribute_values pav
+            where pav.product_id = b.id
+              and pav.attribute_id::text = f.key
+              and pav.option_id::text in (select jsonb_array_elements_text(f.value))
+            union all
+            select 1
+            from public.variant_attribute_values vav
+            join public.product_variants pv on pv.id = vav.variant_id
+            where pv.product_id = b.id
+              and pv.is_active
+              and vav.attribute_id::text = f.key
+              and vav.option_id::text in (select jsonb_array_elements_text(f.value))
+          )
+      )
+  ),
+  ranked as (
+    select
+      m.*,
+      count(*) over () as total,
+      case
+        when m.q_key = '' then 0
+        when lower(m.name_fr) = m.q_key
+          or lower(coalesce(m.name_ar, '')) = m.q_key
+          or lower(m.sku) = m.q_key then 0
+        when starts_with(lower(m.name_fr), m.q_key)
+          or starts_with(lower(coalesce(m.name_ar, '')), m.q_key) then 1
+        when starts_with(lower(coalesce(m.brand, '')), m.q_key) then 2
+        else 3
+      end as match_rank
+    from matched m
+  )
+  select r.id as product_id, r.total
+  from ranked r
+  order by
+    case when r.sort_key = 'relevance' then r.match_rank end asc nulls last,
+    case when r.sort_key = 'new' then r.listed_at end desc nulls last,
+    case when r.sort_key = 'price_asc' then r.effective_price end asc nulls last,
+    case when r.sort_key = 'price_desc' then r.effective_price end desc nulls last,
+    case when r.sort_key = 'popular' then r.sold end desc nulls last,
+    case when r.sort_key = 'rating' then r.rating_avg end desc nulls last,
+    case when r.sort_key = 'rating' then r.rating_count end desc nulls last,
+    r.is_featured desc,
+    r.listed_at desc nulls last,
+    r.created_at desc,
+    r.id asc
+  limit least(greatest(coalesce(_limit, 24), 0), 500)
+  offset greatest(coalesce(_offset, 0), 0)
+$$;
+revoke all on function public.search_products(text, uuid, jsonb, text, int, int, numeric, numeric, text[], boolean) from public, anon;
+grant execute on function public.search_products(text, uuid, jsonb, text, int, int, numeric, numeric, text[], boolean) to anon, authenticated;
+
+-- ===== 0058_six_more_demo_articles_per_category.sql =====
+-- 6 more demo articles per sub-category (see 0054-0056). Additive and idempotent.
+do $seed$
+declare
+  r record;
+  v_cat uuid;
+  v_pid uuid;
+  v_vid uuid;
+begin
+  for r in
+    select * from (values
+('vetements-femme-10','vetements-femme','Robe midi - Bleu','فستان ميدي - أزرق','Atelier Soleil',84.000,null,37.800,'https://images.pexels.com/photos/30381007/pexels-photo-30381007.jpeg?auto=compress&cs=tinysrgb&w=900',false,21),
+('vetements-femme-11','vetements-femme','Chemisier - Noir','بلوزة - أسود','Atelier Soleil',93.000,null,41.850,'https://images.pexels.com/photos/8593796/pexels-photo-8593796.jpeg?auto=compress&cs=tinysrgb&w=900',false,28),
+('vetements-femme-12','vetements-femme','Cardigan - Vert','كارديغان - أخضر','Atelier Soleil',102.000,82.000,45.900,'https://images.pexels.com/photos/18583742/pexels-photo-18583742.jpeg?auto=compress&cs=tinysrgb&w=900',false,35),
+('vetements-femme-13','vetements-femme','Veste tailleur - Beige','جاكيت رسمي - بيج','Atelier Soleil',111.000,null,49.950,'https://images.pexels.com/photos/26934505/pexels-photo-26934505.jpeg?auto=compress&cs=tinysrgb&w=900',false,42),
+('vetements-femme-14','vetements-femme','Manteau - Rose','معطف - وردي','Atelier Soleil',80.000,null,36.000,'https://images.pexels.com/photos/1980103/pexels-photo-1980103.jpeg?auto=compress&cs=tinysrgb&w=900',false,24),
+('vetements-femme-15','vetements-femme','Robe midi - Rouge','فستان ميدي - أحمر','Atelier Soleil',89.000,71.000,40.050,'https://images.pexels.com/photos/16654251/pexels-photo-16654251.jpeg?auto=compress&cs=tinysrgb&w=900',false,31),
+('pantalons-jeans-femme-10','pantalons-jeans-femme','Jean skinny - Gris','جينز ضيق - رمادي','Urban Lab',99.000,null,44.550,'https://images.pexels.com/photos/4109797/pexels-photo-4109797.jpeg?auto=compress&cs=tinysrgb&w=900',false,22),
+('pantalons-jeans-femme-11','pantalons-jeans-femme','Pantalon palazzo - Bleu','بنطلون بالازو - أزرق','Urban Lab',108.000,86.000,48.600,'https://images.pexels.com/photos/6764143/pexels-photo-6764143.jpeg?auto=compress&cs=tinysrgb&w=900',false,29),
+('pantalons-jeans-femme-12','pantalons-jeans-femme','Short en jean - Noir','شورت جينز - أسود','Urban Lab',117.000,null,52.650,'https://images.pexels.com/photos/11992684/pexels-photo-11992684.jpeg?auto=compress&cs=tinysrgb&w=900',false,36),
+('pantalons-jeans-femme-13','pantalons-jeans-femme','Pantalon simili cuir - Vert','بنطلون جلد - أخضر','Urban Lab',126.000,null,56.700,'https://images.pexels.com/photos/4109797/pexels-photo-4109797.jpeg?auto=compress&cs=tinysrgb&w=900',false,43),
+('pantalons-jeans-femme-14','pantalons-jeans-femme','Jupe en jean - Beige','تنورة جينز - بيج','Urban Lab',95.000,76.000,42.750,'https://images.pexels.com/photos/6764143/pexels-photo-6764143.jpeg?auto=compress&cs=tinysrgb&w=900',false,25),
+('pantalons-jeans-femme-15','pantalons-jeans-femme','Jean skinny - Rose','جينز ضيق - وردي','Urban Lab',104.000,null,46.800,'https://images.pexels.com/photos/11992684/pexels-photo-11992684.jpeg?auto=compress&cs=tinysrgb&w=900',false,32),
+('chaussures-femme-10','chaussures-femme','Sandales - Blanc','صندل - أبيض','Urban Lab',114.000,91.000,51.300,'https://images.pexels.com/photos/26925256/pexels-photo-26925256.jpeg?auto=compress&cs=tinysrgb&w=900',false,23),
+('chaussures-femme-11','chaussures-femme','Bottines - Gris','بوت - رمادي','Urban Lab',123.000,null,55.350,'https://images.pexels.com/photos/8528926/pexels-photo-8528926.jpeg?auto=compress&cs=tinysrgb&w=900',false,30),
+('chaussures-femme-12','chaussures-femme','Ballerines - Bleu','حذاء باليرين - أزرق','Urban Lab',132.000,null,59.400,'https://images.pexels.com/photos/27608947/pexels-photo-27608947.jpeg?auto=compress&cs=tinysrgb&w=900',false,37),
+('chaussures-femme-13','chaussures-femme','Escarpins - Noir','حذاء بكعب - أسود','Urban Lab',101.000,81.000,45.450,'https://images.pexels.com/photos/27274312/pexels-photo-27274312.jpeg?auto=compress&cs=tinysrgb&w=900',false,44),
+('chaussures-femme-14','chaussures-femme','Mules - Vert','ميول - أخضر','Urban Lab',110.000,null,49.500,'https://images.pexels.com/photos/5255006/pexels-photo-5255006.jpeg?auto=compress&cs=tinysrgb&w=900',false,26),
+('chaussures-femme-15','chaussures-femme','Sandales - Beige','صندل - بيج','Urban Lab',119.000,null,53.550,'https://images.pexels.com/photos/12628400/pexels-photo-12628400.jpeg?auto=compress&cs=tinysrgb&w=900',false,33),
+('montres-femme-10','montres-femme','Montre dorée - Rouge','ساعة ذهبية - أحمر','Chrono Tunis',169.000,null,76.050,'https://images.pexels.com/photos/15921384/pexels-photo-15921384.jpeg?auto=compress&cs=tinysrgb&w=900',false,24),
+('montres-femme-11','montres-femme','Montre bracelet fin - Blanc','ساعة بسوار رفيع - أبيض','Chrono Tunis',178.000,null,80.100,'https://images.pexels.com/photos/12194316/pexels-photo-12194316.jpeg?auto=compress&cs=tinysrgb&w=900',false,31),
+('montres-femme-12','montres-femme','Montre fashion - Gris','ساعة عصرية - رمادي','Chrono Tunis',187.000,150.000,84.150,'https://images.pexels.com/photos/8183950/pexels-photo-8183950.jpeg?auto=compress&cs=tinysrgb&w=900',false,38),
+('montres-femme-13','montres-femme','Coffret montre - Bleu','علبة ساعة - أزرق','Chrono Tunis',156.000,null,70.200,'https://images.pexels.com/photos/15921384/pexels-photo-15921384.jpeg?auto=compress&cs=tinysrgb&w=900',false,20),
+('montres-femme-14','montres-femme','Montre mini - Noir','ساعة صغيرة - أسود','Chrono Tunis',165.000,null,74.250,'https://images.pexels.com/photos/12194316/pexels-photo-12194316.jpeg?auto=compress&cs=tinysrgb&w=900',false,27),
+('montres-femme-15','montres-femme','Montre dorée - Vert','ساعة ذهبية - أخضر','Chrono Tunis',174.000,139.000,78.300,'https://images.pexels.com/photos/8183950/pexels-photo-8183950.jpeg?auto=compress&cs=tinysrgb&w=900',false,34),
+('sport-femme-10','sport-femme','Legging - Rose','ليجين - وردي','Active Lab',74.000,null,33.300,'https://images.pexels.com/photos/11117152/pexels-photo-11117152.jpeg?auto=compress&cs=tinysrgb&w=900',false,25),
+('sport-femme-11','sport-femme','Brassière - Rouge','صدرية رياضية - أحمر','Active Lab',83.000,66.000,37.350,'https://images.pexels.com/photos/1456705/pexels-photo-1456705.jpeg?auto=compress&cs=tinysrgb&w=900',false,32),
+('sport-femme-12','sport-femme','Veste de sport - Blanc','جاكيت رياضي - أبيض','Active Lab',52.000,null,23.400,'https://images.pexels.com/photos/1027130/pexels-photo-1027130.jpeg?auto=compress&cs=tinysrgb&w=900',false,39),
+('sport-femme-13','sport-femme','Baskets training - Gris','حذاء تدريب - رمادي','Active Lab',61.000,null,27.450,'https://images.pexels.com/photos/8483347/pexels-photo-8483347.jpeg?auto=compress&cs=tinysrgb&w=900',false,21),
+('sport-femme-14','sport-femme','Short de sport - Bleu','شورت رياضي - أزرق','Active Lab',70.000,56.000,31.500,'https://images.pexels.com/photos/10257963/pexels-photo-10257963.jpeg?auto=compress&cs=tinysrgb&w=900',false,28),
+('sport-femme-15','sport-femme','Legging - Noir','ليجين - أسود','Active Lab',79.000,null,35.550,'https://images.pexels.com/photos/11117152/pexels-photo-11117152.jpeg?auto=compress&cs=tinysrgb&w=900',false,35),
+('lingerie-10','lingerie','Culotte dentelle - Beige','كيلوت دانتيل - بيج','Douceur',89.000,71.000,40.050,'https://images.pexels.com/photos/14192241/pexels-photo-14192241.jpeg?auto=compress&cs=tinysrgb&w=900',false,26),
+('lingerie-11','lingerie','Body - Rose','بودي - وردي','Douceur',98.000,null,44.100,'https://images.pexels.com/photos/14192241/pexels-photo-14192241.jpeg?auto=compress&cs=tinysrgb&w=900',false,33),
+('lingerie-12','lingerie','Pyjama satin - Rouge','بيجامة ساتان - أحمر','Douceur',67.000,null,30.150,'https://images.pexels.com/photos/14192241/pexels-photo-14192241.jpeg?auto=compress&cs=tinysrgb&w=900',false,40),
+('lingerie-13','lingerie','Soutien-gorge push-up - Blanc','صدرية بوش آب - أبيض','Douceur',76.000,61.000,34.200,'https://images.pexels.com/photos/14192241/pexels-photo-14192241.jpeg?auto=compress&cs=tinysrgb&w=900',false,22),
+('lingerie-14','lingerie','Chemise de nuit - Gris','قميص نوم - رمادي','Douceur',85.000,null,38.250,'https://images.pexels.com/photos/14192241/pexels-photo-14192241.jpeg?auto=compress&cs=tinysrgb&w=900',false,29),
+('lingerie-15','lingerie','Culotte dentelle - Bleu','كيلوت دانتيل - أزرق','Douceur',94.000,null,42.300,'https://images.pexels.com/photos/14192241/pexels-photo-14192241.jpeg?auto=compress&cs=tinysrgb&w=900',false,36),
+('parfums-femme-10','parfums-femme','Eau de parfum Floral - Édition 7','عطر زهري - إصدار 7','Maison Noura Beauté',124.000,null,55.800,'https://images.pexels.com/photos/19105468/pexels-photo-19105468.jpeg?auto=compress&cs=tinysrgb&w=900',false,27),
+('parfums-femme-11','parfums-femme','Eau de parfum Vanille - Édition 8','عطر الفانيلا - إصدار 8','Maison Noura Beauté',93.000,null,41.850,'https://images.pexels.com/photos/35824747/pexels-photo-35824747.jpeg?auto=compress&cs=tinysrgb&w=900',false,34),
+('parfums-femme-12','parfums-femme','Brume parfumée - Édition 9','بخاخ معطر - إصدار 9','Maison Noura Beauté',102.000,82.000,45.900,'https://images.pexels.com/photos/16722477/pexels-photo-16722477.jpeg?auto=compress&cs=tinysrgb&w=900',false,41),
+('parfums-femme-13','parfums-femme','Coffret parfum - Édition 10','علبة عطر - إصدار 10','Maison Noura Beauté',111.000,null,49.950,'https://images.pexels.com/photos/1961792/pexels-photo-1961792.jpeg?auto=compress&cs=tinysrgb&w=900',false,23),
+('parfums-femme-14','parfums-femme','Eau de toilette - Édition 11','ماء تواليت - إصدار 11','Maison Noura Beauté',120.000,null,54.000,'https://images.pexels.com/photos/965990/pexels-photo-965990.jpeg?auto=compress&cs=tinysrgb&w=900',false,30),
+('parfums-femme-15','parfums-femme','Eau de parfum Floral - Édition 12','عطر زهري - إصدار 12','Maison Noura Beauté',89.000,71.000,40.050,'https://images.pexels.com/photos/36779953/pexels-photo-36779953.jpeg?auto=compress&cs=tinysrgb&w=900',false,37),
+('accessoires-femme-10','accessoires-femme','Sac cabas - Noir','حقيبة كبيرة - أسود','Atelier Soleil',49.000,null,22.050,'https://images.pexels.com/photos/31450726/pexels-photo-31450726.jpeg?auto=compress&cs=tinysrgb&w=900',false,28),
+('accessoires-femme-11','accessoires-femme','Pochette - Vert','حقيبة صغيرة - أخضر','Atelier Soleil',58.000,46.000,26.100,'https://images.pexels.com/photos/4339598/pexels-photo-4339598.jpeg?auto=compress&cs=tinysrgb&w=900',false,35),
+('accessoires-femme-12','accessoires-femme','Lunettes de soleil - Beige','نظارات شمسية - بيج','Atelier Soleil',67.000,null,30.150,'https://images.pexels.com/photos/2986445/pexels-photo-2986445.jpeg?auto=compress&cs=tinysrgb&w=900',false,42),
+('accessoires-femme-13','accessoires-femme','Écharpe - Rose','وشاح - وردي','Atelier Soleil',76.000,null,34.200,'https://images.pexels.com/photos/31450726/pexels-photo-31450726.jpeg?auto=compress&cs=tinysrgb&w=900',false,24),
+('accessoires-femme-14','accessoires-femme','Ceinture - Rouge','حزام - أحمر','Atelier Soleil',85.000,68.000,38.250,'https://images.pexels.com/photos/4339598/pexels-photo-4339598.jpeg?auto=compress&cs=tinysrgb&w=900',false,31),
+('accessoires-femme-15','accessoires-femme','Sac cabas - Blanc','حقيبة كبيرة - أبيض','Atelier Soleil',54.000,null,24.300,'https://images.pexels.com/photos/2986445/pexels-photo-2986445.jpeg?auto=compress&cs=tinysrgb&w=900',false,38),
+('vetements-homme-10','vetements-homme','T-shirt - Bleu','تيشرت - أزرق','Urban Lab',74.000,59.000,33.300,'https://images.pexels.com/photos/9558898/pexels-photo-9558898.jpeg?auto=compress&cs=tinysrgb&w=900',false,29),
+('vetements-homme-11','vetements-homme','Chemise - Noir','قميص - أسود','Urban Lab',83.000,null,37.350,'https://images.pexels.com/photos/8576082/pexels-photo-8576082.jpeg?auto=compress&cs=tinysrgb&w=900',false,36),
+('vetements-homme-12','vetements-homme','Hoodie - Vert','هودي - أخضر','Urban Lab',92.000,null,41.400,'https://images.pexels.com/photos/19220632/pexels-photo-19220632.jpeg?auto=compress&cs=tinysrgb&w=900',false,43),
+('vetements-homme-13','vetements-homme','Veste - Beige','جاكيت - بيج','Urban Lab',101.000,81.000,45.450,'https://images.pexels.com/photos/7026775/pexels-photo-7026775.jpeg?auto=compress&cs=tinysrgb&w=900',false,25),
+('vetements-homme-14','vetements-homme','Polo - Rose','بولو - وردي','Urban Lab',70.000,null,31.500,'https://images.pexels.com/photos/17806646/pexels-photo-17806646.jpeg?auto=compress&cs=tinysrgb&w=900',false,32),
+('vetements-homme-15','vetements-homme','T-shirt - Rouge','تيشرت - أحمر','Urban Lab',79.000,null,35.550,'https://images.pexels.com/photos/1816869/pexels-photo-1816869.jpeg?auto=compress&cs=tinysrgb&w=900',false,39),
+('pantalons-jeans-homme-10','pantalons-jeans-homme','Jean slim - Gris','جينز سليم - رمادي','Urban Lab',99.000,null,44.550,'https://images.pexels.com/photos/1082529/pexels-photo-1082529.jpeg?auto=compress&cs=tinysrgb&w=900',false,30),
+('pantalons-jeans-homme-11','pantalons-jeans-homme','Jean droit - Bleu','جينز مستقيم - أزرق','Urban Lab',108.000,null,48.600,'https://images.pexels.com/photos/4109797/pexels-photo-4109797.jpeg?auto=compress&cs=tinysrgb&w=900',false,37),
+('pantalons-jeans-homme-12','pantalons-jeans-homme','Chino - Noir','شينو - أسود','Urban Lab',117.000,94.000,52.650,'https://images.pexels.com/photos/6764143/pexels-photo-6764143.jpeg?auto=compress&cs=tinysrgb&w=900',false,44),
+('pantalons-jeans-homme-13','pantalons-jeans-homme','Jogging - Vert','بنطلون رياضي - أخضر','Urban Lab',126.000,null,56.700,'https://images.pexels.com/photos/1082529/pexels-photo-1082529.jpeg?auto=compress&cs=tinysrgb&w=900',false,26),
+('pantalons-jeans-homme-14','pantalons-jeans-homme','Pantalon cargo - Beige','بنطلون كارغو - بيج','Urban Lab',95.000,null,42.750,'https://images.pexels.com/photos/4109797/pexels-photo-4109797.jpeg?auto=compress&cs=tinysrgb&w=900',false,33),
+('pantalons-jeans-homme-15','pantalons-jeans-homme','Jean slim - Rose','جينز سليم - وردي','Urban Lab',104.000,83.000,46.800,'https://images.pexels.com/photos/6764143/pexels-photo-6764143.jpeg?auto=compress&cs=tinysrgb&w=900',false,40),
+('chaussures-homme-10','chaussures-homme','Mocassins - Blanc','موكاسان - أبيض','Chrono Tunis',134.000,null,60.300,'https://images.pexels.com/photos/10726876/pexels-photo-10726876.jpeg?auto=compress&cs=tinysrgb&w=900',false,31),
+('chaussures-homme-11','chaussures-homme','Baskets - Gris','حذاء رياضي - رمادي','Chrono Tunis',143.000,114.000,64.350,'https://images.pexels.com/photos/1456705/pexels-photo-1456705.jpeg?auto=compress&cs=tinysrgb&w=900',false,38),
+('chaussures-homme-12','chaussures-homme','Chaussures de ville - Bleu','حذاء رسمي - أزرق','Chrono Tunis',152.000,null,68.400,'https://images.pexels.com/photos/1027130/pexels-photo-1027130.jpeg?auto=compress&cs=tinysrgb&w=900',false,20),
+('chaussures-homme-13','chaussures-homme','Chaussures running - Noir','حذاء جري - أسود','Chrono Tunis',121.000,null,54.450,'https://images.pexels.com/photos/186035/pexels-photo-186035.jpeg?auto=compress&cs=tinysrgb&w=900',false,27),
+('chaussures-homme-14','chaussures-homme','Bottines - Vert','بوت - أخضر','Chrono Tunis',130.000,104.000,58.500,'https://images.pexels.com/photos/10726876/pexels-photo-10726876.jpeg?auto=compress&cs=tinysrgb&w=900',false,34),
+('chaussures-homme-15','chaussures-homme','Mocassins - Beige','موكاسان - بيج','Chrono Tunis',139.000,null,62.550,'https://images.pexels.com/photos/1456705/pexels-photo-1456705.jpeg?auto=compress&cs=tinysrgb&w=900',false,41),
+('montres-homme-10','montres-homme','Chronographe - Rouge','كرونوغراف - أحمر','Chrono Tunis',199.000,159.000,89.550,'https://images.pexels.com/photos/15921384/pexels-photo-15921384.jpeg?auto=compress&cs=tinysrgb&w=900',false,32),
+('montres-homme-11','montres-homme','Montre bracelet cuir - Blanc','ساعة بسوار جلد - أبيض','Chrono Tunis',208.000,null,93.600,'https://images.pexels.com/photos/17734749/pexels-photo-17734749.jpeg?auto=compress&cs=tinysrgb&w=900',false,39),
+('montres-homme-12','montres-homme','Montre acier - Gris','ساعة فولاذ - رمادي','Chrono Tunis',217.000,null,97.650,'https://images.pexels.com/photos/18023772/pexels-photo-18023772.jpeg?auto=compress&cs=tinysrgb&w=900',false,21),
+('montres-homme-13','montres-homme','Montre sport - Bleu','ساعة رياضية - أزرق','Chrono Tunis',186.000,149.000,83.700,'https://images.pexels.com/photos/128206/pexels-photo-128206.jpeg?auto=compress&cs=tinysrgb&w=900',false,28),
+('montres-homme-14','montres-homme','Montre automatique - Noir','ساعة أوتوماتيك - أسود','Chrono Tunis',195.000,null,87.750,'https://images.pexels.com/photos/190819/pexels-photo-190819.jpeg?auto=compress&cs=tinysrgb&w=900',false,35),
+('montres-homme-15','montres-homme','Chronographe - Vert','كرونوغراف - أخضر','Chrono Tunis',204.000,null,91.800,'https://images.pexels.com/photos/6328840/pexels-photo-6328840.jpeg?auto=compress&cs=tinysrgb&w=900',false,42),
+('sport-homme-10','sport-homme','Baskets running - Rose','حذاء جري - وردي','Active Lab',74.000,null,33.300,'https://images.pexels.com/photos/12628400/pexels-photo-12628400.jpeg?auto=compress&cs=tinysrgb&w=900',false,33),
+('sport-homme-11','sport-homme','T-shirt sport - Rouge','تيشرت رياضي - أحمر','Active Lab',83.000,null,37.350,'https://images.pexels.com/photos/10257963/pexels-photo-10257963.jpeg?auto=compress&cs=tinysrgb&w=900',false,40),
+('sport-homme-12','sport-homme','Short - Blanc','شورت - أبيض','Active Lab',52.000,42.000,23.400,'https://images.pexels.com/photos/19220632/pexels-photo-19220632.jpeg?auto=compress&cs=tinysrgb&w=900',false,22),
+('sport-homme-13','sport-homme','Jogging - Gris','بنطلون رياضي - رمادي','Active Lab',61.000,null,27.450,'https://images.pexels.com/photos/12628400/pexels-photo-12628400.jpeg?auto=compress&cs=tinysrgb&w=900',false,29),
+('sport-homme-14','sport-homme','Sweat zippé - Bleu','سويت بسحاب - أزرق','Active Lab',70.000,null,31.500,'https://images.pexels.com/photos/10257963/pexels-photo-10257963.jpeg?auto=compress&cs=tinysrgb&w=900',false,36),
+('sport-homme-15','sport-homme','Baskets running - Noir','حذاء جري - أسود','Active Lab',79.000,63.000,35.550,'https://images.pexels.com/photos/19220632/pexels-photo-19220632.jpeg?auto=compress&cs=tinysrgb&w=900',false,43),
+('parfums-homme-10','parfums-homme','Eau de parfum Bois - Édition 7','عطر الخشب - إصدار 7','Maison Noura Beauté',129.000,null,58.050,'https://images.pexels.com/photos/32816849/pexels-photo-32816849.jpeg?auto=compress&cs=tinysrgb&w=900',false,34),
+('parfums-homme-11','parfums-homme','Eau de toilette Frais - Édition 8','ماء تواليت منعش - إصدار 8','Maison Noura Beauté',138.000,110.000,62.100,'https://images.pexels.com/photos/19105468/pexels-photo-19105468.jpeg?auto=compress&cs=tinysrgb&w=900',false,41),
+('parfums-homme-12','parfums-homme','Coffret parfum - Édition 9','علبة عطر - إصدار 9','Maison Noura Beauté',107.000,null,48.150,'https://images.pexels.com/photos/35824747/pexels-photo-35824747.jpeg?auto=compress&cs=tinysrgb&w=900',false,23),
+('parfums-homme-13','parfums-homme','Eau de parfum Cuir - Édition 10','عطر الجلد - إصدار 10','Maison Noura Beauté',116.000,null,52.200,'https://images.pexels.com/photos/16722477/pexels-photo-16722477.jpeg?auto=compress&cs=tinysrgb&w=900',false,30),
+('parfums-homme-14','parfums-homme','Déodorant parfumé - Édition 11','مزيل عرق معطر - إصدار 11','Maison Noura Beauté',125.000,100.000,56.250,'https://images.pexels.com/photos/1961792/pexels-photo-1961792.jpeg?auto=compress&cs=tinysrgb&w=900',false,37),
+('parfums-homme-15','parfums-homme','Eau de parfum Bois - Édition 12','عطر الخشب - إصدار 12','Maison Noura Beauté',134.000,null,60.300,'https://images.pexels.com/photos/965990/pexels-photo-965990.jpeg?auto=compress&cs=tinysrgb&w=900',false,44),
+('accessoires-homme-10','accessoires-homme','Ceinture - Vert','حزام - أخضر','Chrono Tunis',84.000,67.000,37.800,'https://images.pexels.com/photos/28719728/pexels-photo-28719728.jpeg?auto=compress&cs=tinysrgb&w=900',false,35),
+('accessoires-homme-11','accessoires-homme','Portefeuille - Beige','محفظة - بيج','Chrono Tunis',53.000,null,23.850,'https://images.pexels.com/photos/19354496/pexels-photo-19354496.jpeg?auto=compress&cs=tinysrgb&w=900',false,42),
+('accessoires-homme-12','accessoires-homme','Sac bandoulière - Rose','حقيبة كتف - وردي','Chrono Tunis',62.000,null,27.900,'https://images.pexels.com/photos/17734749/pexels-photo-17734749.jpeg?auto=compress&cs=tinysrgb&w=900',false,24),
+('accessoires-homme-13','accessoires-homme','Lunettes de soleil - Rouge','نظارات شمسية - أحمر','Chrono Tunis',71.000,57.000,31.950,'https://images.pexels.com/photos/34479698/pexels-photo-34479698.jpeg?auto=compress&cs=tinysrgb&w=900',false,31),
+('accessoires-homme-14','accessoires-homme','Bracelet - Blanc','سوار - أبيض','Chrono Tunis',80.000,null,36.000,'https://images.pexels.com/photos/167703/pexels-photo-167703.jpeg?auto=compress&cs=tinysrgb&w=900',false,38),
+('accessoires-homme-15','accessoires-homme','Ceinture - Gris','حزام - رمادي','Chrono Tunis',49.000,null,22.050,'https://images.pexels.com/photos/28719728/pexels-photo-28719728.jpeg?auto=compress&cs=tinysrgb&w=900',false,20),
+('vetements-enfants-10','vetements-enfants','Ensemble enfant - Noir','طقم أطفال - أسود','Petit Nuage',39.000,null,17.550,'https://images.pexels.com/photos/34043977/pexels-photo-34043977.jpeg?auto=compress&cs=tinysrgb&w=900',false,36),
+('vetements-enfants-11','vetements-enfants','T-shirt enfant - Vert','تيشرت أطفال - أخضر','Petit Nuage',48.000,null,21.600,'https://images.pexels.com/photos/11764577/pexels-photo-11764577.jpeg?auto=compress&cs=tinysrgb&w=900',false,43),
+('vetements-enfants-12','vetements-enfants','Robe fillette - Beige','فستان بنات - بيج','Petit Nuage',57.000,46.000,25.650,'https://images.pexels.com/photos/6261877/pexels-photo-6261877.jpeg?auto=compress&cs=tinysrgb&w=900',false,25),
+('vetements-enfants-13','vetements-enfants','Pull enfant - Rose','بلوفر أطفال - وردي','Petit Nuage',66.000,null,29.700,'https://images.pexels.com/photos/34043981/pexels-photo-34043981.jpeg?auto=compress&cs=tinysrgb&w=900',false,32),
+('vetements-enfants-14','vetements-enfants','Pantalon enfant - Rouge','بنطلون أطفال - أحمر','Petit Nuage',75.000,null,33.750,'https://images.pexels.com/photos/20842700/pexels-photo-20842700.jpeg?auto=compress&cs=tinysrgb&w=900',false,39),
+('vetements-enfants-15','vetements-enfants','Ensemble enfant - Blanc','طقم أطفال - أبيض','Petit Nuage',44.000,35.000,19.800,'https://images.pexels.com/photos/34043977/pexels-photo-34043977.jpeg?auto=compress&cs=tinysrgb&w=900',false,21),
+('chaussures-enfants-10','chaussures-enfants','Baskets enfant - Bleu','حذاء رياضي للأطفال - أزرق','Petit Nuage',54.000,null,24.300,'https://images.pexels.com/photos/12628400/pexels-photo-12628400.jpeg?auto=compress&cs=tinysrgb&w=900',false,37),
+('chaussures-enfants-11','chaussures-enfants','Sandales enfant - Noir','صندل للأطفال - أسود','Petit Nuage',63.000,50.000,28.350,'https://images.pexels.com/photos/1456705/pexels-photo-1456705.jpeg?auto=compress&cs=tinysrgb&w=900',false,44),
+('chaussures-enfants-12','chaussures-enfants','Bottines enfant - Vert','بوط للأطفال - أخضر','Petit Nuage',72.000,null,32.400,'https://images.pexels.com/photos/12628400/pexels-photo-12628400.jpeg?auto=compress&cs=tinysrgb&w=900',false,26),
+('chaussures-enfants-13','chaussures-enfants','Chaussons - Beige','شبشب - بيج','Petit Nuage',81.000,null,36.450,'https://images.pexels.com/photos/1456705/pexels-photo-1456705.jpeg?auto=compress&cs=tinysrgb&w=900',false,33),
+('chaussures-enfants-14','chaussures-enfants','Chaussures à scratch - Rose','حذاء بسكرات - وردي','Petit Nuage',50.000,40.000,22.500,'https://images.pexels.com/photos/12628400/pexels-photo-12628400.jpeg?auto=compress&cs=tinysrgb&w=900',false,40),
+('chaussures-enfants-15','chaussures-enfants','Baskets enfant - Rouge','حذاء رياضي للأطفال - أحمر','Petit Nuage',59.000,null,26.550,'https://images.pexels.com/photos/1456705/pexels-photo-1456705.jpeg?auto=compress&cs=tinysrgb&w=900',false,22),
+('jouets-10','jouets','Jeu en bois - Édition 7','لعبة خشبية - إصدار 7','Petit Nuage',39.000,31.000,17.550,'https://images.pexels.com/photos/3661389/pexels-photo-3661389.jpeg?auto=compress&cs=tinysrgb&w=900',false,38),
+('jouets-11','jouets','Blocs de construction - Édition 8','مكعبات بناء - إصدار 8','Petit Nuage',48.000,null,21.600,'https://images.pexels.com/photos/3662945/pexels-photo-3662945.jpeg?auto=compress&cs=tinysrgb&w=900',false,20),
+('jouets-12','jouets','Puzzle - Édition 9','أحجية - إصدار 9','Petit Nuage',57.000,null,25.650,'https://images.pexels.com/photos/3661389/pexels-photo-3661389.jpeg?auto=compress&cs=tinysrgb&w=900',false,27),
+('jouets-13','jouets','Jeu d''éveil - Édition 10','لعبة تعليمية - إصدار 10','Petit Nuage',66.000,53.000,29.700,'https://images.pexels.com/photos/3662945/pexels-photo-3662945.jpeg?auto=compress&cs=tinysrgb&w=900',false,34),
+('jouets-14','jouets','Coffret créatif - Édition 11','علبة إبداعية - إصدار 11','Petit Nuage',35.000,null,15.750,'https://images.pexels.com/photos/3661389/pexels-photo-3661389.jpeg?auto=compress&cs=tinysrgb&w=900',false,41),
+('jouets-15','jouets','Jeu en bois - Édition 12','لعبة خشبية - إصدار 12','Petit Nuage',44.000,null,19.800,'https://images.pexels.com/photos/3662945/pexels-photo-3662945.jpeg?auto=compress&cs=tinysrgb&w=900',false,23),
+('maquillage-10','maquillage','Palette - Édition 7','باليت ألوان - إصدار 7','Maison Noura Beauté',50.000,null,22.500,'https://images.pexels.com/photos/1339340/pexels-photo-1339340.jpeg?auto=compress&cs=tinysrgb&w=900',false,39),
+('maquillage-11','maquillage','Rouge à lèvres - Édition 8','أحمر شفاه - إصدار 8','Maison Noura Beauté',59.000,null,26.550,'https://images.pexels.com/photos/4702570/pexels-photo-4702570.jpeg?auto=compress&cs=tinysrgb&w=900',false,21),
+('maquillage-12','maquillage','Mascara - Édition 9','ماسكارا - إصدار 9','Maison Noura Beauté',68.000,54.000,30.600,'https://images.pexels.com/photos/1339340/pexels-photo-1339340.jpeg?auto=compress&cs=tinysrgb&w=900',false,28),
+('maquillage-13','maquillage','Fond de teint - Édition 10','كريم أساس - إصدار 10','Maison Noura Beauté',37.000,null,16.650,'https://images.pexels.com/photos/4702570/pexels-photo-4702570.jpeg?auto=compress&cs=tinysrgb&w=900',false,35),
+('maquillage-14','maquillage','Coffret maquillage - Édition 11','علبة مكياج - إصدار 11','Maison Noura Beauté',46.000,null,20.700,'https://images.pexels.com/photos/1339340/pexels-photo-1339340.jpeg?auto=compress&cs=tinysrgb&w=900',false,42),
+('maquillage-15','maquillage','Palette - Édition 12','باليت ألوان - إصدار 12','Maison Noura Beauté',55.000,44.000,24.750,'https://images.pexels.com/photos/4702570/pexels-photo-4702570.jpeg?auto=compress&cs=tinysrgb&w=900',false,24),
+('soins-visage-10','soins-visage','Sérum - Édition 7','سيروم - إصدار 7','Maison Noura Beauté',65.000,null,29.250,'https://images.pexels.com/photos/35274769/pexels-photo-35274769.jpeg?auto=compress&cs=tinysrgb&w=900',false,40),
+('soins-visage-11','soins-visage','Crème de jour - Édition 8','كريم نهاري - إصدار 8','Maison Noura Beauté',74.000,59.000,33.300,'https://images.pexels.com/photos/36105957/pexels-photo-36105957.jpeg?auto=compress&cs=tinysrgb&w=900',false,22),
+('soins-visage-12','soins-visage','Crème de nuit - Édition 9','كريم ليلي - إصدار 9','Maison Noura Beauté',83.000,null,37.350,'https://images.pexels.com/photos/7795687/pexels-photo-7795687.jpeg?auto=compress&cs=tinysrgb&w=900',false,29),
+('soins-visage-13','soins-visage','Masque visage - Édition 10','ماسك للوجه - إصدار 10','Maison Noura Beauté',52.000,null,23.400,'https://images.pexels.com/photos/11423198/pexels-photo-11423198.jpeg?auto=compress&cs=tinysrgb&w=900',false,36),
+('soins-visage-14','soins-visage','Nettoyant visage - Édition 11','غسول الوجه - إصدار 11','Maison Noura Beauté',61.000,49.000,27.450,'https://images.pexels.com/photos/13946076/pexels-photo-13946076.jpeg?auto=compress&cs=tinysrgb&w=900',false,43),
+('soins-visage-15','soins-visage','Sérum - Édition 12','سيروم - إصدار 12','Maison Noura Beauté',70.000,null,31.500,'https://images.pexels.com/photos/29675498/pexels-photo-29675498.jpeg?auto=compress&cs=tinysrgb&w=900',false,25),
+('parfums-beaute-10','parfums-beaute','Coffret parfum - Édition 7','علبة عطر - إصدار 7','Maison Noura Beauté',104.000,83.000,46.800,'https://images.pexels.com/photos/965989/pexels-photo-965989.jpeg?auto=compress&cs=tinysrgb&w=900',false,41),
+('parfums-beaute-11','parfums-beaute','Brume - Édition 8','بخاخ معطر - إصدار 8','Maison Noura Beauté',113.000,null,50.850,'https://images.pexels.com/photos/32816849/pexels-photo-32816849.jpeg?auto=compress&cs=tinysrgb&w=900',false,23),
+('parfums-beaute-12','parfums-beaute','Eau de parfum - Édition 9','عطر - إصدار 9','Maison Noura Beauté',82.000,null,36.900,'https://images.pexels.com/photos/19105468/pexels-photo-19105468.jpeg?auto=compress&cs=tinysrgb&w=900',false,30),
+('parfums-beaute-13','parfums-beaute','Eau de toilette - Édition 10','ماء تواليت - إصدار 10','Maison Noura Beauté',91.000,73.000,40.950,'https://images.pexels.com/photos/35824747/pexels-photo-35824747.jpeg?auto=compress&cs=tinysrgb&w=900',false,37),
+('parfums-beaute-14','parfums-beaute','Parfum miniature - Édition 11','عطر صغير - إصدار 11','Maison Noura Beauté',100.000,null,45.000,'https://images.pexels.com/photos/16722477/pexels-photo-16722477.jpeg?auto=compress&cs=tinysrgb&w=900',false,44),
+('parfums-beaute-15','parfums-beaute','Coffret parfum - Édition 12','علبة عطر - إصدار 12','Maison Noura Beauté',109.000,null,49.050,'https://images.pexels.com/photos/1961792/pexels-photo-1961792.jpeg?auto=compress&cs=tinysrgb&w=900',false,26),
+('cheveux-10','cheveux','Shampoing - Édition 7','شامبو - إصدار 7','Maison Noura Beauté',59.000,null,26.550,'https://images.pexels.com/photos/29611521/pexels-photo-29611521.jpeg?auto=compress&cs=tinysrgb&w=900',false,42),
+('cheveux-11','cheveux','Après-shampoing - Édition 8','بلسم - إصدار 8','Maison Noura Beauté',68.000,null,30.600,'https://images.pexels.com/photos/13573918/pexels-photo-13573918.jpeg?auto=compress&cs=tinysrgb&w=900',false,24),
+('cheveux-12','cheveux','Masque capillaire - Édition 9','ماسك شعر - إصدار 9','Maison Noura Beauté',37.000,30.000,16.650,'https://images.pexels.com/photos/17576517/pexels-photo-17576517.jpeg?auto=compress&cs=tinysrgb&w=900',false,31),
+('cheveux-13','cheveux','Sérum cheveux - Édition 10','سيروم شعر - إصدار 10','Maison Noura Beauté',46.000,null,20.700,'https://images.pexels.com/photos/29611521/pexels-photo-29611521.jpeg?auto=compress&cs=tinysrgb&w=900',false,38),
+('cheveux-14','cheveux','Huile cheveux - Édition 11','زيت شعر - إصدار 11','Maison Noura Beauté',55.000,null,24.750,'https://images.pexels.com/photos/13573918/pexels-photo-13573918.jpeg?auto=compress&cs=tinysrgb&w=900',false,20),
+('cheveux-15','cheveux','Shampoing - Édition 12','شامبو - إصدار 12','Maison Noura Beauté',64.000,51.000,28.800,'https://images.pexels.com/photos/17576517/pexels-photo-17576517.jpeg?auto=compress&cs=tinysrgb&w=900',false,27),
+('cuisine-10','cuisine','Casserole - Édition 7','قدر - إصدار 7','Maison Noura Maison',104.000,null,46.800,'https://images.pexels.com/photos/7460165/pexels-photo-7460165.jpeg?auto=compress&cs=tinysrgb&w=900',false,43),
+('cuisine-11','cuisine','Poêle - Édition 8','مقلاة - إصدار 8','Maison Noura Maison',73.000,58.000,32.850,'https://images.pexels.com/photos/17890637/pexels-photo-17890637.jpeg?auto=compress&cs=tinysrgb&w=900',false,25),
+('cuisine-12','cuisine','Blender - Édition 9','خلاط - إصدار 9','Maison Noura Maison',82.000,null,36.900,'https://images.pexels.com/photos/30981355/pexels-photo-30981355.jpeg?auto=compress&cs=tinysrgb&w=900',false,32),
+('cuisine-13','cuisine','Set ustensiles - Édition 10','طقم أدوات - إصدار 10','Maison Noura Maison',91.000,null,40.950,'https://images.pexels.com/photos/187083/pexels-photo-187083.jpeg?auto=compress&cs=tinysrgb&w=900',false,39),
+('cuisine-14','cuisine','Autocuiseur - Édition 11','قدر ضغط - إصدار 11','Maison Noura Maison',100.000,80.000,45.000,'https://images.pexels.com/photos/12689255/pexels-photo-12689255.jpeg?auto=compress&cs=tinysrgb&w=900',false,21),
+('cuisine-15','cuisine','Casserole - Édition 12','قدر - إصدار 12','Maison Noura Maison',69.000,null,31.050,'https://images.pexels.com/photos/6824660/pexels-photo-6824660.jpeg?auto=compress&cs=tinysrgb&w=900',false,28),
+('linge-de-lit-10','linge-de-lit','Parure de lit - Noir','طقم سرير - أسود','Maison Noura Maison',99.000,79.000,44.550,'https://images.pexels.com/photos/4108801/pexels-photo-4108801.jpeg?auto=compress&cs=tinysrgb&w=900',false,44),
+('linge-de-lit-11','linge-de-lit','Housse de couette - Vert','غطاء لحاف - أخضر','Maison Noura Maison',108.000,null,48.600,'https://images.pexels.com/photos/6636262/pexels-photo-6636262.jpeg?auto=compress&cs=tinysrgb&w=900',false,26),
+('linge-de-lit-12','linge-de-lit','Drap-housse - Beige','ملاءة مطاطية - بيج','Maison Noura Maison',117.000,null,52.650,'https://images.pexels.com/photos/35747339/pexels-photo-35747339.jpeg?auto=compress&cs=tinysrgb&w=900',false,33),
+('linge-de-lit-13','linge-de-lit','Taie d''oreiller - Rose','غطاء وسادة - وردي','Maison Noura Maison',126.000,101.000,56.700,'https://images.pexels.com/photos/4108801/pexels-photo-4108801.jpeg?auto=compress&cs=tinysrgb&w=900',false,40),
+('linge-de-lit-14','linge-de-lit','Couvre-lit - Rouge','غطاء سرير - أحمر','Maison Noura Maison',135.000,null,60.750,'https://images.pexels.com/photos/6636262/pexels-photo-6636262.jpeg?auto=compress&cs=tinysrgb&w=900',false,22),
+('linge-de-lit-15','linge-de-lit','Parure de lit - Blanc','طقم سرير - أبيض','Maison Noura Maison',104.000,null,46.800,'https://images.pexels.com/photos/35747339/pexels-photo-35747339.jpeg?auto=compress&cs=tinysrgb&w=900',false,29),
+('decoration-10','decoration','Vase - Édition 7','مزهرية - إصدار 7','Maison Noura Maison',44.000,null,19.800,'https://images.pexels.com/photos/6580571/pexels-photo-6580571.jpeg?auto=compress&cs=tinysrgb&w=900',false,20),
+('decoration-11','decoration','Cadre déco - Édition 8','إطار ديكور - إصدار 8','Maison Noura Maison',53.000,null,23.850,'https://images.pexels.com/photos/20152643/pexels-photo-20152643.jpeg?auto=compress&cs=tinysrgb&w=900',false,27),
+('decoration-12','decoration','Coussin - Édition 9','وسادة - إصدار 9','Maison Noura Maison',62.000,50.000,27.900,'https://images.pexels.com/photos/38800611/pexels-photo-38800611.jpeg?auto=compress&cs=tinysrgb&w=900',false,34),
+('decoration-13','decoration','Bougie parfumée - Édition 10','شمعة معطرة - إصدار 10','Maison Noura Maison',71.000,null,31.950,'https://images.pexels.com/photos/32791637/pexels-photo-32791637.jpeg?auto=compress&cs=tinysrgb&w=900',false,41),
+('decoration-14','decoration','Miroir - Édition 11','مرآة - إصدار 11','Maison Noura Maison',40.000,null,18.000,'https://images.pexels.com/photos/28991200/pexels-photo-28991200.jpeg?auto=compress&cs=tinysrgb&w=900',false,23),
+('decoration-15','decoration','Vase - Édition 12','مزهرية - إصدار 12','Maison Noura Maison',49.000,39.000,22.050,'https://images.pexels.com/photos/11673765/pexels-photo-11673765.jpeg?auto=compress&cs=tinysrgb&w=900',false,30),
+('salle-de-bain-10','salle-de-bain','Serviettes - Édition 7','مناشف - إصدار 7','Maison Noura Maison',59.000,null,26.550,'https://images.pexels.com/photos/4404973/pexels-photo-4404973.jpeg?auto=compress&cs=tinysrgb&w=900',false,21),
+('salle-de-bain-11','salle-de-bain','Tapis de bain - Édition 8','سجادة حمام - إصدار 8','Maison Noura Maison',68.000,54.000,30.600,'https://images.pexels.com/photos/3610006/pexels-photo-3610006.jpeg?auto=compress&cs=tinysrgb&w=900',false,28),
+('salle-de-bain-12','salle-de-bain','Peignoir - Édition 9','روب حمام - إصدار 9','Maison Noura Maison',77.000,null,34.650,'https://images.pexels.com/photos/4404976/pexels-photo-4404976.jpeg?auto=compress&cs=tinysrgb&w=900',false,35),
+('salle-de-bain-13','salle-de-bain','Panier à linge - Édition 10','سلة غسيل - إصدار 10','Maison Noura Maison',86.000,null,38.700,'https://images.pexels.com/photos/4404973/pexels-photo-4404973.jpeg?auto=compress&cs=tinysrgb&w=900',false,42),
+('salle-de-bain-14','salle-de-bain','Set accessoires - Édition 11','طقم إكسسوارات - إصدار 11','Maison Noura Maison',55.000,44.000,24.750,'https://images.pexels.com/photos/3610006/pexels-photo-3610006.jpeg?auto=compress&cs=tinysrgb&w=900',false,24),
+('salle-de-bain-15','salle-de-bain','Serviettes - Édition 12','مناشف - إصدار 12','Maison Noura Maison',64.000,null,28.800,'https://images.pexels.com/photos/4404976/pexels-photo-4404976.jpeg?auto=compress&cs=tinysrgb&w=900',false,31)
+    ) as t(slug, cat_slug, name_fr, name_ar, brand, price, promo, cost, image, featured, stock)
+  loop
+    select id into v_cat from public.categories where slug = r.cat_slug;
+    continue when v_cat is null;
+    v_pid := md5('product-' || r.slug)::uuid;
+    insert into public.products (id, category_id, name_fr, name_ar, slug, sku, description_fr, description_ar, brand, price, promo_price, status, has_variants, is_featured, published_at)
+    values (v_pid, v_cat, r.name_fr, r.name_ar, r.slug, 'MN-' || upper(left(md5(r.slug), 8)),
+      r.name_fr || E'.\n\nQualité soignée, livraison partout en Tunisie et paiement à la réception.',
+      r.name_ar || E'.\n\nجودة عالية، توصيل لكامل تونس والدفع عند الاستلام.',
+      r.brand, r.price, r.promo, 'published', false, r.featured, now() - ((random() * 90)::int || ' days')::interval)
+    on conflict (id) do nothing;
+    insert into public.product_private (product_id, purchase_price, internal_notes) values (v_pid, r.cost, 'Article de démonstration') on conflict (product_id) do nothing;
+    insert into public.product_images (id, product_id, url, alt, position) values (md5('img-' || r.slug)::uuid, v_pid, r.image, r.name_fr, 0) on conflict (id) do nothing;
+    v_vid := md5('variant-' || r.slug)::uuid;
+    insert into public.product_variants (id, product_id, sku, price, promo_price, is_active, is_default, position)
+    values (v_vid, v_pid, 'MN-' || upper(left(md5(r.slug), 8)) || '-DEF', r.price, r.promo, true, true, 1) on conflict (id) do nothing;
+    if not exists (select 1 from public.inventory_movements where variant_id = v_vid and movement_type = 'initial') then
+      perform public._move_stock(v_vid, null, 'available', r.stock, 'initial', 'Stock initial — démo', null, null, null);
+    end if;
+  end loop;
+end
+$seed$;
+
+-- ===== 0059_replace_green_demo_images.sql =====
+-- Replace the original local green-background demo photos (/demo/*.jpg) with type-matched
+-- Pexels photos so old and new articles look consistent. Idempotent: only rows still on /demo/ change.
+begin;
+
+with src as (
+  select pi.id as image_id, p.slug,
+         regexp_replace(pi.url, '^/demo/(lifestyle/)?|\.jpg$', '', 'g') as key,
+         row_number() over (partition by pi.url order by p.slug) as rn
+  from public.product_images pi
+  join public.products p on p.id = pi.product_id
+  where pi.url like '/demo/%'
+), pool(key, ids) as (values
+  ('mugs-ceramique', array[4466240,8425188,6312177,1405761,593332]),
+  ('casque-audio', array[3394651,3394650,3394653,3394666]),
+  ('ecouteurs-sans-fil', array[17810098,7417547,14401717,16872630,33298188]),
+  ('enceinte-bluetooth', array[31683433,374606,374067]),
+  ('enceinte-brise-mini', array[31683433,374606,374067]),
+  ('machine-espresso', array[30153455,8429813,36040629,20123607]),
+  ('bouilloire-electrique', array[885452,15206538]),
+  ('air-fryer', array[35285814,29461935]),
+  ('friteuse-airpure', array[35285814,29461935]),
+  ('lampe-table', array[1643280,6943990,8692912,4577650]),
+  ('chemise-lin', array[10512915,17822242,26934505,1980103]),
+  ('robe-ete-fleurie', array[15910518,30381007,9837257,8593796,17384016,18583742]),
+  ('tshirt-coton-bio', array[9558898,806626]),
+  ('sweat-capuche', array[10358665,7741187,7026775]),
+  ('sweat-capuche-molleton', array[10358665,7741187,7026775])
+), pick as (
+  select s.image_id,
+         coalesce(
+           case s.slug
+             when 'ceinture-cuir-tresse-nabeul' then 28719728
+             when 'lunettes-soleil-sidi-bou' then 19269891
+             when 'echarpe-cachemire-doux' then 17446261
+             when 'coffret-soin-eclat' then 7795687
+             when 'carafe-verres-artisanaux' then 8183769
+             when 'blender-chauffant-pro-17l' then 12689255
+             when 'parka-urbaine-tunis' then 7026775
+             when 'sac-cabas-cuir-carthage' then 4339598
+           end,
+           p.ids[((s.rn - 1) % cardinality(p.ids))::int + 1]
+         ) as pid
+  from src s join pool p on p.key = s.key
+)
+update public.product_images pi
+set url = 'https://images.pexels.com/photos/' || pick.pid || '/pexels-photo-' || pick.pid || '.jpeg?auto=compress&cs=tinysrgb&w=900'
+from pick
+where pi.id = pick.image_id and pick.pid is not null;
+
+update public.categories c
+set image_url = 'https://images.pexels.com/photos/' || m.pid || '/pexels-photo-' || m.pid || '.jpeg?auto=compress&cs=tinysrgb&w=900'
+from (values
+  ('robe-ete-fleurie', 15910518), ('chemise-lin', 10512915), ('sweat-capuche', 10358665),
+  ('tshirt-coton-bio', 9558898), ('casque-audio', 3394651), ('enceinte-bluetooth', 31683433),
+  ('machine-espresso', 30153455), ('air-fryer', 35285814), ('lampe-table', 1643280),
+  ('mugs-ceramique', 4466240), ('ecouteurs-sans-fil', 17810098), ('bouilloire-electrique', 885452)
+) as m(key, pid)
+where c.image_url like '/demo/%'
+  and regexp_replace(c.image_url, '^/demo/(lifestyle/)?|\.jpg$', '', 'g') = m.key;
+
+commit;
+
+-- ===== 0060_drest_catalog_and_stock_filter.sql =====
+-- 0058: In-stock filter in search_products + drest.tn footwear subcategories, attributes & baskets-femme articles.
+-- Additive and idempotent.
+
+drop function if exists public.search_products(text, uuid, jsonb, text, int, int, numeric, numeric, text[], boolean);
+
+create or replace function public.search_products(
+  _q text default null,
+  _category_id uuid default null,
+  _filters jsonb default '{}'::jsonb,
+  _sort text default 'relevance',
+  _limit int default 24,
+  _offset int default 0,
+  _min_price numeric default null,
+  _max_price numeric default null,
+  _brands text[] default null,
+  _on_sale boolean default false,
+  _in_stock boolean default false
+) returns table (product_id uuid, total bigint)
+language sql stable security definer set search_path = public as $$
+  with recursive category_tree as (
+    select c.id
+    from public.categories c
+    where c.id = _category_id
+    union all
+    select c.id
+    from public.categories c
+    join category_tree t on c.parent_id = t.id
+  ),
+  base as (
+    select
+      p.id,
+      p.category_id,
+      p.name_fr,
+      p.name_ar,
+      p.sku,
+      p.brand,
+      p.price,
+      p.promo_price,
+      p.is_featured,
+      p.rating_avg,
+      p.rating_count,
+      p.created_at,
+      coalesce(p.published_at, p.created_at) as listed_at,
+      coalesce(vp.min_variant_price, coalesce(p.promo_price, p.price)) as effective_price,
+      coalesce(sold.total, 0)::bigint as sold,
+      lower(btrim(coalesce(_q, ''))) as q_key,
+      case
+        when coalesce(nullif(btrim(_sort), ''), 'relevance') in
+             ('relevance', 'new', 'price_asc', 'price_desc', 'popular', 'rating')
+          then coalesce(nullif(btrim(_sort), ''), 'relevance')
+        else 'relevance'
+      end as sort_key
+    from public.products p
+    left join lateral (
+      select min(coalesce(v.promo_price, v.price)) as min_variant_price
+      from public.product_variants v
+      where v.product_id = p.id and v.is_active
+    ) vp on true
+    left join lateral (
+      select sum(oi.quantity) as total
+      from public.order_items oi
+      join public.orders o on o.id = oi.order_id
+      where oi.product_id = p.id
+        and o.status not in ('cancelled', 'returned')
+    ) sold on true
+    where p.status = 'published'
+      and (p.seller_id is null or exists (
+        select 1 from public.seller_profiles sp
+        where sp.id = p.seller_id and sp.status = 'approved'
+      ))
+  ),
+  matched as (
+    select b.*
+    from base b
+    where (_category_id is null or b.category_id in (select id from category_tree))
+      and (
+        b.q_key = ''
+        or position(b.q_key in lower(b.name_fr)) > 0
+        or position(b.q_key in lower(coalesce(b.name_ar, ''))) > 0
+        or position(b.q_key in lower(b.sku)) > 0
+        or position(b.q_key in lower(coalesce(b.brand, ''))) > 0
+      )
+      and (_min_price is null or b.effective_price >= _min_price)
+      and (_max_price is null or b.effective_price <= _max_price)
+      and (_brands is null or cardinality(_brands) = 0 or b.brand = any(_brands))
+      and (not coalesce(_on_sale, false) or (b.promo_price is not null and b.promo_price < b.price))
+      and (not coalesce(_in_stock, false) or exists (
+        select 1
+        from public.product_variants pv
+        join public.inventory inv on inv.variant_id = pv.id
+        where pv.product_id = b.id
+          and pv.is_active
+          and inv.available > 0
+      ))
+      and not exists (
+        select 1
+        from jsonb_each(
+          case
+            when jsonb_typeof(coalesce(_filters, '{}'::jsonb)) = 'object'
+              then coalesce(_filters, '{}'::jsonb)
+            else '{}'::jsonb
+          end
+        ) f
+        where jsonb_typeof(f.value) = 'array'
+          and jsonb_array_length(f.value) > 0
+          and not exists (
+            select 1
+            from public.product_attribute_values pav
+            where pav.product_id = b.id
+              and pav.attribute_id::text = f.key
+              and pav.option_id::text in (select jsonb_array_elements_text(f.value))
+            union all
+            select 1
+            from public.variant_attribute_values vav
+            join public.product_variants pv on pv.id = vav.variant_id
+            where pv.product_id = b.id
+              and pv.is_active
+              and vav.attribute_id::text = f.key
+              and vav.option_id::text in (select jsonb_array_elements_text(f.value))
+          )
+      )
+  ),
+  ranked as (
+    select
+      m.*,
+      count(*) over () as total,
+      case
+        when m.q_key = '' then 0
+        when lower(m.name_fr) = m.q_key
+          or lower(coalesce(m.name_ar, '')) = m.q_key
+          or lower(m.sku) = m.q_key then 0
+        when starts_with(lower(m.name_fr), m.q_key)
+          or starts_with(lower(coalesce(m.name_ar, '')), m.q_key) then 1
+        when starts_with(lower(coalesce(m.brand, '')), m.q_key) then 2
+        else 3
+      end as match_rank
+    from matched m
+  )
+  select r.id as product_id, r.total
+  from ranked r
+  order by
+    case when r.sort_key = 'relevance' then r.match_rank end asc nulls last,
+    case when r.sort_key = 'new' then r.listed_at end desc nulls last,
+    case when r.sort_key = 'price_asc' then r.effective_price end asc nulls last,
+    case when r.sort_key = 'price_desc' then r.effective_price end desc nulls last,
+    case when r.sort_key = 'popular' then r.sold end desc nulls last,
+    case when r.sort_key = 'rating' then r.rating_avg end desc nulls last,
+    case when r.sort_key = 'rating' then r.rating_count end desc nulls last,
+    r.is_featured desc,
+    r.listed_at desc nulls last,
+    r.created_at desc,
+    r.id asc
+  limit least(greatest(coalesce(_limit, 24), 0), 500)
+  offset greatest(coalesce(_offset, 0), 0)
+$$;
+revoke all on function public.search_products(text, uuid, jsonb, text, int, int, numeric, numeric, text[], boolean, boolean) from public, anon;
+grant execute on function public.search_products(text, uuid, jsonb, text, int, int, numeric, numeric, text[], boolean, boolean) to anon, authenticated;
+
+-- Footwear subcategories under chaussures-femme matching drest.tn
+insert into public.categories (id, parent_id, name_fr, name_ar, slug, image_url, display_order, is_active)
+select md5('cat-' || v.slug)::uuid, p.id, v.name_fr, v.name_ar, v.slug, v.image, v.ord, true
+from (values
+  ('ballerines-femme','Ballerines Femme','باليرينا نسائية','https://images.pexels.com/photos/10497369/pexels-photo-10497369.jpeg?auto=compress&cs=tinysrgb&w=900',1),
+  ('baskets-femme','Baskets Femme','أحذية رياضية نسائية','https://images.pexels.com/photos/10726876/pexels-photo-10726876.jpeg?auto=compress&cs=tinysrgb&w=900',2),
+  ('bottes-et-bottines-femme','Bottes & Bottines Femme','أحذية طويلة وكاحل نسائية','https://images.pexels.com/photos/11946032/pexels-photo-11946032.jpeg?auto=compress&cs=tinysrgb&w=900',3),
+  ('bottines-femme','Bottines Femme','أحذية كاحل نسائية','https://images.pexels.com/photos/11946032/pexels-photo-11946032.jpeg?auto=compress&cs=tinysrgb&w=900',4),
+  ('claquettes-et-tongs-femme','Claquettes & Tongs Femme','شباشب نسائية','https://images.pexels.com/photos/134064/pexels-photo-134064.jpeg?auto=compress&cs=tinysrgb&w=900',5),
+  ('escarpins-femme','Escarpins Femme','أحذية بكعب عالي نسائية','https://images.pexels.com/photos/11946032/pexels-photo-11946032.jpeg?auto=compress&cs=tinysrgb&w=900',6),
+  ('espadrilles-femme','Espadrilles Femme','إسبادريل نسائية','https://images.pexels.com/photos/12628400/pexels-photo-12628400.jpeg?auto=compress&cs=tinysrgb&w=900',7),
+  ('mocassins-femme','Mocassins Femme','موكاسان نسائية','https://images.pexels.com/photos/186035/pexels-photo-186035.jpeg?auto=compress&cs=tinysrgb&w=900',8),
+  ('mules-et-sabots-femme','Mules & Sabots Femme','ميول نسائية','https://images.pexels.com/photos/134064/pexels-photo-134064.jpeg?auto=compress&cs=tinysrgb&w=900',9),
+  ('sandales-femme','Sandales Femme','صنادل نسائية','https://images.pexels.com/photos/134064/pexels-photo-134064.jpeg?auto=compress&cs=tinysrgb&w=900',10)
+) as v(slug, name_fr, name_ar, image, ord)
+join public.categories p on p.slug = 'chaussures-femme'
+on conflict (slug) do nothing;
+
+-- Filterable & variant attributes on chaussures-femme (inherited by all subcategories)
+do $attrs$
+declare
+  v_cat uuid;
+  v_size_attr uuid;
+  v_color_attr uuid;
+  v_opt uuid;
+  v_pid uuid;
+  v_vid uuid;
+  v_sz text;
+  v_col_id uuid;
+  r record;
+  sz record;
+begin
+  select id into v_cat from public.categories where slug = 'chaussures-femme';
+  if v_cat is null then return; end if;
+
+  insert into public.category_attributes (id, category_id, code, name_fr, name_ar, type, is_filterable, is_variant, display_order)
+  values
+    (md5('attr-chaussures-pointure')::uuid, v_cat, 'pointure', 'Taille / Pointure', 'المقاس', 'dropdown', true, true, 1),
+    (md5('attr-chaussures-couleur')::uuid, v_cat, 'couleur', 'Couleur', 'اللون', 'color', true, true, 2)
+  on conflict (category_id, code) do nothing;
+
+  select id into v_size_attr from public.category_attributes where category_id = v_cat and code = 'pointure';
+  select id into v_color_attr from public.category_attributes where category_id = v_cat and code = 'couleur';
+
+  for sz in
+    select * from (values
+      ('36','36','36',1),('37','37','37',2),('38','38','38',3),('39','39','39',4),('40','40','40',5),('41','41','41',6)
+    ) as t(val, fr, ar, ord)
+  loop
+    insert into public.category_attribute_options (id, attribute_id, value, label_fr, label_ar, display_order)
+    values (md5('opt-pointure-' || sz.val)::uuid, v_size_attr, sz.val, sz.fr, sz.ar, sz.ord)
+    on conflict (attribute_id, value) do nothing;
+  end loop;
+
+  for sz in
+    select * from (values
+      ('noir','Noir','أسود','#111111',1),
+      ('blanc','Blanc','أبيض','#ffffff',2),
+      ('ivoire','Ivoire','عاجي','#f3efe6',3),
+      ('beige','Beige','بيج','#d6c2a8',4),
+      ('rose','Rose','وردي','#e598a6',5)
+    ) as t(val, fr, ar, hex, ord)
+  loop
+    insert into public.category_attribute_options (id, attribute_id, value, label_fr, label_ar, color_hex, display_order)
+    values (md5('opt-couleur-' || sz.val)::uuid, v_color_attr, sz.val, sz.fr, sz.ar, sz.hex, sz.ord)
+    on conflict (attribute_id, value) do nothing;
+  end loop;
+
+  select id into v_cat from public.categories where slug = 'baskets-femme';
+  if v_cat is null then return; end if;
+
+  for r in
+    select * from (values
+      ('baskets-femme-strass-noir','Baskets femme à strass P26-G1256 - Noir','حذاء رياضي نسائي مرصع - أسود','Seaside',109.900,54.950,42.000,'noir','https://images.pexels.com/photos/10726876/pexels-photo-10726876.jpeg?auto=compress&cs=tinysrgb&w=900',
+       'Ces baskets femme à strass apportent une touche glamour à toutes vos tenues. Leur finition scintillante capte la lumière à chaque pas, tandis que leur semelle épaisse assure un confort optimal au quotidien. Parfaites pour dynamiser un look casual chic avec élégance.',
+       'يضفي هذا الحذاء الرياضي النسائي المرصع لمسة أناقة على جميع إطلالاتك، مع نعل سميك مريح للارتداء اليومي طوال اليوم.',true),
+      ('baskets-daim-monogram-ivoire','Baskets en daim monogramme - Ivoire','حذاء رياضي من الشمواه - عاجي','Urban Lab',249.000,219.000,115.000,'ivoire','https://images.pexels.com/photos/10497369/pexels-photo-10497369.jpeg?auto=compress&cs=tinysrgb&w=900',
+       'Confectionnées en daim souple avec empiècements contrastants, ces baskets femme associent allure sportive et finitions soignées. Doublure respirante et semelle extérieure en caoutchouc adhérent pour un confort durable.',
+       'مصنوع من الشمواه الناعم بتفاصيل متناسقة ونعل مطاطي مريح وثابت للاستخدام اليومي.',true),
+      ('baskets-course-cuir-noir-rose','Baskets de course décontractées en cuir - Noir/Rose','حذاء جري جلد كاجوال - أسود ووردي','Active Lab',229.000,199.000,104.000,'rose','https://images.pexels.com/photos/12628400/pexels-photo-12628400.jpeg?auto=compress&cs=tinysrgb&w=900',
+       'Alliez maintien et légèreté avec ces baskets de course en cuir souple rehaussées de touches pastel. Semelle intermédiaire amortissante conçue pour vous accompagner toute la journée en ville.',
+       'يجمع بين الخفة والثبات بجلد ناعم ولمسات عصرية مع نعل مبطن يمتص الصدمات.',false),
+      ('baskets-plateforme-beige','Baskets plateforme minimalistes - Beige','حذاء رياضي بنعل مرتفع - بيج','Atelier Soleil',169.000,139.000,74.000,'beige','https://images.pexels.com/photos/7034913/pexels-photo-7034913.jpeg?auto=compress&cs=tinysrgb&w=900',
+       'Ligne épurée et semelle plateforme discrète pour allonger la silhouette sans compromis sur le confort. S''associe facilement avec un jean droit, un pantalon fluide ou une robe midi.',
+       'تصميم أنيق بنعل مرتفع يمنحك طولاً وراحة مثالية مع الجينز أو الفساتين.',true),
+      ('baskets-urbaines-blanches','Baskets urbaines intemporelles - Blanc','حذاء رياضي كلاسيكي - أبيض','Urban Lab',149.000,null,64.000,'blanc','https://images.pexels.com/photos/10497369/pexels-photo-10497369.jpeg?auto=compress&cs=tinysrgb&w=900',
+       'Un essentiel du vestiaire féminin en similicuir lisse blanc facile d''entretien. Semelle cousue résistante et col rembourré pour un maintien parfait de la cheville.',
+       'قطعة أساسية بتصميم كلاسيكي باللون الأبيض السهل التنسيق مع بطانة مريحة للكاحل.',false)
+    ) as t(slug, name_fr, name_ar, brand, price, promo, cost, col_val, image, desc_fr, desc_ar, featured)
+  loop
+    v_pid := md5('product-' || r.slug)::uuid;
+    insert into public.products (
+      id, category_id, name_fr, name_ar, slug, sku, description_fr, description_ar,
+      brand, price, promo_price, status, has_variants, is_featured, published_at
+    ) values (
+      v_pid, v_cat, r.name_fr, r.name_ar, r.slug, 'MN-' || upper(left(md5(r.slug), 8)),
+      r.desc_fr, r.desc_ar, r.brand, r.price, r.promo, 'published', true, r.featured, now()
+    ) on conflict (id) do nothing;
+
+    insert into public.product_private (product_id, purchase_price, internal_notes)
+    values (v_pid, r.cost, 'Catalogue Baskets Femme')
+    on conflict (product_id) do nothing;
+
+    insert into public.product_images (id, product_id, url, alt, position)
+    values (md5('img-' || r.slug)::uuid, v_pid, r.image, r.name_fr, 0)
+    on conflict (id) do nothing;
+
+    select id into v_col_id from public.category_attribute_options where attribute_id = v_color_attr and value = r.col_val;
+
+    foreach v_sz in array array['37','38','39','40']
+    loop
+      v_vid := md5('variant-' || r.slug || '-' || v_sz)::uuid;
+      insert into public.product_variants (id, product_id, sku, price, promo_price, is_active, is_default, position)
+      values (v_vid, v_pid, 'MN-' || upper(left(md5(r.slug), 6)) || '-' || v_sz, r.price, r.promo, true, v_sz = '38', v_sz::int - 36)
+      on conflict (id) do nothing;
+
+      select id into v_opt from public.category_attribute_options where attribute_id = v_size_attr and value = v_sz;
+      if v_opt is not null then
+        insert into public.variant_attribute_values (variant_id, attribute_id, option_id)
+        values (v_vid, v_size_attr, v_opt)
+        on conflict (variant_id, attribute_id) do nothing;
+      end if;
+      if v_col_id is not null then
+        insert into public.variant_attribute_values (variant_id, attribute_id, option_id)
+        values (v_vid, v_color_attr, v_col_id)
+        on conflict (variant_id, attribute_id) do nothing;
+      end if;
+
+      if not exists (
+        select 1 from public.inventory_movements where variant_id = v_vid and movement_type = 'initial'
+      ) then
+        perform public._move_stock(v_vid, null, 'available', 8, 'initial', 'Stock initial — démo', null, null, null);
+      end if;
+    end loop;
+  end loop;
+end
+$attrs$;
 
 commit;
 

@@ -16,6 +16,7 @@ export function ProductCard({ product }: { product: ProductCardData }) {
   const { locale, tr } = useI18n();
   const wishlist = useWishlist();
   const [quickOpen, setQuickOpen] = useState(false);
+  const [popping, setPopping] = useState(false);
   const saved = wishlist.has(product.id);
   const name = pickLocale(product, "name", locale);
   const displayTitle = product.brand ? `${product.brand} - ${name}` : name;
@@ -25,6 +26,8 @@ export function ProductCard({ product }: { product: ProductCardData }) {
     e.preventDefault();
     e.stopPropagation();
     try {
+      setPopping(true);
+      setTimeout(() => setPopping(false), 380);
       const added = await wishlist.toggle(product.id);
       toast.success(
         added
@@ -101,6 +104,7 @@ export function ProductCard({ product }: { product: ProductCardData }) {
             className={cn(
               "absolute end-2.5 top-2.5 grid h-[34px] w-[34px] place-items-center rounded-none bg-white transition",
               saved ? "text-[#c42020]" : "text-[#222222] hover:bg-black hover:text-white",
+              popping && "wl-heart-pop",
             )}
           >
             <Heart className={cn("h-4 w-4", saved && "fill-current")} />

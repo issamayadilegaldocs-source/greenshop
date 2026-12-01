@@ -2,16 +2,29 @@ import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
+  Grid2x2,
   Heart,
+  Home,
   Loader2,
   Mail,
+  MapPin,
   Menu,
   MessageCircle,
   Phone,
   Search,
   ShoppingCart,
+  User,
 } from "lucide-react";
-import { lazy, Suspense, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { Input } from "@/components/ui/input";
 import { useCart } from "@/lib/cart";
 import { useWishlist } from "@/lib/wishlist";
@@ -33,6 +46,7 @@ import { LanguageToggle } from "./LanguageToggle";
 import { AccountMenu } from "./AccountMenu";
 import { MetaPixelBridge } from "./MetaPixelBridge";
 import { GoogleTrackingBridge } from "./GoogleTrackingBridge";
+import { CompareDialog } from "./CompareBar";
 
 // Lazy-load the AI Shopping Assistant widget on the client so it stays out of the critical SSR/paint bundle.
 const LazyShoppingAssistant = lazy(() =>
@@ -113,6 +127,7 @@ function CategoryNavItem({
 function FooterNewsletter() {
   const { tr, locale } = useI18n();
   const [email, setEmail] = useState("");
+  const [accepted, setAccepted] = useState(true);
   const sub = useMutation({
     mutationFn: () => subscribeNewsletter({ data: { email, locale } }),
     onSuccess: () => {
@@ -125,13 +140,28 @@ function FooterNewsletter() {
     <form
       onSubmit={(e) => {
         e.preventDefault();
+        if (!accepted) {
+          toast.error(
+            tr(
+              "Veuillez accepter la politique de confidentialité.",
+              "يرجى الموافقة على سياسة الخصوصية.",
+            ),
+          );
+          return;
+        }
         if (email.trim()) sub.mutate();
       }}
-      className="space-y-2"
+      className="space-y-3"
     >
-      <label htmlFor="footer-newsletter" className="text-xs font-semibold uppercase tracking-wide">
+      <p className="text-sm font-bold uppercase tracking-widest text-white">
         {tr("Inscrivez-vous à notre newsletter", "اشترك في نشرتنا البريدية")}
-      </label>
+      </p>
+      <p className="text-xs leading-relaxed text-white/70">
+        {tr(
+          "Inscrivez-vous à notre newsletter et recevez des infos sur les dernières tendances, nos nouveautés, et des offres exclusives. Vous pouvez vous désabonner à tout moment.",
+          "اشترك في نشرتنا البريدية واحصل على آخر صيحات الموضة ومنتجاتنا الجديدة وعروضنا الحصرية. يمكنك إلغاء الاشتراك في أي وقت.",
+        )}
+      </p>
       <div className="flex gap-2">
         <Input
           id="footer-newsletter"
@@ -151,6 +181,21 @@ function FooterNewsletter() {
           {sub.isPending ? <Loader2 className="animate-spin" /> : "→"}
         </Button>
       </div>
+      <label className="flex cursor-pointer items-center gap-2 text-[11px] text-white/70">
+        <input
+          type="checkbox"
+          checked={accepted}
+          onChange={(e) => setAccepted(e.target.checked)}
+          className="h-3.5 w-3.5 accent-white"
+        />
+        <span>
+          {tr("J'ai lu et j'accepte la ", "قرأت وأوافق على ")}
+          <Link to="/politique-confidentialite" className="underline hover:text-white">
+            {tr("Politique de confidentialité", "سياسة الخصوصية")}
+          </Link>
+          .
+        </span>
+      </label>
     </form>
   );
 }
@@ -416,6 +461,61 @@ function CartButton() {
   );
 }
 
+function MobileBottomNav() {
+  const { tr } = useI18n();
+  const { count: cartCount, ready: cartReady } = useCart();
+  const { count: wishCount } = useWishlist();
+  const pathname = useRouterState({ select: (st) => st.location.pathname });
+
+  const items = [
+    { to: "/" as const, label: tr("Accueil", "الرئيسية"), icon: Home, badge: 0 },
+    { to: "/categories" as const, label: tr("Catégories", "الأقسام"), icon: Grid2x2, badge: 0 },
+    {
+      to: "/cart" as const,
+      label: tr("Panier", "السلة"),
+      icon: ShoppingCart,
+      badge: cartReady ? cartCount : 0,
+    },
+    { to: "/wishlist" as const, label: tr("Favoris", "المفضلة"), icon: Heart, badge: wishCount },
+    { to: "/my-account" as const, label: tr("Compte", "حسابي"), icon: User, badge: 0 },
+  ];
+
+  return (
+    <nav
+      aria-label={tr("Navigation mobile", "التنقل عبر الجوال")}
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-[#e5e5e5] bg-white pb-[env(safe-area-inset-bottom,0px)] lg:hidden"
+    >
+      <ul className="grid grid-cols-5">
+        {items.map((item) => {
+          const Icon = item.icon;
+          const active = item.to === "/" ? pathname === "/" : pathname.startsWith(item.to);
+          return (
+            <li key={item.to}>
+              <Link
+                to={item.to}
+                className={cn(
+                  "flex flex-col items-center justify-center gap-0.5 py-2 text-[10px] font-medium transition",
+                  active ? "font-semibold text-black" : "text-[#666666]",
+                )}
+              >
+                <span className="relative">
+                  <Icon className="h-5 w-5" />
+                  {item.badge > 0 && (
+                    <span className="absolute -end-2 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-black px-1 text-[9px] font-bold text-white">
+                      {item.badge > 99 ? "99+" : item.badge}
+                    </span>
+                  )}
+                </span>
+                <span className="truncate">{item.label}</span>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}
+
 export function StoreLayout({ children }: { children: ReactNode }) {
   const { t, tr, locale } = useI18n();
   const categoriesQuery = useQuery(publicCategoriesQuery());
@@ -423,6 +523,8 @@ export function StoreLayout({ children }: { children: ReactNode }) {
   const { data: settings } = useQuery(storeSettingsQuery());
   const announcement = settings ? pickLocale(settings, "announcement", locale) : "";
   const [hydrated, setHydrated] = useState(false);
+  const [compareOpen, setCompareOpen] = useState(false);
+  const [bannerIdx, setBannerIdx] = useState(0);
   const pathname = useRouterState({ select: (st) => st.location.pathname });
   // Top nav = the Femme / Homme / Enfants / Beauté / Maison roots when they exist (reference layout).
   const roots = categories.filter((c) => !c.parent_id);
@@ -431,26 +533,43 @@ export function StoreLayout({ children }: { children: ReactNode }) {
   );
   const navRoots = (drestRoots.length >= 3 ? drestRoots : roots).slice(0, 6);
 
+  const bannerMessages = useMemo(
+    () =>
+      [
+        settings?.support_phone
+          ? `${tr("Commandez au", "اطلب على")} ${settings.support_phone}, 7j/7`
+          : announcement,
+        tr(
+          "Livraison standard partout en Tunisie · Paiement à la réception",
+          "توصيل سريع لكامل تونس · الدفع عند الاستلام",
+        ),
+        tr("Retours & échanges gratuits sous 5 jours", "إرجاع واستبدال مجاني خلال 5 أيام"),
+      ].filter(Boolean),
+    [settings?.support_phone, announcement, tr],
+  );
+
   useEffect(() => {
     setHydrated(true);
   }, []);
 
+  useEffect(() => {
+    if (bannerMessages.length <= 1) return;
+    const id = setInterval(() => setBannerIdx((i) => (i + 1) % bannerMessages.length), 4500);
+    return () => clearInterval(id);
+  }, [bannerMessages.length]);
+
+  const activeBanner = bannerMessages[bannerIdx % Math.max(1, bannerMessages.length)] ?? "";
+
   return (
     <div className="flex min-h-screen flex-col bg-background">
       <div className="bg-[#222] text-ink-foreground">
-        <div className="grid grid-cols-[1fr_auto] items-center gap-2 px-[2%] py-2.5 text-xs font-semibold md:grid-cols-[1fr_auto_1fr]">
+        <div className="grid grid-cols-[1fr_auto] items-center gap-2 px-[2%] py-2.5 text-[13px] font-medium md:grid-cols-[1fr_auto_1fr]">
           <span className="hidden md:block" />
-          <span className="truncate text-center">
-            {settings?.support_phone ? (
-              <span dir="ltr">
-                {tr("Commandez au", "اطلب على")} {settings.support_phone}
-              </span>
-            ) : (
-              announcement
-            )}
+          <span key={activeBanner} className="animate-fade-slide truncate text-center">
+            {activeBanner}
           </span>
           <span className="flex justify-end">
-            <LanguageToggle className="h-7 text-ink-foreground hover:bg-white/10 hover:text-ink-foreground" />
+            <LanguageToggle className="h-7 text-[#aaaaaa] hover:bg-white/10 hover:text-white" />
           </span>
         </div>
       </div>
@@ -595,9 +714,9 @@ export function StoreLayout({ children }: { children: ReactNode }) {
       <main key={pathname} className="flex-1 animate-in fade-in overflow-x-clip duration-300">
         {children}
       </main>
-      <footer className="mt-16 bg-black text-white">
+      <footer className="mt-16 bg-black pb-16 text-white lg:pb-0">
         <div className="mx-auto grid max-w-[1400px] gap-10 px-6 py-12 md:grid-cols-[1.6fr_1fr_1fr_1.2fr]">
-          <div className="space-y-4">
+          <div className="space-y-5">
             <Logo inverted label={settings?.store_name || "Maison Noura"} />
             <FooterNewsletter />
           </div>
@@ -607,13 +726,13 @@ export function StoreLayout({ children }: { children: ReactNode }) {
             </p>
             <ul className="mt-4 space-y-2.5 text-white/75">
               <li>
-                <Link to="/my-account" className="hover:text-white">
+                <Link to="/auth" search={{ redirect: undefined }} className="hover:text-white">
                   {tr("Connexion", "تسجيل الدخول")}
                 </Link>
               </li>
               <li>
-                <Link to="/my-orders" className="hover:text-white">
-                  {t("account.orders")}
+                <Link to="/my-account" className="hover:text-white">
+                  {tr("Créer un compte", "إنشاء حساب")}
                 </Link>
               </li>
               <li>
@@ -627,9 +746,13 @@ export function StoreLayout({ children }: { children: ReactNode }) {
                 </Link>
               </li>
               <li>
-                <Link to="/wishlist" className="hover:text-white">
-                  {tr("Favoris", "المفضلة")}
-                </Link>
+                <button
+                  type="button"
+                  onClick={() => setCompareOpen(true)}
+                  className="hover:text-white"
+                >
+                  {tr("Comparateur", "المقارنة")}
+                </button>
               </li>
             </ul>
           </div>
@@ -654,8 +777,8 @@ export function StoreLayout({ children }: { children: ReactNode }) {
                 </Link>
               </li>
               <li>
-                <Link to="/page/$slug" params={{ slug: "a-propos" }} className="hover:text-white">
-                  {tr("À propos", "من نحن")}
+                <Link to="/cgv" className="hover:text-white">
+                  {tr("Paiement", "الدفع")}
                 </Link>
               </li>
             </ul>
@@ -665,20 +788,24 @@ export function StoreLayout({ children }: { children: ReactNode }) {
               {tr("Contact", "اتصل بنا")}
             </p>
             <ul className="mt-4 space-y-2.5 text-white/75">
+              <li className="flex items-center gap-2">
+                <MapPin className="h-4 w-4 shrink-0" />{" "}
+                {tr("Tunis, Tunisie", "تونس، الجمهورية التونسية")}
+              </li>
               {settings?.support_phone && (
                 <li className="flex items-center gap-2" dir="ltr">
-                  <Phone className="h-4 w-4" /> {settings.support_phone}
+                  <Phone className="h-4 w-4 shrink-0" /> {settings.support_phone}
                 </li>
               )}
               {settings?.support_email && (
                 <li className="flex items-center gap-2" dir="ltr">
-                  <Mail className="h-4 w-4" /> {settings.support_email}
+                  <Mail className="h-4 w-4 shrink-0" /> {settings.support_email}
                 </li>
               )}
             </ul>
           </div>
         </div>
-        <div className="border-t border-white/15">
+        <div className="border-t border-white/10">
           <div className="mx-auto flex max-w-[1400px] flex-wrap items-center justify-between gap-3 px-6 py-4 text-[11px] text-white/80">
             <span>
               © {new Date().getFullYear()} {settings?.store_name || "Maison Noura"}.{" "}
@@ -691,9 +818,6 @@ export function StoreLayout({ children }: { children: ReactNode }) {
               <Link to="/contact" className="hover:text-white">
                 {tr("Contactez-nous", "اتصل بنا")}
               </Link>
-              <Link to="/cgv" className="hover:text-white">
-                CGV
-              </Link>
               <Link to="/politique-confidentialite" className="hover:text-white">
                 {tr("Politique de confidentialité", "سياسة الخصوصية")}
               </Link>
@@ -701,6 +825,8 @@ export function StoreLayout({ children }: { children: ReactNode }) {
           </div>
         </div>
       </footer>
+      <MobileBottomNav />
+      {hydrated && <CompareDialog open={compareOpen} onOpenChange={setCompareOpen} />}
       {hydrated && settings?.support_phone && (
         <a
           href={buildWhatsappDirectUrl({
@@ -710,9 +836,9 @@ export function StoreLayout({ children }: { children: ReactNode }) {
           target="_blank"
           rel="noreferrer"
           aria-label={tr("Contacter sur WhatsApp", "التواصل عبر واتساب")}
-          className="fixed bottom-5 start-5 z-40 inline-flex h-12 items-center gap-2 rounded-full bg-emerald-600 px-4 text-sm font-semibold text-white shadow-lg transition hover:scale-[1.02] hover:bg-emerald-700"
+          className="fixed bottom-20 start-4 z-40 inline-flex h-11 items-center gap-2 rounded-full bg-emerald-600 px-3.5 text-xs font-semibold text-white shadow-lg transition hover:scale-[1.02] hover:bg-emerald-700 lg:bottom-5 lg:start-5"
         >
-          <MessageCircle className="h-5 w-5" />
+          <MessageCircle className="h-4 w-4" />
           <span className="hidden sm:inline">WhatsApp</span>
         </a>
       )}

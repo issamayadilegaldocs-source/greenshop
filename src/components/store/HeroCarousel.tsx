@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Carousel, CarouselContent, CarouselItem } from "@/components/ui/carousel";
 import type { CarouselApi } from "@/components/ui/carousel";
 import { cn } from "@/lib/utils";
@@ -37,7 +38,7 @@ export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
   }, [api]);
 
   return (
-    <section className="relative overflow-x-clip" aria-roledescription="carousel">
+    <section className="group/hero relative overflow-x-clip" aria-roledescription="carousel">
       <Carousel setApi={setApi} opts={{ loop: true, align: "center" }} className="w-full">
         <CarouselContent className="ms-0">
           {slides.map((s, i) => (
@@ -54,7 +55,7 @@ export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
                 <Link
                   to={s.to}
                   search={s.search as never}
-                  className="absolute bottom-8 end-8 inline-flex h-11 items-center rounded-full bg-white px-7 text-base font-semibold text-ink shadow-md transition hover:bg-white/90"
+                  className="btn-animation absolute bottom-8 end-8 inline-flex h-11 items-center rounded-full bg-white px-7 text-sm font-semibold uppercase tracking-wide text-ink shadow-md transition hover:bg-white/95"
                 >
                   {s.cta}
                 </Link>
@@ -63,6 +64,26 @@ export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
           ))}
         </CarouselContent>
       </Carousel>
+      {slides.length > 1 && (
+        <>
+          <button
+            type="button"
+            aria-label="Précédent"
+            onClick={() => api?.scrollPrev()}
+            className="absolute start-4 top-1/2 hidden h-10 w-10 -translate-y-1/2 place-items-center rounded-full bg-white/85 text-black opacity-0 shadow-md transition hover:bg-white group-hover/hero:grid group-hover/hero:opacity-100"
+          >
+            <ChevronLeft className="h-5 w-5 rtl:rotate-180" />
+          </button>
+          <button
+            type="button"
+            aria-label="Suivant"
+            onClick={() => api?.scrollNext()}
+            className="absolute end-4 top-1/2 hidden h-10 w-10 -translate-y-1/2 place-items-center rounded-full bg-white/85 text-black opacity-0 shadow-md transition hover:bg-white group-hover/hero:grid group-hover/hero:opacity-100"
+          >
+            <ChevronRight className="h-5 w-5 rtl:rotate-180" />
+          </button>
+        </>
+      )}
       <div className="absolute inset-x-0 bottom-3 flex justify-center gap-2">
         {slides.map((s, i) => (
           <button

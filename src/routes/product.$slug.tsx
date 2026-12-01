@@ -1,22 +1,29 @@
 import { createFileRoute, Link, notFound, useNavigate } from "@tanstack/react-router";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   Banknote,
   BadgeCheck,
+  ChevronLeft,
+  ChevronRight,
+  Headset,
   Heart,
   Minus,
   PackageX,
+  RotateCcw,
+  Ruler,
+  Scale,
   Share2,
   Plus,
-  RotateCcw,
   ShieldCheck,
   Star,
   Truck,
   Zap,
+  ZoomIn,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { StoreLayout } from "@/components/store/StoreLayout";
 import { JsonLd } from "@/components/store/JsonLd";
 import { discountPercent } from "@/components/store/PriceTag";
@@ -46,6 +53,8 @@ import {
 } from "@/lib/catalog.functions";
 import { buildWhatsappExpressUrl } from "@/lib/commerce/conversion";
 import { MAX_LINE_QTY, useCart } from "@/lib/cart";
+import { slugifyBrand } from "@/lib/brand-slug";
+import { useCompare } from "@/lib/compare";
 import { recordRecentlyViewed, useWishlist } from "@/lib/wishlist";
 import { pickLocale, useI18n } from "@/lib/i18n";
 import { formatDate, formatTND } from "@/lib/format";
@@ -170,9 +179,15 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
   const navigate = useNavigate();
   const cart = useCart();
   const wishlist = useWishlist();
+  const compare = useCompare();
   const { product, images, specs, axes, variants, reviews, related } = data;
   const savedInWish = wishlist.has(product.id);
+  const inCompare = compare.has(product.id);
   const [imageIndex, setImageIndex] = useState(0);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [sizeGuideOpen, setSizeGuideOpen] = useState(false);
+  const [showSticky, setShowSticky] = useState(false);
+  const buyGroupRef = useRef<HTMLDivElement>(null);
   const [selection, setSelection] = useState<Record<string, string>>(() => {
     const v = variants.find((x: PublicVariant) => x.available > 0) ?? variants[0];
     return v ? { ...v.options } : {};
@@ -211,9 +226,29 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
   const name = pickLocale(product, "name", locale);
   const description = pickLocale(product, "description", locale);
   const category = categories.find((c) => c.id === product.category_id);
-  const parent = category?.parent_id
-    ? categories.find((c) => c.id === category.parent_id)
-    : undefined;
+  const ancestors = useMemo(() => {
+    const byId = new Map(categories.map((c) => [c.id, c]));
+    const chain: PublicCategory[] = [];
+    let cur = category?.parent_id ? byId.get(category.parent_id) : undefined;
+    const seen = new Set<string>();
+    while (cur && !seen.has(cur.id)) {
+      seen.add(cur.id);
+      chain.unshift(cur);
+      cur = cur.parent_id ? byId.get(cur.parent_id) : undefined;
+    }
+    return chain;
+  }, [categories, category]);
+
+  useEffect(() => {
+    const el = buyGroupRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const obs = new IntersectionObserver(
+      ([entry]) => setShowSticky(entry ? !entry.isIntersecting : false),
+      { threshold: 0.1 },
+    );
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, []);
 
   function choose(axisId: string, optionId: string) {
     const next = { ...selection, [axisId]: optionId };
@@ -303,54 +338,86 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: productJsonLd }} />
       <div className="mx-auto w-full px-4 py-8 lg:w-5/6">
         <nav
-          className="mb-5 flex flex-wrap items-center gap-1 text-xs text-muted-foreground"
+          className="mb-5 flex flex-wrap items-center gap-1.5 text-xs text-[#666666]"
           aria-label={tr("Fil d'Ariane", "مسار التنقل")}
         >
-          <Link to="/" className="hover:text-foreground">
+          <Link to="/" className="hover:text-black">
             {tr("Accueil", "الرئيسية")}
           </Link>
-          <span>/</span>
-          <Link to="/shop" className="hover:text-foreground">
-            {tr("Boutique", "المتجر")}
-          </Link>
-          {parent && (
-            <>
+          {ancestors.map((a) => (
+            <span key={a.id} className="inline-flex items-center gap-1.5">
               <span>/</span>
-              <Link to="/shop" search={{ c: parent.slug }} className="hover:text-foreground">
-                {pickLocale(parent, "name", locale)}
+              <Link to="/shop" search={{ c: a.slug }} className="hover:text-black">
+                {pickLocale(a, "name", locale)}
               </Link>
-            </>
-          )}
+            </span>
+          ))}
           {category && (
             <>
               <span>/</span>
-              <Link to="/shop" search={{ c: category.slug }} className="hover:text-foreground">
+              <Link to="/shop" search={{ c: category.slug }} className="hover:text-black">
                 {pickLocale(category, "name", locale)}
               </Link>
             </>
           )}
+          <span>/</span>
+          <span className="font-semibold text-black">{name}</span>
         </nav>
 
         <div className="grid gap-8 lg:grid-cols-2 lg:gap-12">
           <div className="space-y-3">
-            <div className="relative aspect-[4/5] overflow-hidden bg-muted">
+            <div className="group/gal relative aspect-[10/13] overflow-hidden bg-[#f8f8f8]">
               {images[imageIndex] ? (
                 <img
                   src={images[imageIndex]!.url}
                   alt={images[imageIndex]!.alt ?? name}
                   width={900}
-                  height={900}
-                  className="h-full w-full object-cover"
+                  height={1170}
+                  onClick={() => setLightboxOpen(true)}
+                  className="h-full w-full cursor-zoom-in object-cover transition-transform duration-500 group-hover/gal:scale-[1.02]"
                 />
               ) : (
-                <span className="grid h-full w-full place-items-center font-display text-8xl font-bold text-primary/20">
+                <span className="grid h-full w-full place-items-center font-display text-8xl font-light text-black/20">
                   {name.charAt(0)}
                 </span>
               )}
               {off > 0 && (
-                <span className="absolute start-3 top-3 rounded-full bg-foreground px-3 py-1 text-[11px] font-bold uppercase text-background">
-                  {tr("Promo", "عرض")}
+                <span className="absolute start-3 top-3 rounded-full bg-white px-3 py-1 text-[11px] font-bold uppercase text-[#c42020]">
+                  -{off}%
                 </span>
+              )}
+              {images.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setLightboxOpen(true)}
+                  aria-label={tr("Agrandir l'image", "تكبير الصورة")}
+                  className="absolute end-3 top-3 grid h-9 w-9 place-items-center rounded-full bg-white/90 text-black shadow-sm transition hover:bg-black hover:text-white"
+                >
+                  <ZoomIn className="h-4 w-4" />
+                </button>
+              )}
+              {images.length > 1 && (
+                <>
+                  <span className="absolute bottom-3 start-3 rounded-full bg-white/90 px-2.5 py-1 text-xs font-semibold text-black">
+                    {imageIndex + 1} / {images.length}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label={tr("Image précédente", "الصورة السابقة")}
+                    onClick={() => setImageIndex((i) => (i - 1 + images.length) % images.length)}
+                    className="absolute start-3 top-1/2 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-full bg-white/90 text-black opacity-0 shadow-sm transition group-hover/gal:opacity-100 hover:bg-black hover:text-white"
+                  >
+                    <ChevronLeft className="h-4 w-4 rtl:rotate-180" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={tr("Image suivante", "الصورة التالية")}
+                    onClick={() => setImageIndex((i) => (i + 1) % images.length)}
+                    className="absolute end-3 top-1/2 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-full bg-white/90 text-black opacity-0 shadow-sm transition group-hover/gal:opacity-100 hover:bg-black hover:text-white"
+                  >
+                    <ChevronRight className="h-4 w-4 rtl:rotate-180" />
+                  </button>
+                </>
               )}
             </div>
             {images.length > 1 && (
@@ -385,11 +452,17 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
           <div className="space-y-6">
             <div className="space-y-2">
               {product.brand && (
-                <p className="text-xs font-semibold uppercase tracking-wide text-primary">
+                <Link
+                  to="/brands/$slug"
+                  params={{ slug: slugifyBrand(product.brand) }}
+                  className="inline-block text-xs font-bold uppercase tracking-wider text-[#666666] hover:text-black"
+                >
                   {product.brand}
-                </p>
+                </Link>
               )}
-              <h1 className="text-2xl font-normal leading-tight md:text-[28px]">{name}</h1>
+              <h1 className="text-2xl font-light leading-tight text-black md:text-[28px]">
+                {name}
+              </h1>
               {product.rating_count > 0 && (
                 <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
                   <Stars value={product.rating_avg} /> {product.rating_avg.toFixed(1)} ·{" "}
@@ -400,23 +473,27 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
 
             <div>
               <p className="flex flex-wrap items-center gap-3">
-                <span className="text-xl">{tr("Prix", "السعر")} :</span>
-                <span className="text-lg font-medium">{formatTND(promo ?? price, locale)}</span>
+                <span className="text-base text-[#666666]">{tr("Prix", "السعر")} :</span>
+                <span className="text-2xl font-bold text-black">
+                  {formatTND(promo ?? price, locale)}
+                </span>
                 {off > 0 && (
                   <>
-                    <span className="text-muted-foreground line-through">
+                    <span className="text-sm text-[#666666] line-through">
                       {formatTND(price, locale)}
                     </span>
-                    <span className="rounded-full bg-foreground px-2.5 py-0.5 text-xs font-bold text-background">
+                    <span className="rounded-full bg-[#c42020] px-2.5 py-0.5 text-xs font-bold text-white">
                       -{off}%
                     </span>
                   </>
                 )}
               </p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                {tr("Taxes incluses", "شامل الضرائب")}
-              </p>
+              <p className="mt-1 text-xs text-[#666666]">{tr("Taxes incluses", "شامل الضرائب")}</p>
             </div>
+
+            {description && (
+              <p className="line-clamp-3 text-sm leading-relaxed text-[#666666]">{description}</p>
+            )}
 
             {axes.map((axis: VariantAxis) => {
               const selected = axis.options.find((o: FacetOption) => o.id === selection[axis.id]);
@@ -484,9 +561,18 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
               );
             })}
 
-            <StockLine variant={variant} />
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <StockLine variant={variant} />
+              <button
+                type="button"
+                onClick={() => setSizeGuideOpen(true)}
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-[#222222] underline underline-offset-4 hover:text-black"
+              >
+                <Ruler className="h-3.5 w-3.5" /> {tr("Guide des tailles", "دليل المقاسات")}
+              </button>
+            </div>
 
-            <div className="flex flex-wrap items-center gap-3">
+            <div ref={buyGroupRef} className="flex flex-wrap items-center gap-3">
               <div className="flex items-center rounded-full border">
                 <Button
                   type="button"
@@ -528,7 +614,7 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
               <Button
                 type="button"
                 size="lg"
-                className="min-w-[200px] flex-1 rounded-none text-xs font-semibold uppercase"
+                className="btn-animation min-w-[200px] flex-1 rounded-none bg-black text-xs font-semibold uppercase tracking-wider text-white hover:bg-[#1a1a1a]"
                 disabled={!variant || available <= 0}
                 onClick={buyNow}
               >
@@ -558,26 +644,55 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
                 {tr(`Voir mon panier (${cart.count})`, `عرض سلتي (${cart.count})`)} →
               </Link>
             )}
-            <button
-              type="button"
-              className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"
-              onClick={async () => {
-                const url = window.location.href;
-                try {
-                  if (navigator.share && /Android|iPhone|iPad|Mobi/i.test(navigator.userAgent))
-                    await navigator.share({ title: name, url });
-                  else {
-                    await navigator.clipboard.writeText(url);
-                    toast.success(tr("Lien copié", "تم نسخ الرابط"));
+            <div className="flex flex-wrap items-center gap-5">
+              <button
+                type="button"
+                className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+                onClick={() => {
+                  const added = compare.toggle({
+                    id: product.id,
+                    slug: product.slug,
+                    name_fr: product.name_fr,
+                    name_ar: product.name_ar,
+                    brand: product.brand,
+                    price,
+                    promo_price: promo,
+                    image: images[0]?.url ?? null,
+                    sku: variant?.sku ?? product.sku,
+                    warranty: product.warranty,
+                    in_stock: available > 0,
+                  });
+                  toast.success(
+                    added
+                      ? tr("Ajouté au comparateur", "أضيف إلى المقارنة")
+                      : tr("Retiré du comparateur", "أزيل من المقارنة"),
+                  );
+                }}
+              >
+                <Scale className="h-3.5 w-3.5" />{" "}
+                {inCompare ? tr("Dans le comparateur", "في المقارنة") : tr("Comparer", "مقارنة")}
+              </button>
+              <button
+                type="button"
+                className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+                onClick={async () => {
+                  const url = window.location.href;
+                  try {
+                    if (navigator.share && /Android|iPhone|iPad|Mobi/i.test(navigator.userAgent))
+                      await navigator.share({ title: name, url });
+                    else {
+                      await navigator.clipboard.writeText(url);
+                      toast.success(tr("Lien copié", "تم نسخ الرابط"));
+                    }
+                  } catch (e) {
+                    // Dismissed share sheet is fine; a refused clipboard shows the link instead.
+                    if ((e as Error).name !== "AbortError") toast.message(url);
                   }
-                } catch (e) {
-                  // Dismissed share sheet is fine; a refused clipboard shows the link instead.
-                  if ((e as Error).name !== "AbortError") toast.message(url);
-                }
-              }}
-            >
-              <Share2 className="h-3.5 w-3.5" /> {tr("Partager", "مشاركة")}
-            </button>
+                }}
+              >
+                <Share2 className="h-3.5 w-3.5" /> {tr("Partager", "مشاركة")}
+              </button>
+            </div>
             {variant && available > 0 && (
               <Button
                 asChild
@@ -631,15 +746,15 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
                 <ul className="mt-3 grid gap-3 text-xs text-muted-foreground sm:grid-cols-3">
                   <li className="flex items-start gap-2">
                     <Truck className="mt-0.5 h-4 w-4 shrink-0" />
-                    {tr("Livraison partout en Tunisie", "توصيل لكامل تونس")}
+                    {tr("Livraison standard entre 3 et 5 jours", "توصيل قياسي خلال 3 إلى 5 أيام")}
                   </li>
                   <li className="flex items-start gap-2">
                     <RotateCcw className="mt-0.5 h-4 w-4 shrink-0" />
-                    {tr("Retours simples", "إرجاع سهل")}
+                    {tr("Retours gratuits sous 5 jours", "إرجاع مجاني خلال 5 أيام")}
                   </li>
                   <li className="flex items-start gap-2">
-                    <Banknote className="mt-0.5 h-4 w-4 shrink-0" />
-                    {tr("Paiement à la livraison", "الدفع عند الاستلام")}
+                    <Headset className="mt-0.5 h-4 w-4 shrink-0" />
+                    {tr("Service client 7j/7", "خدمة الحرفاء 7 أيام/7")}
                   </li>
                 </ul>
               </div>
@@ -648,8 +763,12 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
                   {tr("Paiement sécurisé", "دفع آمن")}
                 </h2>
                 <div className="mt-2 flex flex-wrap gap-2">
-                  <span className="rounded-full border px-3 py-1 text-[10px] font-semibold uppercase">
+                  <span className="inline-flex items-center gap-1 rounded-full border px-3 py-1 text-[10px] font-semibold uppercase">
+                    <Banknote className="h-3 w-3" />{" "}
                     {tr("Espèces à la livraison", "نقداً عند الاستلام")}
+                  </span>
+                  <span className="rounded-full border px-3 py-1 text-[10px] font-semibold uppercase">
+                    {tr("Carte bancaire", "بطاقة بنكية")}
                   </span>
                 </div>
               </div>
@@ -723,6 +842,142 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
           </section>
         )}
       </div>
+
+      {/* Sticky bottom bar when scrolled past main buy buttons */}
+      <div
+        className={cn(
+          "fixed inset-x-0 bottom-[56px] z-30 border-t border-[#e8e8e8] bg-white shadow-[0_-8px_28px_rgba(0,0,0,0.08)] transition-transform duration-300 lg:bottom-0",
+          showSticky ? "translate-y-0" : "translate-y-full pointer-events-none",
+        )}
+      >
+        <div className="mx-auto flex max-w-[1320px] items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
+          <div className="flex min-w-0 items-center gap-3">
+            {images[0] && (
+              <img
+                src={images[0].url}
+                alt={name}
+                className="hidden h-12 w-10 shrink-0 object-cover sm:block"
+              />
+            )}
+            <div className="min-w-0">
+              <p className="truncate text-sm font-medium text-black">{name}</p>
+              <p className="text-sm font-bold text-black">{formatTND(promo ?? price, locale)}</p>
+            </div>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              onClick={async () => {
+                const added = await wishlist.toggle(product.id);
+                toast.success(
+                  added
+                    ? tr("Ajouté aux favoris", "أضيف إلى المفضلة")
+                    : tr("Retiré des favoris", "تمت الإزالة من المفضلة"),
+                );
+              }}
+              aria-label={tr("Favoris", "المفضلة")}
+              className={cn("h-10 w-10 rounded-none", savedInWish && "text-[#c42020]")}
+            >
+              <Heart className={cn("h-4 w-4", savedInWish && "fill-current")} />
+            </Button>
+            <Button
+              type="button"
+              disabled={!variant || available <= 0}
+              onClick={buyNow}
+              className="btn-animation h-10 rounded-none bg-black px-5 text-xs font-semibold uppercase tracking-wider text-white hover:bg-[#1a1a1a]"
+            >
+              <Zap className="h-3.5 w-3.5" />
+              {tr("Acheter maintenant", "اشترِ الآن")}
+            </Button>
+          </div>
+        </div>
+      </div>
+
+      {/* Image Zoom Lightbox */}
+      <Dialog open={lightboxOpen} onOpenChange={setLightboxOpen}>
+        <DialogContent className="max-w-4xl border-none bg-black/95 p-2 text-white sm:p-4">
+          <DialogHeader className="sr-only">
+            <DialogTitle>{name}</DialogTitle>
+          </DialogHeader>
+          <div className="relative flex max-h-[82vh] items-center justify-center">
+            {images[imageIndex] && (
+              <img
+                src={images[imageIndex]!.url}
+                alt={images[imageIndex]!.alt ?? name}
+                className="max-h-[80vh] w-auto object-contain"
+              />
+            )}
+            {images.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  aria-label={tr("Image précédente", "الصورة السابقة")}
+                  onClick={() => setImageIndex((i) => (i - 1 + images.length) % images.length)}
+                  className="absolute start-2 top-1/2 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-full bg-white/90 text-black hover:bg-white"
+                >
+                  <ChevronLeft className="h-5 w-5 rtl:rotate-180" />
+                </button>
+                <button
+                  type="button"
+                  aria-label={tr("Image suivante", "الصورة التالية")}
+                  onClick={() => setImageIndex((i) => (i + 1) % images.length)}
+                  className="absolute end-2 top-1/2 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-full bg-white/90 text-black hover:bg-white"
+                >
+                  <ChevronRight className="h-5 w-5 rtl:rotate-180" />
+                </button>
+              </>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Size Guide Modal */}
+      <Dialog open={sizeGuideOpen} onOpenChange={setSizeGuideOpen}>
+        <DialogContent className="max-w-lg rounded-none">
+          <DialogHeader>
+            <DialogTitle className="text-sm font-bold uppercase tracking-wider">
+              {tr("Guide des tailles", "دليل المقاسات")}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 text-xs">
+            <p className="text-[#666666]">
+              {tr(
+                "Correspondance standard EU pour chaussures et prêt-à-porter :",
+                "المقاسات الأوروبية القياسية للأحذية والملابس:",
+              )}
+            </p>
+            <table className="w-full border-collapse text-center">
+              <thead>
+                <tr className="bg-[#f8f8f8]">
+                  <th className="border p-2">EU</th>
+                  <th className="border p-2">UK</th>
+                  <th className="border p-2">US</th>
+                  <th className="border p-2">CM</th>
+                </tr>
+              </thead>
+              <tbody>
+                {[
+                  ["36", "3.5", "6", "22.5"],
+                  ["37", "4", "6.5", "23.5"],
+                  ["38", "5", "7.5", "24.0"],
+                  ["39", "6", "8.5", "24.5"],
+                  ["40", "6.5", "9", "25.5"],
+                  ["41", "7.5", "10", "26.0"],
+                ].map(([eu, uk, us, cm]) => (
+                  <tr key={eu}>
+                    <td className="border p-2 font-semibold">{eu}</td>
+                    <td className="border p-2">{uk}</td>
+                    <td className="border p-2">{us}</td>
+                    <td className="border p-2">{cm}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </DialogContent>
+      </Dialog>
     </StoreLayout>
   );
 }
@@ -750,7 +1005,12 @@ function StockLine({ variant }: { variant: PublicVariant | undefined }) {
         {tr(`Plus que ${variant.available} en stock`, `بقي ${variant.available} فقط في المخزون`)}
       </p>
     );
-  return <p className="text-sm font-medium text-success">{tr("En stock", "متوفر")}</p>;
+  return (
+    <p className="inline-flex items-center gap-2 text-sm font-medium text-[#00ba00]">
+      <span className="live-dot h-2 w-2 rounded-full bg-[#00ba00]" />
+      {tr("En stock", "متوفر")}
+    </p>
+  );
 }
 
 function SpecRow({ k, v, icon }: { k: string; v: string; icon?: boolean }) {
@@ -837,7 +1097,20 @@ function ProductTabs({
           </div>
         )}
         {tab === "info" && <dl className="divide-y rounded-xl border text-sm">{specsRows}</dl>}
-        {tab === "brand" && <p className="font-semibold uppercase">{brand}</p>}
+        {tab === "brand" && (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="font-semibold uppercase">{brand}</p>
+            {brand && (
+              <Link
+                to="/brands/$slug"
+                params={{ slug: slugifyBrand(brand) }}
+                className="text-xs font-semibold uppercase tracking-wide underline underline-offset-4 hover:text-black"
+              >
+                {tr(`Voir toute la collection ${brand}`, `عرض كل تشكيلة ${brand}`)} →
+              </Link>
+            )}
+          </div>
+        )}
       </div>
     </section>
   );

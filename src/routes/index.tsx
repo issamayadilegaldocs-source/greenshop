@@ -250,7 +250,7 @@ function Index() {
             return (
               <ProductSection
                 key={key}
-                title={sectionTitle("best_sellers", "Sélection phare", "الأكثر مبيعاً")}
+                title={sectionTitle("best_sellers", "Nos Meilleures Offres", "أفضل عروضنا")}
                 subtitle={sectionSub(
                   "best_sellers",
                   "Les pièces préférées de nos clients",
@@ -266,7 +266,7 @@ function Index() {
             return (
               <ProductSection
                 key={key}
-                title={sectionTitle("special_offers", "Offres spéciales", "عروض خاصة")}
+                title={sectionTitle("special_offers", "Ventes Flash", "تخفيضات سريعة")}
                 subtitle={sectionSub(
                   "special_offers",
                   "Profitez de nos remises du moment",
@@ -432,20 +432,28 @@ function Index() {
           return null;
         })}
 
+      <CategoryRow
+        title={tr("Beauty Deals à Prix Fous ! 💄", "عروض الجمال بأسعار مذهلة!")}
+        slug="beaute"
+      />
       <TriBanners />
       <CategoryRow
-        title={tr("Votre Maison Mérite le Meilleur Prix !", "منزلك يستحق أفضل سعر!")}
+        title={tr("Votre Maison Mérite le Meilleur Prix ! 🏠", "منزلك يستحق أفضل سعر!")}
         slug="maison"
       />
-      <WideBanner photoId={20752060} extraIds={[27204279, 10497369]} to="Urban Lab" />
+      <WideBanner photoId={20752060} to="Urban Lab" />
       <CategoryRow
-        title={tr("Des Promos Qui Ont du Style !", "عروض بأناقة!")}
+        title={tr("Des Promos Qui Ont du Style ! 🔥", "عروض بأناقة!")}
         slug="femme"
         sort="price_asc"
+        sale
       />
       <CategoryRow title={tr("Mode Homme", "أزياء الرجال")} slug="homme" />
+      <CategoryRow
+        title={tr("Votre Prochaine Montre Vous Attend ! ⌚", "ساعتك القادمة بانتظارك!")}
+        slug="montres-homme"
+      />
       <CategoryRow title={tr("Parfums", "عطور")} slug="parfums-femme" />
-      <CategoryRow title={tr("Beauté", "الجمال")} slug="beaute" />
       <CategoryRow title={tr("Enfants", "الأطفال")} slug="enfants" />
       <BrandsStrip brands={brands} />
       <SeoBlock storeName={settings.store_name || "Maison Noura"} />
@@ -548,13 +556,13 @@ function ProductSection({
   return (
     <section className="mx-auto w-full lg:w-4/5 overflow-x-clip px-4 pt-14">
       <div className="mb-5 flex items-end justify-between gap-4">
-        <h2 className="text-lg font-semibold">{title}</h2>
+        <h2 className="text-lg font-medium tracking-tight text-black md:text-[22px]">{title}</h2>
         <Link
           to="/shop"
           search={search}
-          className="text-xs font-semibold uppercase tracking-wide underline underline-offset-4"
+          className="text-xs font-semibold uppercase tracking-wide text-[#111111] underline underline-offset-4 hover:text-black"
         >
-          {tr("Voir plus", "عرض المزيد")}
+          {tr("Voir Plus", "عرض المزيد")}
         </Link>
       </div>
       <ScrollRow>

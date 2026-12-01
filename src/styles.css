@@ -113,8 +113,7 @@
   --sidebar-accent-foreground: oklch(0.98 0 0);
   --sidebar-border: oklch(0.38 0 0);
   --sidebar-ring: oklch(0.78 0 0);
-  --shadow-card:
-    0 1px 2px oklch(0.28 0 0 / 0.04), 0 12px 28px -16px oklch(0.28 0 0 / 0.18);
+  --shadow-card: 0 1px 2px oklch(0.28 0 0 / 0.04), 0 12px 28px -16px oklch(0.28 0 0 / 0.18);
   --gradient-hero: linear-gradient(
     100deg,
     oklch(0.26 0 0 / 0.9) 0%,
@@ -193,5 +192,177 @@
     font-weight: 700;
     letter-spacing: 0.14em;
     text-transform: uppercase;
+  }
+
+  .btn-animation {
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
+  }
+
+  .btn-animation > svg {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transform-origin: 50% 50%;
+    animation: cart-ring 4s 0.7s ease-in-out infinite;
+  }
+
+  .btn-animation::before {
+    content: "";
+    position: absolute;
+    top: -180px;
+    left: 0;
+    width: 28px;
+    height: 100%;
+    background-color: rgba(255, 255, 255, 0.45);
+    transform: scale(0) rotate(45deg);
+    pointer-events: none;
+    animation: cart-shine 5s ease-in-out infinite;
+  }
+
+  .btn-animation:disabled > svg,
+  .btn-animation:disabled::before {
+    animation: none;
+    display: none;
+  }
+
+  .drest-skeleton {
+    background: linear-gradient(90deg, #ededed 25%, #f7f7f7 50%, #ededed 75%);
+    background-size: 200% 100%;
+    animation: drest-skeleton-shimmer 1.4s ease-in-out infinite;
+  }
+
+  .wl-heart-pop {
+    animation: wl-heart-pop 0.35s ease-out;
+  }
+
+  .animate-fade-slide {
+    animation: coFadeSlide 0.25s ease-out both;
+  }
+
+  .live-dot {
+    animation: tracking-live-pulse 1.8s infinite;
+  }
+
+  .brands-marquee-track {
+    display: flex;
+    width: max-content;
+    animation: brands-marquee 32s linear infinite;
+  }
+
+  .brands-marquee:hover .brands-marquee-track {
+    animation-play-state: paused;
+  }
+}
+
+@keyframes cart-ring {
+  0%,
+  43%,
+  100% {
+    transform: rotate(0deg);
+  }
+  47% {
+    transform: rotate(-12deg);
+  }
+  51% {
+    transform: rotate(12deg);
+  }
+  55% {
+    transform: rotate(-8deg);
+  }
+  59% {
+    transform: rotate(6deg);
+  }
+  63% {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes cart-shine {
+  0% {
+    transform: scale(0) rotate(45deg);
+    opacity: 0;
+  }
+  80% {
+    transform: scale(0) rotate(45deg);
+    opacity: 0.45;
+  }
+  82% {
+    transform: scale(4) rotate(45deg);
+    opacity: 0.85;
+  }
+  100% {
+    transform: scale(46) rotate(45deg);
+    opacity: 0;
+  }
+}
+
+@keyframes drest-skeleton-shimmer {
+  0% {
+    background-position: 150% 0;
+  }
+  100% {
+    background-position: -50% 0;
+  }
+}
+
+@keyframes wl-heart-pop {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.28);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes coFadeSlide {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes tracking-live-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(0, 186, 0, 0.45);
+  }
+  70% {
+    box-shadow: 0 0 0 7px rgba(0, 186, 0, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(0, 186, 0, 0);
+  }
+}
+
+@keyframes brands-marquee {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+[dir="rtl"] .brands-marquee-track {
+  animation-direction: reverse;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn-animation > svg,
+  .btn-animation::before,
+  .drest-skeleton,
+  .wl-heart-pop,
+  .animate-fade-slide,
+  .live-dot,
+  .brands-marquee-track {
+    animation: none !important;
   }
 }

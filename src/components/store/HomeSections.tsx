@@ -2,50 +2,57 @@ import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { shopQuery } from "@/lib/shop.functions";
 import { useI18n } from "@/lib/i18n";
+import { slugifyBrand } from "@/lib/brand-slug";
 import { ProductCard } from "./ProductCard";
 import { PhotoBanner } from "./PhotoBanner";
 import { ROW_ITEM, ScrollRow } from "./ScrollRow";
 
 const WRAP = "mx-auto w-full px-4 pt-14 lg:w-4/5";
 
-/** Themed product row fed by a category slug (same look as the reference home rows). */
+/** Themed product row fed by a category slug or filter (drest.tn homepage rhythm). */
 export function CategoryRow({
   title,
   slug,
   sort = "new",
+  sale = false,
 }: {
   title: string;
-  slug: string;
+  slug?: string;
   sort?: "new" | "popular" | "price_asc" | "relevance";
+  sale?: boolean;
 }) {
   const { tr } = useI18n();
-  const { data, isPending } = useQuery(shopQuery({ c: slug, sort }));
+  const input = { ...(slug ? { c: slug } : {}), sort, ...(sale ? { sale: true } : {}) };
+  const { data, isPending } = useQuery(shopQuery(input));
   const items = data?.items ?? [];
   if (!isPending && items.length === 0) return null;
+  const search: Record<string, unknown> = { sort };
+  if (slug) search["c"] = slug;
+  if (sale) search["sale"] = true;
   return (
     <section
       className={`${WRAP} overflow-x-clip [contain-intrinsic-size:auto_520px] [content-visibility:auto]`}
     >
       <div className="mb-5 flex items-end justify-between gap-4">
-        <h2 className="text-lg font-semibold">{title}</h2>
+        <h2 className="text-lg font-medium tracking-tight text-black md:text-[22px]">{title}</h2>
         <Link
           to="/shop"
-          search={{ c: slug }}
-          className="text-xs font-semibold uppercase tracking-wide underline underline-offset-4"
+          search={search as never}
+          className="text-xs font-semibold uppercase tracking-wide text-[#111111] underline underline-offset-4 hover:text-black"
         >
-          {tr("Voir plus", "عرض المزيد")}
+          {tr("Voir Plus", "عرض المزيد")}
         </Link>
       </div>
       <ScrollRow>
         {isPending
           ? Array.from({ length: 5 }).map((_, i) => (
               <div key={i} className={ROW_ITEM}>
-                <div className="aspect-[3/4] animate-pulse bg-muted" />
-                <div className="mt-3 h-3 w-1/2 animate-pulse bg-muted" />
-                <div className="mt-2 h-3 w-4/5 animate-pulse bg-muted" />
+                <div className="drest-skeleton aspect-[10/13]" />
+                <div className="drest-skeleton mt-3 h-3 w-1/2" />
+                <div className="drest-skeleton mt-2 h-3 w-4/5" />
               </div>
             ))
-          : items.slice(0, 10).map((p) => (
+          : items.slice(0, 12).map((p) => (
               <div key={p.id} className={ROW_ITEM}>
                 <ProductCard product={p} />
               </div>
@@ -55,7 +62,7 @@ export function CategoryRow({
   );
 }
 
-/** Three brand banners side by side. */
+/** Three brand banners side by side with subtle hover zoom. */
 export function TriBanners() {
   const tiles = [
     { name: "tri-1", photoId: 30981355, q: "Maison" },
@@ -66,11 +73,11 @@ export function TriBanners() {
     <section className={WRAP}>
       <div className="grid gap-3.5 md:grid-cols-3">
         {tiles.map((t) => (
-          <Link key={t.name} to="/shop" search={{ q: t.q }}>
+          <Link key={t.name} to="/shop" search={{ q: t.q }} className="group block overflow-hidden">
             <PhotoBanner
               photoId={t.photoId}
               text={`/demo/banners/${t.name}-text.svg`}
-              className="aspect-[600/340]"
+              className="aspect-[600/340] transition-transform duration-500 group-hover:scale-[1.02]"
             />
           </Link>
         ))}
@@ -79,98 +86,92 @@ export function TriBanners() {
   );
 }
 
-export function WideBanner({
-  photoId,
-  extraIds,
-  to,
-}: {
-  photoId: number;
-  extraIds?: number[];
-  to: string;
-}) {
+export function WideBanner({ photoId, to }: { photoId: number; to: string }) {
   return (
     <section className={WRAP}>
-      <Link to="/shop" search={{ q: to }} className="block">
+      <Link to="/shop" search={{ q: to }} className="group block overflow-hidden">
         <PhotoBanner
           photoId={photoId}
-          {...(extraIds ? { extraIds } : {})}
           text="/demo/banners/wide-1-text.svg"
-          className="aspect-[1600/400]"
+          className="aspect-[1600/400] transition-transform duration-500 group-hover:scale-[1.01]"
         />
       </Link>
     </section>
   );
 }
 
-/** Grey "Les marques à la une" strip with brand cards. */
+/** Grey "Les marques à la une" marquee strip with brand cards (pauses on hover). */
 export function BrandsStrip({ brands }: { brands: string[] }) {
   const { tr } = useI18n();
   if (brands.length === 0) return null;
+  const loop = [...brands, ...brands];
   return (
-    <section className="mt-16 bg-[#f6f6f6] py-12">
-      <h2 className="text-center text-xs font-semibold uppercase tracking-[0.2em]">
+    <section className="mt-16 overflow-hidden bg-[#f6f6f6] py-12">
+      <h3 className="text-center text-xs font-semibold uppercase tracking-[0.2em] text-black">
         {tr("Les marques à la une", "العلامات المميزة")}
-      </h2>
-      <div className="mx-auto mt-8 flex w-full gap-4 overflow-x-auto px-4 [scrollbar-width:none] lg:w-4/5 lg:px-0 [&::-webkit-scrollbar]:hidden">
-        {brands.map((b) => (
-          <Link
-            key={b}
-            to="/shop"
-            search={{ q: b }}
-            className="grid h-24 min-w-[190px] flex-1 place-items-center rounded-2xl bg-white px-4 text-center text-sm font-extrabold uppercase tracking-wide shadow-sm transition hover:shadow-md"
-          >
-            {b}
-          </Link>
-        ))}
+      </h3>
+      <div className="brands-marquee mt-8 overflow-hidden">
+        <div className="brands-marquee-track gap-4 px-4">
+          {loop.map((b, idx) => (
+            <Link
+              key={`${b}-${idx}`}
+              to="/brands/$slug"
+              params={{ slug: slugifyBrand(b) }}
+              className="grid h-24 min-w-[190px] shrink-0 place-items-center bg-white px-5 text-center text-sm font-extrabold uppercase tracking-wide text-black shadow-xs transition duration-300 hover:-translate-y-0.5 hover:shadow-md"
+            >
+              {b}
+            </Link>
+          ))}
+        </div>
       </div>
     </section>
   );
 }
 
-/** SEO copy block + popular searches, shown above the footer like the reference. */
+/** SEO copy block + popular searches, matching drest.tn editorial block above the footer. */
 export function SeoBlock({ storeName }: { storeName: string }) {
   const { tr } = useI18n();
   const popular = [
-    "Sneakers",
+    "Baskets Femme",
     "Robes",
     "Montres",
     "Parfums",
     "Jeans",
     "Sacs",
     "Maquillage",
-    "Décoration",
+    "Cuisine & Décoration",
   ];
   return (
     <section className="mx-auto mt-16 w-full px-4 lg:w-4/5">
-      <div className="space-y-4 rounded-2xl bg-[#f6f6f6] p-8 text-[13px] leading-6 text-muted-foreground">
+      <div className="space-y-4 bg-[#f6f6f6] p-8 text-[13px] leading-6 text-[#666666]">
         <p>
           {tr(
-            `Plongez au cœur de l'univers ${storeName}, votre plateforme de référence pour le shopping en ligne en Tunisie. Nous avons sélectionné pour vous le meilleur des tendances mode, beauté et maison, avec livraison partout en Tunisie et paiement à la réception.`,
-            `اكتشف عالم ${storeName}، وجهتك المفضلة للتسوق عبر الإنترنت في تونس. اخترنا لك أفضل صيحات الموضة والجمال والمنزل مع التوصيل لكامل تونس والدفع عند الاستلام.`,
+            `Plongez au cœur de l'univers ${storeName}, votre plateforme de référence pour le shopping en ligne en Tunisie. Nous avons sélectionné pour vous le meilleur des tendances internationales, créant un espace où qualité rime avec accessibilité. Notre mission : vous offrir l'abondance avec les meilleurs prix du marché pour une expérience d'achat fluide, intuitive et totalement sécurisée.`,
+            `اكتشف عالم ${storeName}، وجهتك المفضلة للتسوق عبر الإنترنت في تونس. اخترنا لك أفضل الصيحات العالمية لنوفر لك الجودة بأفضل الأسعار وتجربة تسوق سلسة وآمنة.`,
           )}
         </p>
-        <h2 className="text-base font-semibold text-foreground">
+        <h2 className="text-base font-medium text-black">
           {tr(
-            `${storeName} : large catalogue, meilleurs prix et produits authentiques`,
-            `${storeName}: كتالوج واسع وأفضل الأسعار`,
+            `${storeName} : Large catalogue, meilleurs prix et produits authentiques sur toutes les catégories`,
+            `${storeName}: كتالوج واسع، أفضل الأسعار ومنتجات أصلية في جميع الأقسام`,
           )}
         </h2>
         <p>
           {tr(
-            "Que vous cherchiez des vêtements, des chaussures, des montres, des parfums, du maquillage ou de la décoration, vous trouverez tout ce qu'il vous faut au même endroit, avec des offres renouvelées chaque semaine.",
-            "سواء كنت تبحث عن ملابس أو أحذية أو ساعات أو عطور أو مكياج أو ديكور، ستجد كل ما تحتاجه في مكان واحد مع عروض متجددة كل أسبوع.",
+            `Chez ${storeName}, nous sommes fiers de vous offrir une large gamme de produits authentiques et originaux pour répondre à tous vos besoins : vêtements, chaussures, montres, parfums, maquillage, petit électroménager et décoration, avec livraison rapide partout en Tunisie et paiement à la réception.`,
+            `في ${storeName} نقدم لك تشكيلة واسعة من المنتجات الأصلية من ملابس وأحذية وساعات وعطور ومكياج وأجهزة منزلية وديكور مع توصيل سريع لكامل تونس والدفع عند الاستلام.`,
           )}
         </p>
-        <h3 className="font-semibold text-foreground">
-          {tr(`Recherches populaires sur ${storeName}`, "عمليات البحث الشائعة")}
+        <h3 className="font-semibold text-black">
+          {tr(`Recherches populaires sur ${storeName}`, `عمليات البحث الشائعة على ${storeName}`)}
         </h3>
         <p className="flex flex-wrap gap-x-2">
           {popular.map((p, i) => (
             <span key={p}>
-              <Link to="/shop" search={{ q: p }} className="hover:underline">
+              <Link to="/shop" search={{ q: p }} className="hover:text-black hover:underline">
                 {p}
               </Link>
-              {i < popular.length - 1 && <span className="ps-2 text-border">|</span>}
+              {i < popular.length - 1 && <span className="ps-2 text-[#cfcfcf]">|</span>}
             </span>
           ))}
         </p>

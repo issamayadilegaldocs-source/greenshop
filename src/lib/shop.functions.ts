@@ -11,6 +11,7 @@ import { buildOrderConfirmationEmail } from "./email/templates";
 import { sendTransactionalEmail } from "./email/transactional.server";
 import { buildCarrierTrackingUrl } from "./ops/carrier-adapters";
 import { MOCK_CATEGORIES, type PublicCategory } from "./catalog.functions";
+import { slugifyBrand } from "./brand-slug";
 import { enforceRateLimit } from "./rate-limit.server";
 import { processOutbox, serviceClient } from "./notifications/outbox.server";
 import { issuePhoneOtp } from "./sms/otp.server";
@@ -449,6 +450,7 @@ const shopInput = z.object({
   f: z.record(pgUuid(), z.array(pgUuid()).max(30)).optional(),
   brands: z.array(z.string().max(80)).max(30).optional(),
   sale: z.boolean().optional(),
+  inStock: z.boolean().optional(),
 });
 export type ShopInput = z.input<typeof shopInput>;
 
@@ -465,6 +467,14 @@ function getMockShopResult(data: ShopInput, category: PublicCategory | null) {
       filtered = [];
     }
   }
+  const brandCount = new Map<string, number>();
+  for (const p of filtered) {
+    if (p.brand) brandCount.set(p.brand, (brandCount.get(p.brand) ?? 0) + 1);
+  }
+  const brands = [...brandCount.entries()]
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([name, count]) => ({ name, count }));
+
   if (data.q?.trim()) {
     const needle = data.q.trim().toLowerCase();
     filtered = filtered.filter(
@@ -474,10 +484,22 @@ function getMockShopResult(data: ShopInput, category: PublicCategory | null) {
         (p.brand ?? "").toLowerCase().includes(needle),
     );
   }
-  if (data.min != null) filtered = filtered.filter((p) => p.price >= data.min!);
-  if (data.max != null) filtered = filtered.filter((p) => p.price <= data.max!);
-  if (data.sort === "price_asc") filtered.sort((a, b) => a.price - b.price);
-  if (data.sort === "price_desc") filtered.sort((a, b) => b.price - a.price);
+  if (data.brands?.length) {
+    const allowed = new Set(data.brands);
+    filtered = filtered.filter((p) => p.brand && allowed.has(p.brand));
+  }
+  if (data.sale) {
+    filtered = filtered.filter((p) => p.promo_price != null && p.promo_price < p.price);
+  }
+  if (data.inStock) {
+    filtered = filtered.filter((p) => p.in_stock);
+  }
+  if (data.min != null) filtered = filtered.filter((p) => (p.promo_price ?? p.price) >= data.min!);
+  if (data.max != null) filtered = filtered.filter((p) => (p.promo_price ?? p.price) <= data.max!);
+  if (data.sort === "price_asc")
+    filtered.sort((a, b) => (a.promo_price ?? a.price) - (b.promo_price ?? b.price));
+  if (data.sort === "price_desc")
+    filtered.sort((a, b) => (b.promo_price ?? b.price) - (a.promo_price ?? a.price));
   const page = data.page ?? 1;
   const total = filtered.length;
   const offset = (page - 1) * SHOP_PAGE_SIZE;
@@ -488,8 +510,86 @@ function getMockShopResult(data: ShopInput, category: PublicCategory | null) {
     pageSize: SHOP_PAGE_SIZE,
     category,
     facets: [] as Facet[],
-    brands: [] as { name: string; count: number }[],
+    brands,
   };
+}
+
+/** Cached per category (300s) so server-side filter queries don't re-scan facets/brands on every filter click. */
+async function getShopFilterMeta(
+  sb: Sb,
+  category: PublicCategory | null,
+  activeCategories: PublicCategory[],
+): Promise<{ facets: Facet[]; brands: { name: string; count: number }[] }> {
+  return withServerCache(
+    `shop:filter-meta:${category?.id ?? "all"}`,
+    { ttlSeconds: 300, swrSeconds: 900, tags: ["catalog", "shop"] },
+    async () => {
+      let facets: Facet[] = [];
+      if (category) {
+        const { data: attrs, error: ae } = await sb.rpc("get_category_attributes", {
+          _category_id: category.id,
+        });
+        if (ae) throw new Error(ae.message);
+        const usable = (attrs ?? []).filter(
+          (a) => a.is_filterable && ["dropdown", "multi_select", "color"].includes(a.type),
+        );
+        if (usable.length) {
+          const { data: opts, error: oe } = await sb
+            .from("category_attribute_options")
+            .select("id, attribute_id, value, label_fr, label_ar, color_hex, display_order")
+            .in(
+              "attribute_id",
+              usable.map((a) => a.id),
+            )
+            .order("display_order");
+          if (oe) throw new Error(oe.message);
+          facets = usable
+            .sort((a, b) => b.depth - a.depth || a.display_order - b.display_order)
+            .map((a) => ({
+              id: a.id,
+              name_fr: a.name_fr,
+              name_ar: a.name_ar,
+              type: a.type,
+              options: (opts ?? [])
+                .filter((o) => o.attribute_id === a.id)
+                .map((o) => ({
+                  id: o.id,
+                  value: o.value,
+                  label_fr: o.label_fr,
+                  label_ar: o.label_ar,
+                  color_hex: o.color_hex,
+                })),
+            }))
+            .filter((f) => f.options.length > 0);
+        }
+      }
+
+      const treeIds = new Set<string>();
+      if (category) {
+        const stack = [category.id];
+        while (stack.length) {
+          const id = stack.pop()!;
+          treeIds.add(id);
+          for (const c of activeCategories) if (c.parent_id === id) stack.push(c.id);
+        }
+      }
+      const { data: brandRows } = await sb
+        .from("products")
+        .select("brand")
+        .eq("status", "published")
+        .in("category_id", category ? [...treeIds] : activeCategories.map((c) => c.id))
+        .not("brand", "is", null)
+        .limit(5000);
+      const brandCount = new Map<string, number>();
+      for (const r of brandRows ?? [])
+        if (r.brand) brandCount.set(r.brand, (brandCount.get(r.brand) ?? 0) + 1);
+      const brands = [...brandCount.entries()]
+        .sort((a, b) => a[0].localeCompare(b[0]))
+        .map(([name, count]) => ({ name, count }));
+
+      return { facets, brands };
+    },
+  );
 }
 
 function canonicalShopCacheKey(data: ShopInput): string {
@@ -507,6 +607,7 @@ function canonicalShopCacheKey(data: ShopInput): string {
     f: sortedFilters,
     b: [...(data.brands ?? [])].sort().join(","),
     sale: data.sale ?? false,
+    inStock: data.inStock ?? false,
   })}`;
 }
 
@@ -543,11 +644,15 @@ export const listShopProducts = createServerFn({ method: "GET" })
         if (data.q?.trim()) args._q = data.q.trim();
         if (data.min != null) args._min_price = data.min;
         if (data.max != null) args._max_price = data.max;
-        // Brand / on-sale filters need migration 0057; only send them when asked for.
+        // Brand / on-sale / in-stock filters (0057/0058); only send when asked for.
         const extra = args as Record<string, unknown>;
         if (data.brands?.length) extra["_brands"] = data.brands;
         if (data.sale) extra["_on_sale"] = true;
-        const { data: rows, error } = await sb.rpc("search_products", args);
+        if (data.inStock) extra["_in_stock"] = true;
+        const [{ data: rows, error }, filterMeta] = await Promise.all([
+          sb.rpc("search_products", args),
+          getShopFilterMeta(sb, category, activeCategories),
+        ]);
         if (error) {
           if (
             error.message?.includes("schema cache") ||
@@ -569,75 +674,23 @@ export const listShopProducts = createServerFn({ method: "GET" })
           !data.q?.trim() &&
           data.min == null &&
           data.max == null &&
+          !data.brands?.length &&
+          !data.sale &&
+          !data.inStock &&
           !Object.keys(data.f ?? {}).length
         ) {
           return getMockShopResult(data, category);
         }
         const total = Number(rows?.[0]?.total ?? 0);
-
-        let facets: Facet[] = [];
-        if (category) {
-          const { data: attrs, error: ae } = await sb.rpc("get_category_attributes", {
-            _category_id: category.id,
-          });
-          if (ae) throw new Error(ae.message);
-          const usable = (attrs ?? []).filter(
-            (a) => a.is_filterable && ["dropdown", "multi_select", "color"].includes(a.type),
-          );
-          if (usable.length) {
-            const { data: opts, error: oe } = await sb
-              .from("category_attribute_options")
-              .select("id, attribute_id, value, label_fr, label_ar, color_hex, display_order")
-              .in(
-                "attribute_id",
-                usable.map((a) => a.id),
-              )
-              .order("display_order");
-            if (oe) throw new Error(oe.message);
-            facets = usable
-              .sort((a, b) => b.depth - a.depth || a.display_order - b.display_order)
-              .map((a) => ({
-                id: a.id,
-                name_fr: a.name_fr,
-                name_ar: a.name_ar,
-                type: a.type,
-                options: (opts ?? [])
-                  .filter((o) => o.attribute_id === a.id)
-                  .map((o) => ({
-                    id: o.id,
-                    value: o.value,
-                    label_fr: o.label_fr,
-                    label_ar: o.label_ar,
-                    color_hex: o.color_hex,
-                  })),
-              }))
-              .filter((f) => f.options.length > 0);
-          }
-        }
-        // Brand list (with counts) for the filter modal, over the category subtree.
-        const treeIds = new Set<string>();
-        if (category) {
-          const stack = [category.id];
-          while (stack.length) {
-            const id = stack.pop()!;
-            treeIds.add(id);
-            for (const c of activeCategories) if (c.parent_id === id) stack.push(c.id);
-          }
-        }
-        const { data: brandRows } = await sb
-          .from("products")
-          .select("brand")
-          .eq("status", "published")
-          .in("category_id", category ? [...treeIds] : activeCategories.map((c) => c.id))
-          .not("brand", "is", null)
-          .limit(5000);
-        const brandCount = new Map<string, number>();
-        for (const r of brandRows ?? [])
-          if (r.brand) brandCount.set(r.brand, (brandCount.get(r.brand) ?? 0) + 1);
-        const brands = [...brandCount.entries()]
-          .sort((a, b) => a[0].localeCompare(b[0]))
-          .map(([name, count]) => ({ name, count }));
-        return { items, total, page, pageSize: SHOP_PAGE_SIZE, category, facets, brands };
+        return {
+          items,
+          total,
+          page,
+          pageSize: SHOP_PAGE_SIZE,
+          category,
+          facets: filterMeta.facets,
+          brands: filterMeta.brands,
+        };
       },
     ),
   );
@@ -646,6 +699,334 @@ export const shopQuery = (input: ShopInput) =>
   queryOptions({
     queryKey: ["public", "shop", input],
     queryFn: () => listShopProducts({ data: input }),
+    staleTime: 60_000,
+  });
+
+/* ---------------- Brand page ---------------- */
+
+const BRAND_PAGE_SIZE = 48;
+
+const brandPageInput = z.object({
+  slug: z.string().min(1).max(120),
+  c: z.string().max(120).optional(),
+  sort: z.enum(SHOP_SORTS).optional(),
+  page: z.number().int().min(1).max(500).optional(),
+  min: z.number().min(0).max(1_000_000).optional(),
+  max: z.number().min(0).max(1_000_000).optional(),
+  f: z.record(pgUuid(), z.array(pgUuid()).max(30)).optional(),
+  sale: z.boolean().optional(),
+  inStock: z.boolean().optional(),
+  isNew: z.boolean().optional(),
+});
+export type BrandPageInput = z.input<typeof brandPageInput>;
+
+export type BrandFacetOption = FacetOption & { count: number };
+export type BrandFacet = {
+  id: string;
+  name_fr: string;
+  name_ar: string | null;
+  type: string;
+  options: BrandFacetOption[];
+};
+export type BrandCategoryCount = {
+  id: string;
+  slug: string;
+  name_fr: string;
+  name_ar: string | null;
+  count: number;
+};
+
+export const getBrandPage = createServerFn({ method: "GET" })
+  .inputValidator((input: BrandPageInput) => brandPageInput.parse(input))
+  .handler(async ({ data }) =>
+    withServerCache(
+      `brand:page:${JSON.stringify({
+        slug: data.slug,
+        c: data.c ?? "",
+        sort: data.sort ?? "relevance",
+        page: data.page ?? 1,
+        min: data.min ?? null,
+        max: data.max ?? null,
+        f: data.f ?? {},
+        sale: !!data.sale,
+        inStock: !!data.inStock,
+        isNew: !!data.isNew,
+      })}`,
+      { ttlSeconds: 60, swrSeconds: 300, tags: ["catalog", "shop"] },
+      async () => {
+        const sb = publicClient();
+        const activeCategories = await getActiveCategories(sb);
+        const catById = new Map(activeCategories.map((c) => [c.id, c]));
+        const page = data.page ?? 1;
+
+        const mockMatches = MOCK_PRODUCTS.filter(
+          (p) => p.brand && slugifyBrand(p.brand) === data.slug,
+        );
+
+        const buildMockBrand = () => {
+          const first = mockMatches[0];
+          if (!first?.brand) return null;
+          const catMap = new Map<string, BrandCategoryCount>();
+          for (const p of mockMatches) {
+            if (!p.category_slug) continue;
+            const mc = MOCK_CATEGORIES.find((c) => c.slug === p.category_slug);
+            if (!mc) continue;
+            const prev = catMap.get(mc.id);
+            catMap.set(mc.id, {
+              id: mc.id,
+              slug: mc.slug,
+              name_fr: mc.name_fr,
+              name_ar: mc.name_ar,
+              count: (prev?.count ?? 0) + 1,
+            });
+          }
+          let list = [...mockMatches];
+          if (data.c) list = list.filter((p) => p.category_slug === data.c);
+          if (data.sale)
+            list = list.filter((p) => p.promo_price != null && p.promo_price < p.price);
+          if (data.inStock) list = list.filter((p) => p.in_stock);
+          if (data.min != null) list = list.filter((p) => (p.promo_price ?? p.price) >= data.min!);
+          if (data.max != null) list = list.filter((p) => (p.promo_price ?? p.price) <= data.max!);
+          if (data.sort === "price_asc")
+            list.sort((a, b) => (a.promo_price ?? a.price) - (b.promo_price ?? b.price));
+          if (data.sort === "price_desc")
+            list.sort((a, b) => (b.promo_price ?? b.price) - (a.promo_price ?? a.price));
+          const offset = (page - 1) * BRAND_PAGE_SIZE;
+          return {
+            brand: {
+              name: first.brand,
+              slug: data.slug,
+              logo_url: null as string | null,
+              description_fr: null as string | null,
+              description_ar: null as string | null,
+            },
+            items: list.slice(offset, offset + BRAND_PAGE_SIZE),
+            total: list.length,
+            page,
+            pageSize: BRAND_PAGE_SIZE,
+            counts: {
+              all: mockMatches.length,
+              isNew: mockMatches.filter((p) => p.is_new).length,
+              onSale: mockMatches.filter((p) => p.promo_price != null && p.promo_price < p.price)
+                .length,
+              inStock: mockMatches.filter((p) => p.in_stock).length,
+            },
+            categories: [...catMap.values()].sort((a, b) => b.count - a.count),
+            facets: [] as BrandFacet[],
+          };
+        };
+
+        if (!activeCategories.length) return buildMockBrand();
+
+        const [brandRowRes, allBrandNamesRes] = await Promise.all([
+          sb
+            .from("brands")
+            .select("name, slug, logo_url, description_fr, description_ar")
+            .eq("slug", data.slug)
+            .eq("is_active", true)
+            .maybeSingle(),
+          sb
+            .from("products")
+            .select("brand")
+            .eq("status", "published")
+            .not("brand", "is", null)
+            .limit(5000),
+        ]);
+
+        if (brandRowRes.error?.code === "PGRST205" || allBrandNamesRes.error?.code === "PGRST205") {
+          return buildMockBrand();
+        }
+
+        let brandName = brandRowRes.data?.name ?? null;
+        if (!brandName) {
+          for (const r of allBrandNamesRes.data ?? []) {
+            if (r.brand && slugifyBrand(r.brand) === data.slug) {
+              brandName = r.brand;
+              break;
+            }
+          }
+        }
+        if (!brandName) return buildMockBrand();
+
+        const { data: rawProds, error: prodErr } = await sb
+          .from("products")
+          .select("id, category_id, price, promo_price, published_at, created_at")
+          .eq("status", "published")
+          .eq("brand", brandName)
+          .in(
+            "category_id",
+            activeCategories.map((c) => c.id),
+          )
+          .limit(2000);
+        if (prodErr) throw new Error(prodErr.message);
+
+        const brandProds = rawProds ?? [];
+        if (!brandProds.length) return buildMockBrand();
+
+        const prodIds = brandProds.map((p) => p.id);
+        const [availRes, vavRes, pavRes] = await Promise.all([
+          sb.rpc("get_variant_availability", { _product_ids: prodIds }),
+          sb
+            .from("variant_attribute_values")
+            .select("attribute_id, option_id, product_variants!inner(product_id, is_active)")
+            .in("product_variants.product_id", prodIds)
+            .eq("product_variants.is_active", true),
+          sb
+            .from("product_attribute_values")
+            .select("product_id, attribute_id, option_id")
+            .in("product_id", prodIds)
+            .not("option_id", "is", null),
+        ]);
+
+        const inStockIds = new Set<string>();
+        for (const a of availRes.data ?? []) {
+          if (a.available > 0) inStockIds.add(a.product_id);
+        }
+
+        const catCountMap = new Map<string, number>();
+        let newCount = 0;
+        let saleCount = 0;
+        let stockCount = 0;
+        const newCutoff = Date.now() - 30 * 86_400_000;
+
+        for (const p of brandProds) {
+          catCountMap.set(p.category_id, (catCountMap.get(p.category_id) ?? 0) + 1);
+          if (p.published_at && new Date(p.published_at).getTime() >= newCutoff) newCount++;
+          if (p.promo_price != null && p.promo_price < p.price) saleCount++;
+          if (inStockIds.has(p.id)) stockCount++;
+        }
+
+        const categoriesFacet: BrandCategoryCount[] = [...catCountMap.entries()]
+          .map(([cid, count]) => {
+            const c = catById.get(cid);
+            return c
+              ? { id: c.id, slug: c.slug, name_fr: c.name_fr, name_ar: c.name_ar, count }
+              : null;
+          })
+          .filter((x): x is BrandCategoryCount => !!x)
+          .sort((a, b) => b.count - a.count);
+
+        // Build option counts across product_attribute_values + variant_attribute_values
+        const optProdSets = new Map<string, Set<string>>();
+        const attrIds = new Set<string>();
+        const optIds = new Set<string>();
+        const recordOpt = (attrId: string, optId: string, pid: string) => {
+          attrIds.add(attrId);
+          optIds.add(optId);
+          const key = `${attrId}:${optId}`;
+          let set = optProdSets.get(key);
+          if (!set) {
+            set = new Set();
+            optProdSets.set(key, set);
+          }
+          set.add(pid);
+        };
+        for (const row of pavRes.data ?? []) {
+          if (row.option_id) recordOpt(row.attribute_id, row.option_id, row.product_id);
+        }
+        for (const row of vavRes.data ?? []) {
+          const pv = row.product_variants as unknown as { product_id: string };
+          if (pv?.product_id) recordOpt(row.attribute_id, row.option_id, pv.product_id);
+        }
+
+        let facets: BrandFacet[] = [];
+        if (attrIds.size > 0 && optIds.size > 0) {
+          const [attrsRes, optsRes] = await Promise.all([
+            sb
+              .from("category_attributes")
+              .select("id, name_fr, name_ar, type, is_filterable, display_order")
+              .in("id", [...attrIds])
+              .eq("is_filterable", true)
+              .order("display_order"),
+            sb
+              .from("category_attribute_options")
+              .select("id, attribute_id, value, label_fr, label_ar, color_hex, display_order")
+              .in("id", [...optIds])
+              .order("display_order"),
+          ]);
+          facets = (attrsRes.data ?? [])
+            .map((a) => ({
+              id: a.id,
+              name_fr: a.name_fr,
+              name_ar: a.name_ar,
+              type: a.type,
+              options: (optsRes.data ?? [])
+                .filter((o) => o.attribute_id === a.id)
+                .map((o) => ({
+                  id: o.id,
+                  value: o.value,
+                  label_fr: o.label_fr,
+                  label_ar: o.label_ar,
+                  color_hex: o.color_hex,
+                  count: optProdSets.get(`${a.id}:${o.id}`)?.size ?? 0,
+                }))
+                .filter((o) => o.count > 0)
+                .sort((x, y) => y.count - x.count),
+            }))
+            .filter((f) => f.options.length > 0);
+        }
+
+        // Run search_products for sorting + filtering
+        const catFilter = data.c
+          ? (activeCategories.find((c) => c.slug === data.c)?.id ?? null)
+          : null;
+        const args: Database["public"]["Functions"]["search_products"]["Args"] = {
+          _filters: (data.f ?? {}) as Json,
+          _sort: data.isNew ? "new" : (data.sort ?? "relevance"),
+          _limit: BRAND_PAGE_SIZE,
+          _offset: (page - 1) * BRAND_PAGE_SIZE,
+        };
+        if (catFilter) args._category_id = catFilter;
+        if (data.min != null) args._min_price = data.min;
+        if (data.max != null) args._max_price = data.max;
+        const extra = args as Record<string, unknown>;
+        extra["_brands"] = [brandName];
+        if (data.sale) extra["_on_sale"] = true;
+        if (data.inStock) extra["_in_stock"] = true;
+
+        const { data: rows, error: searchErr } = await sb.rpc("search_products", args);
+        if (searchErr) throw new Error(searchErr.message);
+
+        let items = await loadCards(
+          sb,
+          (rows ?? []).map((r) => r.product_id),
+          activeCategories.map((c) => c.id),
+        );
+        let total = Number(rows?.[0]?.total ?? 0);
+        if (data.isNew) {
+          items = items.filter((it) => it.is_new);
+          total = items.length;
+        }
+
+        return {
+          brand: {
+            name: brandName,
+            slug: brandRowRes.data?.slug ?? data.slug,
+            logo_url: brandRowRes.data?.logo_url ?? null,
+            description_fr: brandRowRes.data?.description_fr ?? null,
+            description_ar: brandRowRes.data?.description_ar ?? null,
+          },
+          items,
+          total,
+          page,
+          pageSize: BRAND_PAGE_SIZE,
+          counts: {
+            all: brandProds.length,
+            isNew: newCount,
+            onSale: saleCount,
+            inStock: stockCount,
+          },
+          categories: categoriesFacet,
+          facets,
+        };
+      },
+    ),
+  );
+
+export const brandPageQuery = (input: BrandPageInput) =>
+  queryOptions({
+    queryKey: ["public", "brand", input],
+    queryFn: () => getBrandPage({ data: input }),
     staleTime: 60_000,
   });
 

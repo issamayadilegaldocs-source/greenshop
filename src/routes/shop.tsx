@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -43,13 +43,24 @@ export const Route = createFileRoute("/shop")({
   validateSearch: validateShopSearch,
   loaderDeps: ({ search }) => search,
   loader: async ({ context, deps }) => {
-    const [res] = await Promise.all([
-      context.queryClient.ensureQueryData(shopQuery(toShopInput(deps))),
-      context.queryClient.ensureQueryData(publicCategoriesQuery()),
-    ]);
+    const opts = shopQuery(toShopInput(deps));
+    if (typeof window === "undefined") {
+      const [res] = await Promise.all([
+        context.queryClient.ensureQueryData(opts),
+        context.queryClient.ensureQueryData(publicCategoriesQuery()),
+      ]);
+      return {
+        categoryName: res.category?.name_fr ?? null,
+        categoryDescription: res.category?.description_fr ?? null,
+        q: deps.q ?? null,
+      };
+    }
+    void context.queryClient.prefetchQuery(opts);
+    void context.queryClient.prefetchQuery(publicCategoriesQuery());
+    const cached = context.queryClient.getQueryData(opts.queryKey);
     return {
-      categoryName: res.category?.name_fr ?? null,
-      categoryDescription: res.category?.description_fr ?? null,
+      categoryName: cached?.category?.name_fr ?? null,
+      categoryDescription: cached?.category?.description_fr ?? null,
       q: deps.q ?? null,
     };
   },
@@ -105,15 +116,22 @@ function ShopPage() {
   const [filterOpen, setFilterOpen] = useState(false);
   const [visualBusy, setVisualBusy] = useState(false);
   const [visualResult, setVisualResult] = useState<VisualSearchResult | null>(null);
-  const { data } = useSuspenseQuery(shopQuery(toShopInput(search)));
-  const { data: categories } = useSuspenseQuery(publicCategoriesQuery());
+  const { data, isFetching } = useQuery({
+    ...shopQuery(toShopInput(search)),
+    placeholderData: keepPreviousData,
+  });
+  const { data: categories = [] } = useQuery(publicCategoriesQuery());
   const filters = parseFilters(search.f);
   const selectedBrands = useMemo(
     () => (search.b ? search.b.split(",").filter(Boolean) : []),
     [search.b],
   );
-  const brands = data.brands ?? [];
-  const pages = Math.max(1, Math.ceil(data.total / data.pageSize));
+  const brands = data?.brands ?? [];
+  const facets = data?.facets ?? [];
+  const total = data?.total ?? 0;
+  const pageSize = data?.pageSize ?? 64;
+  const currentPage = data?.page ?? 1;
+  const pages = Math.max(1, Math.ceil(total / pageSize));
 
   const go = (patch: { [K in keyof ShopSearch]?: ShopSearch[K] | undefined }, resetPage = true) => {
     const merged: Record<string, unknown> = { ...search, ...patch };
@@ -141,24 +159,29 @@ function ShopPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filterOpen, search.b, search.sale, search.stock, search.f, search.min, search.max]);
   useEffect(() => () => clearTimeout(timer.current), []);
+
+  const applyDraft = (next: FilterDraft) => {
+    go({
+      b: next.b.join(",") || undefined,
+      sale: next.sale || undefined,
+      stock: next.stock || undefined,
+      f: encodeFilters(next.f),
+      min: next.min,
+      max: next.max,
+    });
+  };
+
   const commit = (next: FilterDraft) => {
     setDraft(next); // instant UI; the server request follows after a short debounce
     setQueued(true);
     clearTimeout(timer.current);
     timer.current = setTimeout(() => {
       setQueued(false);
-      go({
-        b: next.b.join(",") || undefined,
-        sale: next.sale || undefined,
-        stock: next.stock || undefined,
-        f: encodeFilters(next.f),
-        min: next.min,
-        max: next.max,
-      });
-    }, 250);
+      applyDraft(next);
+    }, 120);
   };
 
-  const category = data.category;
+  const category = data?.category ?? null;
   const catById = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
 
   // Full ancestor chain for breadcrumb (e.g. Accueil / Femme / Chaussures femme / Baskets Femme)
@@ -207,8 +230,8 @@ function ShopPage() {
     (search.min !== undefined ? 1 : 0) +
     (search.max !== undefined ? 1 : 0);
 
-  const startIdx = data.total === 0 ? 0 : (data.page - 1) * data.pageSize + 1;
-  const endIdx = Math.min(data.page * data.pageSize, data.total);
+  const startIdx = total === 0 ? 0 : (currentPage - 1) * pageSize + 1;
+  const endIdx = Math.min(currentPage * pageSize, total);
 
   return (
     <StoreLayout>
@@ -409,12 +432,14 @@ function ShopPage() {
         </div>
 
         <p className="mt-3 text-xs text-[#666666]">
-          {data.total === 0
-            ? tr("0 résultat", "0 نتيجة")
-            : tr(
-                `Affichage de ${startIdx}–${endIdx} sur ${data.total} résultats`,
-                `عرض ${startIdx}–${endIdx} من ${data.total} نتيجة`,
-              )}
+          {!data
+            ? tr("Chargement…", "جاري التحميل…")
+            : total === 0
+              ? tr("0 résultat", "0 نتيجة")
+              : tr(
+                  `Affichage de ${startIdx}–${endIdx} sur ${total} résultats`,
+                  `عرض ${startIdx}–${endIdx} من ${total} نتيجة`,
+                )}
         </p>
 
         {activeCount > 0 && (
@@ -460,7 +485,7 @@ function ShopPage() {
                 <X className="h-3 w-3" />
               </button>
             )}
-            {data.facets.flatMap((f) =>
+            {facets.flatMap((f) =>
               (filters[f.id] ?? []).map((optId) => {
                 const o = f.options.find((x) => x.id === optId);
                 if (!o) return null;
@@ -526,7 +551,17 @@ function ShopPage() {
         )}
 
         <div className="mt-5">
-          {data.items.length === 0 ? (
+          {!data ? (
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 lg:gap-4">
+              {Array.from({ length: 8 }).map((_, i) => (
+                <div key={i} className="space-y-2">
+                  <div className="drest-skeleton aspect-[10/13]" />
+                  <div className="drest-skeleton h-3 w-1/2" />
+                  <div className="drest-skeleton h-3 w-4/5" />
+                </div>
+              ))}
+            </div>
+          ) : data.items.length === 0 ? (
             <div className="flex flex-col items-center gap-3 border border-dashed border-[#cfcfcf] p-12 text-center">
               <SearchX className="h-8 w-8 text-[#666666]" />
               <p className="font-medium text-black">
@@ -550,7 +585,7 @@ function ShopPage() {
             <div
               className={cn(
                 "transition-opacity duration-200",
-                routing && "pointer-events-none opacity-50",
+                isFetching && "pointer-events-none opacity-60",
               )}
             >
               <ProductGrid products={data.items} />
@@ -564,14 +599,14 @@ function ShopPage() {
             >
               <button
                 type="button"
-                disabled={data.page <= 1}
-                onClick={() => go({ page: data.page - 1 }, false)}
+                disabled={currentPage <= 1}
+                onClick={() => go({ page: currentPage - 1 }, false)}
                 aria-label={tr("Page précédente", "الصفحة السابقة")}
                 className="grid h-10 w-10 place-items-center rounded-full border border-[#e5e5e5] bg-white text-[#222222] transition hover:border-black disabled:opacity-40"
               >
                 <ChevronLeft className="h-4 w-4 rtl:rotate-180" />
               </button>
-              {buildPageNumbers(data.page, pages).map((entry, idx) =>
+              {buildPageNumbers(currentPage, pages).map((entry, idx) =>
                 entry === "..." ? (
                   <span key={`e-${idx}`} className="px-2 text-sm text-[#666666]">
                     …
@@ -581,10 +616,10 @@ function ShopPage() {
                     key={entry}
                     type="button"
                     onClick={() => go({ page: entry }, false)}
-                    aria-current={data.page === entry ? "page" : undefined}
+                    aria-current={currentPage === entry ? "page" : undefined}
                     className={cn(
                       "grid h-10 min-w-10 place-items-center rounded-full border px-3 text-sm font-medium transition",
-                      data.page === entry
+                      currentPage === entry
                         ? "border-[#111111] bg-[#111111] text-white"
                         : "border-[#e5e5e5] bg-white text-[#222222] hover:border-black",
                     )}
@@ -595,8 +630,8 @@ function ShopPage() {
               )}
               <button
                 type="button"
-                disabled={data.page >= pages}
-                onClick={() => go({ page: data.page + 1 }, false)}
+                disabled={currentPage >= pages}
+                onClick={() => go({ page: currentPage + 1 }, false)}
                 aria-label={tr("Page suivante", "الصفحة التالية")}
                 className="grid h-10 w-10 place-items-center rounded-full border border-[#e5e5e5] bg-white text-[#222222] transition hover:border-black disabled:opacity-40"
               >
@@ -610,12 +645,18 @@ function ShopPage() {
       <FilterModal
         open={filterOpen}
         onOpenChange={setFilterOpen}
-        total={data.total}
-        pending={queued || routing}
+        total={total}
+        pending={queued || routing || isFetching}
         brands={brands}
-        facets={data.facets}
+        facets={facets}
         draft={draft}
         onChange={commit}
+        onConfirm={() => {
+          if (!queued) return;
+          clearTimeout(timer.current);
+          setQueued(false);
+          applyDraft(draft);
+        }}
         onClear={() => {
           clearTimeout(timer.current);
           setQueued(false);
