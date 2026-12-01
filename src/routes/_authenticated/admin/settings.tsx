@@ -78,6 +78,7 @@ function SettingsPage() {
             <TabsTrigger value="rbac">
               {tr("Rôles & Permissions (10)", "الأدوار والصلاحيات (10)")}
             </TabsTrigger>
+            <TabsTrigger value="mfa">{tr("Sécurité & MFA", "الأمان وMFA")}</TabsTrigger>
             <TabsTrigger value="cms">{tr("Page d'accueil CMS", "الصفحة الرئيسية CMS")}</TabsTrigger>
             <TabsTrigger value="audit">{tr("Journal d'audit", "سجل التدقيق")}</TabsTrigger>
           </TabsList>
@@ -91,6 +92,9 @@ function SettingsPage() {
           </TabsContent>
           <TabsContent value="rbac">
             <RbacRolesPanel />
+          </TabsContent>
+          <TabsContent value="mfa">
+            <MfaSecurityPanel />
           </TabsContent>
           <TabsContent value="cms">
             <HomepageCmsPanel />
@@ -973,6 +977,251 @@ function TeamCard() {
           ))}
         </ul>
       )}
+    </div>
+  );
+}
+
+function MfaSecurityPanel() {
+  const { tr } = useI18n();
+  const qc = useQueryClient();
+  const [enrolling, setEnrolling] = useState<{
+    id: string;
+    qr: string;
+    secret: string;
+  } | null>(null);
+  const [code, setCode] = useState("");
+  const [valuation, setValuation] = useState<"FIFO" | "CMP">("FIFO");
+  const [codDays, setCodDays] = useState("7");
+
+  const factorsQ = useQuery({
+    queryKey: ["admin", "mfa", "factors"],
+    queryFn: async () => {
+      const [factorsRes, aalRes] = await Promise.all([
+        supabase.auth.mfa.listFactors(),
+        supabase.auth.mfa.getAuthenticatorAssuranceLevel(),
+      ]);
+      if (factorsRes.error) throw new Error(factorsRes.error.message);
+      return {
+        totp: factorsRes.data?.totp ?? [],
+        aal: aalRes.data?.currentLevel ?? "aal1",
+        nextAal: aalRes.data?.nextLevel ?? "aal1",
+      };
+    },
+  });
+
+  const govQ = useQuery({
+    queryKey: ["admin", "security", "governance-settings"],
+    queryFn: async () => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { data } = await (supabase as any)
+        .from("store_settings")
+        .select("stock_valuation_method, cod_reconcile_alert_days")
+        .limit(1)
+        .maybeSingle();
+      return data as {
+        stock_valuation_method?: "FIFO" | "CMP";
+        cod_reconcile_alert_days?: number;
+      } | null;
+    },
+  });
+
+  useEffect(() => {
+    if (govQ.data?.stock_valuation_method) setValuation(govQ.data.stock_valuation_method);
+    if (govQ.data?.cod_reconcile_alert_days) setCodDays(String(govQ.data.cod_reconcile_alert_days));
+  }, [govQ.data]);
+
+  const enrollM = useMutation({
+    mutationFn: async () => {
+      const { data, error } = await supabase.auth.mfa.enroll({
+        factorType: "totp",
+        friendlyName: "Maison Noura Admin",
+      });
+      if (error) throw new Error(error.message);
+      return { id: data.id, qr: data.totp.qr_code, secret: data.totp.secret };
+    },
+    onSuccess: (res) => {
+      setEnrolling(res);
+      setCode("");
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
+  });
+
+  const verifyM = useMutation({
+    mutationFn: async () => {
+      if (!enrolling) return;
+      const ch = await supabase.auth.mfa.challenge({ factorId: enrolling.id });
+      if (ch.error) throw new Error(ch.error.message);
+      const vr = await supabase.auth.mfa.verify({
+        factorId: enrolling.id,
+        challengeId: ch.data.id,
+        code: code.trim(),
+      });
+      if (vr.error) throw new Error(vr.error.message);
+    },
+    onSuccess: () => {
+      setEnrolling(null);
+      setCode("");
+      qc.invalidateQueries({ queryKey: ["admin", "mfa", "factors"] });
+      toast.success(tr("MFA TOTP activé avec succès", "تم تفعيل المصادقة الثنائية بنجاح"));
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
+  });
+
+  const unenrollM = useMutation({
+    mutationFn: async (factorId: string) => {
+      const { error } = await supabase.auth.mfa.unenroll({ factorId });
+      if (error) throw new Error(error.message);
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["admin", "mfa", "factors"] });
+      toast.success(tr("Facteur MFA retiré", "تمت إزالة عامل الأمان"));
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
+  });
+
+  const saveGovM = useMutation({
+    mutationFn: async (e: FormEvent) => {
+      e.preventDefault();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { error } = await (supabase as any)
+        .from("store_settings")
+        .update({
+          stock_valuation_method: valuation,
+          cod_reconcile_alert_days: Math.max(1, Number(codDays) || 7),
+        })
+        .not("id", "is", null);
+      if (error) throw new Error(error.message);
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["admin", "security", "governance-settings"] });
+      toast.success(tr("Règles de gouvernance enregistrées", "تم حفظ قواعد الحوكمة"));
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
+  });
+
+  return (
+    <div className="space-y-6">
+      <div className="rounded-2xl border bg-card p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="flex items-center gap-2 text-base font-semibold">
+              <ShieldCheck className="h-5 w-5" />
+              {tr("Authentification MFA (TOTP) Administrateur", "المصادقة الثنائية للمسؤول (TOTP)")}
+            </h3>
+            <p className="text-xs text-muted-foreground">
+              {tr(
+                "Exigence P0 Section 17 : activez un code TOTP (Google Authenticator / Authy) sur chaque compte admin.",
+                "تفعيل رمز التحقق الثنائي لحسابات الإدارة.",
+              )}
+            </p>
+          </div>
+          <Badge variant={factorsQ.data?.aal === "aal2" ? "default" : "secondary"}>
+            {tr("Niveau session :", "مستوى الجلسة :")} {factorsQ.data?.aal?.toUpperCase() ?? "AAL1"}
+          </Badge>
+        </div>
+
+        {(factorsQ.data?.totp.length ?? 0) > 0 && (
+          <ul className="divide-y rounded-lg border">
+            {factorsQ.data?.totp.map((f) => (
+              <li key={f.id} className="flex items-center justify-between px-4 py-3 text-sm">
+                <div>
+                  <p className="font-medium">{f.friendly_name || "TOTP Authenticator"}</p>
+                  <p className="text-xs text-muted-foreground">{f.status}</p>
+                </div>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="text-destructive"
+                  onClick={() => unenrollM.mutate(f.id)}
+                  disabled={unenrollM.isPending}
+                >
+                  <Trash2 className="me-1 h-3.5 w-3.5" />
+                  {tr("Supprimer", "إزالة")}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {enrolling ? (
+          <div className="space-y-3 rounded-xl border bg-muted/30 p-4">
+            <p className="text-sm font-medium">
+              {tr(
+                "1. Scannez ce QR Code avec votre application d'authentification :",
+                "1. امسح رمز QR:",
+              )}
+            </p>
+            <img
+              src={enrolling.qr}
+              alt="QR Code MFA TOTP"
+              className="h-44 w-44 rounded-lg bg-white p-2"
+            />
+            <p className="text-xs text-muted-foreground">
+              {tr("Clé manuelle :", "المفتاح اليدوي :")}{" "}
+              <code className="font-mono">{enrolling.secret}</code>
+            </p>
+            <div className="flex max-w-xs items-center gap-2">
+              <Input
+                value={code}
+                onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                placeholder="123456"
+                inputMode="numeric"
+              />
+              <Button
+                onClick={() => verifyM.mutate()}
+                disabled={code.length < 6 || verifyM.isPending}
+              >
+                {tr("Vérifier", "تأكيد")}
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <Button onClick={() => enrollM.mutate()} disabled={enrollM.isPending}>
+            <KeyRound className="me-1.5 h-4 w-4" />
+            {tr("Configurer un facteur TOTP", "إعداد المصادقة الثنائية")}
+          </Button>
+        )}
+      </div>
+
+      <form onSubmit={saveGovM.mutate} className="rounded-2xl border bg-card p-6 space-y-4">
+        <h3 className="text-base font-semibold">
+          {tr("Paramètres comptables & contrôle COD", "إعدادات التقييم ومراقبة COD")}
+        </h3>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label>
+              {tr("Méthode de valorisation des lots (Section 5.6)", "طريقة تقييم المخزون")}
+            </Label>
+            <Select value={valuation} onValueChange={(v) => setValuation(v as "FIFO" | "CMP")}>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="FIFO">FIFO (Premier entré, premier sorti)</SelectItem>
+                <SelectItem value="CMP">CMP (Coût Moyen Pondéré)</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label>
+              {tr(
+                "Délai alerte COD livré non rapproché (jours)",
+                "مهلة تنبيه COD غير المسوى (أيام)",
+              )}
+            </Label>
+            <Input
+              type="number"
+              min={1}
+              max={60}
+              value={codDays}
+              onChange={(e) => setCodDays(e.target.value)}
+            />
+          </div>
+        </div>
+        <Button type="submit" disabled={saveGovM.isPending}>
+          {tr("Enregistrer", "حفظ")}
+        </Button>
+      </form>
     </div>
   );
 }

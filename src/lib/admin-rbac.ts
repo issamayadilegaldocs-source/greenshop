@@ -21,6 +21,7 @@ const ROUTE_PERMISSION_RULES: ReadonlyArray<{
 
   // Pilotage & BI
   { prefix: "/admin/dashboard", anyOf: ["dashboard.view"] },
+  { prefix: "/admin/audit-total", anyOf: ["audit.view", "dashboard.view"] },
   { prefix: "/admin/analytics", anyOf: ["analytics.view", "finances.view"] },
   { prefix: "/admin/ai-center", anyOf: ["ai.use", "ai.approve"] },
   { prefix: "/admin/automations", anyOf: ["automations.manage"] },

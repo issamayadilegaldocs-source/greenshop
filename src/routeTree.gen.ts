@@ -41,6 +41,7 @@ import { Route as AuthenticatedAdminIndexRouteImport } from './routes/_authentic
 import { Route as AuthenticatedAdminAiCenterRouteImport } from './routes/_authenticated/admin/ai-center'
 import { Route as AuthenticatedAdminAiWriterRouteImport } from './routes/_authenticated/admin/ai-writer'
 import { Route as AuthenticatedAdminAnalyticsRouteImport } from './routes/_authenticated/admin/analytics'
+import { Route as AuthenticatedAdminAuditTotalRouteImport } from './routes/_authenticated/admin/audit-total'
 import { Route as AuthenticatedAdminAutomationsRouteImport } from './routes/_authenticated/admin/automations'
 import { Route as AuthenticatedAdminBlogRouteImport } from './routes/_authenticated/admin/blog'
 import { Route as AuthenticatedAdminCategoriesRouteImport } from './routes/_authenticated/admin/categories'
@@ -230,6 +231,12 @@ const AuthenticatedAdminAnalyticsRoute =
   AuthenticatedAdminAnalyticsRouteImport.update({
     id: '/analytics',
     path: '/analytics',
+    getParentRoute: () => AuthenticatedAdminRouteRoute,
+  } as any)
+const AuthenticatedAdminAuditTotalRoute =
+  AuthenticatedAdminAuditTotalRouteImport.update({
+    id: '/audit-total',
+    path: '/audit-total',
     getParentRoute: () => AuthenticatedAdminRouteRoute,
   } as any)
 const AuthenticatedAdminAutomationsRoute =
@@ -422,6 +429,7 @@ export interface FileRoutesByFullPath {
   '/admin/ai-center': typeof AuthenticatedAdminAiCenterRoute
   '/admin/ai-writer': typeof AuthenticatedAdminAiWriterRoute
   '/admin/analytics': typeof AuthenticatedAdminAnalyticsRoute
+  '/admin/audit-total': typeof AuthenticatedAdminAuditTotalRoute
   '/admin/automations': typeof AuthenticatedAdminAutomationsRoute
   '/admin/blog': typeof AuthenticatedAdminBlogRoute
   '/admin/categories': typeof AuthenticatedAdminCategoriesRoute
@@ -481,6 +489,7 @@ export interface FileRoutesByTo {
   '/admin/ai-center': typeof AuthenticatedAdminAiCenterRoute
   '/admin/ai-writer': typeof AuthenticatedAdminAiWriterRoute
   '/admin/analytics': typeof AuthenticatedAdminAnalyticsRoute
+  '/admin/audit-total': typeof AuthenticatedAdminAuditTotalRoute
   '/admin/automations': typeof AuthenticatedAdminAutomationsRoute
   '/admin/blog': typeof AuthenticatedAdminBlogRoute
   '/admin/categories': typeof AuthenticatedAdminCategoriesRoute
@@ -543,6 +552,7 @@ export interface FileRoutesById {
   '/_authenticated/admin/ai-center': typeof AuthenticatedAdminAiCenterRoute
   '/_authenticated/admin/ai-writer': typeof AuthenticatedAdminAiWriterRoute
   '/_authenticated/admin/analytics': typeof AuthenticatedAdminAnalyticsRoute
+  '/_authenticated/admin/audit-total': typeof AuthenticatedAdminAuditTotalRoute
   '/_authenticated/admin/automations': typeof AuthenticatedAdminAutomationsRoute
   '/_authenticated/admin/blog': typeof AuthenticatedAdminBlogRoute
   '/_authenticated/admin/categories': typeof AuthenticatedAdminCategoriesRoute
@@ -605,6 +615,7 @@ export interface FileRouteTypes {
     | '/admin/ai-center'
     | '/admin/ai-writer'
     | '/admin/analytics'
+    | '/admin/audit-total'
     | '/admin/automations'
     | '/admin/blog'
     | '/admin/categories'
@@ -664,6 +675,7 @@ export interface FileRouteTypes {
     | '/admin/ai-center'
     | '/admin/ai-writer'
     | '/admin/analytics'
+    | '/admin/audit-total'
     | '/admin/automations'
     | '/admin/blog'
     | '/admin/categories'
@@ -725,6 +737,7 @@ export interface FileRouteTypes {
     | '/_authenticated/admin/ai-center'
     | '/_authenticated/admin/ai-writer'
     | '/_authenticated/admin/analytics'
+    | '/_authenticated/admin/audit-total'
     | '/_authenticated/admin/automations'
     | '/_authenticated/admin/blog'
     | '/_authenticated/admin/categories'
@@ -1009,6 +1022,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAdminAnalyticsRouteImport
       parentRoute: typeof AuthenticatedAdminRouteRoute
     }
+    '/_authenticated/admin/audit-total': {
+      id: '/_authenticated/admin/audit-total'
+      path: '/audit-total'
+      fullPath: '/admin/audit-total'
+      preLoaderRoute: typeof AuthenticatedAdminAuditTotalRouteImport
+      parentRoute: typeof AuthenticatedAdminRouteRoute
+    }
     '/_authenticated/admin/automations': {
       id: '/_authenticated/admin/automations'
       path: '/automations'
@@ -1205,6 +1225,7 @@ interface AuthenticatedAdminRouteRouteChildren {
   AuthenticatedAdminAiCenterRoute: typeof AuthenticatedAdminAiCenterRoute
   AuthenticatedAdminAiWriterRoute: typeof AuthenticatedAdminAiWriterRoute
   AuthenticatedAdminAnalyticsRoute: typeof AuthenticatedAdminAnalyticsRoute
+  AuthenticatedAdminAuditTotalRoute: typeof AuthenticatedAdminAuditTotalRoute
   AuthenticatedAdminAutomationsRoute: typeof AuthenticatedAdminAutomationsRoute
   AuthenticatedAdminBlogRoute: typeof AuthenticatedAdminBlogRoute
   AuthenticatedAdminCategoriesRoute: typeof AuthenticatedAdminCategoriesRoute
@@ -1238,6 +1259,7 @@ const AuthenticatedAdminRouteRouteChildren: AuthenticatedAdminRouteRouteChildren
     AuthenticatedAdminAiCenterRoute: AuthenticatedAdminAiCenterRoute,
     AuthenticatedAdminAiWriterRoute: AuthenticatedAdminAiWriterRoute,
     AuthenticatedAdminAnalyticsRoute: AuthenticatedAdminAnalyticsRoute,
+    AuthenticatedAdminAuditTotalRoute: AuthenticatedAdminAuditTotalRoute,
     AuthenticatedAdminAutomationsRoute: AuthenticatedAdminAutomationsRoute,
     AuthenticatedAdminBlogRoute: AuthenticatedAdminBlogRoute,
     AuthenticatedAdminCategoriesRoute: AuthenticatedAdminCategoriesRoute,

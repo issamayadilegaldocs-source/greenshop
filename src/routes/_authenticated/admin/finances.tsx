@@ -2,7 +2,10 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import {
+  Building2,
   Download,
+  Globe,
+  Layers,
   Pencil,
   Plus,
   Receipt,
@@ -74,9 +77,6 @@ const ENTRY_LABELS: Record<string, [string, string]> = {
   return_cogs_reversal: ["Reversement COGS (retour)", "عكس التكلفة (إرجاع)"],
   return_loss: ["Perte sur retour", "خسارة إرجاع"],
   damage_loss: ["Perte dommages", "خسارة تلف"],
-  commission: ["Commission plateforme", "عمولة المنصة"],
-  commission_reversal: ["Reversement commission", "عكس العمولة"],
-  seller_settlement: ["Règlement vendeur", "تسوية البائع"],
 };
 
 const EXPENSE_CATEGORIES: Record<OperatingExpenseRow["category"], [string, string]> = {
@@ -180,6 +180,59 @@ function AdminFinancesPage() {
     queryKey: ["admin", "finances", "tax-settings"],
     enabled: canView,
     queryFn: fetchTaxSettings,
+  });
+
+  type OriginBlock = {
+    purchases_tnd: number;
+    paid_tnd: number;
+    payable_tnd: number;
+    stock_value_tnd: number;
+    cogs_tnd: number;
+    revenue_tnd: number;
+    gross_margin_tnd: number;
+  };
+  const originSummaryQ = useQuery({
+    queryKey: ["admin", "finances", "origin-summary"],
+    enabled: canView,
+    queryFn: async () => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { data, error } = await (supabase as any).rpc("get_origin_financial_summary");
+      if (error) return null;
+      return data as {
+        valuation_method: "FIFO" | "CMP";
+        import: OriginBlock;
+        local: OriginBlock;
+        consolidated: OriginBlock;
+      } | null;
+    },
+  });
+
+  const payablesQ = useQuery({
+    queryKey: ["admin", "finances", "payables"],
+    enabled: canView,
+    queryFn: async () => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { data, error } = await (supabase as any)
+        .from("purchase_orders")
+        .select(
+          "id, po_number, origin_type, currency, total_tnd, payment_status, due_date, suppliers(name)",
+        )
+        .neq("status", "CANCELLED")
+        .neq("payment_status", "paid")
+        .order("due_date", { ascending: true, nullsFirst: false })
+        .limit(40);
+      if (error) return [];
+      return (data ?? []) as {
+        id: string;
+        po_number: string;
+        origin_type: "IMPORT" | "LOCAL";
+        currency: string;
+        total_tnd: number;
+        payment_status: string;
+        due_date: string | null;
+        suppliers: { name: string } | null;
+      }[];
+    },
   });
 
   useEffect(() => {
@@ -318,6 +371,10 @@ function AdminFinancesPage() {
               <TrendingUp className="me-1.5 h-4 w-4" />
               {tr("Compte de Résultat (P&L)", "حساب النتائج P&L")}
             </TabsTrigger>
+            <TabsTrigger value="consolidation">
+              <Layers className="me-1.5 h-4 w-4" />
+              {tr("Import / Local & Consolidation", "الاستيراد / المحلي والتوحيد")}
+            </TabsTrigger>
             <TabsTrigger value="expenses">
               <Receipt className="me-1.5 h-4 w-4" />
               {tr("Charges d'exploitation", "مصاريف التشغيل")} ({expensesQ.data?.length ?? 0})
@@ -331,6 +388,153 @@ function AdminFinancesPage() {
               {tr("Fiscalité Tunisie", "الجباية التونسية")}
             </TabsTrigger>
           </TabsList>
+
+          {/* TAB 2: IMPORT / LOCAL / CONSOLIDÉ */}
+          <TabsContent value="consolidation" className="space-y-4">
+            {originSummaryQ.data ? (
+              <div className="grid gap-4 lg:grid-cols-3">
+                {(
+                  [
+                    {
+                      key: "import",
+                      icon: Globe,
+                      title: tr("Circuit Importation", "مسار الاستيراد"),
+                      data: originSummaryQ.data.import,
+                    },
+                    {
+                      key: "local",
+                      icon: Building2,
+                      title: tr("Circuit Achats Locaux", "مسار الشراء المحلي"),
+                      data: originSummaryQ.data.local,
+                    },
+                    {
+                      key: "consolidated",
+                      icon: Layers,
+                      title: tr("Vue Consolidée Globale", "النظرة المجمّعة الشاملة"),
+                      data: originSummaryQ.data.consolidated,
+                    },
+                  ] as const
+                ).map((blk) => {
+                  const Icon = blk.icon;
+                  return (
+                    <Card key={blk.key}>
+                      <CardHeader className="pb-2">
+                        <CardTitle className="flex items-center gap-2 text-base">
+                          <Icon className="h-4 w-4" />
+                          {blk.title}
+                        </CardTitle>
+                        <CardDescription>
+                          {tr("Valorisation :", "التقييم :")}{" "}
+                          {originSummaryQ.data?.valuation_method}
+                        </CardDescription>
+                      </CardHeader>
+                      <CardContent className="divide-y text-sm">
+                        <PnlLine
+                          label={tr("Achats engagés", "المشتريات")}
+                          value={formatTND(blk.data.purchases_tnd, locale)}
+                        />
+                        <PnlLine
+                          label={tr("Payé fournisseurs", "المدفوع للموردين")}
+                          value={formatTND(blk.data.paid_tnd, locale)}
+                        />
+                        <PnlLine
+                          label={tr("Dettes fournisseurs", "ديون الموردين")}
+                          value={formatTND(blk.data.payable_tnd, locale)}
+                        />
+                        <PnlLine
+                          label={tr("Valeur du stock (lots)", "قيمة المخزون")}
+                          value={formatTND(blk.data.stock_value_tnd, locale)}
+                        />
+                        <PnlLine
+                          label={tr("CA alloué aux lots", "المبيعات الموزعة")}
+                          value={formatTND(blk.data.revenue_tnd, locale)}
+                        />
+                        <PnlLine
+                          label={tr("COGS lots", "تكلفة البضاعة")}
+                          value={formatTND(blk.data.cogs_tnd, locale)}
+                        />
+                        <PnlLine
+                          label={tr("Marge brute lots", "الربح الإجمالي")}
+                          value={formatTND(blk.data.gross_margin_tnd, locale)}
+                          bold
+                        />
+                      </CardContent>
+                    </Card>
+                  );
+                })}
+              </div>
+            ) : (
+              <Card>
+                <CardContent className="p-6 text-sm text-muted-foreground">
+                  {tr(
+                    "Appliquez la migration 0061 dans Supabase pour activer la consolidation Import / Local.",
+                    "قم بتطبيق الترحيل 0061 لتفعيل التوحيد بين الاستيراد والشراء المحلي.",
+                  )}
+                </CardContent>
+              </Card>
+            )}
+
+            <Card>
+              <CardHeader>
+                <CardTitle>
+                  {tr(
+                    "Trésorerie prévisionnelle — Échéances fournisseurs",
+                    "توقعات السيولة — استحقاقات الموردين",
+                  )}
+                </CardTitle>
+                <CardDescription>
+                  {tr(
+                    "Bons de commande non soldés séparés par circuit (IMPORT / LOCAL) et devise.",
+                    "أوامر الشراء غير المسددة مفصولة حسب المسار والعملة.",
+                  )}
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                {!(payablesQ.data?.length ?? 0) ? (
+                  <p className="text-sm text-muted-foreground">
+                    {tr("Aucune échéance fournisseur ouverte.", "لا توجد استحقاقات مفتوحة.")}
+                  </p>
+                ) : (
+                  <div className="divide-y text-sm">
+                    {payablesQ.data?.map((po) => {
+                      const overdue = po.due_date && new Date(po.due_date).getTime() < Date.now();
+                      return (
+                        <div
+                          key={po.id}
+                          className="flex flex-wrap items-center justify-between gap-2 py-2.5"
+                        >
+                          <div className="flex items-center gap-2">
+                            <Badge variant={po.origin_type === "IMPORT" ? "default" : "secondary"}>
+                              {po.origin_type}
+                            </Badge>
+                            <span className="font-mono font-medium">{po.po_number}</span>
+                            <span className="text-muted-foreground">{po.suppliers?.name}</span>
+                            <Badge variant="outline">{po.currency}</Badge>
+                          </div>
+                          <div className="flex items-center gap-3">
+                            <span
+                              className={
+                                overdue
+                                  ? "text-xs font-semibold text-destructive"
+                                  : "text-xs text-muted-foreground"
+                              }
+                            >
+                              {po.due_date
+                                ? formatDate(po.due_date, locale)
+                                : tr("Sans échéance", "بدون تاريخ")}
+                            </span>
+                            <span className="font-mono font-semibold">
+                              {formatTND(po.total_tnd, locale)}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </TabsContent>
 
           {/* TAB 1: P&L STATEMENT */}
           <TabsContent value="pnl" className="space-y-4">

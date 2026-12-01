@@ -61,7 +61,11 @@ export function PhotoBanner({
           className="absolute inset-y-0 end-0 h-full w-[58%] object-cover object-top [mask-image:linear-gradient(to_right,transparent,black_45%)] rtl:[mask-image:linear-gradient(to_left,transparent,black_45%)]"
         />
       )}
-      <img src={text} alt="" className="relative h-full w-full object-cover" />
+      <img
+        src={text}
+        alt=""
+        className="relative h-full w-full object-contain object-left rtl:object-right"
+      />
     </div>
   );
 }

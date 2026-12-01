@@ -182,7 +182,7 @@ export function FilterModal(p: Props) {
           </h2>
           {activeCount > 0 && (
             <span className="rounded-full bg-black px-2.5 py-0.5 text-[11px] font-bold text-white">
-              {activeCount} {tr("actifs", "نشط")}
+              {activeCount} {activeCount > 1 ? tr("actifs", "نشط") : tr("actif", "نشط")}
             </span>
           )}
           <button

@@ -51,6 +51,7 @@ import { cn } from "@/lib/utils";
 type NavItem = {
   to?:
     | "/admin/dashboard"
+    | "/admin/audit-total"
     | "/admin/analytics"
     | "/admin/ai-center"
     | "/admin/automations"
@@ -87,6 +88,12 @@ const NAV: { group: [string, string]; items: NavItem[] }[] = [
     group: ["Pilotage", "القيادة"],
     items: [
       { to: "/admin/dashboard", icon: LayoutDashboard, fr: "Tableau de bord", ar: "لوحة القيادة" },
+      {
+        to: "/admin/audit-total",
+        icon: ShieldAlert,
+        fr: "AUDIT TOTAL",
+        ar: "التدقيق الشامل",
+      },
       { to: "/admin/analytics", icon: BarChart3, fr: "Analytics & BI", ar: "التحليلات وBI" },
       {
         to: "/admin/ai-center",

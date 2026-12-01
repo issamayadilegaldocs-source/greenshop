@@ -352,7 +352,12 @@ function BrandPage() {
                     className="h-9 w-44 rounded-full border-[#cfcfcf] bg-white px-4 text-xs font-medium text-black"
                     aria-label={tr("Trier", "ترتيب")}
                   >
-                    <SelectValue />
+                    <SelectValue>
+                      {tr(
+                        SORT_LABELS[search.sort ?? "relevance"][0],
+                        SORT_LABELS[search.sort ?? "relevance"][1],
+                      )}
+                    </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     {(Object.keys(SORT_LABELS) as ShopSort[]).map((k) => (
@@ -676,8 +681,17 @@ function BrandFilterRail({
         )}
       </div>
 
-      {/* Dynamic attribute facets (Taille, Couleur, etc.) with counts */}
-      {facets.map((f) => {
+      {/* Dynamic attribute facets (Taille, Couleur, etc.) deduplicated by attribute name */}
+      {(() => {
+        const deduped = new Map<string, BrandFacet>();
+        for (const f of facets) {
+          const k = f.name_fr.trim().toLowerCase();
+          const prev = deduped.get(k);
+          const score = (x: BrandFacet) => x.options.reduce((s, o) => s + o.count, 0);
+          if (!prev || score(f) > score(prev)) deduped.set(k, f);
+        }
+        return [...deduped.values()];
+      })().map((f) => {
         const key = `facet:${f.id}`;
         const isClosed = !!collapsed[key];
         return (
