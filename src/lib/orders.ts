@@ -1,13 +1,6 @@
 import type { Database } from "@/integrations/supabase/types";
 
-// Statuses of migration 0068 are listed explicitly until `npm run db:types` regenerates the enum
-// (the union is unchanged once it does).
-export type OrderStatus =
-  | Database["public"]["Enums"]["order_status"]
-  | "ready_to_ship"
-  | "unreachable"
-  | "refused"
-  | "return_in_progress";
+export type OrderStatus = Database["public"]["Enums"]["order_status"];
 export type PaymentStatus = Database["public"]["Enums"]["payment_status"];
 export type ReturnStatus = Database["public"]["Enums"]["return_status"];
 export type ReviewStatus = Database["public"]["Enums"]["review_status"];

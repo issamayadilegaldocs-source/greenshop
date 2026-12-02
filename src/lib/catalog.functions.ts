@@ -270,6 +270,9 @@ export const getPublicCategories = createServerFn({ method: "GET" }).handler(
 const FALLBACK_SETTINGS: Database["public"]["Tables"]["store_settings"]["Row"] = {
   id: true,
   store_name: "Maison Noura",
+  enforce_staff_mfa: false,
+  enforce_segregation_of_duties: false,
+  purchase_approval_threshold_tnd: null,
   currency: "TND",
   support_email: "bonjour@maisonnoura.tn",
   support_phone: "+216 70 000 021",

@@ -12,6 +12,31 @@ export type Database = {
   __InternalSupabase: {
     PostgrestVersion: "14.18"
   }
+  graphql_public: {
+    Tables: {
+      [_ in never]: never
+    }
+    Views: {
+      [_ in never]: never
+    }
+    Functions: {
+      graphql: {
+        Args: {
+          extensions?: Json
+          operationName?: string
+          query?: string
+          variables?: Json
+        }
+        Returns: Json
+      }
+    }
+    Enums: {
+      [_ in never]: never
+    }
+    CompositeTypes: {
+      [_ in never]: never
+    }
+  }
   public: {
     Tables: {
       abandoned_carts: {
@@ -736,6 +761,37 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      backup_runs: {
+        Row: {
+          created_at: string
+          id: string
+          note: string | null
+          retention_days: number | null
+          size_bytes: number | null
+          status: string
+          storage: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          note?: string | null
+          retention_days?: number | null
+          size_bytes?: number | null
+          status: string
+          storage?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          note?: string | null
+          retention_days?: number | null
+          size_bytes?: number | null
+          status?: string
+          storage?: string
+        }
+        Relationships: []
       }
       blog_posts: {
         Row: {
@@ -4048,6 +4104,9 @@ export type Database = {
       }
       purchase_orders: {
         Row: {
+          approval_note: string | null
+          approved_at: string | null
+          approved_by: string | null
           created_at: string
           created_by: string | null
           currency: string
@@ -4070,6 +4129,9 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          approval_note?: string | null
+          approved_at?: string | null
+          approved_by?: string | null
           created_at?: string
           created_by?: string | null
           currency?: string
@@ -4091,6 +4153,9 @@ export type Database = {
           warehouse_id?: string | null
         }
         Update: {
+          approval_note?: string | null
+          approved_at?: string | null
+          approved_by?: string | null
           created_at?: string
           created_by?: string | null
           currency?: string
@@ -5234,9 +5299,12 @@ export type Database = {
           default_low_stock_threshold: number
           delivery_cities: string[]
           delivery_fee: number
+          enforce_segregation_of_duties: boolean
+          enforce_staff_mfa: boolean
           free_delivery_threshold: number | null
           id: boolean
           notify_channels: string[]
+          purchase_approval_threshold_tnd: number | null
           reapprove_seller_edits: boolean
           require_phone_otp: boolean
           return_window_days: number
@@ -5261,9 +5329,12 @@ export type Database = {
           default_low_stock_threshold?: number
           delivery_cities?: string[]
           delivery_fee?: number
+          enforce_segregation_of_duties?: boolean
+          enforce_staff_mfa?: boolean
           free_delivery_threshold?: number | null
           id?: boolean
           notify_channels?: string[]
+          purchase_approval_threshold_tnd?: number | null
           reapprove_seller_edits?: boolean
           require_phone_otp?: boolean
           return_window_days?: number
@@ -5287,9 +5358,12 @@ export type Database = {
           default_low_stock_threshold?: number
           delivery_cities?: string[]
           delivery_fee?: number
+          enforce_segregation_of_duties?: boolean
+          enforce_staff_mfa?: boolean
           free_delivery_threshold?: number | null
           id?: boolean
           notify_channels?: string[]
+          purchase_approval_threshold_tnd?: number | null
           reapprove_seller_edits?: boolean
           require_phone_otp?: boolean
           return_window_days?: number
@@ -6069,6 +6143,41 @@ export type Database = {
         }
         Returns: undefined
       }
+      _audit_add: {
+        Args: {
+          _action: string
+          _bad_severity: string
+          _bad_status: string
+          _cnt: number
+          _desc_fr: string
+          _domain: string
+          _entities?: Json
+          _impact_fr: string
+          _key: string
+          _run: string
+          _title_ar: string
+          _title_fr: string
+        }
+        Returns: undefined
+      }
+      _check_po_followup: {
+        Args: { _po_id: string; _what: string }
+        Returns: undefined
+      }
+      _consume_batches_fifo: {
+        Args: { _quantity: number; _variant_id: string }
+        Returns: number
+      }
+      _create_manual_batch: {
+        Args: {
+          _origin_type: string
+          _prefix?: string
+          _quantity: number
+          _unit_cost: number
+          _variant_id: string
+        }
+        Returns: string
+      }
       _create_order_legacy_unused: {
         Args: {
           _address: string
@@ -6141,6 +6250,21 @@ export type Database = {
         Args: { _status: Database["public"]["Enums"]["order_status"] }
         Returns: number
       }
+      _order_transition_allowed: {
+        Args: {
+          _from: Database["public"]["Enums"]["order_status"]
+          _to: Database["public"]["Enums"]["order_status"]
+        }
+        Returns: boolean
+      }
+      _po_approval_missing: {
+        Args: { _approved_by: string; _total_tnd: number }
+        Returns: boolean
+      }
+      _recredit_batches: {
+        Args: { _quantity: number; _variant_id: string }
+        Returns: undefined
+      }
       _refresh_order_status_from_groups: {
         Args: { _actor: string; _order_id: string }
         Returns: undefined
@@ -6153,6 +6277,7 @@ export type Database = {
         Args: { _group_id: string }
         Returns: boolean
       }
+      _sod_enforced: { Args: Record<PropertyKey, never>; Returns: boolean }
       _sync_loyalty_for_order: {
         Args: { _order_id: string }
         Returns: undefined
@@ -6161,15 +6286,35 @@ export type Database = {
         Args: { _po_id: string }
         Returns: undefined
       }
-      adjust_inventory: {
-        Args: {
-          _action: string
-          _quantity: number
-          _reason: string
-          _variant_id: string
-        }
-        Returns: undefined
+      _variant_lot_gaps: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          expected_qty: number
+          lot_qty: number
+          variant_id: string
+        }[]
       }
+      adjust_inventory:
+        | {
+            Args: {
+              _action: string
+              _quantity: number
+              _reason: string
+              _variant_id: string
+            }
+            Returns: undefined
+          }
+        | {
+            Args: {
+              _action: string
+              _origin_type: string
+              _quantity: number
+              _reason: string
+              _unit_cost: number
+              _variant_id: string
+            }
+            Returns: undefined
+          }
       admin_archive_test_order: {
         Args: { _reason?: string; _reference: string }
         Returns: Json
@@ -6227,6 +6372,10 @@ export type Database = {
           total_spent: number
           user_id: string
         }[]
+      }
+      admin_delete_finance_record: {
+        Args: { _id: string; _reason: string; _table: string }
+        Returns: undefined
       }
       admin_duplicate_product: { Args: { _source_id: string }; Returns: string }
       admin_exists: { Args: Record<PropertyKey, never>; Returns: boolean }
@@ -6430,6 +6579,19 @@ export type Database = {
           _shipment_id: string
         }
         Returns: number
+      }
+      approve_purchase_order: {
+        Args: { _note?: string; _po_id: string }
+        Returns: undefined
+      }
+      assign_batch_origin: {
+        Args: {
+          _batch_id: string
+          _origin_type: string
+          _supplier_id?: string
+          _unit_cost?: number
+        }
+        Returns: undefined
       }
       boost_product: {
         Args: { _days?: number; _product_id: string; _tier: string }
@@ -6657,6 +6819,7 @@ export type Database = {
         Returns: string
       }
       mask_secret_hint: { Args: { _val: string }; Returns: string }
+      mfa_satisfied: { Args: Record<PropertyKey, never>; Returns: boolean }
       moderate_listing: {
         Args: {
           _action: Database["public"]["Enums"]["moderation_action"]
@@ -6665,6 +6828,7 @@ export type Database = {
         }
         Returns: undefined
       }
+      my_admin_access: { Args: Record<PropertyKey, never>; Returns: Json }
       my_seller_id: { Args: Record<PropertyKey, never>; Returns: string }
       normalize_phone: { Args: { _phone: string }; Returns: string }
       otp_issue: { Args: { _code: string; _phone: string }; Returns: string }
@@ -7037,10 +7201,14 @@ export type Database = {
         | "incoming_received"
       order_status:
         | "pending"
+        | "unreachable"
         | "confirmed"
         | "preparing"
+        | "ready_to_ship"
         | "shipped"
         | "out_for_delivery"
+        | "refused"
+        | "return_in_progress"
         | "delivered"
         | "cancelled"
         | "returned"
@@ -7189,6 +7357,9 @@ export type CompositeTypes<
     : never
 
 export const Constants = {
+  graphql_public: {
+    Enums: {},
+  },
   public: {
     Enums: {
       app_role: ["admin", "staff"],
@@ -7245,10 +7416,14 @@ export const Constants = {
       ],
       order_status: [
         "pending",
+        "unreachable",
         "confirmed",
         "preparing",
+        "ready_to_ship",
         "shipped",
         "out_for_delivery",
+        "refused",
+        "return_in_progress",
         "delivered",
         "cancelled",
         "returned",

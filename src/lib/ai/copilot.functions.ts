@@ -1,4 +1,3 @@
-import type { Database } from "@/integrations/supabase/types";
 import { createServerFn } from "@tanstack/react-start";
 import { createOpenAI } from "@ai-sdk/openai";
 import { generateText, isStepCount, tool } from "ai";
@@ -134,8 +133,7 @@ export const askAdminCopilot = createServerFn({ method: "POST" })
             .is("archived_at", null)
             .order("created_at", { ascending: false })
             .limit(limit);
-          // Cast until `npm run db:types` adds the 0068 statuses to the generated enum.
-          if (status) q = q.eq("status", status as Database["public"]["Enums"]["order_status"]);
+          if (status) q = q.eq("status", status);
           if (city) q = q.ilike("city", `%${city}%`);
           if (minTotalTnd != null) q = q.gte("total", minTotalTnd);
           const { data: rows } = await q;

@@ -1,4 +1,3 @@
-import type { Database } from "@/integrations/supabase/types";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
@@ -520,10 +519,9 @@ function AdminOrderDetailPage() {
     mutationFn: async () => {
       if (!target) return;
       const trimmed = note.trim();
-      // Cast until `npm run db:types` adds the 0068 statuses to the generated enum.
       const { error } = await supabase.rpc("update_order_status", {
         _order_id: orderId,
-        _status: target as Database["public"]["Enums"]["order_status"],
+        _status: target,
         ...(trimmed ? { _note: trimmed } : {}),
       });
       if (error) throw error;
