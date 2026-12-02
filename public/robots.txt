@@ -2,8 +2,13 @@ User-agent: *
 Allow: /
 Disallow: /admin
 Disallow: /admin-setup
+Disallow: /auth
+Disallow: /reset-password
 Disallow: /my-account
 Disallow: /my-orders
+Disallow: /my-returns
+Disallow: /wishlist
 Disallow: /cart
+Disallow: /api/
 
 Sitemap: https://greenshop-drab.vercel.app/sitemap.xml

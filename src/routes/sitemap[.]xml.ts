@@ -4,6 +4,7 @@ import type { Database } from "@/integrations/supabase/types";
 import { supabasePublishableKey, supabaseUrl } from "@/integrations/supabase/env";
 import { createSupabaseFetch } from "@/integrations/supabase/fetch";
 import { withServerCache } from "@/lib/cache/server-cache.server";
+import { slugifyBrand } from "@/lib/brand-slug";
 import { SEEDED_BLOG_POSTS, SEEDED_CMS_PAGES } from "@/lib/growth/cms-blog.functions";
 
 function escapeXml(str: string): string {
@@ -34,7 +35,7 @@ export const Route = createFileRoute("/sitemap.xml")({
               sb.from("categories").select("slug, updated_at").eq("is_active", true).limit(200),
               sb
                 .from("products")
-                .select("slug, updated_at")
+                .select("slug, brand, updated_at")
                 .eq("status", "published")
                 .order("updated_at", { ascending: false })
                 .limit(1000),
@@ -72,12 +73,21 @@ export const Route = createFileRoute("/sitemap.xml")({
               });
             }
 
+            const seenBrandSlugs = new Set<string>();
             for (const p of prodsRes.data ?? []) {
               urls.push({
                 loc: `${origin}/product/${encodeURIComponent(p.slug)}`,
                 lastmod: p.updated_at?.slice(0, 10),
                 priority: "0.85",
               });
+              const brandSlug = p.brand ? slugifyBrand(p.brand) : "";
+              if (brandSlug && !seenBrandSlugs.has(brandSlug)) {
+                seenBrandSlugs.add(brandSlug);
+                urls.push({
+                  loc: `${origin}/brands/${encodeURIComponent(brandSlug)}`,
+                  priority: "0.75",
+                });
+              }
             }
 
             const blogRows =

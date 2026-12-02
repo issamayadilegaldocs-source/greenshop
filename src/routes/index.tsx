@@ -17,6 +17,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { StoreLayout } from "@/components/store/StoreLayout";
+import { FlashSaleBanner } from "@/components/store/FlashSaleBanner";
 import { HeroCarousel } from "@/components/store/HeroCarousel";
 import { CategoryTile } from "@/components/store/CategoryTile";
 import { JsonLd } from "@/components/store/JsonLd";
@@ -114,13 +115,6 @@ function Index() {
   const freshPromo = allPromo.filter((p) => !shownIds.has(p.id));
   const promoProducts = freshPromo.length >= 5 ? freshPromo : allPromo;
 
-  // Offers first (product rows right under the hero), categories after: same rhythm as the reference site.
-  const PRIORITY = ["hero_banner", "best_sellers", "special_offers", "featured_categories"];
-  const byPriority = (a: string, b: string) => {
-    const ia = PRIORITY.indexOf(a);
-    const ib = PRIORITY.indexOf(b);
-    return (ia === -1 ? PRIORITY.length : ia) - (ib === -1 ? PRIORITY.length : ib);
-  };
   const brands = [
     ...new Set(
       [...home.featured, ...home.newest, ...home.best.items]
@@ -128,23 +122,19 @@ function Index() {
         .filter((b): b is string => !!b),
     ),
   ].slice(0, 12);
-  const orderedKeysRaw =
+  const orderedKeys =
     cmsSections && cmsSections.length > 0
       ? cmsSections.filter((s) => s.is_enabled).map((s) => s.section_key)
       : [
           "hero_banner",
-          "featured_categories",
           "best_sellers",
           "special_offers",
+          "featured_categories",
           "new_arrivals",
           "recently_viewed",
           "testimonials",
           "newsletter",
         ];
-  // Reference home has no testimonials/steps/newsletter blocks (newsletter lives in the footer).
-  const orderedKeys = orderedKeysRaw
-    .filter((k) => !["testimonials", "newsletter", "featured_categories"].includes(k))
-    .sort(byPriority);
 
   return (
     <StoreLayout>
@@ -204,6 +194,7 @@ function Index() {
               },
             ]}
           />
+          <FlashSaleBanner />
           {/* 4-Pillar COD & Delivery Reassurance Strip */}
           <section className="border-b border-[#e5e5e5] bg-[#f8faf9]">
             <div className="mx-auto grid max-w-[1400px] grid-cols-2 gap-3 px-4 py-4 md:grid-cols-4 md:gap-6 md:px-6">
@@ -541,8 +532,22 @@ function PromoBanners({ brands }: { brands: string[] }) {
           </Link>
         ))}
       </div>
-      <Link to="/shop" search={{ sort: "price_asc" }} className="mt-3.5 block">
-        <img src="/demo/banners/flash.svg" alt="" loading="lazy" className="w-full" />
+      <Link
+        to="/shop"
+        search={{ sale: true, sort: "price_asc" }}
+        className="mt-3.5 flex flex-wrap items-center justify-between gap-4 rounded-xl bg-black px-6 py-5 text-white transition hover:bg-[#1a1a1a]"
+      >
+        <div>
+          <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-amber-300">
+            Maison Noura
+          </p>
+          <p className="mt-1 text-lg font-semibold sm:text-xl">
+            Offres Spéciales &amp; Ventes Flash — Paiement à la livraison
+          </p>
+        </div>
+        <span className="rounded-full bg-white px-4 py-2 text-xs font-bold uppercase tracking-wider text-black">
+          Voir les promos →
+        </span>
       </Link>
     </section>
   );

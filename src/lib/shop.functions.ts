@@ -2152,39 +2152,6 @@ export const createStoreOrder = createServerFn({ method: "POST" })
     return parsed;
   });
 
-const backInStockInput = z
-  .object({
-    productId: pgUuid(),
-    variantId: pgUuid().nullable().default(null),
-    phone: z.string().trim().max(40).optional().default(""),
-    email: z.string().trim().email().or(z.literal("")).optional().default(""),
-    locale: z.enum(["fr", "ar"]).default("fr"),
-  })
-  .refine((v) => v.phone.length >= 8 || v.email.length > 0, {
-    message: "Téléphone ou e-mail requis",
-  });
-
-export const subscribeBackInStock = createServerFn({ method: "POST" })
-  .inputValidator((input: z.input<typeof backInStockInput>) => backInStockInput.parse(input))
-  .handler(async ({ data }) => {
-    const sb = optionalAuthClient();
-    await enforceRateLimit(sb, "form", 15, 600);
-    const { data: res, error } = await (
-      sb.rpc as unknown as (
-        fn: string,
-        args: Record<string, unknown>,
-      ) => PromiseLike<{ data: unknown; error: { message: string } | null }>
-    )("subscribe_back_in_stock", {
-      _product_id: data.productId,
-      _variant_id: data.variantId,
-      _phone: data.phone || null,
-      _email: data.email || null,
-      _locale: data.locale,
-    });
-    if (error) throw new Error(error.message);
-    return res as { id: string; already_subscribed: boolean };
-  });
-
 const trackOrderInput = z.object({
   reference: z.string().trim().min(4).max(40),
   phone: z.string().trim().min(1).max(40),

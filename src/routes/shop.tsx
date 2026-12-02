@@ -54,6 +54,7 @@ export const Route = createFileRoute("/shop")({
         context.queryClient.ensureQueryData(publicCategoriesQuery()),
       ]);
       return {
+        categorySlug: res.category?.slug ?? deps.c ?? null,
         categoryName: res.category?.name_fr ?? null,
         categoryDescription: res.category?.description_fr ?? null,
         q: deps.q ?? null,
@@ -63,6 +64,7 @@ export const Route = createFileRoute("/shop")({
     void context.queryClient.prefetchQuery(publicCategoriesQuery());
     const cached = context.queryClient.getQueryData(opts.queryKey);
     return {
+      categorySlug: cached?.category?.slug ?? deps.c ?? null,
       categoryName: cached?.category?.name_fr ?? null,
       categoryDescription: cached?.category?.description_fr ?? null,
       q: deps.q ?? null,
@@ -77,6 +79,9 @@ export const Route = createFileRoute("/shop")({
     const description =
       loaderData?.categoryDescription ||
       "Toutes les pièces Maison Noura, livrées partout en Tunisie avec paiement à la livraison.";
+    const canonicalPath = loaderData?.categorySlug
+      ? `/shop?c=${encodeURIComponent(loaderData.categorySlug)}`
+      : "/shop";
     return {
       meta: [
         { title },
@@ -84,9 +89,10 @@ export const Route = createFileRoute("/shop")({
         { property: "og:title", content: title },
         { property: "og:description", content: description },
         { property: "og:type", content: "website" },
+        { property: "og:url", content: canonicalUrl(canonicalPath) },
         { name: "twitter:card", content: "summary_large_image" },
       ],
-      links: [{ rel: "canonical", href: canonicalUrl("/shop") }],
+      links: [{ rel: "canonical", href: canonicalUrl(canonicalPath) }],
     };
   },
   component: ShopPage,

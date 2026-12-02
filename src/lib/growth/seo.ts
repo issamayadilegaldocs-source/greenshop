@@ -39,7 +39,7 @@ export function buildOrganizationJsonLd(input: {
       name: "Tunisia",
     },
     currenciesAccepted: "TND",
-    paymentAccepted: "Cash on Delivery, Credit Card, Konnect, Flouci, Paymee, ClicToPay",
+    paymentAccepted: "Cash on Delivery",
   };
 }
 

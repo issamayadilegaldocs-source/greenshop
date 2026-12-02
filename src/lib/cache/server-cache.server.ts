@@ -15,6 +15,8 @@ export type CacheTag =
   | "blog"
   | "cms"
   | "reviews"
+  | "seo"
+  | "redirects"
   | `product:${string}`
   | `reviews:${string}`;
 

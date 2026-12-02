@@ -40,6 +40,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { EmptyState, ErrorState, PageHeader } from "@/components/admin/AdminShell";
+import { UrlRedirectsPanel } from "@/components/admin/marketing/UrlRedirectsPanel";
 import { useAdminConfirm } from "@/components/admin/ui";
 import { useI18n } from "@/lib/i18n";
 import { dbErrorMessage, formatDate, formatTND } from "@/lib/format";
@@ -359,6 +360,9 @@ function MarketingCenterPage() {
           </TabsTrigger>
           <TabsTrigger value="newsletter">
             {tr("Newsletter", "النشرة البريدية")} ({newsQ.data?.length ?? 0})
+          </TabsTrigger>
+          <TabsTrigger value="redirects">
+            {tr("Redirections SEO 301", "توجيهات SEO 301")}
           </TabsTrigger>
         </TabsList>
 
@@ -950,6 +954,10 @@ function MarketingCenterPage() {
               </tbody>
             </table>
           </div>
+        </TabsContent>
+
+        <TabsContent value="redirects">
+          <UrlRedirectsPanel />
         </TabsContent>
       </Tabs>
 

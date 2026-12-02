@@ -1,16 +1,18 @@
 import { createFileRoute, Link, notFound, useNavigate } from "@tanstack/react-router";
-import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import {
   AlertCircle,
   Banknote,
   BadgeCheck,
+  Bell,
   Check,
   ChevronLeft,
   ChevronRight,
   Headset,
   Heart,
+  Loader2,
   Minus,
   PackageX,
   RotateCcw,
@@ -28,7 +30,11 @@ import {
   ZoomIn,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/hooks/use-auth";
 import { StoreLayout } from "@/components/store/StoreLayout";
 import { JsonLd } from "@/components/store/JsonLd";
 import { discountPercent } from "@/components/store/PriceTag";
@@ -44,6 +50,7 @@ import {
   getDeliveryQuote,
   homeProductsQuery,
   productQuery,
+  subscribeBackInStock,
   type ProductDetail,
   type PublicVariant,
   type VariantAxis,
@@ -70,7 +77,7 @@ import { slugifyBrand } from "@/lib/brand-slug";
 import { useCompare } from "@/lib/compare";
 import { recordRecentlyViewed, useWishlist } from "@/lib/wishlist";
 import { pickLocale, useI18n } from "@/lib/i18n";
-import { formatDate, formatTND } from "@/lib/format";
+import { dbErrorMessage, formatDate, formatTND } from "@/lib/format";
 import {
   getInStockProductAlternatives,
   getProductReviewDigest,
@@ -379,39 +386,8 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
     navigate({ to: "/cart", search: { step: "checkout" } });
   }
 
-  const productJsonLd = useMemo(
-    () =>
-      JSON.stringify({
-        "@context": "https://schema.org",
-        "@type": "Product",
-        name: product.name_fr,
-        description: (product.description_fr ?? "").slice(0, 500),
-        image: images.map((i) => i.url),
-        brand: product.brand ? { "@type": "Brand", name: product.brand } : undefined,
-        sku: variant?.sku ?? product.sku,
-        offers: {
-          "@type": "Offer",
-          priceCurrency: "TND",
-          price: (promo ?? price).toFixed(3),
-          availability:
-            available > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
-        },
-        ...(product.rating_count > 0
-          ? {
-              aggregateRating: {
-                "@type": "AggregateRating",
-                ratingValue: product.rating_avg.toFixed(1),
-                reviewCount: product.rating_count,
-              },
-            }
-          : {}),
-      }).replace(/</g, "\\u003c"),
-    [product, images, variant, promo, price, available],
-  );
-
   return (
     <StoreLayout>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: productJsonLd }} />
       <div className="mx-auto w-full px-4 py-8 lg:w-5/6">
         <nav
           className="mb-5 flex flex-wrap items-center gap-1.5 text-xs text-[#666666]"
@@ -734,6 +710,14 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
                   )}
                 </div>
               )}
+
+            {isVariantOutOfStock && (
+              <BackInStockForm
+                productId={product.id}
+                variantId={variant?.id ?? null}
+                locale={locale}
+              />
+            )}
 
             <div ref={buyGroupRef} className="flex flex-wrap items-center gap-3">
               <div className="flex items-center rounded-full border">
@@ -1067,21 +1051,24 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
                       </span>
                     )}
                   </p>
+                  {r.title && <p className="mt-1 text-sm font-semibold">{r.title}</p>}
                   {r.comment && <p className="mt-1 text-sm text-muted-foreground">{r.comment}</p>}
                 </li>
               ))}
             </ul>
           )}
+
+          <ProductReviewForm productId={product.id} slug={product.slug} />
         </section>
 
         <AlsoLike excludeSlug={product.slug} />
 
-        {related.length > 0 && (
+        {related.filter((r) => r.in_stock).length > 0 && (
           <section className="mt-16">
             <h2 className="mb-5 text-center text-sm font-semibold uppercase tracking-[0.15em]">
               {tr("Produits similaires", "منتجات مشابهة")}
             </h2>
-            <ProductGrid products={related} />
+            <ProductGrid products={related.filter((r) => r.in_stock)} />
           </section>
         )}
       </div>
@@ -1489,7 +1476,9 @@ function AlsoLike({ excludeSlug }: { excludeSlug: string }) {
   const { tr } = useI18n();
   const { data } = useQuery(homeProductsQuery());
   const items = [...(data?.featured ?? []), ...(data?.best.items ?? [])]
-    .filter((p, i, a) => p.slug !== excludeSlug && a.findIndex((x) => x.id === p.id) === i)
+    .filter(
+      (p, i, a) => p.in_stock && p.slug !== excludeSlug && a.findIndex((x) => x.id === p.id) === i,
+    )
     .slice(0, 10);
   if (items.length === 0) return null;
   return (
@@ -1505,5 +1494,189 @@ function AlsoLike({ excludeSlug }: { excludeSlug: string }) {
         ))}
       </ScrollRow>
     </section>
+  );
+}
+
+function BackInStockForm({
+  productId,
+  variantId,
+  locale,
+}: {
+  productId: string;
+  variantId: string | null;
+  locale: "fr" | "ar";
+}) {
+  const { tr } = useI18n();
+  const { user } = useAuth();
+  const [contact, setContact] = useState(user?.email ?? "");
+  const [subscribed, setSubscribed] = useState(false);
+
+  const subMut = useMutation({
+    mutationFn: () => {
+      const val = contact.trim();
+      const isEmail = val.includes("@");
+      return subscribeBackInStock({
+        data: {
+          productId,
+          variantId,
+          phone: isEmail ? "" : val,
+          email: isEmail ? val : "",
+          locale,
+        },
+      });
+    },
+    onSuccess: (res) => {
+      setSubscribed(true);
+      toast.success(
+        res.already_subscribed
+          ? tr("Vous êtes déjà inscrit à cette alerte stock.", "أنت مسجل مسبقاً في هذا التنبيه.")
+          : tr(
+              "Alerte enregistrée ! Nous vous préviendrons dès le retour en stock.",
+              "تم تسجيل التنبيه! سنعلمك فور توفر المنتج.",
+            ),
+      );
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
+  });
+
+  function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (!contact.trim()) return;
+    subMut.mutate();
+  }
+
+  return (
+    <div className="rounded-xl border border-[#154734]/25 bg-[#f8faf9] p-4">
+      <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
+        <Bell className="h-4 w-4 text-[#154734]" />
+        {tr("Être prévenu dès le retour en stock", "أعلمني فور توفر المنتج مجدداً")}
+      </div>
+      {subscribed ? (
+        <p className="mt-2 flex items-center gap-1.5 text-xs font-medium text-[#154734]">
+          <Check className="h-4 w-4" />
+          {tr("Alerte activée pour cet article.", "تم تفعيل التنبيه لهذا المنتج.")}
+        </p>
+      ) : (
+        <form onSubmit={onSubmit} className="mt-2.5 flex flex-col gap-2 sm:flex-row">
+          <Input
+            required
+            dir="ltr"
+            value={contact}
+            onChange={(e) => setContact(e.target.value)}
+            placeholder={tr("Téléphone (+216…) ou E-mail", "رقم الهاتف (+216…) أو البريد الإلكتروني")}
+            className="h-9 bg-white text-xs"
+          />
+          <Button type="submit" size="sm" disabled={subMut.isPending} className="h-9 shrink-0">
+            {subMut.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+            {tr("M'alerter", "نبّهني")}
+          </Button>
+        </form>
+      )}
+    </div>
+  );
+}
+
+function ProductReviewForm({ productId, slug }: { productId: string; slug: string }) {
+  const { tr } = useI18n();
+  const { user } = useAuth();
+  const qc = useQueryClient();
+  const [rating, setRating] = useState(5);
+  const [title, setTitle] = useState("");
+  const [comment, setComment] = useState("");
+
+  const reviewMut = useMutation({
+    mutationFn: async () => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { data, error } = await (supabase as any).rpc("submit_product_review", {
+        _product_id: productId,
+        _rating: rating,
+        _title: title.trim() || null,
+        _comment: comment.trim() || null,
+      });
+      if (error) throw error;
+      return data as { is_verified: boolean };
+    },
+    onSuccess: (res) => {
+      setTitle("");
+      setComment("");
+      toast.success(
+        res.is_verified
+          ? tr("Merci ! Votre avis d'achat vérifié est publié.", "شكراً! تم نشر تقييمك المؤكد.")
+          : tr("Merci ! Votre avis a été enregistré.", "شكراً! تم تسجيل تقييمك."),
+      );
+      qc.invalidateQueries({ queryKey: ["public", "product", slug] });
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
+  });
+
+  if (!user) {
+    return (
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-muted/25 px-5 py-4 text-sm">
+        <p className="text-muted-foreground">
+          {tr(
+            "Vous avez commandé cet article ? Connectez-vous pour partager votre avis.",
+            "هل طلبت هذا المنتج؟ سجّل الدخول لمشاركة تقييمك.",
+          )}
+        </p>
+        <Button asChild size="sm" variant="outline">
+          <Link to="/auth">{tr("Se connecter", "تسجيل الدخول")}</Link>
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        reviewMut.mutate();
+      }}
+      className="mt-6 space-y-3 rounded-2xl border bg-card p-5"
+    >
+      <p className="text-sm font-semibold">{tr("Laisser un avis", "إضافة تقييم")}</p>
+      <div className="flex items-center gap-1">
+        {[1, 2, 3, 4, 5].map((n) => (
+          <button
+            key={n}
+            type="button"
+            onClick={() => setRating(n)}
+            aria-label={`${n} / 5`}
+            className="p-0.5 transition hover:scale-110"
+          >
+            <Star
+              className={cn(
+                "h-6 w-6",
+                n <= rating ? "fill-warning text-warning" : "text-muted-foreground/40",
+              )}
+            />
+          </button>
+        ))}
+        <span className="ms-2 text-xs text-muted-foreground">{rating}/5</span>
+      </div>
+      <Input
+        maxLength={120}
+        value={title}
+        onChange={(e) => setTitle(e.target.value)}
+        placeholder={tr("Titre court (facultatif)", "عنوان قصير (اختياري)")}
+        className="text-sm"
+      />
+      <Textarea
+        rows={3}
+        maxLength={2000}
+        required
+        value={comment}
+        onChange={(e) => setComment(e.target.value)}
+        placeholder={tr(
+          "Qualité, taille, livraison… Partagez votre retour d'expérience.",
+          "الجودة، المقاس، التوصيل… شاركنا تجربتك.",
+        )}
+      />
+      <div className="flex justify-end">
+        <Button type="submit" size="sm" disabled={reviewMut.isPending || !comment.trim()}>
+          {reviewMut.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+          {tr("Publier mon avis", "نشر التقييم")}
+        </Button>
+      </div>
+    </form>
   );
 }
