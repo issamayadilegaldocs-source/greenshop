@@ -210,6 +210,29 @@
   background: rgba(255, 255, 255, 0.25);
 }
 
+/* Harmonized Admin tabs, tables, and focus ergonomics across all 29 admin pages */
+.admin-theme [role="tablist"]:not(.bg-transparent) {
+  background-color: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  padding: 0.25rem;
+  box-shadow: 0 1px 2px rgba(14, 31, 25, 0.03);
+}
+
+.admin-theme [role="tablist"] [role="tab"][data-state="active"] {
+  background-color: var(--primary);
+  color: var(--primary-foreground);
+  box-shadow: 0 1px 2px rgba(21, 71, 52, 0.2);
+}
+
+.admin-theme table th {
+  letter-spacing: 0.03em;
+}
+
+.admin-theme table td {
+  font-variant-numeric: tabular-nums;
+}
+
 @layer base {
   * {
     border-color: var(--color-border);

@@ -40,6 +40,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { EmptyState, ErrorState, PageHeader } from "@/components/admin/AdminShell";
+import { useAdminConfirm } from "@/components/admin/ui";
 import { useI18n } from "@/lib/i18n";
 import { dbErrorMessage, formatDate, formatTND } from "@/lib/format";
 import { computeCampaignKpis } from "@/lib/marketing/marketing-metrics";
@@ -78,6 +79,7 @@ export const Route = createFileRoute("/_authenticated/admin/marketing")({
 function MarketingCenterPage() {
   const { tr, locale } = useI18n();
   const qc = useQueryClient();
+  const { confirm, dialog: confirmDialog } = useAdminConfirm();
 
   const [campOpen, setCampOpen] = useState(false);
   const [editingCampId, setEditingCampId] = useState<string | null>(null);
@@ -328,7 +330,8 @@ function MarketingCenterPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      {confirmDialog}
       <PageHeader
         icon={Target}
         title={tr("Marketing Center & Meta Business", "مركز التسويق وMeta Business")}
@@ -474,18 +477,17 @@ function MarketingCenterPage() {
                                 variant="ghost"
                                 className="h-8 w-8 text-destructive"
                                 aria-label={tr("Supprimer", "حذف")}
-                                onClick={() => {
-                                  if (
-                                    window.confirm(
-                                      tr(
-                                        `Supprimer la campagne « ${c.name} » ?`,
-                                        `حذف الحملة « ${c.name} »؟`,
-                                      ),
-                                    )
-                                  ) {
-                                    delCampMut.mutate(c.id);
-                                  }
-                                }}
+                                onClick={() =>
+                                  confirm({
+                                    title: tr(
+                                      `Supprimer la campagne « ${c.name} » ?`,
+                                      `حذف الحملة « ${c.name} »؟`,
+                                    ),
+                                    confirmLabel: tr("Supprimer", "حذف"),
+                                    destructive: true,
+                                    onConfirm: () => delCampMut.mutate(c.id),
+                                  })
+                                }
                               >
                                 <Trash2 className="h-4 w-4" />
                               </Button>

@@ -365,29 +365,31 @@ function AdminFinancesPage() {
       ) : entries.isError ? (
         <ErrorState error={entries.error} onRetry={() => entries.refetch()} />
       ) : (
-        <Tabs defaultValue="pnl" className="space-y-4">
-          <TabsList className="flex flex-wrap h-auto">
-            <TabsTrigger value="pnl">
-              <TrendingUp className="me-1.5 h-4 w-4" />
-              {tr("Compte de Résultat (P&L)", "حساب النتائج P&L")}
-            </TabsTrigger>
-            <TabsTrigger value="consolidation">
-              <Layers className="me-1.5 h-4 w-4" />
-              {tr("Import / Local & Consolidation", "الاستيراد / المحلي والتوحيد")}
-            </TabsTrigger>
-            <TabsTrigger value="expenses">
-              <Receipt className="me-1.5 h-4 w-4" />
-              {tr("Charges d'exploitation", "مصاريف التشغيل")} ({expensesQ.data?.length ?? 0})
-            </TabsTrigger>
-            <TabsTrigger value="ledger">
-              <Wallet className="me-1.5 h-4 w-4" />
-              {tr("Grand Livre & COD", "القيود والتحصيل")}
-            </TabsTrigger>
-            <TabsTrigger value="tax">
-              <Settings2 className="me-1.5 h-4 w-4" />
-              {tr("Fiscalité Tunisie", "الجباية التونسية")}
-            </TabsTrigger>
-          </TabsList>
+        <Tabs defaultValue="pnl" className="space-y-5">
+          <div className="rounded-xl border bg-card p-1.5 shadow-card">
+            <TabsList className="flex h-auto flex-wrap justify-start gap-1 bg-transparent p-0">
+              <TabsTrigger value="pnl" className="text-xs data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
+                <TrendingUp className="me-1.5 h-3.5 w-3.5" />
+                {tr("Compte de Résultat (P&L)", "حساب النتائج P&L")}
+              </TabsTrigger>
+              <TabsTrigger value="consolidation" className="text-xs data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
+                <Layers className="me-1.5 h-3.5 w-3.5" />
+                {tr("Import / Local & Consolidation", "الاستيراد / المحلي والتوحيد")}
+              </TabsTrigger>
+              <TabsTrigger value="expenses" className="text-xs data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
+                <Receipt className="me-1.5 h-3.5 w-3.5" />
+                {tr("Charges d'exploitation", "مصاريف التشغيل")} ({expensesQ.data?.length ?? 0})
+              </TabsTrigger>
+              <TabsTrigger value="ledger" className="text-xs data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
+                <Wallet className="me-1.5 h-3.5 w-3.5" />
+                {tr("Grand Livre & COD", "القيود والتحصيل")}
+              </TabsTrigger>
+              <TabsTrigger value="tax" className="text-xs data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
+                <Settings2 className="me-1.5 h-3.5 w-3.5" />
+                {tr("Fiscalité Tunisie", "الجباية التونسية")}
+              </TabsTrigger>
+            </TabsList>
+          </div>
 
           {/* TAB 2: IMPORT / LOCAL / CONSOLIDÉ */}
           <TabsContent value="consolidation" className="space-y-4">

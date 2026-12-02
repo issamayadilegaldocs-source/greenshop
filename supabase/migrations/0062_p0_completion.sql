@@ -662,21 +662,31 @@ begin
   );
 
   -- 12. Intégrations: notifications en échec définitif
-  select count(*) into v_cnt
-  from public.notification_outbox
-  where status in ('failed', 'dead');
-  insert into public.audit_findings (run_id, domain, check_key, title_fr, title_ar, status, severity, description_fr, description_ar, impact_fr, recommended_action, evidence)
-  values (
-    v_run_id, 'Intégrations', 'integrations_outbox_failures',
-    'Notifications en échec (Email/SMS/WhatsApp)', 'إشعارات فاشلة في صندوق الإرسال',
-    case when v_cnt > 0 then 'ERREUR' else 'OK' end,
-    case when v_cnt > 0 then 'majeur' else 'information' end,
-    format('%s message(s) en erreur ou abandonné(s) dans notification_outbox.', v_cnt),
-    format('%s رسالة فاشلة في صندوق الإشعارات.', v_cnt),
-    'Clients non notifiés des confirmations ou expéditions.',
-    'Vérifier les clés API Email/SMS/WhatsApp et relancer via Notifications.',
-    jsonb_build_object('count', v_cnt)
-  );
+  if to_regclass('public.notification_outbox') is not null then
+    execute 'select count(*) from public.notification_outbox where status in (''failed'', ''dead'')' into v_cnt;
+    insert into public.audit_findings (run_id, domain, check_key, title_fr, title_ar, status, severity, description_fr, description_ar, impact_fr, recommended_action, evidence)
+    values (
+      v_run_id, 'Intégrations', 'integrations_outbox_failures',
+      'Notifications en échec (Email/SMS/WhatsApp)', 'إشعارات فاشلة في صندوق الإرسال',
+      case when v_cnt > 0 then 'ERREUR' else 'OK' end,
+      case when v_cnt > 0 then 'majeur' else 'information' end,
+      format('%s message(s) en erreur ou abandonné(s) dans notification_outbox.', v_cnt),
+      format('%s رسالة فاشلة في صندوق الإشعارات.', v_cnt),
+      'Clients non notifiés des confirmations ou expéditions.',
+      'Vérifier les clés API Email/SMS/WhatsApp et relancer via Notifications.',
+      jsonb_build_object('count', v_cnt)
+    );
+  else
+    insert into public.audit_findings (run_id, domain, check_key, title_fr, title_ar, status, severity, description_fr, description_ar, recommended_action)
+    values (
+      v_run_id, 'Intégrations', 'integrations_outbox_failures',
+      'File notifications (outbox)', 'صندوق الإشعارات',
+      'NON_CONFIGURE', 'information',
+      'La table notification_outbox (migration 0051) n''est pas encore activée.',
+      'جدول notification_outbox غير مفعل بعد.',
+      'Appliquer la migration 0051_notification_outbox.sql.'
+    );
+  end if;
 
   -- 13. Marketing & SEO: produits publiés sans description FR ou AR
   select count(*) into v_cnt

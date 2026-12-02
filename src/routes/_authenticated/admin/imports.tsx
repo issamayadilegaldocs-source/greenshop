@@ -30,6 +30,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { EmptyState, ErrorState, PageHeader } from "@/components/admin/AdminShell";
+import { useAdminConfirm } from "@/components/admin/ui";
 import { useI18n } from "@/lib/i18n";
 import { dbErrorMessage, formatTND } from "@/lib/format";
 import {
@@ -83,6 +84,7 @@ const EXPENSE_TYPES: { value: ImportExpenseRow["expense_type"]; fr: string; ar: 
 function ImportsPage() {
   const { tr, locale } = useI18n();
   const qc = useQueryClient();
+  const { confirm, dialog: confirmDialog } = useAdminConfirm();
 
   const [createOpen, setCreateOpen] = useState(false);
   const [editingShipId, setEditingShipId] = useState<string | null>(null);
@@ -238,7 +240,8 @@ function ImportsPage() {
   });
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      {confirmDialog}
       <PageHeader
         icon={Ship}
         title={tr("Expéditions d'Import & Landed Cost", "شحنات الاستيراد وتكلفة الهبوط")}
@@ -372,18 +375,17 @@ function ImportsPage() {
                             variant="ghost"
                             className="h-8 w-8 text-destructive"
                             aria-label={tr("Supprimer", "حذف")}
-                            onClick={() => {
-                              if (
-                                window.confirm(
-                                  tr(
-                                    `Supprimer l'expédition ${s.reference} ?`,
-                                    `حذف الشحنة ${s.reference}؟`,
-                                  ),
-                                )
-                              ) {
-                                deleteShipMut.mutate(s.id);
-                              }
-                            }}
+                            onClick={() =>
+                              confirm({
+                                title: tr(
+                                  `Supprimer l'expédition ${s.reference} ?`,
+                                  `حذف الشحنة ${s.reference}؟`,
+                                ),
+                                confirmLabel: tr("Supprimer", "حذف"),
+                                destructive: true,
+                                onConfirm: () => deleteShipMut.mutate(s.id),
+                              })
+                            }
                           >
                             <Trash2 className="h-4 w-4" />
                           </Button>

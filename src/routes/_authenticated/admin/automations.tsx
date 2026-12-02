@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { EmptyState, ErrorState, PageHeader } from "@/components/admin/AdminShell";
+import { useAdminConfirm } from "@/components/admin/ui";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -57,6 +58,7 @@ const TRIGGER_LABELS: Record<AutomationWorkflowRow["trigger_event"], [string, st
 function AdminAutomationsPage() {
   const { tr, locale } = useI18n();
   const qc = useQueryClient();
+  const { confirm, dialog: confirmDialog } = useAdminConfirm();
 
   const [showBuilder, setShowBuilder] = useState(false);
   const [editingWfId, setEditingWfId] = useState<string | null>(null);
@@ -153,7 +155,8 @@ function AdminAutomationsPage() {
   });
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      {confirmDialog}
       <PageHeader
         icon={Workflow}
         title={tr("Moteur d'Automatisation", "محرك الأتمتة")}
@@ -370,18 +373,17 @@ function AdminAutomationsPage() {
                           variant="ghost"
                           className="h-8 w-8 text-destructive"
                           aria-label={tr("Supprimer", "حذف")}
-                          onClick={() => {
-                            if (
-                              window.confirm(
-                                tr(
-                                  `Supprimer le workflow « ${wf.name_fr} » ?`,
-                                  `حذف سير العمل « ${wf.name_ar} »؟`,
-                                ),
-                              )
-                            ) {
-                              deleteM.mutate(wf.id);
-                            }
-                          }}
+                          onClick={() =>
+                            confirm({
+                              title: tr(
+                                `Supprimer le workflow « ${wf.name_fr} » ?`,
+                                `حذف سير العمل « ${wf.name_ar} »؟`,
+                              ),
+                              confirmLabel: tr("Supprimer", "حذف"),
+                              destructive: true,
+                              onConfirm: () => deleteM.mutate(wf.id),
+                            })
+                          }
                         >
                           <Trash2 className="h-4 w-4" />
                         </Button>

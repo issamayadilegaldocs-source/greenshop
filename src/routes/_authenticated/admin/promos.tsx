@@ -16,6 +16,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { EmptyState, ErrorState, PageHeader } from "@/components/admin/AdminShell";
+import { useAdminConfirm } from "@/components/admin/ui";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -73,6 +74,7 @@ export const Route = createFileRoute("/_authenticated/admin/promos")({
 function AdminPromosPage() {
   const { tr, locale } = useI18n();
   const qc = useQueryClient();
+  const { confirm, dialog: confirmDialog } = useAdminConfirm();
 
   // Promo dialog
   const [promoOpen, setPromoOpen] = useState(false);
@@ -286,7 +288,8 @@ function AdminPromosPage() {
       : "https://greenshop-drab.vercel.app/api/payment-webhook";
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      {confirmDialog}
       <PageHeader
         icon={Tag}
         title={tr("Promos, Ventes Flash, Paiements & Fidélité", "العروض والدفع الإلكتروني والولاء")}
@@ -416,11 +419,14 @@ function AdminPromosPage() {
                               variant="ghost"
                               className="h-8 w-8 text-destructive"
                               aria-label={tr("Supprimer", "حذف")}
-                              onClick={() => {
-                                if (window.confirm(`Supprimer le code ${p.code} ?`)) {
-                                  delPromoM.mutate(p.id);
-                                }
-                              }}
+                              onClick={() =>
+                                confirm({
+                                  title: tr(`Supprimer le code « ${p.code} » ?`, `حذف الكود « ${p.code} »؟`),
+                                  confirmLabel: tr("Supprimer", "حذف"),
+                                  destructive: true,
+                                  onConfirm: () => delPromoM.mutate(p.id),
+                                })
+                              }
                             >
                               <Trash2 className="h-4 w-4" />
                             </Button>

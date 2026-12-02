@@ -29,6 +29,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { EmptyState, ErrorState, PageHeader } from "@/components/admin/AdminShell";
+import { useAdminConfirm } from "@/components/admin/ui";
 import { useAuth } from "@/hooks/use-auth";
 import { useI18n } from "@/lib/i18n";
 import { dbErrorMessage, formatDate } from "@/lib/format";
@@ -58,6 +59,7 @@ function NotificationsPage() {
   const { tr, locale } = useI18n();
   const { user } = useAuth();
   const qc = useQueryClient();
+  const { confirm, dialog: confirmDialog } = useAdminConfirm();
 
   const [newTplOpen, setNewTplOpen] = useState(false);
   const [newTpl, setNewTpl] = useState({
@@ -233,7 +235,8 @@ function NotificationsPage() {
   });
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      {confirmDialog}
       <PageHeader
         icon={Bell}
         title={tr("Centre de Notifications FR / AR", "مركز الإشعارات (فرنسية / عربية)")}
@@ -294,18 +297,17 @@ function NotificationsPage() {
                   tpl={tpl}
                   saving={saveTplMut.isPending}
                   onSave={(patch) => saveTplMut.mutate({ key: tpl.event_key, patch })}
-                  onDelete={() => {
-                    if (
-                      window.confirm(
-                        tr(
-                          `Supprimer le modèle « ${tpl.name_fr} » ?`,
-                          `حذف القالب « ${tpl.name_ar} »؟`,
-                        ),
-                      )
-                    ) {
-                      delTplMut.mutate(tpl.event_key);
-                    }
-                  }}
+                  onDelete={() =>
+                    confirm({
+                      title: tr(
+                        `Supprimer le modèle « ${tpl.name_fr} » ?`,
+                        `حذف القالب « ${tpl.name_ar} »؟`,
+                      ),
+                      confirmLabel: tr("Supprimer", "حذف"),
+                      destructive: true,
+                      onConfirm: () => delTplMut.mutate(tpl.event_key),
+                    })
+                  }
                 />
               ))}
             </div>

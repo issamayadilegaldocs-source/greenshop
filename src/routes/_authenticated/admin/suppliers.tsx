@@ -25,6 +25,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { EmptyState, ErrorState, PageHeader } from "@/components/admin/AdminShell";
+import { useAdminConfirm } from "@/components/admin/ui";
 import { useI18n } from "@/lib/i18n";
 import { dbErrorMessage, formatDate, formatTND } from "@/lib/format";
 import {
@@ -68,6 +69,7 @@ const EMPTY_SUPPLIER = {
 function SuppliersPage() {
   const { tr, locale } = useI18n();
   const qc = useQueryClient();
+  const { confirm, dialog: confirmDialog } = useAdminConfirm();
   const [q, setQ] = useState("");
   const [originFilter, setOriginFilter] = useState<"ALL" | "IMPORT" | "LOCAL">("ALL");
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -201,7 +203,8 @@ function SuppliersPage() {
   });
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      {confirmDialog}
       <PageHeader
         icon={Factory}
         title={tr("Fournisseurs & Paiements", "الموردون والمدفوعات")}
@@ -311,18 +314,17 @@ function SuppliersPage() {
                         variant="ghost"
                         className="h-8 w-8 text-destructive"
                         aria-label={tr("Supprimer", "حذف")}
-                        onClick={() => {
-                          if (
-                            window.confirm(
-                              tr(
-                                `Supprimer le fournisseur « ${s.name} » ?`,
-                                `حذف المورد « ${s.name} »؟`,
-                              ),
-                            )
-                          ) {
-                            delSupMut.mutate(s.id);
-                          }
-                        }}
+                        onClick={() =>
+                          confirm({
+                            title: tr(
+                              `Supprimer le fournisseur « ${s.name} » ?`,
+                              `حذف المورد « ${s.name} »؟`,
+                            ),
+                            confirmLabel: tr("Supprimer", "حذف"),
+                            destructive: true,
+                            onConfirm: () => delSupMut.mutate(s.id),
+                          })
+                        }
                       >
                         <Trash2 className="h-4 w-4" />
                       </Button>
@@ -410,13 +412,14 @@ function SuppliersPage() {
                             variant="ghost"
                             className="h-7 w-7 text-destructive"
                             aria-label={tr("Supprimer", "حذف")}
-                            onClick={() => {
-                              if (
-                                window.confirm(tr("Supprimer ce paiement ?", "حذف هذه الدفعة؟"))
-                              ) {
-                                delPayMut.mutate(p.id);
-                              }
-                            }}
+                            onClick={() =>
+                              confirm({
+                                title: tr("Supprimer ce paiement ?", "حذف هذه الدفعة؟"),
+                                confirmLabel: tr("Supprimer", "حذف"),
+                                destructive: true,
+                                onConfirm: () => delPayMut.mutate(p.id),
+                              })
+                            }
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </Button>

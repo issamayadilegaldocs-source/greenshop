@@ -40,6 +40,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { EmptyState, ErrorState, PageHeader } from "@/components/admin/AdminShell";
+import { useAdminConfirm } from "@/components/admin/ui";
 import { useI18n } from "@/lib/i18n";
 import { dbErrorMessage, formatDate, formatTND } from "@/lib/format";
 import { roundTnd } from "@/lib/erp/landed-cost";
@@ -89,6 +90,7 @@ type DraftLine = {
 function PurchasesPage() {
   const { tr, locale } = useI18n();
   const qc = useQueryClient();
+  const { confirm, dialog: confirmDialog } = useAdminConfirm();
 
   const [createOpen, setCreateOpen] = useState(false);
   const [activePoId, setActivePoId] = useState<string | null>(null);
@@ -237,7 +239,8 @@ function PurchasesPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      {confirmDialog}
       <PageHeader
         icon={ClipboardList}
         title={tr("Achats (PO) & Réapprovisionnement", "أوامر الشراء والتموين")}
@@ -367,18 +370,17 @@ function PurchasesPage() {
                                     variant="ghost"
                                     className="h-8 w-8 text-destructive"
                                     aria-label={tr("Supprimer", "حذف")}
-                                    onClick={() => {
-                                      if (
-                                        window.confirm(
-                                          tr(
-                                            `Supprimer le bon de commande ${po.po_number} ?`,
-                                            `حذف أمر الشراء ${po.po_number}؟`,
-                                          ),
-                                        )
-                                      ) {
-                                        deletePoMut.mutate(po.id);
-                                      }
-                                    }}
+                                    onClick={() =>
+                                      confirm({
+                                        title: tr(
+                                          `Supprimer le bon de commande ${po.po_number} ?`,
+                                          `حذف أمر الشراء ${po.po_number}؟`,
+                                        ),
+                                        confirmLabel: tr("Supprimer", "حذف"),
+                                        destructive: true,
+                                        onConfirm: () => deletePoMut.mutate(po.id),
+                                      })
+                                    }
                                   >
                                     <Trash2 className="h-4 w-4" />
                                   </Button>

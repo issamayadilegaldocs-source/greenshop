@@ -14,6 +14,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { EmptyState, ErrorState, PageHeader } from "@/components/admin/AdminShell";
+import { AdminStatusPill } from "@/components/admin/ui";
+import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
 import { useI18n } from "@/lib/i18n";
 import { dbErrorMessage, formatDate } from "@/lib/format";
@@ -86,17 +88,26 @@ function AdminReviewsPage() {
         )}
       />
 
-      <div className="mb-4 max-w-xs">
-        <Select value={status} onValueChange={setStatus}>
-          <SelectTrigger>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ALL}>{tr("Tous", "الكل")}</SelectItem>
-            <SelectItem value="published">{tr("Publiés", "منشورة")}</SelectItem>
-            <SelectItem value="hidden">{tr("Masqués", "مخفية")}</SelectItem>
-          </SelectContent>
-        </Select>
+      <div className="mb-4 flex flex-wrap gap-2">
+        {[
+          { key: ALL, label: tr("Tous", "الكل") },
+          { key: "published", label: tr("Publiés", "منشورة") },
+          { key: "hidden", label: tr("Masqués", "مخفية") },
+        ].map((tab) => (
+          <button
+            key={tab.key}
+            type="button"
+            onClick={() => setStatus(tab.key)}
+            className={cn(
+              "rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-all",
+              status === tab.key
+                ? "border-primary bg-primary text-primary-foreground shadow-xs"
+                : "border-border bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground",
+            )}
+          >
+            {tab.label}
+          </button>
+        ))}
       </div>
 
       {list.isLoading ? (
@@ -119,7 +130,7 @@ function AdminReviewsPage() {
       ) : (
         <ul className="space-y-3">
           {list.data.map((r) => (
-            <li key={r.id} className="rounded-2xl border bg-card p-4">
+            <li key={r.id} className="rounded-xl border bg-card p-4 shadow-card">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
@@ -131,9 +142,14 @@ function AdminReviewsPage() {
                         />
                       ))}
                     </div>
-                    <Badge variant={r.status === "published" ? "default" : "secondary"}>
-                      {r.status === "published" ? tr("Publié", "منشور") : tr("Masqué", "مخفي")}
-                    </Badge>
+                    <AdminStatusPill
+                      label={
+                        r.status === "published"
+                          ? tr("Publié", "منشور")
+                          : tr("Masqué", "مخفي")
+                      }
+                      tone={r.status === "published" ? "success" : "neutral"}
+                    />
                     {r.is_verified && (
                       <Badge variant="outline">{tr("Achat vérifié", "شراء موثّق")}</Badge>
                     )}

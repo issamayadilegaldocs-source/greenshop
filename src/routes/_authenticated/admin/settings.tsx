@@ -6,9 +6,12 @@ import {
   CheckCircle2,
   Eye,
   EyeOff,
+  FileText,
   KeyRound,
+  LayoutGrid,
   Loader2,
   Settings,
+  Shield,
   ShieldCheck,
   Sparkles,
   Trash2,
@@ -71,37 +74,82 @@ function SettingsPage() {
         )}
       />
       {isAdmin ? (
-        <Tabs defaultValue="store" className="space-y-6">
-          <TabsList className="flex h-auto flex-wrap justify-start gap-1">
-            <TabsTrigger value="store">{tr("Boutique & Livraison", "المتجر والتوصيل")}</TabsTrigger>
-            <TabsTrigger value="ai">{tr("IA & Clés API", "الذكاء الاصطناعي")}</TabsTrigger>
-            <TabsTrigger value="rbac">
-              {tr("Rôles & Permissions (10)", "الأدوار والصلاحيات (10)")}
-            </TabsTrigger>
-            <TabsTrigger value="mfa">{tr("Sécurité & MFA", "الأمان وMFA")}</TabsTrigger>
-            <TabsTrigger value="cms">{tr("Page d'accueil CMS", "الصفحة الرئيسية CMS")}</TabsTrigger>
-            <TabsTrigger value="audit">{tr("Journal d'audit", "سجل التدقيق")}</TabsTrigger>
-          </TabsList>
+        <Tabs
+          defaultValue="store"
+          orientation="vertical"
+          className="grid items-start gap-6 lg:grid-cols-[240px_1fr]"
+        >
+          <div className="rounded-xl border bg-card p-2 shadow-card lg:sticky lg:top-20">
+            <p className="hidden px-2.5 pb-2 pt-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground lg:block">
+              {tr("Configuration", "الإعدادات")}
+            </p>
+            <TabsList className="flex h-auto w-full flex-row flex-wrap justify-start gap-1 bg-transparent p-0 lg:flex-col lg:items-stretch">
+              <TabsTrigger
+                value="store"
+                className="justify-start gap-2 rounded-lg px-3 py-2 text-xs font-medium data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
+              >
+                <Settings className="h-4 w-4 shrink-0" />
+                {tr("Boutique & Livraison", "المتجر والتوصيل")}
+              </TabsTrigger>
+              <TabsTrigger
+                value="ai"
+                className="justify-start gap-2 rounded-lg px-3 py-2 text-xs font-medium data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
+              >
+                <Sparkles className="h-4 w-4 shrink-0" />
+                {tr("IA & Clés API", "الذكاء الاصطناعي")}
+              </TabsTrigger>
+              <TabsTrigger
+                value="rbac"
+                className="justify-start gap-2 rounded-lg px-3 py-2 text-xs font-medium data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
+              >
+                <Shield className="h-4 w-4 shrink-0" />
+                {tr("Rôles & Permissions", "الأدوار والصلاحيات")}
+              </TabsTrigger>
+              <TabsTrigger
+                value="mfa"
+                className="justify-start gap-2 rounded-lg px-3 py-2 text-xs font-medium data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
+              >
+                <KeyRound className="h-4 w-4 shrink-0" />
+                {tr("Sécurité & MFA", "الأمان وMFA")}
+              </TabsTrigger>
+              <TabsTrigger
+                value="cms"
+                className="justify-start gap-2 rounded-lg px-3 py-2 text-xs font-medium data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
+              >
+                <LayoutGrid className="h-4 w-4 shrink-0" />
+                {tr("Page d'accueil CMS", "الصفحة الرئيسية CMS")}
+              </TabsTrigger>
+              <TabsTrigger
+                value="audit"
+                className="justify-start gap-2 rounded-lg px-3 py-2 text-xs font-medium data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
+              >
+                <FileText className="h-4 w-4 shrink-0" />
+                {tr("Journal d'audit", "سجل التدقيق")}
+              </TabsTrigger>
+            </TabsList>
+          </div>
 
-          <TabsContent value="store" className="space-y-6">
-            <StoreSettingsCard readOnly={!can("settings.manage")} />
-            <TeamCard />
-          </TabsContent>
-          <TabsContent value="ai">
-            <AiSettingsCard />
-          </TabsContent>
-          <TabsContent value="rbac">
-            <RbacRolesPanel />
-          </TabsContent>
-          <TabsContent value="mfa">
-            <MfaSecurityPanel />
-          </TabsContent>
-          <TabsContent value="cms">
-            <HomepageCmsPanel />
-          </TabsContent>
-          <TabsContent value="audit">
-            <AuditLogsPanel />
-          </TabsContent>
+          <div className="min-w-0">
+            <TabsContent value="store" className="mt-0 space-y-6">
+              <StoreSettingsCard readOnly={!can("settings.manage")} />
+              <TeamCard />
+            </TabsContent>
+            <TabsContent value="ai" className="mt-0">
+              <AiSettingsCard />
+            </TabsContent>
+            <TabsContent value="rbac" className="mt-0">
+              <RbacRolesPanel />
+            </TabsContent>
+            <TabsContent value="mfa" className="mt-0">
+              <MfaSecurityPanel />
+            </TabsContent>
+            <TabsContent value="cms" className="mt-0">
+              <HomepageCmsPanel />
+            </TabsContent>
+            <TabsContent value="audit" className="mt-0">
+              <AuditLogsPanel />
+            </TabsContent>
+          </div>
         </Tabs>
       ) : (
         <StoreSettingsCard readOnly={!can("settings.manage")} />
