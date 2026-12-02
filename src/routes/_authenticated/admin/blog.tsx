@@ -11,6 +11,7 @@ import {
   Loader2,
   Pencil,
   Plus,
+  Sparkles,
   Trash2,
   XCircle,
 } from "lucide-react";
@@ -39,6 +40,7 @@ import {
   type PublicCmsPage,
 } from "@/lib/growth/cms-blog.functions";
 import { analyzeSeoScore, canonicalUrl } from "@/lib/growth/seo";
+import { generateSeoBlogPostDraft } from "@/lib/ai/growth-ai.functions";
 import { dbErrorMessage } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 
@@ -85,6 +87,36 @@ function AdminBlogCmsPage() {
   const [pSeoDesc, setPSeoDesc] = useState("");
   const [pKeywords, setPKeywords] = useState("");
   const [pPublished, setPPublished] = useState(true);
+  const [aiTopic, setAiTopic] = useState("");
+
+  const aiDraftMut = useMutation({
+    mutationFn: () =>
+      generateSeoBlogPostDraft({
+        data: {
+          topic: aiTopic.trim() || pTitleFr.trim() || "Guide achat Tunisie",
+          category: pCategory || "guides",
+          keywords: pKeywords,
+        },
+      }),
+    onSuccess: (res) => {
+      setPTitleFr(res.title_fr);
+      setPTitleAr(res.title_ar);
+      if (!editPostId) setPSlug(res.slug);
+      setPExcerptFr(res.excerpt_fr);
+      setPContentFr(res.content_fr);
+      setPContentAr(res.content_ar);
+      setPSeoTitle(res.seo_title_fr);
+      setPSeoDesc(res.seo_description_fr);
+      setPKeywords(res.seo_keywords.join(", "));
+      toast.success(
+        tr(
+          `Brouillon SEO généré (${res.linkedProductsCount} produit(s) lié(s))`,
+          `تم إنشاء مسودة SEO (${res.linkedProductsCount} منتجات مرتبطة)`,
+        ),
+      );
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
+  });
 
   // CMS page editor state
   const [pageOpen, setPageOpen] = useState(false);
@@ -402,6 +434,33 @@ function AdminBlogCmsPage() {
           </DialogHeader>
           <div className="grid gap-5 lg:grid-cols-[1.4fr_1fr]">
             <div className="space-y-3">
+              <div className="flex flex-wrap items-center gap-2 rounded-xl border border-primary/20 bg-primary-soft/20 p-3">
+                <Sparkles className="h-4 w-4 shrink-0 text-primary" />
+                <Input
+                  value={aiTopic}
+                  onChange={(e) => setAiTopic(e.target.value)}
+                  placeholder={tr(
+                    "Thème article IA (ex. Guide friteuse sans huile Tunisie)…",
+                    "موضوع المقال الذكي…",
+                  )}
+                  className="h-8 flex-1 bg-background text-xs"
+                />
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-8 bg-background text-xs"
+                  disabled={aiDraftMut.isPending}
+                  onClick={() => aiDraftMut.mutate()}
+                >
+                  {aiDraftMut.isPending ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Sparkles className="h-3.5 w-3.5 text-primary" />
+                  )}
+                  {tr("Co-rédiger SEO (IA)", "توليد مقال SEO")}
+                </Button>
+              </div>
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-1">
                   <Label className="text-xs">{tr("Titre FR *", "العنوان بالفرنسية *")}</Label>

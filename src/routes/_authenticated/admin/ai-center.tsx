@@ -1,30 +1,37 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import {
   Activity,
+  AlertTriangle,
   Bot,
   Brain,
   CheckCircle2,
+  Gauge,
   Loader2,
   Send,
   ShieldAlert,
   Sparkles,
+  ThumbsDown,
+  ThumbsUp,
   TrendingDown,
   TrendingUp,
   XCircle,
 } from "lucide-react";
+import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import { toast } from "sonner";
 import { EmptyState, ErrorState, PageHeader } from "@/components/admin/AdminShell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { askAiBusinessAnalyst, type AnalystResponse } from "@/lib/ai/ai-center.functions";
 import {
   fetchAiApprovals,
+  fetchAiRoiSummary,
   fetchAiUsageLogs,
   fetchCatalogIntelligence,
   resolveAiApprovalRpc,
@@ -74,6 +81,11 @@ function AdminAiCenterPage() {
   const usageQuery = useQuery({
     queryKey: ["admin", "ai-center", "usage"],
     queryFn: fetchAiUsageLogs,
+  });
+
+  const roiQuery = useQuery({
+    queryKey: ["admin", "ai-center", "roi-quality"],
+    queryFn: fetchAiRoiSummary,
   });
 
   const askMutation = useMutation({
@@ -221,6 +233,15 @@ function AdminAiCenterPage() {
               </span>
             )}
           </TabsTrigger>
+          <TabsTrigger value="roi">
+            <Gauge className="me-1.5 h-4 w-4" />
+            {tr("ROI, FinOps & Qualité IA", "العائد والجودة المالية IA")}
+            {(roiQuery.data?.flaggedFeaturesCount ?? 0) > 0 && (
+              <span className="ms-1.5 rounded-full bg-amber-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                {roiQuery.data?.flaggedFeaturesCount}
+              </span>
+            )}
+          </TabsTrigger>
         </TabsList>
 
         {/* TAB 1: AI BUSINESS ANALYST */}
@@ -319,18 +340,62 @@ function AdminAiCenterPage() {
 
               <div className="space-y-3">
                 {analystHistory.map((item, idx) => (
-                  <div key={idx} className="rounded-xl border bg-card p-4 space-y-2">
-                    <div className="flex items-center justify-between gap-2">
+                  <div key={idx} className="rounded-xl border bg-card p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <p className="text-sm font-semibold">{item.question}</p>
-                      <Badge variant="secondary">
-                        {item.response.mode === "openai"
-                          ? tr("OpenAI + SQL validé", "OpenAI + SQL موثق")
-                          : tr("Moteur SQL validé", "محرك SQL موثق")}
-                      </Badge>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {(item.response.toolsUsed ?? []).map((toolName) => (
+                          <Badge key={toolName} variant="outline" className="font-mono text-[10px]">
+                            {toolName}
+                          </Badge>
+                        ))}
+                        <Badge variant="secondary">
+                          {item.response.mode === "openai"
+                            ? tr("OpenAI + Outils SQL", "OpenAI + أدوات SQL")
+                            : tr("Moteur SQL validé", "محرك SQL موثق")}
+                        </Badge>
+                      </div>
                     </div>
                     <pre className="whitespace-pre-wrap font-sans text-sm leading-relaxed text-muted-foreground">
                       {item.response.answer}
                     </pre>
+                    {(item.response.charts ?? []).length > 0 && (
+                      <div className="grid gap-3 pt-2 md:grid-cols-2">
+                        {item.response.charts.map((chart, cIdx) => (
+                          <div key={cIdx} className="rounded-lg border bg-muted/20 p-3">
+                            <p className="mb-2 text-xs font-semibold text-foreground">
+                              {chart.title}
+                            </p>
+                            <ChartContainer
+                              config={{
+                                value: {
+                                  label: chart.metricLabel,
+                                  color: "var(--chart-1)",
+                                },
+                              }}
+                              className="h-44 w-full"
+                            >
+                              <BarChart data={chart.data}>
+                                <CartesianGrid vertical={false} />
+                                <XAxis
+                                  dataKey="label"
+                                  tickLine={false}
+                                  axisLine={false}
+                                  fontSize={10}
+                                />
+                                <YAxis tickLine={false} axisLine={false} fontSize={10} width={45} />
+                                <ChartTooltip content={<ChartTooltipContent />} />
+                                <Bar
+                                  dataKey="value"
+                                  fill="var(--color-value)"
+                                  radius={[4, 4, 0, 0]}
+                                />
+                              </BarChart>
+                            </ChartContainer>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
@@ -383,8 +448,10 @@ function AdminAiCenterPage() {
                         <th className="py-2 px-2 text-end">{tr("Prév. 30j", "توقع 30ي")}</th>
                         <th className="py-2 px-2 text-end">{tr("Prév. 60j", "توقع 60ي")}</th>
                         <th className="py-2 px-2 text-end">{tr("Stock dispo", "المتوفر")}</th>
+                        <th className="py-2 px-2 text-end">{tr("En transit / PO", "في الطريق")}</th>
                         <th className="py-2 px-2 text-end">{tr("Couverture", "التغطية")}</th>
-                        <th className="py-2 ps-2 text-end">{tr("Risque", "المستوى")}</th>
+                        <th className="py-2 px-2 text-end">{tr("Risque", "المستوى")}</th>
+                        <th className="py-2 ps-2 text-end">{tr("Réassort (PO)", "أمر شراء")}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -392,7 +459,15 @@ function AdminAiCenterPage() {
                         <tr key={`${row.productId}-${row.sku}`} className="border-b last:border-0">
                           <td className="py-2.5 pe-3">
                             <p className="font-medium">{row.name}</p>
-                            <p className="text-xs text-muted-foreground font-mono">{row.sku}</p>
+                            <p className="text-xs text-muted-foreground font-mono">
+                              {row.sku}
+                              {row.trend === "accelerating" && (
+                                <span className="ms-1.5 text-emerald-700">↗</span>
+                              )}
+                              {row.trend === "slowing" && (
+                                <span className="ms-1.5 text-amber-700">↘</span>
+                              )}
+                            </p>
                           </td>
                           <td className="py-2.5 px-2 text-end">{row.sold30d}</td>
                           <td className="py-2.5 px-2 text-end font-semibold">
@@ -400,10 +475,15 @@ function AdminAiCenterPage() {
                           </td>
                           <td className="py-2.5 px-2 text-end">{row.forecastNext60d}</td>
                           <td className="py-2.5 px-2 text-end">{row.available}</td>
-                          <td className="py-2.5 px-2 text-end">
-                            {row.daysOfCover != null ? `${row.daysOfCover}j` : "—"}
+                          <td className="py-2.5 px-2 text-end text-primary tabular-nums">
+                            {row.incomingQty > 0 ? `+${row.incomingQty}` : "0"}
                           </td>
-                          <td className="py-2.5 ps-2 text-end">
+                          <td className="py-2.5 px-2 text-end">
+                            {(row.effectiveCoverDays ?? row.daysOfCover) != null
+                              ? `${row.effectiveCoverDays ?? row.daysOfCover}j`
+                              : "—"}
+                          </td>
+                          <td className="py-2.5 px-2 text-end">
                             {row.risk === "critical" && (
                               <Badge variant="destructive">{tr("Critique", "حرج")}</Badge>
                             )}
@@ -417,6 +497,49 @@ function AdminAiCenterPage() {
                             )}
                             {row.risk === "healthy" && (
                               <Badge variant="secondary">{tr("Sain", "سليم")}</Badge>
+                            )}
+                          </td>
+                          <td className="py-2.5 ps-2 text-end">
+                            {row.recommendedPoQty > 0 && row.variantId ? (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-7 text-xs"
+                                disabled={proposePriceMutation.isPending}
+                                onClick={() =>
+                                  proposePriceMutation.mutate({
+                                    action_type: "po_draft",
+                                    title: `${tr("Brouillon PO", "مسودة أمر شراء")} — ${row.name} (+${row.recommendedPoQty})`,
+                                    rationale: tr(
+                                      `Couverture nette ${row.effectiveCoverDays ?? row.daysOfCover ?? 0}j < délai ${leadTimeDays}j (stock ${row.available} + transit ${row.incomingQty}).`,
+                                      `تغطية المخزون ${row.effectiveCoverDays ?? row.daysOfCover ?? 0} يوم أقل من مهلة التوريد (${leadTimeDays} يوم).`,
+                                    ),
+                                    entity_type: "product",
+                                    entity_id: row.productId,
+                                    payload: {
+                                      currency: "TND",
+                                      exchange_rate: 1,
+                                      origin_type: "IMPORT",
+                                      notes: `Généré par Forecast v2 (couverture ${row.effectiveCoverDays ?? 0}j)`,
+                                      items: [
+                                        {
+                                          product_id: row.productId,
+                                          variant_id: row.variantId,
+                                          sku: row.sku,
+                                          product_name: row.name,
+                                          quantity_ordered: row.recommendedPoQty,
+                                          unit_cost_foreign: row.costTnd > 0 ? row.costTnd : 25,
+                                          unit_weight_grams: row.weightGrams,
+                                        },
+                                      ],
+                                    },
+                                  })
+                                }
+                              >
+                                +{row.recommendedPoQty} PO
+                              </Button>
+                            ) : (
+                              <span className="text-xs text-muted-foreground">—</span>
                             )}
                           </td>
                         </tr>
@@ -691,6 +814,176 @@ function AdminAiCenterPage() {
                             {log.prompt_summary ?? "—"}
                           </td>
                           <td className="py-2 ps-2 text-end">{log.tokens_used}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* TAB 5: ROI, FINOPS & QUALITY GOVERNANCE */}
+        <TabsContent value="roi" className="space-y-6">
+          {(roiQuery.data?.flaggedFeaturesCount ?? 0) > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-xs">
+              <div className="flex items-center gap-2.5">
+                <AlertTriangle className="h-5 w-5 text-amber-600 shrink-0" />
+                <div>
+                  <p className="font-semibold text-amber-900 dark:text-amber-200">
+                    {tr(
+                      `${roiQuery.data?.flaggedFeaturesCount} module(s) IA ont un taux d'approbation < 50%`,
+                      `${roiQuery.data?.flaggedFeaturesCount} وحدة ذكاء اصطناعي بنسبة قبول أقل من 50%`,
+                    )}
+                  </p>
+                  <p className="text-muted-foreground">
+                    {tr(
+                      "Révisez leurs prompts ou désactivez temporairement le module dans les paramètres FinOps.",
+                      "راجع الإعدادات أو أوقف الوحدة مؤقتاً من صفحة الإعدادات.",
+                    )}
+                  </p>
+                </div>
+              </div>
+              <Button asChild size="sm" variant="outline">
+                <Link to="/admin/settings">
+                  {tr("Gérer les interrupteurs IA", "إدارة مفاتيح IA")}
+                </Link>
+              </Button>
+            </div>
+          )}
+
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <Card>
+              <CardHeader className="pb-2">
+                <CardDescription>
+                  {tr("Coût IA estimé (mois en cours)", "التكلفة المقدرة هذا الشهر")}
+                </CardDescription>
+                <CardTitle className="font-mono text-2xl">
+                  ${(roiQuery.data?.monthlyCostUsd ?? 0).toFixed(4)}
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="text-xs text-muted-foreground">
+                {tr("Plafond FinOps contrôlé côté serveur", "مراقبة الميزانية تلقائياً")}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="pb-2">
+                <CardDescription>
+                  {tr("Taux d'approbation humain 👍", "نسبة رضا المستخدمين 👍")}
+                </CardDescription>
+                <CardTitle className="text-2xl">
+                  {roiQuery.data?.overallAcceptancePct != null
+                    ? `${roiQuery.data.overallAcceptancePct}%`
+                    : "—"}
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="text-xs text-muted-foreground">
+                {roiQuery.data?.totalFeedbackCount ?? 0} {tr("retours enregistrés", "تقييم مسجل")}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="pb-2">
+                <CardDescription>
+                  {tr("Taux de Cache & Tier-0", "نسبة التخزين المؤقت والمحلي")}
+                </CardDescription>
+                <CardTitle className="text-2xl">
+                  {roiQuery.data?.cacheHitRatePct ?? 0}%{" "}
+                  <span className="text-sm font-normal text-muted-foreground">
+                    (+{roiQuery.data?.fallbackRatePct ?? 0}% Tier-0)
+                  </span>
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="text-xs text-muted-foreground">
+                {tr("Économie directe de tokens LLM", "توفير مباشر لاستهلاك الرموز")}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="pb-2">
+                <CardDescription>
+                  {tr("Latence moyenne IA", "متوسط سرعة الاستجابة")}
+                </CardDescription>
+                <CardTitle className="text-2xl">{roiQuery.data?.avgLatencyMs ?? 0} ms</CardTitle>
+              </CardHeader>
+              <CardContent className="text-xs text-muted-foreground">
+                {tr("Mesurée via télémétrie serveur", "مقاسة عبر الخادم")}
+              </CardContent>
+            </Card>
+          </div>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>
+                {tr(
+                  "Qualité, Coût & Adoption par fonctionnalité IA",
+                  "الجودة والتكلفة حسب كل وحدة ذكاء اصطناعي",
+                )}
+              </CardTitle>
+              <CardDescription>
+                {tr(
+                  "Tout module passant sous 50% d'avis positifs (minimum 2 votes) passe automatiquement en statut « À réviser ».",
+                  "أي وحدة تقل نسبة قبولها عن 50% تُعلّم تلقائياً للمراجعة.",
+                )}
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              {(roiQuery.data?.byFeature ?? []).length === 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  {tr(
+                    "Aucune métrique par module enregistrée pour le moment.",
+                    "لا توجد بيانات مسجلة بعد.",
+                  )}
+                </p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs">
+                    <thead>
+                      <tr className="border-b text-muted-foreground">
+                        <th className="py-2 pe-2 text-start">{tr("Module IA", "الوحدة")}</th>
+                        <th className="py-2 px-2 text-end">{tr("Appels", "الطلبات")}</th>
+                        <th className="py-2 px-2 text-end">{tr("Latence moy.", "السرعة")}</th>
+                        <th className="py-2 px-2 text-end">{tr("Coût USD", "التكلفة")}</th>
+                        <th className="py-2 px-2 text-end">{tr("Avis 👍 / 👎", "التقييمات")}</th>
+                        <th className="py-2 ps-2 text-end">{tr("Statut Qualité", "الحالة")}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(roiQuery.data?.byFeature ?? []).map((row) => (
+                        <tr key={row.feature} className="border-b last:border-0">
+                          <td className="py-2.5 pe-2 font-mono font-medium">{row.feature}</td>
+                          <td className="py-2.5 px-2 text-end">{row.requests}</td>
+                          <td className="py-2.5 px-2 text-end">{row.avgLatencyMs} ms</td>
+                          <td className="py-2.5 px-2 text-end font-mono">
+                            ${row.costUsd.toFixed(4)}
+                          </td>
+                          <td className="py-2.5 px-2 text-end">
+                            <span className="inline-flex items-center gap-1 text-emerald-600">
+                              <ThumbsUp className="h-3 w-3" /> {row.upCount}
+                            </span>{" "}
+                            /{" "}
+                            <span className="inline-flex items-center gap-1 text-destructive">
+                              <ThumbsDown className="h-3 w-3" /> {row.downCount}
+                            </span>
+                          </td>
+                          <td className="py-2.5 ps-2 text-end">
+                            {row.needsReview ? (
+                              <Badge variant="destructive" className="text-[10px]">
+                                {tr(
+                                  `À réviser (${row.acceptancePct}%)`,
+                                  `للمراجعة (${row.acceptancePct}%)`,
+                                )}
+                              </Badge>
+                            ) : row.acceptancePct != null ? (
+                              <Badge variant="secondary" className="text-[10px]">
+                                {row.acceptancePct}% OK
+                              </Badge>
+                            ) : (
+                              <span className="text-muted-foreground">—</span>
+                            )}
+                          </td>
                         </tr>
                       ))}
                     </tbody>

@@ -9,15 +9,15 @@ export type ReturnClassification = {
 };
 
 const SIZING_RE =
-  /\b(taille|pointure|coupe|petit|petite|grand|grande|serr[eé]|large|trop\s+court|trop\s+long|mod[eè]le\s+ne\s+convient)\b|(مقاس|صغير|كبير|ضيق|واسع|موديل)/i;
+  /(?:\b(?:taille|pointure|coupe|petite?|grande?|large|trop\s+court|trop\s+long)\b|serr[eé]|mod[eè]le\s+ne\s+convient)|(مقاس|صغير|كبير|ضيق|واسع|موديل)/i;
 const DAMAGED_RE =
-  /\b(endommag[eé]|cass[eé]|ab[iî]m[eé]|d[eé]chir[eé]|d[eé]faut|tache|ray[eé]|inutilisable|panne|ne\s+marche\s+pas)\b|(تالف|مكسور|عيب|ممزق|خربان|لا\s*يعمل)/i;
+  /(?:endommag[eé]|cass[eé]|ab[iî]m[eé]|d[eé]chir[eé]|d[eé]faut|ray[eé]|\btache\b|\binutilisable\b|\bpanne\b|ne\s+marche\s+pas)|(تالف|مكسور|عيب|ممزق|خربان|معطب|لا\s*يعمل)/i;
 const NOT_AS_DESCRIBED_RE =
-  /\b(non\s+conforme|diff[eé]rent|mauvais|erreur|couleur\s+diff|pas\s+la\s+bonne|ne\s+correspond\s+pas|faux)\b|(غير\s*مطابق|مختلف|خطأ|لون\s*مختلف)/i;
+  /(?:non\s+conforme|diff[eé]rent|\bmauvais\b|\berreur\b|couleur\s+diff|pas\s+la\s+bonne|ne\s+correspond\s+pas|\bfaux\b)|(غير\s*مطابق|مختلف|خطأ|لون\s*مختلف)/i;
 const DELIVERY_RE =
   /\b(retard|livraison|livreur|colis\s+ouvert|manquant|manque)\b|(تأخير|توصيل|ناقص|طرد)/i;
 const CHANGED_MIND_RE =
-  /\b(changement\s+d['’]avis|chang[eé]\s+d['’]avis|plus\s+besoin|finalement|ne\s+me\s+pla[iî]t\s+pas)\b|(تغيير\s*الرأي|لم\s*يعد|لا\s*أحتاج)/i;
+  /(?:changement\s+d['’]avis|chang[eé]\s+d['’]avis|plus\s+besoin|\bfinalement\b|ne\s+me\s+pla[iî]t\s+pas)|(تغيير\s*الرأي|لم\s*يعد|لا\s*أحتاج)/i;
 
 /** Tier-0 deterministic root-cause classifier for customer returns (FR / AR). */
 export function classifyReturnReason(

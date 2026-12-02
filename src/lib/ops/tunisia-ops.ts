@@ -356,7 +356,11 @@ export function buildPickingSlipHtml(orders: PickingSlipInput | PickingSlipInput
   const pages = list
     .map((o) => {
       const totalQty = o.items.reduce((s, i) => s + Number(i.qty || 0), 0);
-      const barcodeSvg = buildCode39Svg(o.orderReference, { height: 40, narrow: 1.6, showText: true });
+      const barcodeSvg = buildCode39Svg(o.orderReference, {
+        height: 40,
+        narrow: 1.6,
+        showText: true,
+      });
       const rows = o.items
         .map(
           (i) => `<tr>

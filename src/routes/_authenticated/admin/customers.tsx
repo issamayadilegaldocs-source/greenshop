@@ -3,12 +3,15 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
+  Copy,
   Loader2,
+  MessageCircle,
   MessageSquarePlus,
   Pencil,
   Plus,
   Search,
   Send,
+  Sparkles,
   Trash2,
   Users,
 } from "lucide-react";
@@ -49,6 +52,7 @@ import { useI18n } from "@/lib/i18n";
 import { dbErrorMessage, formatDate, formatTND } from "@/lib/format";
 import type { OrderStatus } from "@/lib/orders";
 import { classifyCustomerSegments, type SegmentCode } from "@/lib/ops/delivery-crm";
+import { computeCrmNextBestAction } from "@/lib/ai/crm-ai";
 import {
   addCustomerNote,
   deleteCustomerNote,
@@ -306,6 +310,27 @@ function AdminCustomersPage() {
     enabled: !!activeKey,
     queryFn: () => fetchCustomerConsent(activeKey!),
   });
+
+  const crmAiInsight = useMemo(() => {
+    if (!activeCustomer) return null;
+    const daysSince = activeCustomer.lastOrderAt
+      ? Math.floor((Date.now() - new Date(activeCustomer.lastOrderAt).getTime()) / 86_400_000)
+      : null;
+    return computeCrmNextBestAction({
+      name: activeCustomer.name,
+      validOrders: activeCustomer.validOrders,
+      totalSpentTnd: activeCustomer.totalSpent,
+      aovTnd: activeCustomer.aov,
+      cancelledOrReturned: activeCustomer.cancelledOrReturned,
+      daysSinceLastOrder: daysSince,
+      segments: activeCustomer.segments,
+      consent: {
+        whatsapp_opt_in: Boolean(consentQ.data?.whatsapp_opt_in),
+        sms_opt_in: Boolean(consentQ.data?.sms_opt_in),
+        email_opt_in: Boolean(consentQ.data?.email_opt_in),
+      },
+    });
+  }, [activeCustomer, consentQ.data]);
 
   const saveCustomerMut = useMutation({
     mutationFn: () =>
@@ -743,6 +768,90 @@ function AdminCustomersPage() {
                 <p className="rounded-xl border bg-muted/20 px-3 py-2 text-xs text-muted-foreground">
                   <strong>{tr("Adresse :", "العنوان:")}</strong> {activeCustomer.address}
                 </p>
+              )}
+
+              {crmAiInsight && (
+                <div className="space-y-2 rounded-xl border border-primary/25 bg-primary-soft/20 p-3.5 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 font-semibold text-foreground">
+                      <Sparkles className="h-3.5 w-3.5 text-primary" />
+                      {tr("Synthèse 360° & Next Best Action", "ملخص 360° والإجراء المقترح")}
+                    </span>
+                    <Badge
+                      variant={
+                        crmAiInsight.churnRisk === "high"
+                          ? "destructive"
+                          : crmAiInsight.churnRisk === "medium"
+                            ? "outline"
+                            : "secondary"
+                      }
+                      className="text-[10px]"
+                    >
+                      {crmAiInsight.churnRisk === "high"
+                        ? tr("Risque inactivité", "خطر انقطاع")
+                        : crmAiInsight.churnRisk === "medium"
+                          ? tr("À suivre", "للمتابعة")
+                          : tr("Actif", "نشط")}
+                    </Badge>
+                  </div>
+                  <p className="text-muted-foreground">
+                    {locale === "ar" ? crmAiInsight.summaryAr : crmAiInsight.summaryFr}
+                  </p>
+                  <p className="font-medium text-foreground">
+                    {locale === "ar" ? crmAiInsight.nextActionAr : crmAiInsight.nextActionFr}
+                  </p>
+                  {crmAiInsight.allowedChannel !== "none" && crmAiInsight.draftMessageFr ? (
+                    <div className="space-y-1.5 rounded-lg border bg-background p-2.5">
+                      <p className="text-[11px] text-muted-foreground">
+                        {locale === "ar"
+                          ? crmAiInsight.draftMessageAr
+                          : crmAiInsight.draftMessageFr}
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="h-7 text-[11px]"
+                          onClick={() => {
+                            const msg =
+                              (locale === "ar"
+                                ? crmAiInsight.draftMessageAr
+                                : crmAiInsight.draftMessageFr) ?? "";
+                            void navigator.clipboard.writeText(msg);
+                            toast.success(tr("Message copié", "تم نسخ الرسالة"));
+                          }}
+                        >
+                          <Copy className="h-3 w-3" />
+                          {tr("Copier", "نسخ")}
+                        </Button>
+                        {crmAiInsight.allowedChannel === "whatsapp" && activeCustomer.phone && (
+                          <Button
+                            asChild
+                            size="sm"
+                            className="h-7 bg-emerald-600 text-[11px] text-white hover:bg-emerald-700"
+                          >
+                            <a
+                              href={`https://wa.me/216${activeCustomer.phone.replace(/\D/g, "").replace(/^216/, "")}?text=${encodeURIComponent((locale === "ar" ? crmAiInsight.draftMessageAr : crmAiInsight.draftMessageFr) ?? "")}`}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              <MessageCircle className="h-3 w-3" />
+                              WhatsApp
+                            </a>
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="text-[11px] text-muted-foreground">
+                      {tr(
+                        "Aucun envoi marketing suggéré (consentement opt-in requis ou profil à surveiller).",
+                        "لا يُقترح إرسال تسويقي (يتطلب موافقة الحريف أو مراجعة السجل).",
+                      )}
+                    </p>
+                  )}
+                </div>
               )}
 
               {/* Consents */}

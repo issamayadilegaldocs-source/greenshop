@@ -484,6 +484,58 @@ export type Database = {
         }
         Relationships: []
       }
+      audit_manual_checks: {
+        Row: {
+          cadence_days: number
+          check_key: string
+          checked_at: string | null
+          checked_by: string | null
+          checked_by_email: string | null
+          domain: string
+          evidence_note: string | null
+          guidance_fr: string
+          id: string
+          next_due_at: string | null
+          status: string
+          title_ar: string
+          title_fr: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          cadence_days?: number
+          check_key: string
+          checked_at?: string | null
+          checked_by?: string | null
+          checked_by_email?: string | null
+          domain: string
+          evidence_note?: string | null
+          guidance_fr: string
+          id?: string
+          next_due_at?: string | null
+          status?: string
+          title_ar: string
+          title_fr: string
+          updated_at?: string
+        }
+        Update: {
+          cadence_days?: number
+          check_key?: string
+          checked_at?: string | null
+          checked_by?: string | null
+          checked_by_email?: string | null
+          domain?: string
+          evidence_note?: string | null
+          guidance_fr?: string
+          id?: string
+          next_due_at?: string | null
+          status?: string
+          title_ar?: string
+          title_fr?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       audit_runs: {
         Row: {
           actor_email: string | null
@@ -629,6 +681,61 @@ export type Database = {
           updated_at?: string
         }
         Relationships: []
+      }
+      back_in_stock_alerts: {
+        Row: {
+          created_at: string
+          email: string | null
+          id: string
+          locale: string
+          notified_at: string | null
+          phone: string | null
+          product_id: string
+          status: string
+          user_id: string | null
+          variant_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          email?: string | null
+          id?: string
+          locale?: string
+          notified_at?: string | null
+          phone?: string | null
+          product_id: string
+          status?: string
+          user_id?: string | null
+          variant_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          email?: string | null
+          id?: string
+          locale?: string
+          notified_at?: string | null
+          phone?: string | null
+          product_id?: string
+          status?: string
+          user_id?: string | null
+          variant_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "back_in_stock_alerts_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "back_in_stock_alerts_variant_id_fkey"
+            columns: ["variant_id"]
+            isOneToOne: false
+            referencedRelation: "product_variants"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       blog_posts: {
         Row: {
@@ -1049,6 +1156,159 @@ export type Database = {
         }
         Relationships: []
       }
+      cod_remittances: {
+        Row: {
+          bank_reference: string | null
+          carrier_fees_tnd: number
+          created_at: string
+          created_by: string | null
+          expected_net_tnd: number
+          gross_cod_tnd: number
+          id: string
+          notes: string | null
+          provider_id: string
+          received_tnd: number
+          reconciled_at: string
+          reference: string
+          remittance_date: string
+          shipment_count: number
+          status: string
+          variance_tnd: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          bank_reference?: string | null
+          carrier_fees_tnd?: number
+          created_at?: string
+          created_by?: string | null
+          expected_net_tnd?: number
+          gross_cod_tnd?: number
+          id?: string
+          notes?: string | null
+          provider_id: string
+          received_tnd?: number
+          reconciled_at?: string
+          reference: string
+          remittance_date?: string
+          shipment_count?: number
+          status?: string
+          variance_tnd?: never
+        }
+        Update: {
+          bank_reference?: string | null
+          carrier_fees_tnd?: number
+          created_at?: string
+          created_by?: string | null
+          expected_net_tnd?: number
+          gross_cod_tnd?: number
+          id?: string
+          notes?: string | null
+          provider_id?: string
+          received_tnd?: number
+          reconciled_at?: string
+          reference?: string
+          remittance_date?: string
+          shipment_count?: number
+          status?: string
+          variance_tnd?: never
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cod_remittances_provider_id_fkey"
+            columns: ["provider_id"]
+            isOneToOne: false
+            referencedRelation: "delivery_providers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      credit_notes: {
+        Row: {
+          amount_tnd: number
+          code: string
+          created_at: string
+          created_by: string | null
+          customer_email: string | null
+          customer_name: string
+          customer_phone: string | null
+          expires_at: string | null
+          gift_card_id: string | null
+          id: string
+          notes: string | null
+          order_id: string
+          remaining_tnd: number
+          return_id: string | null
+          status: string
+          user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          amount_tnd: number
+          code: string
+          created_at?: string
+          created_by?: string | null
+          customer_email?: string | null
+          customer_name: string
+          customer_phone?: string | null
+          expires_at?: string | null
+          gift_card_id?: string | null
+          id?: string
+          notes?: string | null
+          order_id: string
+          remaining_tnd: number
+          return_id?: string | null
+          status?: string
+          user_id?: string | null
+        }
+        Update: {
+          amount_tnd?: number
+          code?: string
+          created_at?: string
+          created_by?: string | null
+          customer_email?: string | null
+          customer_name?: string
+          customer_phone?: string | null
+          expires_at?: string | null
+          gift_card_id?: string | null
+          id?: string
+          notes?: string | null
+          order_id?: string
+          remaining_tnd?: number
+          return_id?: string | null
+          status?: string
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "credit_notes_gift_card_id_fkey"
+            columns: ["gift_card_id"]
+            isOneToOne: false
+            referencedRelation: "gift_cards"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "credit_notes_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "credit_notes_return_id_fkey"
+            columns: ["return_id"]
+            isOneToOne: false
+            referencedRelation: "returns"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "credit_notes_return_id_fkey"
+            columns: ["return_id"]
+            isOneToOne: false
+            referencedRelation: "seller_returns_view"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       crm_contacts: {
         Row: {
           address: string | null
@@ -1238,6 +1498,7 @@ export type Database = {
           carrier_fee_tnd: number
           city: string
           cod_amount_tnd: number
+          cod_remittance_id: string | null
           created_at: string
           created_by: string | null
           customer_name: string
@@ -1262,6 +1523,7 @@ export type Database = {
           carrier_fee_tnd?: number
           city: string
           cod_amount_tnd?: number
+          cod_remittance_id?: string | null
           created_at?: string
           created_by?: string | null
           customer_name: string
@@ -1285,6 +1547,7 @@ export type Database = {
           carrier_fee_tnd?: number
           city?: string
           cod_amount_tnd?: number
+          cod_remittance_id?: string | null
           created_at?: string
           created_by?: string | null
           customer_name?: string
@@ -1303,6 +1566,13 @@ export type Database = {
           updated_at?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "delivery_shipments_cod_remittance_id_fkey"
+            columns: ["cod_remittance_id"]
+            isOneToOne: false
+            referencedRelation: "cod_remittances"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "delivery_shipments_order_id_fkey"
             columns: ["order_id"]
@@ -1433,6 +1703,49 @@ export type Database = {
           provider?: string
           updated_at?: string
           updated_by?: string | null
+        }
+        Relationships: []
+      }
+      erp_attachments: {
+        Row: {
+          created_at: string
+          doc_type: string
+          entity_id: string
+          entity_type: string
+          file_name: string
+          id: string
+          mime_type: string | null
+          notes: string | null
+          size_bytes: number | null
+          storage_path: string
+          uploaded_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          doc_type?: string
+          entity_id: string
+          entity_type: string
+          file_name: string
+          id?: string
+          mime_type?: string | null
+          notes?: string | null
+          size_bytes?: number | null
+          storage_path: string
+          uploaded_by?: string | null
+        }
+        Update: {
+          created_at?: string
+          doc_type?: string
+          entity_id?: string
+          entity_type?: string
+          file_name?: string
+          id?: string
+          mime_type?: string | null
+          notes?: string | null
+          size_bytes?: number | null
+          storage_path?: string
+          uploaded_by?: string | null
         }
         Relationships: []
       }
@@ -2949,6 +3262,7 @@ export type Database = {
           address: string
           archived_at: string | null
           cancelled_at: string | null
+          channel: string
           city: string
           confirmed_at: string | null
           created_at: string
@@ -2987,6 +3301,7 @@ export type Database = {
           address: string
           archived_at?: string | null
           cancelled_at?: string | null
+          channel?: string
           city: string
           confirmed_at?: string | null
           created_at?: string
@@ -3024,6 +3339,7 @@ export type Database = {
           address?: string
           archived_at?: string | null
           cancelled_at?: string | null
+          channel?: string
           city?: string
           confirmed_at?: string | null
           created_at?: string
@@ -4106,10 +4422,12 @@ export type Database = {
           created_at: string
           id: string
           is_verified: boolean
+          photo_urls: string[]
           product_id: string
           rating: number
           seller_id: string | null
           status: Database["public"]["Enums"]["review_status"]
+          title: string | null
           updated_at: string
           user_id: string
         }
@@ -4120,10 +4438,12 @@ export type Database = {
           created_at?: string
           id?: string
           is_verified?: boolean
+          photo_urls?: string[]
           product_id: string
           rating: number
           seller_id?: string | null
           status?: Database["public"]["Enums"]["review_status"]
+          title?: string | null
           updated_at?: string
           user_id?: string
         }
@@ -4133,10 +4453,12 @@ export type Database = {
           created_at?: string
           id?: string
           is_verified?: boolean
+          photo_urls?: string[]
           product_id?: string
           rating?: number
           seller_id?: string | null
           status?: Database["public"]["Enums"]["review_status"]
+          title?: string | null
           updated_at?: string
           user_id?: string
         }
@@ -4982,6 +5304,95 @@ export type Database = {
         }
         Relationships: []
       }
+      supplier_invoices: {
+        Row: {
+          amount_foreign: number
+          amount_tnd: number
+          created_at: string
+          created_by: string | null
+          currency: string
+          due_date: string | null
+          exchange_rate: number
+          id: string
+          invoice_date: string
+          invoice_number: string
+          notes: string | null
+          origin_type: string
+          paid_tnd: number
+          purchase_order_id: string | null
+          shipment_id: string | null
+          status: string
+          supplier_id: string
+          updated_at: string
+          vat_amount_tnd: number
+        }
+        ComputedFields: never
+        Insert: {
+          amount_foreign?: number
+          amount_tnd?: number
+          created_at?: string
+          created_by?: string | null
+          currency?: string
+          due_date?: string | null
+          exchange_rate?: number
+          id?: string
+          invoice_date?: string
+          invoice_number: string
+          notes?: string | null
+          origin_type?: string
+          paid_tnd?: number
+          purchase_order_id?: string | null
+          shipment_id?: string | null
+          status?: string
+          supplier_id: string
+          updated_at?: string
+          vat_amount_tnd?: number
+        }
+        Update: {
+          amount_foreign?: number
+          amount_tnd?: number
+          created_at?: string
+          created_by?: string | null
+          currency?: string
+          due_date?: string | null
+          exchange_rate?: number
+          id?: string
+          invoice_date?: string
+          invoice_number?: string
+          notes?: string | null
+          origin_type?: string
+          paid_tnd?: number
+          purchase_order_id?: string | null
+          shipment_id?: string | null
+          status?: string
+          supplier_id?: string
+          updated_at?: string
+          vat_amount_tnd?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "supplier_invoices_purchase_order_id_fkey"
+            columns: ["purchase_order_id"]
+            isOneToOne: false
+            referencedRelation: "purchase_orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "supplier_invoices_shipment_id_fkey"
+            columns: ["shipment_id"]
+            isOneToOne: false
+            referencedRelation: "import_shipments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "supplier_invoices_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "suppliers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       supplier_payments: {
         Row: {
           amount_foreign: number
@@ -5046,6 +5457,7 @@ export type Database = {
       suppliers: {
         Row: {
           address: string | null
+          bank_rib: string | null
           company_name: string | null
           contact_person: string | null
           country: string
@@ -5061,12 +5473,16 @@ export type Database = {
           payment_terms: string | null
           phone: string | null
           rating: number
+          swift_code: string | null
+          tax_id: string | null
+          trade_register: string | null
           updated_at: string
           website: string | null
         }
         ComputedFields: never
         Insert: {
           address?: string | null
+          bank_rib?: string | null
           company_name?: string | null
           contact_person?: string | null
           country?: string
@@ -5082,11 +5498,15 @@ export type Database = {
           payment_terms?: string | null
           phone?: string | null
           rating?: number
+          swift_code?: string | null
+          tax_id?: string | null
+          trade_register?: string | null
           updated_at?: string
           website?: string | null
         }
         Update: {
           address?: string | null
+          bank_rib?: string | null
           company_name?: string | null
           contact_person?: string | null
           country?: string
@@ -5102,6 +5522,9 @@ export type Database = {
           payment_terms?: string | null
           phone?: string | null
           rating?: number
+          swift_code?: string | null
+          tax_id?: string | null
+          trade_register?: string | null
           updated_at?: string
           website?: string | null
         }
@@ -5210,6 +5633,46 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      url_redirects: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          hits: number
+          id: string
+          is_active: boolean
+          notes: string | null
+          source_path: string
+          status_code: number
+          target_path: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          hits?: number
+          id?: string
+          is_active?: boolean
+          notes?: string | null
+          source_path: string
+          status_code?: number
+          target_path: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          hits?: number
+          id?: string
+          is_active?: boolean
+          notes?: string | null
+          source_path?: string
+          status_code?: number
+          target_path?: string
+          updated_at?: string
+        }
+        Relationships: []
       }
       user_rbac_roles: {
         Row: {
@@ -5650,6 +6113,10 @@ export type Database = {
         }
         Returns: undefined
       }
+      _fuzzy_token_match: {
+        Args: { _haystack: string; _tok: string }
+        Returns: boolean
+      }
       _move_stock: {
         Args: {
           _actor: string
@@ -5664,6 +6131,7 @@ export type Database = {
         }
         Returns: undefined
       }
+      _norm_search: { Args: { _s: string }; Returns: string }
       _order_result: { Args: { _order_id: string }; Returns: Json }
       _order_status_from_rank: {
         Args: { _rank: number }
@@ -5833,6 +6301,15 @@ export type Database = {
           provider_code: string
           updated_at: string
         }[]
+      }
+      admin_issue_credit_note: {
+        Args: {
+          _amount_tnd: number
+          _notes?: string
+          _return_id: string
+          _valid_days?: number
+        }
+        Returns: Json
       }
       admin_manage_tokens: {
         Args: { _amount: number; _note?: string; _target_user_id: string }
@@ -6208,6 +6685,17 @@ export type Database = {
         Args: { _po_item_id: string; _qty: number; _shipment_id?: string }
         Returns: Json
       }
+      reconcile_cod_remittance: {
+        Args: {
+          _bank_reference?: string
+          _notes?: string
+          _provider_id: string
+          _received_tnd: number
+          _remittance_date?: string
+          _shipment_ids: string[]
+        }
+        Returns: Json
+      }
       reconcile_cod_shipment: { Args: { _shipment_id: string }; Returns: Json }
       record_ai_feedback: {
         Args: {
@@ -6220,6 +6708,10 @@ export type Database = {
           _surface: string
         }
         Returns: string
+      }
+      record_manual_audit_check: {
+        Args: { _check_key: string; _evidence_note?: string; _status: string }
+        Returns: Json
       }
       redeem_loyalty_points: { Args: { _points?: number }; Returns: Json }
       request_return: {
@@ -6284,6 +6776,7 @@ export type Database = {
         Args: { _app_version?: string; _scope?: string }
         Returns: string
       }
+      run_automation_sweep: { Args: Record<PropertyKey, never>; Returns: Json }
       save_product: {
         Args: {
           _attributes: Json
@@ -6425,7 +6918,28 @@ export type Database = {
         Returns: Json
       }
       submit_listing: { Args: { _product_id: string }; Returns: undefined }
+      submit_product_review: {
+        Args: {
+          _author_name?: string
+          _comment?: string
+          _photo_urls?: string[]
+          _product_id: string
+          _rating: number
+          _title?: string
+        }
+        Returns: Json
+      }
       submit_seller_application: { Args: { _payload: Json }; Returns: Json }
+      subscribe_back_in_stock: {
+        Args: {
+          _email?: string
+          _locale?: string
+          _phone?: string
+          _product_id: string
+          _variant_id?: string
+        }
+        Returns: Json
+      }
       subscribe_newsletter: {
         Args: { _email: string; _locale?: string }
         Returns: boolean

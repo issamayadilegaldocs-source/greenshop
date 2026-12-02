@@ -75,51 +75,106 @@ export function analyzeProductPricing(input: PricingAnalysisInput): PricingRecom
 
 export type DemandForecastInput = {
   productId: string;
+  variantId?: string | undefined;
   sku: string;
   name: string;
   sold30d: number;
+  sold7d?: number | undefined;
   available: number;
+  incomingQty?: number | undefined;
+  costTnd?: number | undefined;
+  weightGrams?: number | undefined;
   leadTimeDays: number;
 };
 
 export type DemandForecastRow = {
   productId: string;
+  variantId?: string | undefined;
   sku: string;
   name: string;
   sold30d: number;
   forecastNext30d: number;
   forecastNext60d: number;
   available: number;
+  incomingQty: number;
   daysOfCover: number | null;
+  effectiveCoverDays: number | null;
+  trend: "accelerating" | "steady" | "slowing";
+  recommendedPoQty: number;
+  costTnd: number;
+  weightGrams: number;
   risk: "critical" | "warning" | "healthy" | "dead_stock";
   confidence: "high" | "medium" | "low";
 };
 
 export function computeDemandForecast(input: DemandForecastInput): DemandForecastRow {
-  const daily = input.sold30d / 30;
-  // Mild seasonal uplift (+10%) for positive sellers
-  const forecastNext30d = input.sold30d > 0 ? Math.ceil(input.sold30d * 1.1) : 0;
+  const daily30 = input.sold30d / 30;
+  const incomingQty = Math.max(0, Math.floor(input.incomingQty ?? 0));
+  const daily7 = input.sold7d != null ? input.sold7d / 7 : daily30;
+
+  let trend: DemandForecastRow["trend"] = "steady";
+  let multiplier = 1.1;
+  if (input.sold7d != null && daily30 > 0) {
+    if (daily7 >= daily30 * 1.25) {
+      trend = "accelerating";
+      multiplier = 1.25;
+    } else if (daily7 <= daily30 * 0.7) {
+      trend = "slowing";
+      multiplier = 0.9;
+    }
+  }
+
+  const forecastNext30d =
+    input.sold30d > 0
+      ? Math.ceil(input.sold30d * multiplier)
+      : input.sold7d != null && input.sold7d > 0
+        ? Math.ceil(input.sold7d * 4)
+        : 0;
   const forecastNext60d = forecastNext30d * 2;
-  const daysOfCover = daily > 0 ? Math.round((input.available / daily) * 10) / 10 : null;
+  const effectiveDaily = forecastNext30d > 0 ? forecastNext30d / 30 : daily30;
+  const daysOfCover = daily30 > 0 ? Math.round((input.available / daily30) * 10) / 10 : null;
+  const effectiveCoverDays =
+    effectiveDaily > 0
+      ? Math.round(((input.available + incomingQty) / effectiveDaily) * 10) / 10
+      : null;
+
+  const coverCheck = effectiveCoverDays ?? daysOfCover;
 
   let risk: DemandForecastRow["risk"] = "healthy";
-  if (input.sold30d === 0 && input.available >= 10) risk = "dead_stock";
-  else if (daysOfCover != null && daysOfCover <= input.leadTimeDays) risk = "critical";
-  else if (daysOfCover != null && daysOfCover <= input.leadTimeDays * 1.6) risk = "warning";
-  else if (input.available <= 3) risk = "warning";
+  if (input.sold30d === 0 && (input.sold7d ?? 0) === 0 && input.available >= 10) {
+    risk = "dead_stock";
+  } else if (coverCheck != null && coverCheck <= input.leadTimeDays) {
+    risk = "critical";
+  } else if (coverCheck != null && coverCheck <= input.leadTimeDays * 1.6) {
+    risk = "warning";
+  } else if (input.available + incomingQty <= 3) {
+    risk = "warning";
+  }
+
+  const targetBuffer = Math.ceil(forecastNext30d * 1.15);
+  const netGap = targetBuffer - (input.available + incomingQty);
+  const recommendedPoQty =
+    (risk === "critical" || risk === "warning") && netGap > 0 ? Math.max(10, netGap) : 0;
 
   const confidence: DemandForecastRow["confidence"] =
     input.sold30d >= 10 ? "high" : input.sold30d >= 3 ? "medium" : "low";
 
   return {
     productId: input.productId,
+    ...(input.variantId ? { variantId: input.variantId } : {}),
     sku: input.sku,
     name: input.name,
     sold30d: input.sold30d,
     forecastNext30d,
     forecastNext60d,
     available: input.available,
+    incomingQty,
     daysOfCover,
+    effectiveCoverDays,
+    trend,
+    recommendedPoQty,
+    costTnd: Math.max(0, roundTnd(input.costTnd ?? 0)),
+    weightGrams: Math.max(0, Math.floor(input.weightGrams ?? 400)),
     risk,
     confidence,
   };

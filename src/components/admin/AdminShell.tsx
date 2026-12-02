@@ -558,12 +558,18 @@ export function AdminShell({ children }: { children: ReactNode }) {
   });
 
   return (
-    <div className={cn("admin-theme min-h-screen bg-background text-foreground", adminDark && "admin-dark")}>
+    <div
+      className={cn(
+        "admin-theme min-h-screen bg-background text-foreground",
+        adminDark && "admin-dark",
+      )}
+    >
       <AdminCommandPalette
         open={cmdOpen}
         onOpenChange={setCmdOpen}
         navItems={flatNavItems}
         onNewDraftOrder={canCreateOrder ? () => setDraftOpen(true) : undefined}
+        currentPath={pathname}
       />
       {canCreateOrder && <DraftOrderDialog open={draftOpen} onOpenChange={setDraftOpen} />}
 
@@ -698,9 +704,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
                   : tr("Activer le mode sombre", "تفعيل الوضع الداكن")
               }
               title={
-                adminDark
-                  ? tr("Mode clair", "الوضع الفاتح")
-                  : tr("Mode sombre", "الوضع الداكن")
+                adminDark ? tr("Mode clair", "الوضع الفاتح") : tr("Mode sombre", "الوضع الداكن")
               }
             >
               {adminDark ? (

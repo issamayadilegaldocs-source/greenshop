@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import {
+  AlertTriangle,
   Building2,
   Download,
   Globe,
@@ -10,6 +11,7 @@ import {
   Plus,
   Receipt,
   Settings2,
+  Sparkles,
   Trash2,
   TrendingUp,
   Wallet,
@@ -44,6 +46,7 @@ import {
   type OperatingExpenseRow,
 } from "@/lib/bi/bi-api";
 import { aggregateFinanceEntriesToPnl } from "@/lib/bi/finance-ledger";
+import { detectFinancialAnomalies } from "@/lib/ai/finance-audit";
 import { dbErrorMessage, formatDate, formatTND } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 
@@ -296,6 +299,28 @@ function AdminFinancesPage() {
     });
   }, [entries.data, expensesQ.data, taxQ.data, deliveredCountQ.data]);
 
+  const financialAnomalies = useMemo(() => {
+    const unpaidRows = unpaid.data ?? [];
+    const unpaidTotal = unpaidRows.reduce((s, o) => s + Number(o.total || 0), 0);
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const overduePayables = (payablesQ.data ?? []).filter(
+      (p) => p.due_date != null && p.due_date < todayIso,
+    );
+    const overduePayablesTnd = overduePayables.reduce((s, p) => s + Number(p.total_tnd || 0), 0);
+    return detectFinancialAnomalies({
+      netSalesTnd: totals.pnl.netSalesTnd,
+      grossMarginPct: totals.pnl.grossMarginPct,
+      returnLossTnd: totals.returnRevenueReversal,
+      damageLossTnd: totals.losses,
+      operatingExpensesTnd: totals.pnl.operatingExpensesTnd,
+      expensesCount: expensesQ.data?.length ?? 0,
+      unpaidDeliveredCount: unpaidRows.length,
+      unpaidDeliveredTnd: unpaidTotal,
+      overduePayablesCount: overduePayables.length,
+      overduePayablesTnd,
+    });
+  }, [totals, unpaid.data, payablesQ.data, expensesQ.data]);
+
   function exportAccountingCsv() {
     const header = "Date,Type,Libelle,Montant_TND,Reference\n";
     const entryLines = (entries.data ?? []).map((e) =>
@@ -368,23 +393,38 @@ function AdminFinancesPage() {
         <Tabs defaultValue="pnl" className="space-y-5">
           <div className="rounded-xl border bg-card p-1.5 shadow-card">
             <TabsList className="flex h-auto flex-wrap justify-start gap-1 bg-transparent p-0">
-              <TabsTrigger value="pnl" className="text-xs data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
+              <TabsTrigger
+                value="pnl"
+                className="text-xs data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
+              >
                 <TrendingUp className="me-1.5 h-3.5 w-3.5" />
                 {tr("Compte de Résultat (P&L)", "حساب النتائج P&L")}
               </TabsTrigger>
-              <TabsTrigger value="consolidation" className="text-xs data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
+              <TabsTrigger
+                value="consolidation"
+                className="text-xs data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
+              >
                 <Layers className="me-1.5 h-3.5 w-3.5" />
                 {tr("Import / Local & Consolidation", "الاستيراد / المحلي والتوحيد")}
               </TabsTrigger>
-              <TabsTrigger value="expenses" className="text-xs data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
+              <TabsTrigger
+                value="expenses"
+                className="text-xs data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
+              >
                 <Receipt className="me-1.5 h-3.5 w-3.5" />
                 {tr("Charges d'exploitation", "مصاريف التشغيل")} ({expensesQ.data?.length ?? 0})
               </TabsTrigger>
-              <TabsTrigger value="ledger" className="text-xs data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
+              <TabsTrigger
+                value="ledger"
+                className="text-xs data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
+              >
                 <Wallet className="me-1.5 h-3.5 w-3.5" />
                 {tr("Grand Livre & COD", "القيود والتحصيل")}
               </TabsTrigger>
-              <TabsTrigger value="tax" className="text-xs data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
+              <TabsTrigger
+                value="tax"
+                className="text-xs data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
+              >
                 <Settings2 className="me-1.5 h-3.5 w-3.5" />
                 {tr("Fiscalité Tunisie", "الجباية التونسية")}
               </TabsTrigger>
@@ -540,6 +580,43 @@ function AdminFinancesPage() {
 
           {/* TAB 1: P&L STATEMENT */}
           <TabsContent value="pnl" className="space-y-4">
+            {financialAnomalies.length > 0 && (
+              <Card className="border-amber-200/80 bg-amber-50/40 dark:border-amber-900/50 dark:bg-amber-950/20">
+                <CardHeader className="pb-2">
+                  <CardTitle className="flex items-center gap-2 text-sm">
+                    <Sparkles className="h-4 w-4 text-amber-600" />
+                    {tr("Détecteur d'anomalies financières (IA)", "كاشف الشذوذ المالي (IA)")}
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="grid gap-2 md:grid-cols-2">
+                  {financialAnomalies.map((an) => (
+                    <div
+                      key={an.id}
+                      className="flex items-start gap-2.5 rounded-lg border bg-background/90 p-3 text-xs"
+                    >
+                      <AlertTriangle
+                        className={
+                          an.severity === "critical"
+                            ? "mt-0.5 h-4 w-4 shrink-0 text-rose-600"
+                            : an.severity === "warning"
+                              ? "mt-0.5 h-4 w-4 shrink-0 text-amber-600"
+                              : "mt-0.5 h-4 w-4 shrink-0 text-sky-600"
+                        }
+                      />
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <p className="font-semibold text-foreground">
+                          {locale === "ar" ? an.titleAr : an.titleFr}
+                        </p>
+                        <p className="text-muted-foreground">
+                          {locale === "ar" ? an.detailAr : an.detailFr}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </CardContent>
+              </Card>
+            )}
+
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <Stat
                 label={tr("CA Net (Ventes + Livraison)", "صافي المبيعات")}

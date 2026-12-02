@@ -1,10 +1,12 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
   AlertTriangle,
+  ArrowRight,
   CheckCircle2,
+  ClipboardCheck,
   Clock,
   Download,
   FileText,
@@ -13,6 +15,7 @@ import {
   Play,
   RefreshCw,
   ShieldAlert,
+  Sparkles,
   XCircle,
 } from "lucide-react";
 import { EmptyState, ErrorState, PageHeader } from "@/components/admin/AdminShell";
@@ -29,6 +32,10 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { supabase } from "@/integrations/supabase/client";
+import {
+  generateAuditExecutiveSummary,
+  type AuditExecutiveSummaryResult,
+} from "@/lib/ai/finance-audit.functions";
 import { dbErrorMessage, formatDate } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -62,6 +69,41 @@ type AuditRun = {
     untested?: number;
   };
 };
+
+type AuditEntityRef = {
+  id?: string;
+  label?: string;
+  type?: string;
+};
+
+type ManualAuditCheck = {
+  id: string;
+  check_key: string;
+  domain: string;
+  title_fr: string;
+  title_ar: string;
+  guidance_fr: string;
+  cadence_days: number;
+  status: "pending" | "passed" | "failed";
+  evidence_note: string | null;
+  checked_by_email: string | null;
+  checked_at: string | null;
+  next_due_at: string | null;
+};
+
+function entityRoute(domain: string, ent: AuditEntityRef): string {
+  const t = (ent.type ?? "").toLowerCase();
+  if (t === "order" && ent.id) return `/admin/orders/${ent.id}`;
+  if (t === "product" || domain === "Catalogue" || domain === "SEO") return "/admin/products";
+  if (t === "variant" || domain === "Stock") return "/admin/inventory";
+  if (t === "shipment" || domain === "Imports") return "/admin/imports";
+  if (t === "delivery" || domain === "Livraison" || domain === "COD") return "/admin/delivery";
+  if (t === "return" || domain === "Retours") return "/admin/returns";
+  if (t === "po" || t === "supplier_invoice" || domain === "Fournisseurs")
+    return "/admin/purchases";
+  if (domain === "Finance") return "/admin/finance";
+  return "/admin/orders";
+}
 
 type AuditFinding = {
   id: string;
@@ -118,6 +160,18 @@ function AuditTotalPage() {
   const [selectedRunId, setSelectedRunId] = useState<string>("");
   const [domainFilter, setDomainFilter] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [execSummary, setExecSummary] = useState<AuditExecutiveSummaryResult | null>(null);
+  const [manualNotes, setManualNotes] = useState<Record<string, string>>({});
+  const [showManualChecks, setShowManualChecks] = useState<boolean>(false);
+
+  const execSummaryMut = useMutation({
+    mutationFn: (runId: string) =>
+      generateAuditExecutiveSummary({
+        data: { runId, locale: locale === "ar" ? "ar" : "fr" },
+      }),
+    onSuccess: (res) => setExecSummary(res),
+    onError: (e) => toast.error(dbErrorMessage(e)),
+  });
 
   const runsQ = useQuery({
     queryKey: ["admin", "audit-total", "runs"],
@@ -173,19 +227,55 @@ function AuditTotalPage() {
     },
   });
 
+  const manualChecksQ = useQuery({
+    queryKey: ["admin", "audit-total", "manual-checks"],
+    queryFn: async () => {
+      const { data, error } = await db
+        .from("audit_manual_checks")
+        .select("*")
+        .order("domain")
+        .order("check_key");
+      if (error) throw new Error(error.message);
+      return (data ?? []) as ManualAuditCheck[];
+    },
+  });
+
+  const recordManualMutation = useMutation({
+    mutationFn: async (input: { checkKey: string; status: "passed" | "failed"; note: string }) => {
+      const { error } = await db.rpc("record_manual_audit_check", {
+        _check_key: input.checkKey,
+        _status: input.status,
+        _evidence_note: input.note.trim() || null,
+      });
+      if (error) throw new Error(error.message);
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["admin", "audit-total", "manual-checks"] });
+      toast.success(tr("Contrôle manuel enregistré", "تم تسجيل الفحص اليدوي"));
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
+  });
+
   const runMutation = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (scope?: string) => {
       const { data, error } = await db.rpc("run_audit_total", {
-        _scope: "full",
+        _scope: scope && scope.trim() ? scope.trim() : "full",
         _app_version: "1.0.0",
       });
       if (error) throw new Error(error.message);
       return data as string;
     },
-    onSuccess: (newId) => {
+    onSuccess: (newId, scope) => {
       setSelectedRunId(newId);
       qc.invalidateQueries({ queryKey: ["admin", "audit-total"] });
-      toast.success(tr("Audit Total exécuté", "تم تنفيذ التدقيق الشامل"));
+      toast.success(
+        scope && scope.startsWith("domain:")
+          ? tr(
+              `Domaine « ${scope.slice(7)} » réexécuté`,
+              `تمت إعادة فحص المجال « ${scope.slice(7)} »`,
+            )
+          : tr("Audit Total exécuté", "تم تنفيذ التدقيق الشامل"),
+      );
     },
     onError: (e) => toast.error(dbErrorMessage(e)),
   });
@@ -340,7 +430,11 @@ function AuditTotalPage() {
                 </Button>
               </>
             )}
-            <Button size="sm" onClick={() => runMutation.mutate()} disabled={runMutation.isPending}>
+            <Button
+              size="sm"
+              onClick={() => runMutation.mutate("full")}
+              disabled={runMutation.isPending}
+            >
               {runMutation.isPending ? (
                 <Loader2 className="me-1.5 h-4 w-4 animate-spin" />
               ) : (
@@ -369,7 +463,7 @@ function AuditTotalPage() {
             "قم بتشغيل التدقيق الشامل لتحليل الكتالوج والطلبات والمخزون والاستيراد.",
           )}
           action={
-            <Button onClick={() => runMutation.mutate()} disabled={runMutation.isPending}>
+            <Button onClick={() => runMutation.mutate("full")} disabled={runMutation.isPending}>
               <Play className="me-1.5 h-4 w-4" />
               {tr("Lancer l'audit maintenant", "تشغيل التدقيق الآن")}
             </Button>
@@ -494,13 +588,195 @@ function AuditTotalPage() {
             <Button
               variant="ghost"
               size="sm"
-              onClick={() => runMutation.mutate()}
+              onClick={() =>
+                runMutation.mutate(domainFilter !== "all" ? `domain:${domainFilter}` : "full")
+              }
               disabled={runMutation.isPending}
             >
               <RefreshCw className="me-1.5 h-3.5 w-3.5" />
-              {tr("Réexécuter", "إعادة التشغيل")}
+              {domainFilter !== "all"
+                ? tr(`Réexécuter ${domainFilter}`, `إعادة فحص ${domainFilter}`)
+                : tr("Réexécuter", "إعادة التشغيل")}
+            </Button>
+
+            <Button
+              variant={showManualChecks ? "secondary" : "outline"}
+              size="sm"
+              onClick={() => setShowManualChecks((v) => !v)}
+            >
+              <ClipboardCheck className="me-1.5 h-3.5 w-3.5" />
+              {tr("Checklists manuelles", "قوائم التحقق اليدوية")} (
+              {(manualChecksQ.data ?? []).length})
+            </Button>
+
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={execSummaryMut.isPending}
+              onClick={() => execSummaryMut.mutate(activeRun.id)}
+            >
+              {execSummaryMut.isPending ? (
+                <Loader2 className="me-1.5 h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Sparkles className="me-1.5 h-3.5 w-3.5 text-primary" />
+              )}
+              {tr("Plan d'action IA (5 étapes)", "خطة العمل الذكية (5 خطوات)")}
             </Button>
           </div>
+
+          {showManualChecks && (
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <ClipboardCheck className="h-4 w-4 text-primary" />
+                  {tr(
+                    "Contrôles manuels de conformité (PCA, Sauvegardes, MFA, Charge, SLA)",
+                    "فحوصات الامتثال اليدوية (النسخ الاحتياطي، MFA، الأداء، SLA)",
+                  )}
+                </CardTitle>
+                <CardDescription>
+                  {tr(
+                    "Chaque validation est horodatée, attribuée à l'administrateur et intégrée au prochain Audit Total.",
+                    "يتم تسجيل كل تحقق بالتاريخ والوقت وإدراجه تلقائياً في التدقيق الشامل القادم.",
+                  )}
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {(manualChecksQ.data ?? []).map((mc) => {
+                  const expired = mc.next_due_at ? new Date(mc.next_due_at) <= new Date() : false;
+                  const noteVal = manualNotes[mc.check_key] ?? mc.evidence_note ?? "";
+                  return (
+                    <div
+                      key={mc.id}
+                      className="flex flex-col gap-2 rounded-lg border p-3 lg:flex-row lg:items-center lg:justify-between"
+                    >
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Badge variant="outline" className="text-[10px]">
+                            {mc.domain}
+                          </Badge>
+                          <span className="text-sm font-semibold">
+                            {locale === "ar" ? mc.title_ar : mc.title_fr}
+                          </span>
+                          <Badge
+                            variant="outline"
+                            className={cn(
+                              "text-[10px]",
+                              mc.status === "passed" && !expired
+                                ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                : mc.status === "failed"
+                                  ? "border-red-200 bg-red-50 text-red-700"
+                                  : "border-amber-200 bg-amber-50 text-amber-800",
+                            )}
+                          >
+                            {mc.status === "passed" && !expired
+                              ? tr("Validé", "معتمد")
+                              : mc.status === "passed" && expired
+                                ? tr("Expiré", "منتهي الصلاحية")
+                                : mc.status === "failed"
+                                  ? tr("Échec", "فشل")
+                                  : tr("En attente", "قيد الانتظار")}
+                          </Badge>
+                        </div>
+                        <p className="text-xs text-muted-foreground">{mc.guidance_fr}</p>
+                        {mc.checked_at && (
+                          <p className="text-[11px] text-muted-foreground">
+                            {tr("Dernier contrôle :", "آخر فحص :")}{" "}
+                            {formatDate(mc.checked_at, locale)}
+                            {mc.checked_by_email ? ` (${mc.checked_by_email})` : ""}
+                            {mc.next_due_at
+                              ? ` · ${tr("Échéance :", "الاستحقاق :")} ${formatDate(mc.next_due_at, locale)}`
+                              : ""}
+                          </p>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 lg:w-[28rem]">
+                        <Input
+                          value={noteVal}
+                          onChange={(e) =>
+                            setManualNotes((prev) => ({ ...prev, [mc.check_key]: e.target.value }))
+                          }
+                          placeholder={tr("Preuve / référence ticket…", "دليل / مرجع…")}
+                          className="h-8 min-w-36 flex-1 text-xs"
+                        />
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-8 border-emerald-300 text-xs text-emerald-700 hover:bg-emerald-50"
+                          disabled={recordManualMutation.isPending}
+                          onClick={() =>
+                            recordManualMutation.mutate({
+                              checkKey: mc.check_key,
+                              status: "passed",
+                              note: noteVal,
+                            })
+                          }
+                        >
+                          {tr("Valider OK", "اعتماد")}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-8 border-red-300 text-xs text-red-700 hover:bg-red-50"
+                          disabled={recordManualMutation.isPending}
+                          onClick={() =>
+                            recordManualMutation.mutate({
+                              checkKey: mc.check_key,
+                              status: "failed",
+                              note: noteVal,
+                            })
+                          }
+                        >
+                          {tr("Échec", "فشل")}
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </CardContent>
+            </Card>
+          )}
+
+          {execSummary && (
+            <Card className="border-primary/25 bg-primary-soft/20">
+              <CardHeader className="pb-2">
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <Sparkles className="h-4 w-4 text-primary" />
+                  {tr("Synthèse Exécutive & Plan d'action", "الملخص التنفيذي وخطة الإصلاح")}
+                </CardTitle>
+                <CardDescription>{execSummary.executiveBrief}</CardDescription>
+              </CardHeader>
+              {execSummary.steps.length > 0 && (
+                <CardContent className="space-y-2">
+                  {execSummary.steps.map((st) => (
+                    <div
+                      key={`${st.priority}-${st.titleFr}`}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-card px-3 py-2 text-xs"
+                    >
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono font-bold text-primary">#{st.priority}</span>
+                          <Badge className={SEVERITY_META[st.severity].cls}>
+                            {tr(SEVERITY_META[st.severity].fr, SEVERITY_META[st.severity].ar)}
+                          </Badge>
+                          <span className="font-semibold">
+                            {locale === "ar" ? st.titleAr : st.titleFr}
+                          </span>
+                        </div>
+                        <p className="text-muted-foreground">{st.actionFr}</p>
+                      </div>
+                      <Button asChild size="sm" variant="outline" className="h-7 text-xs">
+                        <Link to={st.to as never}>
+                          {tr("Corriger", "معالجة")}
+                          <ArrowRight className="h-3 w-3 rtl:rotate-180" />
+                        </Link>
+                      </Button>
+                    </div>
+                  ))}
+                </CardContent>
+              )}
+            </Card>
+          )}
 
           <div className="space-y-3">
             {filtered.map((f) => {
@@ -554,6 +830,26 @@ function AuditTotalPage() {
                           <strong>{tr("Action :", "الإجراء :")}</strong> {f.recommended_action}
                         </p>
                       )}
+                      {f.status !== "OK" &&
+                        Array.isArray(f.evidence?.["entities"]) &&
+                        (f.evidence["entities"] as AuditEntityRef[]).length > 0 && (
+                          <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                            <span className="text-[11px] font-medium text-muted-foreground">
+                              {tr("Entités concernées :", "العناصر المعنية :")}
+                            </span>
+                            {(f.evidence["entities"] as AuditEntityRef[])
+                              .slice(0, 10)
+                              .map((ent, idx) => (
+                                <Link
+                                  key={`${ent.id ?? ent.label ?? idx}`}
+                                  to={entityRoute(f.domain, ent) as never}
+                                  className="inline-flex items-center rounded border bg-muted/50 px-1.5 py-0.5 font-mono text-[11px] text-foreground hover:border-primary hover:text-primary"
+                                >
+                                  {ent.label ?? ent.id ?? `#${idx + 1}`}
+                                </Link>
+                              ))}
+                          </div>
+                        )}
                     </div>
 
                     {f.status !== "OK" && (
@@ -609,10 +905,13 @@ function AuditTotalPage() {
                           className="h-8 px-2 text-xs"
                           onClick={() => {
                             setDomainFilter(f.domain);
-                            runMutation.mutate();
+                            runMutation.mutate(`domain:${f.domain}`);
                           }}
                           disabled={runMutation.isPending}
-                          title={tr("Réexécuter le contrôle", "إعادة فحص هذا العنصر")}
+                          title={tr(
+                            `Réexécuter le domaine ${f.domain}`,
+                            `إعادة فحص المجال ${f.domain}`,
+                          )}
                         >
                           <RefreshCw className="h-3.5 w-3.5" />
                         </Button>

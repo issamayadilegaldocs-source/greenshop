@@ -34,6 +34,8 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { useI18n } from "@/lib/i18n";
 import { generateSocialPack } from "@/lib/ai-social.functions";
+import { buildSocialAbHooks } from "@/lib/ai/social-recommendations";
+import { getSocialWeeklyRecommendations } from "@/lib/ai/social-recommendations.functions";
 import type {
   SocialCampaignResult,
   SocialGoal,
@@ -166,6 +168,13 @@ export function SocialMarketingStudio({
     },
   });
 
+  const weeklyRecsFn = useServerFn(getSocialWeeklyRecommendations);
+  const weeklyRecsQuery = useQuery({
+    queryKey: ["admin", "social-studio-weekly-recs"],
+    queryFn: () => weeklyRecsFn(),
+    staleTime: 120_000,
+  });
+
   const products = useMemo(() => productsQuery.data ?? [], [productsQuery.data]);
   const filteredProducts = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -263,8 +272,93 @@ export function SocialMarketingStudio({
     ? `${pack.instagram.caption}\n\n${pack.instagram.hashtags.join(" ")}`
     : "";
 
+  const abHooks = useMemo(
+    () =>
+      selectedProduct
+        ? buildSocialAbHooks({
+            productNameFr: selectedProduct.name_fr,
+            productNameAr: selectedProduct.name_ar,
+            priceTnd: Number(selectedProduct.price),
+            promoPriceTnd:
+              selectedProduct.promo_price == null ? null : Number(selectedProduct.promo_price),
+          })
+        : [],
+    [selectedProduct],
+  );
+
+  function applyAbHook(hookText: string, videoHeadline: string) {
+    setPack((prev) => {
+      if (!prev) return prev;
+      const bodyLines = prev.facebook.body.split("\n");
+      bodyLines[0] = hookText;
+      const nextScenes = prev.video_script.scenes.map((s) =>
+        s.id === "hook" ? { ...s, headline: videoHeadline } : s,
+      );
+      return {
+        ...prev,
+        facebook: { ...prev.facebook, hook: hookText, body: bodyLines.join("\n") },
+        ad_copy: { ...prev.ad_copy, headline: videoHeadline },
+        video_script: { ...prev.video_script, scenes: nextScenes },
+      };
+    });
+    toast.success(
+      tr(
+        "Hook A/B appliqué au post Facebook, Meta Ads et scène d'ouverture vidéo !",
+        "تم تطبيق الخطاف التسويقي على المنشور والفيديو!",
+      ),
+    );
+  }
+
   return (
     <div className="space-y-6">
+      {/* Proactive Business-Driven Recommendations */}
+      {(weeklyRecsQuery.data ?? []).length > 0 && (
+        <div className="rounded-2xl border border-primary/25 bg-primary/5 p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-sm font-semibold">
+              <Sparkles className="h-4 w-4 text-primary" />
+              {tr(
+                "À promouvoir cette semaine (IA Stock & Rentabilité)",
+                "مقترحات الترويج هذا الأسبوع (حسب المخزون والربحية)",
+              )}
+            </div>
+            <Badge variant="outline" className="text-[11px]">
+              {tr("Zéro rupture · marge protégée", "متوفر في المخزون · هامش محمي")}
+            </Badge>
+          </div>
+          <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+            {(weeklyRecsQuery.data ?? []).map((rec) => {
+              const isSelected = rec.productId === selectedId;
+              return (
+                <button
+                  key={rec.productId}
+                  type="button"
+                  onClick={() => {
+                    setSelectedId(rec.productId);
+                    setGoal(rec.recommendedGoal);
+                    setPack(null);
+                  }}
+                  className={cn(
+                    "flex flex-col justify-between rounded-xl border bg-background p-3 text-start transition",
+                    isSelected ? "border-primary ring-1 ring-primary" : "hover:border-primary/50",
+                  )}
+                >
+                  <div className="space-y-1">
+                    <Badge variant="secondary" className="text-[10px]">
+                      {tr(rec.badgeFr, rec.badgeAr)}
+                    </Badge>
+                    <p className="line-clamp-1 text-xs font-semibold">{rec.nameFr}</p>
+                    <p className="line-clamp-2 text-[11px] text-muted-foreground">
+                      {tr(rec.reasonFr, rec.reasonAr)}
+                    </p>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* Step 1: Product Picker + Campaign Configuration */}
       <form onSubmit={onSubmit} className="grid gap-6 lg:grid-cols-[1.15fr_1fr]">
         {/* Product selection list */}
@@ -489,6 +583,52 @@ export function SocialMarketingStudio({
               {packSource === "openai" ? "OpenAI" : tr("Mode Rapide", "الوضع السريع")}
             </Badge>
           </div>
+
+          {/* A/B Hook Variants Strip (FR / Derja / AR) */}
+          {abHooks.length > 0 && (
+            <div className="rounded-2xl border bg-card p-4 shadow-card space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  {tr(
+                    "Variantes A/B d'accroches (FR · Derja · Arabe)",
+                    "نسخ A/B للاختبار التسويقي (فرنسي · دارجة · عربي)",
+                  )}
+                </span>
+                <span className="text-[11px] text-muted-foreground">
+                  {tr(
+                    "Cliquez pour injecter l'accroche dans la vidéo et le post",
+                    "انقر لتطبيق الخطاف على الفيديو والمنشور",
+                  )}
+                </span>
+              </div>
+              <div className="grid gap-2.5 md:grid-cols-3">
+                {abHooks.map((h) => (
+                  <div
+                    key={h.id}
+                    className="flex flex-col justify-between gap-2 rounded-xl border bg-muted/20 p-3 text-xs"
+                  >
+                    <div className="space-y-1">
+                      <Badge variant="outline" className="text-[10px]">
+                        {tr(h.angleFr, h.angleAr)}
+                      </Badge>
+                      <p className="leading-relaxed text-foreground">{h.hookText}</p>
+                    </div>
+                    <div className="flex items-center justify-end gap-1.5">
+                      <CopyButton text={h.hookText} label={tr("Hook copié !", "تم نسخ الخطاف!")} />
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => applyAbHook(h.hookText, h.videoHeadline)}
+                      >
+                        {tr("Appliquer", "تطبيق")}
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           <Tabs defaultValue="video" className="space-y-4">
             <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1">

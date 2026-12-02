@@ -350,7 +350,15 @@ function SuppliersPage() {
     if (originFilter !== "ALL" && (s.origin_type ?? "LOCAL") !== originFilter) return false;
     const term = q.trim().toLowerCase();
     if (!term) return true;
-    return [s.name, s.company_name, s.country, s.contact_person, s.email, s.tax_id, s.trade_register]
+    return [
+      s.name,
+      s.company_name,
+      s.country,
+      s.contact_person,
+      s.email,
+      s.tax_id,
+      s.trade_register,
+    ]
       .join(" ")
       .toLowerCase()
       .includes(term);
@@ -1287,7 +1295,9 @@ function SuppliersPage() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="unpaid">{tr("Impayée", "غير مدفوعة")}</SelectItem>
-                  <SelectItem value="partial">{tr("Partiellement payée", "مدفوعة جزئياً")}</SelectItem>
+                  <SelectItem value="partial">
+                    {tr("Partiellement payée", "مدفوعة جزئياً")}
+                  </SelectItem>
                   <SelectItem value="paid">{tr("Payée", "مدفوعة")}</SelectItem>
                   <SelectItem value="disputed">{tr("En litige", "في نزاع")}</SelectItem>
                   <SelectItem value="cancelled">{tr("Annulée", "ملغاة")}</SelectItem>

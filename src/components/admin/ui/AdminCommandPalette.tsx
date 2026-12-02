@@ -1,7 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { ArrowRight, Package, Plus, ShoppingBag } from "lucide-react";
+import { ArrowRight, Loader2, Package, Plus, ShoppingBag, Sparkles } from "lucide-react";
 import {
   CommandDialog,
   CommandEmpty,
@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/command";
 import { OrderStatusBadge } from "@/components/store/OrderStatus";
 import { supabase } from "@/integrations/supabase/client";
+import { askAdminCopilot, type AdminCopilotResponse } from "@/lib/ai/copilot.functions";
 import { useI18n } from "@/lib/i18n";
 import { formatTND } from "@/lib/format";
 import type { OrderStatus } from "@/lib/orders";
@@ -32,16 +33,27 @@ export function AdminCommandPalette({
   onOpenChange,
   navItems,
   onNewDraftOrder,
+  currentPath = "/admin/dashboard",
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   navItems: CommandNavEntry[];
   onNewDraftOrder?: (() => void) | undefined;
+  currentPath?: string | undefined;
 }) {
   const { tr, locale } = useI18n();
   const navigate = useNavigate();
   const [search, setSearch] = useState("");
   const [debounced, setDebounced] = useState("");
+  const [copilotRes, setCopilotRes] = useState<AdminCopilotResponse | null>(null);
+
+  const copilotMut = useMutation({
+    mutationFn: (query: string) =>
+      askAdminCopilot({
+        data: { query, currentPath, locale: locale === "ar" ? "ar" : "fr" },
+      }),
+    onSuccess: (res) => setCopilotRes(res),
+  });
 
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
@@ -106,21 +118,107 @@ export function AdminCommandPalette({
   function go(to: string, params?: Record<string, string>) {
     onOpenChange(false);
     setSearch("");
+    setCopilotRes(null);
     void navigate({ to: to as never, ...(params ? { params: params as never } : {}) });
   }
 
+  const trimmedSearch = search.trim();
+  const canAskCopilot = trimmedSearch.length >= 3;
+
   return (
-    <CommandDialog open={open} onOpenChange={onOpenChange}>
+    <CommandDialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) setCopilotRes(null);
+        onOpenChange(next);
+      }}
+    >
       <CommandInput
         value={search}
-        onValueChange={setSearch}
+        onValueChange={(v) => {
+          setSearch(v);
+          if (!v.trim()) setCopilotRes(null);
+        }}
         placeholder={tr(
-          "Rechercher une page, commande (réf / tél) ou produit (SKU)…",
-          "ابحث عن صفحة أو طلبية (مرجع / هاتف) أو منتج…",
+          "Page, commande, produit ou question Copilote IA…",
+          "صفحة، طلبية، منتج أو سؤال للمساعد الذكي…",
         )}
       />
-      <CommandList className="max-h-[420px]">
-        <CommandEmpty>{tr("Aucun résultat trouvé.", "لم يتم العثور على نتائج.")}</CommandEmpty>
+      <CommandList className="max-h-[440px]">
+        <CommandEmpty>
+          {canAskCopilot ? (
+            <button
+              type="button"
+              onClick={() => copilotMut.mutate(trimmedSearch)}
+              className="mx-auto inline-flex items-center gap-2 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-xs font-semibold text-primary hover:bg-primary/10"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              {tr(
+                `Demander au Copilote IA : « ${trimmedSearch} »`,
+                `اسأل المساعد الذكي: «${trimmedSearch}»`,
+              )}
+            </button>
+          ) : (
+            tr("Aucun résultat trouvé.", "لم يتم العثور على نتائج.")
+          )}
+        </CommandEmpty>
+
+        {canAskCopilot && (
+          <CommandGroup
+            heading={tr("Copilote IA (page & droits RBAC)", "المساعد الذكي حسب الصلاحيات")}
+          >
+            <CommandItem
+              value={`copilot ai ${trimmedSearch}`}
+              onSelect={() => copilotMut.mutate(trimmedSearch)}
+            >
+              {copilotMut.isPending ? (
+                <Loader2 className="h-4 w-4 animate-spin text-primary" />
+              ) : (
+                <Sparkles className="h-4 w-4 text-primary" />
+              )}
+              <span className="font-medium">
+                {copilotMut.isPending
+                  ? tr("Analyse en cours…", "جاري التحليل…")
+                  : tr(
+                      `Demander au Copilote IA : « ${trimmedSearch} »`,
+                      `اسأل المساعد: «${trimmedSearch}»`,
+                    )}
+              </span>
+            </CommandItem>
+          </CommandGroup>
+        )}
+
+        {copilotRes && (
+          <div className="mx-2 my-2 space-y-2 rounded-xl border border-primary/20 bg-primary-soft/25 p-3 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-primary">
+                <Sparkles className="h-3.5 w-3.5" />
+                {tr("Réponse Copilote", "إجابة المساعد")}
+              </span>
+              <span className="text-[10px] text-muted-foreground">
+                {copilotRes.mode === "openai" ? "OpenAI + SQL" : "SQL"}
+              </span>
+            </div>
+            <pre className="whitespace-pre-wrap font-sans leading-relaxed text-foreground">
+              {copilotRes.answer}
+            </pre>
+            {copilotRes.links.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {copilotRes.links.map((lnk) => (
+                  <button
+                    key={`${lnk.to}-${lnk.label}`}
+                    type="button"
+                    onClick={() => go(lnk.to, lnk.params)}
+                    className="inline-flex items-center gap-1 rounded-md border bg-background px-2 py-1 text-[11px] font-medium hover:border-primary hover:text-primary"
+                  >
+                    {lnk.label}
+                    <ArrowRight className="h-3 w-3 rtl:rotate-180" />
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
         {onNewDraftOrder && (
           <CommandGroup heading={tr("Actions rapides", "إجراءات سريعة")}>

@@ -1,8 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
+  AlertTriangle,
   Banknote,
   CreditCard,
   Loader2,
@@ -11,6 +12,7 @@ import {
   Printer,
   ScanBarcode,
   ShoppingCart,
+  Sparkles,
   Store,
   Trash2,
 } from "lucide-react";
@@ -21,9 +23,18 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
+import {
+  computePosCrossSell,
+  findPosOutOfStockAlternatives,
+  type PosCatalogItem,
+} from "@/lib/ai/pos-reactive";
 import { roundTnd } from "@/lib/erp/landed-cost";
 import { openPrintableWindow } from "@/lib/ops/tunisia-ops";
-import { computePosChange, executePosSaleRpc } from "@/lib/ops/warehouse-pos-api";
+import {
+  computePosChange,
+  executePosSaleRpc,
+  fetchWarehouseTransfers,
+} from "@/lib/ops/warehouse-pos-api";
 import { dbErrorMessage, formatTND } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 
@@ -37,14 +48,7 @@ export const Route = createFileRoute("/_authenticated/admin/pos")({
   component: PosPage,
 });
 
-type PosVariant = {
-  id: string;
-  sku: string;
-  price: number;
-  promo_price: number | null;
-  product_name: string;
-  available: number;
-};
+type PosVariant = PosCatalogItem;
 
 type PosCartLine = PosVariant & { qty: number };
 
@@ -53,6 +57,7 @@ function PosPage() {
   const qc = useQueryClient();
 
   const [scan, setScan] = useState("");
+  const [oosTarget, setOosTarget] = useState<PosVariant | null>(null);
   const [cart, setCart] = useState<PosCartLine[]>([]);
   const [customerName, setCustomerName] = useState("Client Comptoir");
   const [phone, setPhone] = useState("");
@@ -70,12 +75,19 @@ function PosPage() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("product_variants")
-        .select("id, sku, price, promo_price, products(name_fr), inventory(available)")
+        .select(
+          "id, sku, price, promo_price, products(name_fr, category_id, categories(name_fr)), inventory(available)",
+        )
         .eq("is_active", true)
         .limit(200);
       if (error) throw error;
       return (data ?? []).map((v) => {
         const prod = Array.isArray(v.products) ? v.products[0] : v.products;
+        const cat = prod?.categories
+          ? Array.isArray(prod.categories)
+            ? prod.categories[0]
+            : prod.categories
+          : null;
         const inv = Array.isArray(v.inventory) ? v.inventory[0] : v.inventory;
         return {
           id: v.id,
@@ -83,17 +95,32 @@ function PosPage() {
           price: Number(v.price),
           promo_price: v.promo_price != null ? Number(v.promo_price) : null,
           product_name: prod?.name_fr ?? v.sku,
+          category_id: prod?.category_id ?? null,
+          category_name: cat?.name_fr ?? null,
           available: Number(inv?.available ?? 0),
         } as PosVariant;
       });
     },
   });
 
+  const transfersQ = useQuery({
+    queryKey: ["pos", "warehouse-transfers"],
+    queryFn: fetchWarehouseTransfers,
+    staleTime: 60_000,
+  });
+
   function addItem(v: PosVariant) {
     if (v.available <= 0) {
-      toast.error(tr("Stock épuisé pour ce SKU.", "نفد المخزون لهذا المنتج."));
+      setOosTarget(v);
+      toast.error(
+        tr(
+          "Stock épuisé — substituts disponibles affichés.",
+          "نفد المخزون — تم عرض البدائل المتوفرة.",
+        ),
+      );
       return;
     }
+    setOosTarget(null);
     setCart((prev) => {
       const idx = prev.findIndex((x) => x.id === v.id);
       if (idx >= 0) {
@@ -169,6 +196,34 @@ function PosPage() {
     return v.sku.toLowerCase().includes(q) || v.product_name.toLowerCase().includes(q);
   });
 
+  const activeOosItem = useMemo(() => {
+    if (oosTarget) return oosTarget;
+    if (scan.trim().length >= 2 && filtered.length === 1 && filtered[0]!.available <= 0) {
+      return filtered[0]!;
+    }
+    return null;
+  }, [oosTarget, scan, filtered]);
+
+  const oosAlternatives = useMemo(
+    () =>
+      activeOosItem ? findPosOutOfStockAlternatives(activeOosItem, catalogQ.data ?? [], 2) : [],
+    [activeOosItem, catalogQ.data],
+  );
+
+  const oosTransferHint = useMemo(() => {
+    if (!activeOosItem) return null;
+    return (
+      (transfersQ.data ?? []).find(
+        (t) => t.variant_id === activeOosItem.id || t.sku === activeOosItem.sku,
+      ) ?? null
+    );
+  }, [activeOosItem, transfersQ.data]);
+
+  const crossSellSuggestions = useMemo(
+    () => computePosCrossSell(cart, catalogQ.data ?? [], 2),
+    [cart, catalogQ.data],
+  );
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -208,14 +263,66 @@ function PosPage() {
             />
           </form>
 
+          {activeOosItem && (
+            <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3.5 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="flex items-center gap-1.5 text-xs font-semibold text-amber-900 dark:text-amber-200">
+                  <AlertTriangle className="h-4 w-4 text-amber-600" />
+                  {tr(
+                    `Rupture sur « ${activeOosItem.product_name} » (${activeOosItem.sku}) — Substituts en stock :`,
+                    `نفاد مخزون « ${activeOosItem.product_name} » — بدائل متوفرة فوراً:`,
+                  )}
+                </p>
+                {oosTransferHint && (
+                  <Badge variant="outline" className="text-[10px]">
+                    {tr(
+                      `Dernier transfert dépôt : ${oosTransferHint.quantity} u.`,
+                      `آخر تحويل مستودع: ${oosTransferHint.quantity} ق`,
+                    )}
+                  </Badge>
+                )}
+              </div>
+              {oosAlternatives.length > 0 && (
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {oosAlternatives.map((alt) => (
+                    <div
+                      key={alt.id}
+                      className="flex items-center justify-between gap-2 rounded-lg border bg-background p-2.5 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold">{alt.product_name}</p>
+                        <p className="text-[11px] text-muted-foreground">
+                          {formatTND(alt.promo_price ?? alt.price, locale)} · {alt.available}{" "}
+                          {tr("dispo", "متوفر")}
+                        </p>
+                      </div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        className="h-7 px-2.5 text-xs"
+                        onClick={() => {
+                          addItem(alt);
+                          setScan("");
+                        }}
+                      >
+                        <Plus className="h-3 w-3" /> {tr("Ajouter", "إضافة")}
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {filtered.slice(0, 30).map((v) => (
               <button
                 key={v.id}
                 type="button"
-                disabled={v.available <= 0}
                 onClick={() => addItem(v)}
-                className="flex flex-col justify-between rounded-xl border bg-card p-3.5 text-start transition hover:border-primary disabled:opacity-50"
+                className={`flex flex-col justify-between rounded-xl border bg-card p-3.5 text-start transition hover:border-primary ${
+                  v.available <= 0 ? "border-dashed opacity-65" : ""
+                }`}
               >
                 <div>
                   <p className="line-clamp-2 text-sm font-semibold">{v.product_name}</p>
@@ -298,6 +405,42 @@ function PosPage() {
                     </div>
                   </div>
                 ))}
+              </div>
+            )}
+
+            {crossSellSuggestions.length > 0 && (
+              <div className="rounded-xl border border-primary/25 bg-primary/5 p-2.5 space-y-2">
+                <p className="flex items-center gap-1.5 text-[11px] font-semibold text-primary">
+                  <Sparkles className="h-3.5 w-3.5" />
+                  {tr("Suggestion vendeur (< 1 ms)", "اقتراح تكميلي فوري")}
+                </p>
+                <div className="space-y-1.5">
+                  {crossSellSuggestions.map(({ item, reasonFr, reasonAr }) => (
+                    <div
+                      key={item.id}
+                      className="flex items-center justify-between gap-2 rounded-lg border bg-background px-2.5 py-1.5 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate font-medium">{item.product_name}</p>
+                        <p className="truncate text-[10px] text-muted-foreground">
+                          {tr(reasonFr, reasonAr)} ·{" "}
+                          <span className="font-semibold text-primary">
+                            {formatTND(item.promo_price ?? item.price, locale)}
+                          </span>
+                        </p>
+                      </div>
+                      <Button
+                        type="button"
+                        size="icon"
+                        variant="outline"
+                        className="h-6 w-6 shrink-0"
+                        onClick={() => addItem(item)}
+                      >
+                        <Plus className="h-3 w-3" />
+                      </Button>
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
 

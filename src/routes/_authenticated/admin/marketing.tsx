@@ -10,14 +10,18 @@ import {
   Loader2,
   Mail,
   Megaphone,
+  MessageCircle,
   Pencil,
   Plus,
   Send,
   ShoppingCart,
+  Sparkles,
   Target,
   Trash2,
   Zap,
 } from "lucide-react";
+import { Textarea } from "@/components/ui/textarea";
+import { draftAbandonedCartRecovery } from "@/lib/ai/growth-ai.functions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -125,6 +129,29 @@ function MarketingCenterPage() {
   const eventsQ = useQuery({ queryKey: ["mkt", "meta-events"], queryFn: fetchMetaEventsLog });
   const cartsQ = useQuery({ queryKey: ["mkt", "abandoned-carts"], queryFn: fetchAbandonedCarts });
   const newsQ = useQuery({ queryKey: ["mkt", "newsletter"], queryFn: fetchNewsletterSubscribers });
+
+  const [cartDraftDialog, setCartDraftDialog] = useState<{
+    cartId: string;
+    message: string;
+    itemsSummary: string;
+    phone: string | null;
+  } | null>(null);
+
+  const cartDraftMut = useMutation({
+    mutationFn: (cartId: string) =>
+      draftAbandonedCartRecovery({
+        data: { cartId, locale: locale === "ar" ? "ar" : "fr" },
+      }),
+    onSuccess: (res, cartId) => {
+      setCartDraftDialog({
+        cartId,
+        message: res.message,
+        itemsSummary: res.itemsSummary,
+        phone: res.phone,
+      });
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
+  });
 
   useEffect(() => {
     if (!metaQ.data) return;
@@ -876,6 +903,15 @@ function MarketingCenterPage() {
                           <Button
                             size="sm"
                             variant="outline"
+                            disabled={cartDraftMut.isPending}
+                            onClick={() => cartDraftMut.mutate(cart.id)}
+                          >
+                            <Sparkles className="h-3.5 w-3.5 text-primary" />
+                            {tr("Relance IA", "تذكير ذكي")}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
                             onClick={() =>
                               remindMut.mutate({ id: cart.id, count: cart.reminder_count })
                             }
@@ -1093,6 +1129,61 @@ function MarketingCenterPage() {
                 ? tr("Enregistrer", "حفظ")
                 : tr("Créer (soumis à approbation)", "إنشاء للموافقة")}
             </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog
+        open={!!cartDraftDialog}
+        onOpenChange={(o) => {
+          if (!o) setCartDraftDialog(null);
+        }}
+      >
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Sparkles className="h-4 w-4 text-primary" />
+              {tr("Relance panier personnalisée (IA)", "رسالة استرجاع السلة (IA)")}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 text-xs">
+            <p className="text-muted-foreground">
+              <strong>{tr("Articles :", "المنتجات:")}</strong> {cartDraftDialog?.itemsSummary}
+            </p>
+            <Textarea
+              rows={4}
+              value={cartDraftDialog?.message ?? ""}
+              onChange={(e) =>
+                setCartDraftDialog((prev) => (prev ? { ...prev, message: e.target.value } : prev))
+              }
+            />
+          </div>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setCartDraftDialog(null)}>
+              {tr("Fermer", "إغلاق")}
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => {
+                if (!cartDraftDialog?.message) return;
+                void navigator.clipboard.writeText(cartDraftDialog.message);
+                toast.success(tr("Message copié", "تم نسخ الرسالة"));
+              }}
+            >
+              <Copy className="h-3.5 w-3.5" />
+              {tr("Copier", "نسخ")}
+            </Button>
+            {cartDraftDialog?.phone && (
+              <Button asChild className="bg-emerald-600 text-white hover:bg-emerald-700">
+                <a
+                  href={`https://wa.me/216${cartDraftDialog.phone.replace(/\D/g, "").replace(/^216/, "")}?text=${encodeURIComponent(cartDraftDialog.message)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <MessageCircle className="h-3.5 w-3.5" />
+                  WhatsApp
+                </a>
+              </Button>
+            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>

@@ -752,7 +752,10 @@ export async function uploadErpAttachment(input: {
     .select("*")
     .single();
   if (error) {
-    await supabase.storage.from("erp-documents").remove([storagePath]).catch(() => {});
+    await supabase.storage
+      .from("erp-documents")
+      .remove([storagePath])
+      .catch(() => {});
     throw error;
   }
   return data as ErpAttachmentRow;
@@ -767,7 +770,10 @@ export async function getErpAttachmentSignedUrl(storagePath: string): Promise<st
 }
 
 export async function deleteErpAttachment(row: ErpAttachmentRow) {
-  await supabase.storage.from("erp-documents").remove([row.storage_path]).catch(() => {});
+  await supabase.storage
+    .from("erp-documents")
+    .remove([row.storage_path])
+    .catch(() => {});
   const { error } = await sb().from("erp_attachments").delete().eq("id", row.id);
   if (error) throw error;
 }

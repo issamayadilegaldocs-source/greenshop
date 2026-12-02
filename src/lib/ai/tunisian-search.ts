@@ -98,10 +98,14 @@ const SYNONYM_GROUPS: ReadonlyArray<{
       "camisa",
       "9amis",
       "qamis",
+      "souf",
+      "trikou",
       "مريول",
       "قميص",
       "تيشيرت",
       "بلوزه",
+      "صوف",
+      "تريكو",
     ],
     targets: ["t-shirt", "chemise", "blouse", "sweat", "pull", "polo"],
     label: "hauts & chemises",
@@ -112,9 +116,35 @@ const SYNONYM_GROUPS: ReadonlyArray<{
     label: "pantalons & jeans",
   },
   {
-    triggers: ["sak", "sakk", "chanta", "shanta", "cartable", "حقيبه", "شنطه", "ساك"],
+    triggers: [
+      "sak",
+      "sakk",
+      "chanta",
+      "shanta",
+      "cartable",
+      "kartaba",
+      "9artaba",
+      "حقيبه",
+      "شنطه",
+      "ساك",
+      "قرطبه",
+    ],
     targets: ["sac", "pochette", "cabas", "bandouliere"],
     label: "sacs",
+  },
+  {
+    triggers: [
+      "lunette",
+      "lunettes",
+      "chamsia",
+      "chamssiya",
+      "mdhalla",
+      "نظاره",
+      "نظارات",
+      "شمسيه",
+    ],
+    targets: ["lunettes", "solaire", "accessoire"],
+    label: "lunettes",
   },
   {
     triggers: ["monguela", "mongala", "menguela", "montr", "ساعه", "منقاله"],
@@ -352,9 +382,28 @@ export function parseSmartSearchQuery(rawQuery: string): SmartSearchIntent {
     /\b(?:disponible|dispo|en stock|mawjoud|mawjouda)\b/.test(normalized) ||
     /(?:متوفر|موجود)/.test(normalized);
 
-  // 3. Size hint
+  // 3. Size hint (explicit "taille M" OR standalone apparel token XS/XL/XXL OR uppercase S/M/L OR shoe size 35-46)
   const sizeMatch = SIZE_RE.exec(normalized);
-  const sizeHint = sizeMatch ? sizeMatch[1]!.toUpperCase() : null;
+  const standaloneMultiSize = !sizeMatch && /(?:^|\s)(xs|xl|xxl|2xl|3xl)(?:\s|$)/i.exec(normalized);
+  const standaloneSingleLetterSize =
+    !sizeMatch && !standaloneMultiSize && /(?:^|\s)(S|M|L)(?:\s|$)/.exec(raw);
+  const standaloneShoeSize =
+    !sizeMatch &&
+    !standaloneMultiSize &&
+    !standaloneSingleLetterSize &&
+    /(?:sabbat|sebbat|chaussure|sandale|basket|spadri|mocassin|botte|صباط|حذاء|سبادري)/i.test(
+      normalized,
+    ) &&
+    /(?:^|\s)(3[5-9]|4[0-6])(?:\s|$)/.exec(normalized);
+  const sizeHint = sizeMatch
+    ? sizeMatch[1]!.toUpperCase()
+    : standaloneMultiSize
+      ? standaloneMultiSize[1]!.toUpperCase()
+      : standaloneSingleLetterSize
+        ? standaloneSingleLetterSize[1]!.toUpperCase()
+        : standaloneShoeSize
+          ? standaloneShoeSize[1]!
+          : null;
 
   // 4. Tokenize & strip numbers / stop-words
   const rawTokens = normalized

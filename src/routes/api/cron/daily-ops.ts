@@ -7,6 +7,7 @@ import { buildAbandonedCartEmail } from "@/lib/email/templates";
 import { resolveEnvEmailConfig, sendTransactionalEmail } from "@/lib/email/transactional.server";
 import { processOutbox, serviceClient } from "@/lib/notifications/outbox.server";
 import { refreshOperationalInsights } from "@/lib/ai/insights.server";
+import { extractCartItemsSummaryText } from "@/lib/ai/crm-ai";
 
 /**
  * Scheduled daily operations endpoint (Vercel Schedules / Cron or external scheduler).
@@ -55,7 +56,7 @@ async function handleDailyOps({ request }: { request: Request }) {
       .select("id"),
     admin
       .from("abandoned_carts")
-      .select("id, customer_email, customer_name, subtotal_tnd", {
+      .select("id, customer_email, customer_name, subtotal_tnd, items", {
         count: "exact",
       })
       .eq("status", "abandoned")
@@ -84,7 +85,7 @@ async function handleDailyOps({ request }: { request: Request }) {
           storeName: "Maison Noura",
           siteUrl,
           customerName: cart.customer_name,
-          itemsSummary: "Vos articles sélectionnés",
+          itemsSummary: extractCartItemsSummaryText((cart as { items?: unknown }).items),
           cartTotalTnd: Number(cart.subtotal_tnd ?? 0),
         });
         const sent = await sendTransactionalEmail({
@@ -106,6 +107,13 @@ async function handleDailyOps({ request }: { request: Request }) {
     }
   }
 
+  // Run 8-event automation sweep BEFORE flushing notification_outbox so back-in-stock alerts dispatch immediately
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data: automationSweep } = await (admin as any).rpc("run_automation_sweep").then(
+    (r: { data: unknown }) => r,
+    () => ({ data: null }),
+  );
+
   const outbox = await processOutbox(serviceClient(), 100).catch(() => null);
   const aiInsights = await refreshOperationalInsights(admin).catch(() => null);
   const { data: auditRunId } = await admin
@@ -120,6 +128,7 @@ async function handleDailyOps({ request }: { request: Request }) {
       ok: true,
       executed_at: nowIso,
       audit_run_id: auditRunId ?? null,
+      automation_sweep: automationSweep ?? null,
       notification_outbox: outbox,
       ai_insights: aiInsights,
       deactivated_flash_sales: deactivatedFlashSales,

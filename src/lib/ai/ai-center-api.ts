@@ -1,5 +1,10 @@
 import { supabase } from "@/integrations/supabase/client";
 import {
+  computeAiRoiAndQualityMetrics,
+  type AiRoiDashboardSummary,
+  type FeedbackMetricInput,
+} from "./ai-roi";
+import {
   analyzeProductPricing,
   computeDemandForecast,
   type DemandForecastRow,
@@ -29,6 +34,12 @@ export type AiUsageLogRow = {
   model: string | null;
   prompt_summary: string | null;
   tokens_used: number;
+  input_tokens?: number;
+  output_tokens?: number;
+  latency_ms?: number;
+  cache_hit?: boolean;
+  outcome?: string;
+  surface?: string;
   estimated_cost_usd: number;
   created_at: string;
 };
@@ -43,12 +54,13 @@ export async function fetchCatalogIntelligence(
   leadTimeDays = 18,
 ): Promise<CatalogIntelligenceData> {
   const since30d = new Date(Date.now() - 30 * 24 * 3600 * 1000).toISOString();
+  const since7d = new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString();
 
-  const [variantsRes, orderItemsRes] = await Promise.all([
+  const [variantsRes, orderItemsRes, openPoItemsRes] = await Promise.all([
     supabase
       .from("product_variants")
       .select(
-        "id, product_id, sku, price, products(id, name_fr, name_ar, landed_cost), inventory(available), variant_costs(cost)",
+        "id, product_id, sku, price, products(id, name_fr, name_ar, landed_cost, weight_grams), inventory(available, incoming), variant_costs(cost)",
       )
       .eq("is_active", true)
       .limit(200),
@@ -57,20 +69,42 @@ export async function fetchCatalogIntelligence(
       .select("variant_id, quantity, orders!inner(status, created_at)")
       .gte("orders.created_at", since30d)
       .limit(2000),
+    supabase
+      .from("purchase_order_items")
+      .select("variant_id, quantity_ordered, quantity_received, purchase_orders!inner(status)")
+      .in("purchase_orders.status", ["DRAFT", "SENT", "CONFIRMED", "PARTIALLY_RECEIVED"])
+      .limit(400),
   ]);
 
   if (variantsRes.error) throw variantsRes.error;
   if (orderItemsRes.error) throw orderItemsRes.error;
 
   const soldByVariant = new Map<string, number>();
+  const sold7dByVariant = new Map<string, number>();
   for (const row of orderItemsRes.data ?? []) {
     const ord = Array.isArray(row.orders) ? row.orders[0] : row.orders;
     if (!ord || ord.status === "cancelled" || ord.status === "returned") continue;
     if (!row.variant_id) continue;
-    soldByVariant.set(
-      row.variant_id,
-      (soldByVariant.get(row.variant_id) ?? 0) + Number(row.quantity || 0),
+    const q = Number(row.quantity || 0);
+    soldByVariant.set(row.variant_id, (soldByVariant.get(row.variant_id) ?? 0) + q);
+    if (ord.created_at >= since7d) {
+      sold7dByVariant.set(row.variant_id, (sold7dByVariant.get(row.variant_id) ?? 0) + q);
+    }
+  }
+
+  const incomingByVariant = new Map<string, number>();
+  for (const poItem of openPoItemsRes.data ?? []) {
+    if (!poItem.variant_id) continue;
+    const rem = Math.max(
+      0,
+      Number(poItem.quantity_ordered || 0) - Number(poItem.quantity_received || 0),
     );
+    if (rem > 0) {
+      incomingByVariant.set(
+        poItem.variant_id,
+        (incomingByVariant.get(poItem.variant_id) ?? 0) + rem,
+      );
+    }
   }
 
   const seenProducts = new Set<string>();
@@ -85,17 +119,27 @@ export async function fetchCatalogIntelligence(
     const productId = prod?.id ?? v.product_id;
     const name = prod?.name_fr ?? v.sku;
     const sold30d = soldByVariant.get(v.id) ?? 0;
+    const sold7d = sold7dByVariant.get(v.id) ?? 0;
     const available = Number(inv?.available ?? 0);
+    const incomingQty = Math.max(
+      Number((inv as { incoming?: number } | null)?.incoming ?? 0),
+      incomingByVariant.get(v.id) ?? 0,
+    );
     const costTnd = Number(vc?.cost ?? prod?.landed_cost ?? 0);
     const sellingPriceTnd = Number(v.price ?? 0);
 
     forecasts.push(
       computeDemandForecast({
         productId,
+        variantId: v.id,
         sku: v.sku,
         name,
         sold30d,
+        sold7d,
         available,
+        incomingQty,
+        costTnd,
+        weightGrams: Number((prod as { weight_grams?: number | null } | null)?.weight_grams ?? 400),
         leadTimeDays,
       }),
     );
@@ -194,7 +238,29 @@ export async function fetchAiUsageLogs(): Promise<AiUsageLogRow[]> {
     .from("ai_usage_logs")
     .select("*")
     .order("created_at", { ascending: false })
-    .limit(60);
+    .limit(120);
   if (error) throw error;
   return (data ?? []) as AiUsageLogRow[];
+}
+
+export async function fetchAiRoiSummary(): Promise<AiRoiDashboardSummary> {
+  const [logsRes, fbRes] = await Promise.all([
+    supabase
+      .from("ai_usage_logs")
+      .select(
+        "feature, provider, tokens_used, estimated_cost_usd, latency_ms, cache_hit, outcome, created_at",
+      )
+      .order("created_at", { ascending: false })
+      .limit(500),
+    supabase
+      .from("ai_feedback")
+      .select("feature, surface, rating, edited_before_apply, created_at")
+      .order("created_at", { ascending: false })
+      .limit(500),
+  ]);
+
+  return computeAiRoiAndQualityMetrics({
+    usageLogs: (logsRes.data ?? []) as AiUsageLogRow[],
+    feedbackRows: (fbRes.data ?? []) as FeedbackMetricInput[],
+  });
 }

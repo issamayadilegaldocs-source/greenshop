@@ -1,6 +1,13 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, CheckCircle2, FileSpreadsheet, Loader2, Paperclip, Plus } from "lucide-react";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  FileSpreadsheet,
+  Loader2,
+  Paperclip,
+  Plus,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -195,7 +202,10 @@ export function CodRemittancesPanel({
         <div>
           <h3 className="flex items-center gap-2 text-sm font-semibold">
             <FileSpreadsheet className="h-4 w-4 text-primary" />
-            {tr("Bordereaux de reversement transporteurs (COD)", "كشوفات تحويل شركات التوصيل (COD)")}
+            {tr(
+              "Bordereaux de reversement transporteurs (COD)",
+              "كشوفات تحويل شركات التوصيل (COD)",
+            )}
           </h3>
           <p className="mt-0.5 text-xs text-muted-foreground">
             {tr(
@@ -430,7 +440,9 @@ export function CodRemittancesPanel({
 
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1">
-                <Label>{tr("Montant reçu sur banque / caisse (TND) *", "المبلغ المستلم (د.ت) *")}</Label>
+                <Label>
+                  {tr("Montant reçu sur banque / caisse (TND) *", "المبلغ المستلم (د.ت) *")}
+                </Label>
                 <Input
                   type="number"
                   step="0.001"

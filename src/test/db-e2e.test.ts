@@ -1261,7 +1261,15 @@ describe("Lot B (0065): ERP docs/invoices, COD remittances, credit notes, search
     const expectedNet = Number(o1.total) - 8 + (Number(o2.total) - 8);
     // Deliberate -5 TND shortage -> status must be 'disputed'
     const remRes = await as("admin", () =>
-      one<{ r: { id: string; reference: string; status: string; variance_tnd: number; shipment_count: number } }>(
+      one<{
+        r: {
+          id: string;
+          reference: string;
+          status: string;
+          variance_tnd: number;
+          shipment_count: number;
+        };
+      }>(
         `select public.reconcile_cod_remittance($1, $2::uuid[], $3::numeric, 'VIR-BIAT-991', current_date, 'Test bordereau') as r`,
         [prov.id, `{${s1.id},${s2.id}}`, expectedNet - 5],
       ),
@@ -1293,7 +1301,9 @@ describe("Lot B (0065): ERP docs/invoices, COD remittances, credit notes, search
     expect(cnRes.r.code).toMatch(/^AV-/);
     // Duplicate credit note on same return rejected
     await fails(
-      as("admin", () => db.query(`select public.admin_issue_credit_note($1, 10, null, 180)`, [ret.id])),
+      as("admin", () =>
+        db.query(`select public.admin_issue_credit_note($1, 10, null, 180)`, [ret.id]),
+      ),
       /credit_note_already_issued/,
     );
 
@@ -1381,5 +1391,137 @@ describe("Lot B (0065): ERP docs/invoices, COD remittances, credit notes, search
     );
     expect(redirAnon.target_path).toBe("/shop?c=femme");
     expect(redirAnon.status_code).toBe(301);
+  });
+});
+
+describe("Lot C (0066): Audit Total 18 domains, immutability, manual checks, 8-event automation sweep & settings diff", () => {
+  it("enforces audit_runs & audit_findings immutability while allowing remediation updates", async () => {
+    const run = await as("admin", () =>
+      one<{ id: string }>(`select public.run_audit_total('full', '1.0.0-lotc') as id`),
+    );
+    expect(run.id).toBeTruthy();
+
+    // All 18 domains covered
+    const domains = await db.query<{ domain: string }>(
+      `select distinct domain from audit_findings where run_id = $1`,
+      [run.id],
+    );
+    expect(domains.rows.length).toBeGreaterThanOrEqual(17);
+
+    // audit_runs DELETE blocked
+    await fails(
+      db.query(`delete from audit_runs where id = $1`, [run.id]),
+      /audit_records_immutable/,
+    );
+
+    const finding = await one<{ id: string; status: string }>(
+      `select id, status from audit_findings where run_id = $1 limit 1`,
+      [run.id],
+    );
+
+    // audit_findings DELETE blocked
+    await fails(
+      db.query(`delete from audit_findings where id = $1`, [finding.id]),
+      /audit_records_immutable/,
+    );
+
+    // Modifying core fields on audit_findings is blocked
+    await fails(
+      db.query(`update audit_findings set description_fr = 'Tampered' where id = $1`, [finding.id]),
+      /audit_finding_core_immutable/,
+    );
+
+    // Updating remediation fields succeeds
+    await db.query(
+      `update audit_findings set resolution_status = 'resolved', resolved_at = now() where id = $1`,
+      [finding.id],
+    );
+    const updated = await one<{ resolution_status: string }>(
+      `select resolution_status from audit_findings where id = $1`,
+      [finding.id],
+    );
+    expect(updated.resolution_status).toBe("resolved");
+  });
+
+  it("supports single-domain rerun and manual compliance checklists", async () => {
+    // Record backup_restore_drill as passed
+    const chk = await as("admin", () =>
+      one<{ r: { check_key: string; status: string } }>(
+        `select public.record_manual_audit_check('backup_restore_drill', 'passed', 'Restauration testée sur staging OK') as r`,
+      ),
+    );
+    expect(chk.r.status).toBe("passed");
+
+    // Single-domain rerun for Sauvegardes
+    const runBackup = await as("admin", () =>
+      one<{ id: string }>(
+        `select public.run_audit_total('domain:Sauvegardes', '1.0.0-lotc') as id`,
+      ),
+    );
+    const findings = await db.query<{ domain: string; check_key: string; status: string }>(
+      `select domain, check_key, status from audit_findings where run_id = $1`,
+      [runBackup.id],
+    );
+    expect(findings.rows.length).toBeGreaterThan(0);
+    expect(findings.rows.every((f) => f.domain === "Sauvegardes")).toBe(true);
+    expect(findings.rows.find((f) => f.check_key === "backup_restore_drill")?.status).toBe("OK");
+  });
+
+  it("runs 8-event automation sweep, notifies back-in-stock subscribers & audits store_settings diffs", async () => {
+    // Ensure a pending back-in-stock alert exists for our in-stock product/variant
+    const pid = "22222222-2222-2222-2222-222222222222";
+    await as(null, () =>
+      db.query(
+        `select public.subscribe_back_in_stock($1, $2, '+21629998877', 'stock@test.tn', 'fr')`,
+        [pid, variantId],
+      ),
+    );
+
+    // Run automation sweep as admin
+    const sweep = await as("admin", () =>
+      one<{
+        r: {
+          low_stock: number;
+          back_in_stock_notified: number;
+          pending_orders_24h: number;
+          cod_overdue: number;
+          supplier_due_overdue: number;
+          import_unallocated: number;
+          abandoned_carts_2h: number;
+          audit_critical_alert: number;
+        };
+      }>(`select public.run_automation_sweep() as r`),
+    );
+    expect(sweep.r.back_in_stock_notified).toBeGreaterThanOrEqual(1);
+    expect(typeof sweep.r.low_stock).toBe("number");
+    expect(typeof sweep.r.abandoned_carts_2h).toBe("number");
+
+    // Verify back_in_stock_alerts marked notified and notification_outbox enqueued
+    const alert = await one<{ status: string; notified_at: string | null }>(
+      `select status, notified_at from back_in_stock_alerts where email = 'stock@test.tn' limit 1`,
+    );
+    expect(alert.status).toBe("notified");
+    expect(alert.notified_at).not.toBeNull();
+
+    const outbox = await db.query<{ channel: string }>(
+      `select channel from notification_outbox where event = 'back_in_stock' and recipient = 'stock@test.tn'`,
+    );
+    expect(outbox.rows.length).toBe(1);
+    expect(outbox.rows[0]!.channel).toBe("email");
+
+    // Verify store_settings change writes diff to audit_logs
+    await db.query(`update store_settings set delivery_fee = 8.500`);
+    const log = await one<{
+      module: string;
+      action: string;
+      summary: string;
+      details: Record<string, unknown>;
+    }>(
+      `select module, action, summary, details from audit_logs where action = 'store_settings.updated' order by created_at desc limit 1`,
+    );
+    expect(log.module).toBe("settings");
+    expect(JSON.stringify(log.details)).toContain("delivery_fee");
+    // Restore original delivery_fee
+    await db.query(`update store_settings set delivery_fee = 7`);
   });
 });

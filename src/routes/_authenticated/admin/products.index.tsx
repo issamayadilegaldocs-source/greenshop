@@ -15,11 +15,13 @@ import {
   Percent,
   Plus,
   Search,
+  Sparkles,
   Star,
   Trash2,
   Upload,
   X,
 } from "lucide-react";
+import { normalizeSupplierProductsWithAi } from "@/lib/ai/growth-ai.functions";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -129,6 +131,29 @@ function ProductsPage() {
         ),
       );
       qc.invalidateQueries({ queryKey: ["admin", "products"] });
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
+  });
+
+  const aiNormalizeCsvMut = useMutation({
+    mutationFn: () => normalizeSupplierProductsWithAi({ data: { rawText: csvText } }),
+    onSuccess: (res) => {
+      if (res.source === "openai" && res.count > 0) {
+        setCsvText(res.csvText);
+        toast.success(
+          tr(
+            `${res.count} produit(s) structuré(s) et traduit(s) FR/AR.`,
+            `تمت هيكلة وترجمة ${res.count} منتج بنجاح.`,
+          ),
+        );
+      } else {
+        toast.info(
+          tr(
+            "Configurez la clé OpenAI dans Paramètres IA pour la normalisation automatique.",
+            "يرجى تفعيل مفتاح OpenAI في الإعدادات للتحويل التلقائي.",
+          ),
+        );
+      }
     },
     onError: (e) => toast.error(dbErrorMessage(e)),
   });
@@ -793,9 +818,27 @@ function ProductsPage() {
               value={csvText}
               onChange={(e) => setCsvText(e.target.value)}
             />
-            <p className="text-xs font-medium text-primary">
-              {parsedCsv.length} {tr("produit(s) prêt(s) à importer en TND", "منتج جاهز للاستيراد")}
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-medium text-primary">
+                {parsedCsv.length}{" "}
+                {tr("produit(s) prêt(s) à importer en TND", "منتج جاهز للاستيراد")}
+              </p>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-7 text-xs"
+                disabled={aiNormalizeCsvMut.isPending || csvText.trim().length < 5}
+                onClick={() => aiNormalizeCsvMut.mutate()}
+              >
+                {aiNormalizeCsvMut.isPending ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Sparkles className="h-3.5 w-3.5 text-primary" />
+                )}
+                {tr("Adapter & traduire FR/AR (IA)", "هيكلة وترجمة بالذكاء")}
+              </Button>
+            </div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setCsvOpen(false)}>

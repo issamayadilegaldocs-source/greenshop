@@ -5,12 +5,15 @@ import { toast } from "sonner";
 import {
   CheckCircle2,
   ClipboardList,
+  FileScan,
   Loader2,
   PackageCheck,
   Plus,
   RefreshCw,
+  Sparkles,
   Trash2,
 } from "lucide-react";
+import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -45,6 +48,7 @@ import { useAdminConfirm } from "@/components/admin/ui";
 import { useI18n } from "@/lib/i18n";
 import { dbErrorMessage, formatDate, formatTND } from "@/lib/format";
 import { roundTnd } from "@/lib/erp/landed-cost";
+import { extractSupplierInvoiceDocument } from "@/lib/ai/erp-ai.functions";
 import {
   createPurchaseOrder,
   deletePurchaseOrder,
@@ -108,6 +112,54 @@ function PurchasesPage() {
   const [lines, setLines] = useState<DraftLine[]>([]);
   const [pickVariantId, setPickVariantId] = useState("");
   const [receiveQtys, setReceiveQtys] = useState<Record<string, string>>({});
+  const [ocrOpen, setOcrOpen] = useState(false);
+  const [ocrText, setOcrText] = useState("");
+  const [ocrImageDataUrl, setOcrImageDataUrl] = useState<string | null>(null);
+
+  const ocrMut = useMutation({
+    mutationFn: () =>
+      extractSupplierInvoiceDocument({
+        data: { textContent: ocrText, imageDataUrl: ocrImageDataUrl },
+      }),
+    onSuccess: (res) => {
+      if (res.currency) {
+        setPoCurrency(res.currency);
+        setPoExchangeRate(String(rateMap[res.currency] ?? 1));
+      }
+      if (res.lines.length > 0) {
+        const mapped: DraftLine[] = res.lines
+          .filter((l) => l.matchedVariantId && l.matchedProductId)
+          .map((l) => ({
+            variant_id: l.matchedVariantId!,
+            product_id: l.matchedProductId!,
+            sku: l.sku,
+            product_name: l.productName,
+            quantity_ordered: String(l.quantity),
+            unit_cost_tnd: l.unitCost.toFixed(3),
+            unit_weight_grams: String(l.weightGrams || 400),
+          }));
+        if (mapped.length > 0) {
+          setLines(mapped);
+          toast.success(
+            tr(
+              `${mapped.length} ligne(s) extraites (${res.mathVerified ? "somme vérifiée ✓" : "vérifiez le total"})`,
+              `تم استخراج ${mapped.length} بند (${res.mathVerified ? "المجموع مطابق ✓" : "راجع المجموع"})`,
+            ),
+          );
+        } else {
+          toast.warning(
+            tr(
+              `${res.lines.length} ligne(s) lues mais aucun SKU correspondant trouvé dans votre catalogue.`,
+              `تمت قراءة ${res.lines.length} بند دون تطابق SKU في الكتالوج.`,
+            ),
+          );
+        }
+      } else {
+        toast.info(res.warnings[0] ?? tr("Aucune ligne détectée.", "لم يتم رصد بنود."));
+      }
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
+  });
 
   const posQ = useQuery({ queryKey: ["erp", "purchase-orders"], queryFn: fetchPurchaseOrders });
   const suppliersQ = useQuery({ queryKey: ["erp", "suppliers"], queryFn: fetchSuppliers });
@@ -585,7 +637,59 @@ function PurchasesPage() {
           </div>
 
           <div className="space-y-2 rounded-xl border bg-muted/30 p-3">
-            <Label>{tr("Ajouter un article du catalogue", "إضافة منتج من الكتالوج")}</Label>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <Label>{tr("Ajouter un article du catalogue", "إضافة منتج من الكتالوج")}</Label>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-7 text-xs"
+                onClick={() => setOcrOpen((v) => !v)}
+              >
+                <FileScan className="h-3.5 w-3.5 text-primary" />
+                {tr("Extraire facture / Packing List (IA)", "استخراج فاتورة المورد (IA)")}
+              </Button>
+            </div>
+            {ocrOpen && (
+              <div className="space-y-2 rounded-lg border border-primary/25 bg-background p-3 text-xs">
+                <Textarea
+                  rows={3}
+                  value={ocrText}
+                  onChange={(e) => setOcrText(e.target.value)}
+                  placeholder={tr(
+                    "Collez les lignes de la facture (ex: SKU-001; Robe Lin; 30; 12.50; 450g) ou importez une photo ci-dessous…",
+                    "الصق بنود الفاتورة أو أرفق صورة الفاتورة أدناه…",
+                  )}
+                />
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Input
+                    type="file"
+                    accept="image/*"
+                    className="h-8 max-w-xs text-xs"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (!f) return;
+                      const reader = new FileReader();
+                      reader.onload = () => setOcrImageDataUrl(String(reader.result ?? ""));
+                      reader.readAsDataURL(f);
+                    }}
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={ocrMut.isPending || (!ocrText.trim() && !ocrImageDataUrl)}
+                    onClick={() => ocrMut.mutate()}
+                  >
+                    {ocrMut.isPending ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Sparkles className="h-3.5 w-3.5" />
+                    )}
+                    {tr("Extraire les lignes", "استخراج البنود")}
+                  </Button>
+                </div>
+              </div>
+            )}
             <div className="flex gap-2">
               <Select value={pickVariantId} onValueChange={setPickVariantId}>
                 <SelectTrigger className="flex-1">

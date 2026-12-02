@@ -1563,7 +1563,10 @@ function BackInStockForm({
             dir="ltr"
             value={contact}
             onChange={(e) => setContact(e.target.value)}
-            placeholder={tr("Téléphone (+216…) ou E-mail", "رقم الهاتف (+216…) أو البريد الإلكتروني")}
+            placeholder={tr(
+              "Téléphone (+216…) ou E-mail",
+              "رقم الهاتف (+216…) أو البريد الإلكتروني",
+            )}
             className="h-9 bg-white text-xs"
           />
           <Button type="submit" size="sm" disabled={subMut.isPending} className="h-9 shrink-0">

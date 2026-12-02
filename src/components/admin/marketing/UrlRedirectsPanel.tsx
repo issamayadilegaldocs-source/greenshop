@@ -55,9 +55,7 @@ export function UrlRedirectsPanel() {
 
   const addMut = useMutation({
     mutationFn: async () => {
-      const src = sourcePath.trim().startsWith("/")
-        ? sourcePath.trim()
-        : `/${sourcePath.trim()}`;
+      const src = sourcePath.trim().startsWith("/") ? sourcePath.trim() : `/${sourcePath.trim()}`;
       const dst = targetPath.trim();
       if (src.length < 2) throw new Error(tr("Chemin source invalide", "مسار المصدر غير صالح"));
       if (!dst.startsWith("/") && !dst.startsWith("https://")) {
@@ -68,13 +66,15 @@ export function UrlRedirectsPanel() {
       if (src.toLowerCase() === dst.toLowerCase()) {
         throw new Error(tr("Boucle de redirection interdite", "لا يمكن التوجيه لنفس المسار"));
       }
-      const { error } = await sb().from("url_redirects").insert({
-        source_path: src,
-        target_path: dst,
-        status_code: Number(statusCode || 301),
-        is_active: true,
-        notes: notes.trim() || null,
-      });
+      const { error } = await sb()
+        .from("url_redirects")
+        .insert({
+          source_path: src,
+          target_path: dst,
+          status_code: Number(statusCode || 301),
+          is_active: true,
+          notes: notes.trim() || null,
+        });
       if (error) throw error;
     },
     onSuccess: () => {
@@ -198,7 +198,10 @@ export function UrlRedirectsPanel() {
               {(listQ.data ?? []).map((r) => (
                 <tr key={r.id} className="hover:bg-muted/20">
                   <td className="px-4 py-3">
-                    <div className="flex flex-wrap items-center gap-1.5 font-mono text-xs" dir="ltr">
+                    <div
+                      className="flex flex-wrap items-center gap-1.5 font-mono text-xs"
+                      dir="ltr"
+                    >
                       <span className="font-semibold">{r.source_path}</span>
                       <ArrowRight className="h-3.5 w-3.5 text-muted-foreground" />
                       <span className="text-primary">{r.target_path}</span>

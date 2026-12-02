@@ -2,7 +2,25 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Calculator, Loader2, Lock, Pencil, Plus, Ship, Trash2 } from "lucide-react";
+import {
+  AlertTriangle,
+  Calculator,
+  FileScan,
+  Loader2,
+  Lock,
+  Pencil,
+  Plus,
+  Ship,
+  Sparkles,
+  Trash2,
+} from "lucide-react";
+import { Textarea } from "@/components/ui/textarea";
+import { submitAiApproval } from "@/lib/ai/ai-center-api";
+import type { LandedCostMarginAlert } from "@/lib/ai/erp-ai";
+import {
+  analyzeImportLandedCostMargins,
+  extractSupplierInvoiceDocument,
+} from "@/lib/ai/erp-ai.functions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -122,6 +140,9 @@ function ImportsPage() {
   });
   const [method, setMethod] = useState<AllocationMethod>("value");
   const [manualShares, setManualShares] = useState<Record<string, string>>({});
+  const [marginAlerts, setMarginAlerts] = useState<LandedCostMarginAlert[]>([]);
+  const [ocrExpOpen, setOcrExpOpen] = useState(false);
+  const [ocrExpText, setOcrExpText] = useState("");
 
   const shipQ = useQuery({ queryKey: ["erp", "import-shipments"], queryFn: fetchImportShipments });
   const posQ = useQuery({ queryKey: ["erp", "purchase-orders"], queryFn: fetchPurchaseOrders });
@@ -263,20 +284,90 @@ function ImportsPage() {
   }, [activeShipment, totalExpensesTnd, method, manualShares]);
 
   const applyLandedMut = useMutation({
-    mutationFn: () => {
+    mutationFn: async () => {
       if (!activeShipment) throw new Error("Aucune expédition");
-      return applyShipmentLandedCostRpc(activeShipment.id, method, landedPreview);
+      const count = await applyShipmentLandedCostRpc(activeShipment.id, method, landedPreview);
+      const marginCheck = await analyzeImportLandedCostMargins({
+        data: { shipmentId: activeShipment.id, targetMarginPct: 35 },
+      }).catch(() => ({ alerts: [] }));
+      return { count, alerts: marginCheck.alerts };
     },
-    onSuccess: (count) => {
+    onSuccess: ({ count, alerts }) => {
+      setMarginAlerts(alerts);
       toast.success(
         tr(
           `Landed Cost appliqué sur ${count} ligne(s) et coût produit mis à jour en TND !`,
           `تم تطبيق تكلفة الهبوط على ${count} منتج وتحديث التكلفة بالدينار!`,
         ),
       );
+      if (alerts.length > 0) {
+        toast.warning(
+          tr(
+            `${alerts.length} produit(s) sous 35% de marge après calcul du Landed Cost.`,
+            `${alerts.length} منتج(ات) بهامش أقل من 35% بعد تكلفة الهبوط.`,
+          ),
+        );
+      }
       qc.invalidateQueries({ queryKey: ["erp", "import-shipments"] });
       qc.invalidateQueries({ queryKey: ["erp", "purchase-orders"] });
       qc.invalidateQueries({ queryKey: ["admin", "products"] });
+      qc.invalidateQueries({ queryKey: ["admin", "ai-morning-briefing"] });
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
+  });
+
+  const proposePriceMut = useMutation({
+    mutationFn: (al: LandedCostMarginAlert) =>
+      submitAiApproval({
+        action_type: "price_update",
+        title: `${tr("Protection marge import", "حماية هامش الاستيراد")} — ${al.productName}`,
+        rationale: tr(
+          `Landed Cost réel = ${al.landedUnitCostTnd.toFixed(3)} DT → marge actuelle ${al.marginPct}% (< 35%).`,
+          `تكلفة الهبوط الفعلية ${al.landedUnitCostTnd.toFixed(3)} د.ت — الهامش ${al.marginPct}%.`,
+        ),
+        entity_type: "product",
+        entity_id: al.productId,
+        payload: {
+          product_id: al.productId,
+          sku: al.sku,
+          current_price_tnd: al.sellingPriceTnd,
+          suggested_price_tnd: al.suggestedPriceTnd,
+          margin_pct: al.marginPct,
+        },
+      }),
+    onSuccess: () =>
+      toast.success(
+        tr(
+          "Proposition prix envoyée dans Centre IA → Approbations.",
+          "تم إرسال مقترح السعر للموافقة.",
+        ),
+      ),
+    onError: (e) => toast.error(dbErrorMessage(e)),
+  });
+
+  const ocrExpMut = useMutation({
+    mutationFn: () => extractSupplierInvoiceDocument({ data: { textContent: ocrExpText } }),
+    onSuccess: (res) => {
+      if (res.expenses.length > 0) {
+        const first = res.expenses[0]!;
+        setExpForm({
+          expense_type: first.expenseType,
+          label: first.label,
+          currency: first.currency,
+          exchange_rate: String(rateMap[first.currency] ?? 1),
+          amount_foreign: String(first.amountForeign),
+        });
+        toast.success(
+          tr(
+            `Frais extrait : ${first.label} (${first.amountForeign} ${first.currency})`,
+            `تم استخراج المصروف: ${first.label}`,
+          ),
+        );
+      } else {
+        toast.info(
+          tr("Aucun frais de transport/douane détecté.", "لم يتم رصد مصاريف شحن أو جمارك."),
+        );
+      }
     },
     onError: (e) => toast.error(dbErrorMessage(e)),
   });
@@ -684,12 +775,50 @@ function ImportsPage() {
 
               {/* Add import expense (multi-currency -> TND) */}
               <div className="space-y-3 rounded-xl border bg-muted/30 p-4">
-                <p className="text-sm font-semibold">
-                  {tr(
-                    "1. Frais d'importation (fret, douane, assurance… — devise & change)",
-                    "1. مصاريف الاستيراد (شحن، جمارك، تأمين...)",
-                  )}
-                </p>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-sm font-semibold">
+                    {tr(
+                      "1. Frais d'importation (fret, douane, assurance… — devise & change)",
+                      "1. مصاريف الاستيراد (شحن، جمارك، تأمين...)",
+                    )}
+                  </p>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-7 text-xs"
+                    onClick={() => setOcrExpOpen((v) => !v)}
+                  >
+                    <FileScan className="h-3.5 w-3.5 text-primary" />
+                    {tr("Extraire bordereau (IA)", "استخراج مصاريف (IA)")}
+                  </Button>
+                </div>
+                {ocrExpOpen && (
+                  <div className="space-y-2 rounded-lg border bg-background p-2.5 text-xs">
+                    <Textarea
+                      rows={2}
+                      value={ocrExpText}
+                      onChange={(e) => setOcrExpText(e.target.value)}
+                      placeholder={tr(
+                        "Ex: Fret maritime 650 USD / Douane Radès 1200 TND",
+                        "مثال: Fret maritime 650 USD",
+                      )}
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={ocrExpMut.isPending || !ocrExpText.trim()}
+                      onClick={() => ocrExpMut.mutate()}
+                    >
+                      {ocrExpMut.isPending ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Sparkles className="h-3.5 w-3.5" />
+                      )}
+                      {tr("Pré-remplir le frais", "ملء المصروف")}
+                    </Button>
+                  </div>
+                )}
                 <div className="grid gap-2 sm:grid-cols-2">
                   <Select
                     value={expForm.expense_type}
@@ -905,6 +1034,46 @@ function ImportsPage() {
                             "تطبيق تكلفة الهبوط على المنتجات",
                           )}
                     </Button>
+
+                    {marginAlerts.length > 0 && (
+                      <div className="space-y-2 rounded-xl border border-amber-300 bg-amber-50/70 p-3 text-xs">
+                        <p className="flex items-center gap-1.5 font-semibold text-amber-950">
+                          <AlertTriangle className="h-4 w-4 text-amber-700" />
+                          {tr(
+                            "Réaction Landed Cost : érosion de marge détectée",
+                            "تنبيه تآكل الهامش بعد احتساب التكلفة",
+                          )}
+                        </p>
+                        {marginAlerts.map((al) => (
+                          <div
+                            key={al.productId}
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-white p-2.5"
+                          >
+                            <div>
+                              <p className="font-semibold text-foreground">{al.productName}</p>
+                              <p className="text-muted-foreground">
+                                {tr("Coût", "التكلفة")}: {al.landedUnitCostTnd.toFixed(3)} DT ·{" "}
+                                {tr("Prix", "السعر")}: {al.sellingPriceTnd.toFixed(3)} DT ·{" "}
+                                <strong className="text-rose-700">{al.marginPct}%</strong>
+                              </p>
+                            </div>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              className="h-7 text-xs"
+                              disabled={proposePriceMut.isPending}
+                              onClick={() => proposePriceMut.mutate(al)}
+                            >
+                              {tr(
+                                `Proposer ${al.suggestedPriceTnd.toFixed(0)} DT`,
+                                `اقتراح ${al.suggestedPriceTnd.toFixed(0)} د.ت`,
+                              )}
+                            </Button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </>
                 )}
               </div>

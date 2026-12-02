@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { simulateWorkflowActionStep, type WorkflowActionType } from "@/lib/ai/automations-ai";
 import { roundTnd } from "@/lib/erp/landed-cost";
 import { evaluateWorkflowConditions, type WorkflowCondition } from "./finance-bi";
 
@@ -134,6 +135,7 @@ export async function createWorkflow(input: {
   conditionField: string;
   conditionOp: WorkflowCondition["op"];
   conditionValue: string;
+  actionType?: WorkflowActionType;
   actionLabel: string;
   delay_minutes: number;
 }): Promise<AutomationWorkflowRow> {
@@ -168,7 +170,7 @@ export async function createWorkflow(input: {
       description_fr: input.description_fr || null,
       trigger_event: input.trigger_event,
       conditions,
-      actions: [{ type: "notify_admin", label: input.actionLabel }],
+      actions: [{ type: input.actionType ?? "notify_admin", label: input.actionLabel }],
       delay_minutes: Math.max(0, input.delay_minutes),
       is_active: true,
     })
@@ -182,17 +184,17 @@ export async function testRunWorkflow(
   workflow: AutomationWorkflowRow,
 ): Promise<AutomationExecutionRow> {
   const samplePayloads: Record<AutomationWorkflowRow["trigger_event"], Record<string, unknown>> = {
-    order_created: { total: 145.5, status: "pending", city: "Tunis" },
+    order_created: { total: 265.5, status: "pending", city: "Sousse" },
     low_stock: { available: 2, sku: "TEST-SKU" },
     order_delivered: { status: "delivered", total: 98.0 },
-    abandoned_cart: { subtotal_tnd: 112.0, items_count: 2 },
+    abandoned_cart: { subtotal_tnd: 142.0, items_count: 2 },
     cod_collected: { collected_tnd: 145.5, carrier: "First Delivery" },
   };
   const payload = samplePayloads[workflow.trigger_event] ?? {};
   const matched = evaluateWorkflowConditions(workflow.conditions ?? [], payload);
 
   const stepsExecuted = matched
-    ? (workflow.actions ?? []).map((a) => ({ label: a.label, ok: true }))
+    ? (workflow.actions ?? []).map((a) => simulateWorkflowActionStep(a, payload))
     : [{ label: "Conditions non remplies — exécution ignorée", ok: false }];
 
   const status: AutomationExecutionRow["status"] = matched ? "completed" : "skipped";

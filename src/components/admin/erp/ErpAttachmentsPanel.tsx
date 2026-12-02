@@ -134,7 +134,9 @@ export function ErpAttachmentsPanel({
                 const file = e.target.files?.[0];
                 if (!file) return;
                 if (file.size > 15 * 1024 * 1024) {
-                  toast.error(tr("Fichier trop volumineux (max 15 Mo)", "حجم الملف أكبر من 15 ميغابايت"));
+                  toast.error(
+                    tr("Fichier trop volumineux (max 15 Mo)", "حجم الملف أكبر من 15 ميغابايت"),
+                  );
                   return;
                 }
                 uploadMut.mutate(file);

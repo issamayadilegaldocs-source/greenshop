@@ -1880,7 +1880,10 @@ function CartPage() {
                     <div className="space-y-1.5">
                       <Label htmlFor="checkout-gift" className="flex items-center gap-1.5 text-xs">
                         <Gift className="h-3.5 w-3.5 text-muted-foreground" />
-                        {tr("Carte cadeau / Avoir (facultatif)", "بطاقة هدية / رصيد دائن (اختياري)")}
+                        {tr(
+                          "Carte cadeau / Avoir (facultatif)",
+                          "بطاقة هدية / رصيد دائن (اختياري)",
+                        )}
                       </Label>
                       <Input
                         id="checkout-gift"
@@ -2050,7 +2053,11 @@ function CartPage() {
                       />
                       <span className="leading-snug text-muted-foreground">
                         {tr("J'accepte les ", "أوافق على ")}{" "}
-                        <Link to="/cgv" target="_blank" className="font-medium text-foreground underline">
+                        <Link
+                          to="/cgv"
+                          target="_blank"
+                          className="font-medium text-foreground underline"
+                        >
                           {tr("CGV", "شروط البيع")}
                         </Link>{" "}
                         {tr("et la ", "و")}{" "}
@@ -2082,7 +2089,9 @@ function CartPage() {
                   <Button
                     type="submit"
                     size="lg"
-                    disabled={isSubmitting || !acceptCgv || sellable.length === 0 || !lines.isSuccess}
+                    disabled={
+                      isSubmitting || !acceptCgv || sellable.length === 0 || !lines.isSuccess
+                    }
                     className="mt-4 w-full rounded-lg bg-[#154734] text-xs font-bold uppercase tracking-wider text-white hover:bg-[#103829]"
                   >
                     {isSubmitting ? (
