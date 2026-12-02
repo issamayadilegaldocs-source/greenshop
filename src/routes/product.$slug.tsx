@@ -3,8 +3,10 @@ import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
+  AlertCircle,
   Banknote,
   BadgeCheck,
+  Check,
   ChevronLeft,
   ChevronRight,
   Headset,
@@ -15,9 +17,12 @@ import {
   Ruler,
   Scale,
   Share2,
+  Sparkles,
   Plus,
   ShieldCheck,
   Star,
+  ThumbsDown,
+  ThumbsUp,
   Truck,
   Zap,
   ZoomIn,
@@ -66,6 +71,12 @@ import { useCompare } from "@/lib/compare";
 import { recordRecentlyViewed, useWishlist } from "@/lib/wishlist";
 import { pickLocale, useI18n } from "@/lib/i18n";
 import { formatDate, formatTND } from "@/lib/format";
+import {
+  getInStockProductAlternatives,
+  getProductReviewDigest,
+} from "@/lib/ai/product-reactive.functions";
+import type { ReviewDigest } from "@/lib/ai/review-digest";
+import { submitAiFeedback } from "@/lib/ai/feedback.functions";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/product/$slug")({
@@ -288,6 +299,53 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
       getDeliveryQuote({ data: { city: estimateCity, subtotal: (promo ?? price) * qty } }),
     staleTime: 60_000,
     placeholderData: (prev) => prev,
+  });
+
+  const isVariantOutOfStock = !variant || available <= 0;
+  const otherInStockVariants = useMemo(
+    () =>
+      variants.filter((v: PublicVariant) => v.available > 0 && v.id !== variant?.id).slice(0, 4),
+    [variants, variant?.id],
+  );
+  const inStockRelated = useMemo(() => related.filter((r) => r.in_stock).slice(0, 3), [related]);
+  const oosAlternativesQ = useQuery({
+    queryKey: ["public", "oos-alternatives", product.id, product.category_id, promo ?? price],
+    queryFn: () =>
+      getInStockProductAlternatives({
+        data: {
+          productId: product.id,
+          categoryId: product.category_id,
+          priceTnd: promo ?? price,
+          limit: 3,
+        },
+      }),
+    enabled: isVariantOutOfStock && inStockRelated.length < 3,
+    staleTime: 180_000,
+  });
+  const oosAlternatives = useMemo(() => {
+    const merged = [
+      ...inStockRelated.map((p) => ({
+        id: p.id,
+        slug: p.slug,
+        name_fr: p.name_fr,
+        name_ar: p.name_ar,
+        price: p.price,
+        promo_price: p.promo_price,
+        image: p.image,
+      })),
+      ...(oosAlternativesQ.data ?? []),
+    ];
+    return merged.filter((p, idx, arr) => arr.findIndex((x) => x.id === p.id) === idx).slice(0, 3);
+  }, [inStockRelated, oosAlternativesQ.data]);
+
+  const reviewDigestQ = useQuery({
+    queryKey: ["public", "review-digest", product.id, reviews.length],
+    queryFn: () =>
+      getProductReviewDigest({
+        data: { productId: product.id, productName: product.name_fr },
+      }),
+    enabled: reviews.length >= 3,
+    staleTime: 300_000,
   });
 
   function addToCart(openMiniCart = true) {
@@ -590,6 +648,93 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
               </button>
             </div>
 
+            {isVariantOutOfStock &&
+              (otherInStockVariants.length > 0 || oosAlternatives.length > 0) && (
+                <div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50/50 p-3.5 text-xs">
+                  <div className="flex items-center gap-1.5 font-semibold text-amber-950">
+                    <Sparkles className="h-3.5 w-3.5 shrink-0 text-amber-700" />
+                    <span>
+                      {tr(
+                        "Cette option est épuisée — alternatives disponibles immédiatement :",
+                        "هذا الاختيار غير متوفر حالياً — بدائل متوفرة فوراً:",
+                      )}
+                    </span>
+                  </div>
+
+                  {otherInStockVariants.length > 0 && (
+                    <div className="space-y-1.5">
+                      <p className="text-[11px] font-medium text-amber-900/80">
+                        {tr(
+                          "Autres options en stock sur cet article :",
+                          "خيارات أخرى متوفرة من نفس المنتج:",
+                        )}
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {otherInStockVariants.map((altVar) => {
+                          const altLabel =
+                            (locale === "ar" ? altVar.label_ar : altVar.label_fr) || altVar.sku;
+                          return (
+                            <button
+                              key={altVar.id}
+                              type="button"
+                              onClick={() => {
+                                setSelection({ ...altVar.options });
+                                setQty(1);
+                              }}
+                              className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-white px-2.5 py-1 text-[11px] font-medium text-emerald-900 transition hover:border-emerald-500 hover:bg-emerald-50"
+                            >
+                              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                              {altLabel}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {oosAlternatives.length > 0 && (
+                    <div className="space-y-1.5">
+                      <p className="text-[11px] font-medium text-amber-900/80">
+                        {tr("Articles similaires en stock :", "منتجات مشابهة متوفرة:")}
+                      </p>
+                      <div className="grid gap-2 sm:grid-cols-3">
+                        {oosAlternatives.map((alt) => (
+                          <Link
+                            key={alt.id}
+                            to="/product/$slug"
+                            params={{ slug: alt.slug }}
+                            className="flex items-center gap-2 rounded-lg border bg-white p-2 transition hover:border-black"
+                          >
+                            {alt.image ? (
+                              <img
+                                src={alt.image}
+                                alt=""
+                                width={40}
+                                height={40}
+                                loading="lazy"
+                                className="h-10 w-10 shrink-0 rounded object-cover"
+                              />
+                            ) : (
+                              <span className="grid h-10 w-10 shrink-0 place-items-center rounded bg-muted text-[10px] font-semibold">
+                                {(alt.name_fr || "?").charAt(0)}
+                              </span>
+                            )}
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate font-medium text-foreground">
+                                {pickLocale(alt, "name", locale)}
+                              </p>
+                              <p className="font-bold text-[#154734] tabular-nums">
+                                {formatTND(alt.promo_price ?? alt.price, locale)}
+                              </p>
+                            </div>
+                          </Link>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
             <div ref={buyGroupRef} className="flex flex-wrap items-center gap-3">
               <div className="flex items-center rounded-full border">
                 <Button
@@ -722,7 +867,9 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
                     supportPhone: settings?.support_phone || "22000000",
                     productName: name,
                     variantLabel:
-                      (locale === "ar" ? variant.label_ar : variant.label_fr) || variant.sku || null,
+                      (locale === "ar" ? variant.label_ar : variant.label_fr) ||
+                      variant.sku ||
+                      null,
                     qty,
                     unitPriceTnd: promo ?? price,
                     productUrl:
@@ -753,7 +900,18 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
                   <SelectContent>
                     {(settings?.delivery_cities?.length
                       ? settings.delivery_cities
-                      : ["Tunis", "Ariana", "Ben Arous", "Manouba", "Nabeul", "Sousse", "Monastir", "Sfax", "Bizerte", "Gabès"]
+                      : [
+                          "Tunis",
+                          "Ariana",
+                          "Ben Arous",
+                          "Manouba",
+                          "Nabeul",
+                          "Sousse",
+                          "Monastir",
+                          "Sfax",
+                          "Bizerte",
+                          "Gabès",
+                        ]
                     ).map((c) => (
                       <SelectItem key={c} value={c}>
                         {c}
@@ -822,15 +980,24 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
                 <ul className="mt-3 grid gap-3 text-xs text-muted-foreground sm:grid-cols-3">
                   <li className="flex items-start gap-2">
                     <Truck className="mt-0.5 h-4 w-4 shrink-0" />
-                    {tr("Livraison standard entre 3 et 5 jours", "توصيل قياسي خلال 3 إلى 5 أيام")}
+                    {tr(
+                      "Livraison 24–48h Grand Tunis · 48–72h Régions",
+                      "توصيل خلال 24–48 ساعة تونس الكبرى · 48–72 ساعة باقي الولايات",
+                    )}
                   </li>
                   <li className="flex items-start gap-2">
                     <RotateCcw className="mt-0.5 h-4 w-4 shrink-0" />
-                    {tr("Retours gratuits sous 5 jours", "إرجاع مجاني خلال 5 أيام")}
+                    {tr(
+                      `Retours & échanges sous ${settings?.return_window_days ?? 14} jours`,
+                      `إرجاع واستبدال خلال ${settings?.return_window_days ?? 14} يوماً`,
+                    )}
                   </li>
                   <li className="flex items-start gap-2">
                     <Headset className="mt-0.5 h-4 w-4 shrink-0" />
-                    {tr("Service client 7j/7", "خدمة الحرفاء 7 أيام/7")}
+                    {tr(
+                      "Service client Lun–Sam · 09h–19h",
+                      "خدمة الحرفاء الإثنين–السبت · 09:00–19:00",
+                    )}
                   </li>
                 </ul>
               </div>
@@ -841,10 +1008,7 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
                 <div className="mt-2 flex flex-wrap gap-2">
                   <span className="inline-flex items-center gap-1 rounded-full border px-3 py-1 text-[10px] font-semibold uppercase">
                     <Banknote className="h-3 w-3" />{" "}
-                    {tr("Espèces à la livraison", "نقداً عند الاستلام")}
-                  </span>
-                  <span className="rounded-full border px-3 py-1 text-[10px] font-semibold uppercase">
-                    {tr("Carte bancaire", "بطاقة بنكية")}
+                    {tr("Espèces à la livraison (COD)", "نقداً عند الاستلام")}
                   </span>
                 </div>
               </div>
@@ -875,6 +1039,9 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
 
         <section className="mt-16">
           <h2 className="text-2xl font-semibold">{tr("Avis clients", "آراء الحرفاء")}</h2>
+          {reviewDigestQ.data && (
+            <ProductReviewDigestCard digest={reviewDigestQ.data} productId={product.id} />
+          )}
           {reviews.length === 0 ? (
             <p className="mt-3 text-sm text-muted-foreground">
               {tr(
@@ -1189,6 +1356,132 @@ function ProductTabs({
         )}
       </div>
     </section>
+  );
+}
+
+function ProductReviewDigestCard({
+  digest,
+  productId,
+}: {
+  digest: ReviewDigest;
+  productId: string;
+}) {
+  const { tr, locale } = useI18n();
+  const [voted, setVoted] = useState<"up" | "down" | null>(null);
+
+  const headline = locale === "ar" ? digest.headlineAr : digest.headlineFr;
+  const pros = locale === "ar" ? digest.prosAr : digest.prosFr;
+  const watchouts = locale === "ar" ? digest.watchoutsAr : digest.watchoutsFr;
+  const sizingHint = locale === "ar" ? digest.sizingHintAr : digest.sizingHintFr;
+
+  function vote(rating: "up" | "down") {
+    if (voted) return;
+    setVoted(rating);
+    void submitAiFeedback({
+      data: {
+        feature: "review_digest",
+        surface: "storefront",
+        rating,
+        referenceId: productId,
+        metadata: { source: digest.source, reviewCount: digest.reviewCount },
+      },
+    });
+  }
+
+  return (
+    <div className="mt-4 rounded-2xl border border-[#154734]/20 bg-[#f6f9f7] p-4 sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#154734] px-2.5 py-0.5 text-[11px] font-semibold text-white">
+            <Sparkles className="h-3 w-3" />
+            {tr("Synthèse des avis", "ملخص التقييمات")}
+          </span>
+          <span className="text-sm font-semibold text-foreground">{headline}</span>
+        </div>
+        <span className="text-xs text-muted-foreground">
+          {tr(
+            `${digest.verifiedCount}/${digest.reviewCount} achats vérifiés`,
+            `${digest.verifiedCount}/${digest.reviewCount} شراء مؤكد`,
+          )}
+        </span>
+      </div>
+
+      <div className="mt-3 grid gap-3 md:grid-cols-2">
+        {pros.length > 0 && (
+          <div className="space-y-1.5 rounded-xl bg-white/80 p-3">
+            <p className="text-xs font-semibold text-emerald-800">
+              {tr("Points forts retenus", "أبرز نقاط القوة")}
+            </p>
+            <ul className="space-y-1 text-xs text-muted-foreground">
+              {pros.map((item) => (
+                <li key={item} className="flex items-start gap-1.5">
+                  <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                  <span>{item}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {watchouts.length > 0 && (
+          <div className="space-y-1.5 rounded-xl bg-white/80 p-3">
+            <p className="text-xs font-semibold text-amber-800">
+              {tr("Points d'attention", "نقاط تستحق الانتباه")}
+            </p>
+            <ul className="space-y-1 text-xs text-muted-foreground">
+              {watchouts.map((item) => (
+                <li key={item} className="flex items-start gap-1.5">
+                  <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
+                  <span>{item}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#154734]/10 pt-2.5 text-xs">
+        {sizingHint ? (
+          <p className="inline-flex items-center gap-1.5 font-medium text-[#154734]">
+            <Ruler className="h-3.5 w-3.5 shrink-0" />
+            <span>{sizingHint}</span>
+          </p>
+        ) : (
+          <span className="text-[11px] text-muted-foreground">
+            {tr(
+              "Résumé basé uniquement sur les avis vérifiés ci-dessous.",
+              "ملخص مبني حصرياً على التقييمات المنشورة أدناه.",
+            )}
+          </span>
+        )}
+        <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+          <span>{tr("Utile ?", "مفيد؟")}</span>
+          <button
+            type="button"
+            disabled={voted !== null}
+            onClick={() => vote("up")}
+            aria-label={tr("Synthèse utile", "ملخص مفيد")}
+            className={cn(
+              "rounded-md p-1 transition hover:bg-white",
+              voted === "up" && "bg-emerald-100 text-emerald-800",
+            )}
+          >
+            <ThumbsUp className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            disabled={voted !== null}
+            onClick={() => vote("down")}
+            aria-label={tr("Synthèse peu utile", "ملخص غير مفيد")}
+            className={cn(
+              "rounded-md p-1 transition hover:bg-white",
+              voted === "down" && "bg-rose-100 text-rose-800",
+            )}
+          >
+            <ThumbsDown className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
 

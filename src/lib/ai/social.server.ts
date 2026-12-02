@@ -310,9 +310,17 @@ export async function generateSocialCampaign(
       },
     });
 
-    const output = await result.output;
+    const [output, usage] = await Promise.all([result.output, result.usage]);
     const parsed = socialCampaignResultSchema.parse(output);
-    return { ok: true, source: "openai", data: parsed };
+    return {
+      ok: true,
+      source: "openai",
+      data: parsed,
+      usage: {
+        inputTokens: usage?.inputTokens ?? 0,
+        outputTokens: usage?.outputTokens ?? 0,
+      },
+    };
   } catch (error) {
     const err = streamError ?? error;
     console.error("[ai-social] OpenAI generation failed, falling back to smart template", err);

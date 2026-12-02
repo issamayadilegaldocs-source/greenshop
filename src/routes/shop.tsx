@@ -457,50 +457,50 @@ function ShopPage() {
             </div>
 
             <label className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-[#e5e5e5] bg-white px-3.5 text-xs font-medium text-[#222222] transition hover:border-black">
-            {visualBusy ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <Camera className="h-3.5 w-3.5" />
-            )}
-            <span className="hidden sm:inline">{tr("Recherche photo IA", "البحث بالصورة")}</span>
-            <input
-              type="file"
-              accept="image/*"
-              className="hidden"
-              onChange={async (e) => {
-                const file = e.target.files?.[0];
-                if (!file) return;
-                setVisualBusy(true);
-                try {
-                  const reader = new FileReader();
-                  const dataUrl = await new Promise<string>((resolve, reject) => {
-                    reader.onload = () => resolve(String(reader.result));
-                    reader.onerror = reject;
-                    reader.readAsDataURL(file);
-                  });
-                  const res = await visualSearchProducts({
-                    data: {
-                      imageDataUrl: dataUrl,
-                      filenameHint: file.name,
-                      locale: locale === "ar" ? "ar" : "fr",
-                    },
-                  });
-                  setVisualResult(res);
-                  toast.success(
-                    tr(
-                      `${res.matches.length} produit(s) similaire(s) trouvé(s)`,
-                      `تم العثور على ${res.matches.length} منتج مشابه`,
-                    ),
-                  );
-                } catch {
-                  toast.error(tr("Erreur analyse image", "خطأ في تحليل الصورة"));
-                } finally {
-                  setVisualBusy(false);
-                  e.target.value = "";
-                }
-              }}
-            />
-          </label>
+              {visualBusy ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Camera className="h-3.5 w-3.5" />
+              )}
+              <span className="hidden sm:inline">{tr("Recherche photo IA", "البحث بالصورة")}</span>
+              <input
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  setVisualBusy(true);
+                  try {
+                    const reader = new FileReader();
+                    const dataUrl = await new Promise<string>((resolve, reject) => {
+                      reader.onload = () => resolve(String(reader.result));
+                      reader.onerror = reject;
+                      reader.readAsDataURL(file);
+                    });
+                    const res = await visualSearchProducts({
+                      data: {
+                        imageDataUrl: dataUrl,
+                        filenameHint: file.name,
+                        locale: locale === "ar" ? "ar" : "fr",
+                      },
+                    });
+                    setVisualResult(res);
+                    toast.success(
+                      tr(
+                        `${res.matches.length} produit(s) similaire(s) trouvé(s)`,
+                        `تم العثور على ${res.matches.length} منتج مشابه`,
+                      ),
+                    );
+                  } catch {
+                    toast.error(tr("Erreur analyse image", "خطأ في تحليل الصورة"));
+                  } finally {
+                    setVisualBusy(false);
+                    e.target.value = "";
+                  }
+                }}
+              />
+            </label>
           </div>
         </div>
 
@@ -514,6 +514,43 @@ function ShopPage() {
                   `عرض ${startIdx}–${endIdx} من ${total} نتيجة`,
                 )}
         </p>
+
+        {data?.smartMeta?.understoodFr && (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border border-[#e5e5e5] bg-[#fafafa] px-3.5 py-2 text-xs text-[#222222]">
+            <span className="inline-flex items-center gap-1.5">
+              <Sparkles className="h-3.5 w-3.5 text-primary" />
+              <span className="font-medium">{tr("Recherche intelligente :", "البحث الذكي:")}</span>
+              <span className="text-[#555555]">
+                {locale === "ar"
+                  ? (data.smartMeta.understoodAr ?? data.smartMeta.understoodFr)
+                  : data.smartMeta.understoodFr}
+              </span>
+            </span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {data.smartMeta.extractedMaxPrice != null && search.max == null && (
+                <button
+                  type="button"
+                  onClick={() => go({ max: data.smartMeta!.extractedMaxPrice! })}
+                  className="rounded-full border border-black/20 bg-white px-2.5 py-0.5 text-[11px] font-medium hover:border-black"
+                >
+                  {tr(
+                    `Filtrer ≤ ${data.smartMeta.extractedMaxPrice} DT`,
+                    `تصفية ≤ ${data.smartMeta.extractedMaxPrice} د.ت`,
+                  )}
+                </button>
+              )}
+              {data.smartMeta.extractedOnSale && !search.sale && (
+                <button
+                  type="button"
+                  onClick={() => go({ sale: true })}
+                  className="rounded-full border border-black/20 bg-white px-2.5 py-0.5 text-[11px] font-medium hover:border-black"
+                >
+                  {tr("Filtrer Promos", "تصفية العروض")}
+                </button>
+              )}
+            </div>
+          </div>
+        )}
 
         {activeCount > 0 && (
           <div className="mt-3 flex flex-wrap items-center gap-1.5">
@@ -635,24 +672,74 @@ function ShopPage() {
               ))}
             </div>
           ) : data.items.length === 0 ? (
-            <div className="flex flex-col items-center gap-3 border border-dashed border-[#cfcfcf] p-12 text-center">
-              <SearchX className="h-8 w-8 text-[#666666]" />
-              <p className="font-medium text-black">
-                {tr("Aucun produit ne correspond.", "لا توجد منتجات مطابقة.")}
-              </p>
-              <p className="text-sm text-[#666666]">
-                {tr(
-                  "Essayez d'autres mots ou retirez des filtres.",
-                  "جرّب كلمات أخرى أو أزل بعض عوامل التصفية.",
-                )}
-              </p>
-              <Button
-                asChild
-                variant="outline"
-                className="rounded-none border-black text-black hover:bg-black hover:text-white"
-              >
-                <Link to="/shop">{tr("Voir tous les produits", "عرض كل المنتجات")}</Link>
-              </Button>
+            <div className="space-y-6">
+              <div className="flex flex-col items-center gap-3 border border-dashed border-[#cfcfcf] p-10 text-center">
+                <SearchX className="h-8 w-8 text-[#666666]" />
+                <p className="font-medium text-black">
+                  {tr("Aucun produit ne correspond exactement.", "لا توجد منتجات مطابقة تماماً.")}
+                </p>
+                <p className="max-w-lg text-sm text-[#666666]">
+                  {data.smartRecovery
+                    ? locale === "ar"
+                      ? data.smartRecovery.reasonAr
+                      : data.smartRecovery.reasonFr
+                    : tr(
+                        "Essayez d'autres mots ou retirez des filtres.",
+                        "جرّب كلمات أخرى أو أزل بعض عوامل التصفية.",
+                      )}
+                </p>
+                <div className="flex flex-wrap justify-center gap-2">
+                  {data.smartRecovery?.relaxFilter === "max_price" && (
+                    <Button
+                      type="button"
+                      variant="default"
+                      className="rounded-none"
+                      onClick={() => go({ max: undefined })}
+                    >
+                      {tr("Élargir le budget", "توسيع الميزانية")}
+                    </Button>
+                  )}
+                  {data.smartRecovery?.relaxFilter === "sale" && (
+                    <Button
+                      type="button"
+                      variant="default"
+                      className="rounded-none"
+                      onClick={() => go({ sale: undefined })}
+                    >
+                      {tr("Inclure les articles hors promo", "عرض كل المنتجات المتوفرة")}
+                    </Button>
+                  )}
+                  {data.smartRecovery?.relaxFilter === "brands" && (
+                    <Button
+                      type="button"
+                      variant="default"
+                      className="rounded-none"
+                      onClick={() => go({ b: undefined })}
+                    >
+                      {tr("Voir toutes les marques", "عرض جميع العلامات")}
+                    </Button>
+                  )}
+                  <Button
+                    asChild
+                    variant="outline"
+                    className="rounded-none border-black text-black hover:bg-black hover:text-white"
+                  >
+                    <Link to="/shop">{tr("Voir tous les produits", "عرض كل المنتجات")}</Link>
+                  </Button>
+                </div>
+              </div>
+              {data.smartRecovery && data.smartRecovery.items.length > 0 && (
+                <div className="space-y-3">
+                  <p className="flex items-center gap-1.5 text-sm font-semibold text-black">
+                    <Sparkles className="h-4 w-4 text-primary" />
+                    {tr(
+                      "Alternatives disponibles immédiatement en stock",
+                      "بدائل متوفرة حالياً في المخزون",
+                    )}
+                  </p>
+                  <ProductGrid products={data.smartRecovery.items} columns={gridCols} />
+                </div>
+              )}
             </div>
           ) : (
             <div

@@ -82,7 +82,7 @@ export async function analyzePhotoToProduct(
   ].join("\n");
 
   try {
-    const { output } = await generateText({
+    const { output, usage } = await generateText({
       model: provider.chat(config.aiModel),
       system: systemPrompt,
       messages: [
@@ -129,7 +129,15 @@ export async function analyzePhotoToProduct(
       lifestyle_photo_prompt: output.lifestyle_photo_prompt.trim().slice(0, 800),
     };
 
-    return { ok: true, source: "openai", data: parsed };
+    return {
+      ok: true,
+      source: "openai",
+      data: parsed,
+      usage: {
+        inputTokens: usage?.inputTokens ?? 0,
+        outputTokens: usage?.outputTokens ?? 0,
+      },
+    };
   } catch (err) {
     console.error("[ai-photo-product] analyze failed:", err);
     if (APICallError.isInstance(err)) {

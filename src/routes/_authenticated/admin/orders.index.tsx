@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  ClipboardList,
   Clock,
   Download,
   Eye,
@@ -20,6 +21,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   ShoppingBag,
+  SlidersHorizontal,
   Truck,
   X,
 } from "lucide-react";
@@ -58,6 +60,8 @@ import { ORDER_STATUS_LABELS, type OrderStatus, type PaymentStatus } from "@/lib
 import { fetchCodBlacklist } from "@/lib/ops/ops-api";
 import { buildCarrierExportCsv } from "@/lib/ops/delivery-crm";
 import {
+  buildBatchThermalLabelsHtml,
+  buildPickingSlipHtml,
   buildThermalLabelHtml,
   normalizeTunisianPhone,
   openPrintableWindow,
@@ -81,8 +85,36 @@ const ALL = "__all__";
 const IN_TRANSIT_GROUP = "__in_transit__";
 const CLOSED_ISSUES_GROUP = "__issues__";
 
+const TUNISIA_GOVERNORATES = [
+  "Tunis",
+  "Ariana",
+  "Ben Arous",
+  "Manouba",
+  "Nabeul",
+  "Zaghouan",
+  "Bizerte",
+  "Béja",
+  "Jendouba",
+  "Kef",
+  "Siliana",
+  "Sousse",
+  "Monastir",
+  "Mahdia",
+  "Sfax",
+  "Kairouan",
+  "Kasserine",
+  "Sidi Bouzid",
+  "Gabès",
+  "Médenine",
+  "Tataouine",
+  "Gafsa",
+  "Tozeur",
+  "Kébili",
+];
+
 type OrderItemPreview = {
   id: string;
+  sku?: string | null;
   product_name: string;
   variant_label: string | null;
   quantity: number;
@@ -108,6 +140,8 @@ type OrderRow = {
   instructions: string | null;
   status: OrderStatus;
   payment_status: PaymentStatus;
+  payment_method?: string | null;
+  channel?: string | null;
   total: number;
   subtotal: number;
   delivery_fee: number;
@@ -115,6 +149,7 @@ type OrderRow = {
   created_at: string;
   order_items?: OrderItemPreview[];
   delivery_shipments?: ShipmentPreview[];
+  order_batch_allocations?: { origin_type: "IMPORT" | "LOCAL"; released_at: string | null }[];
 };
 
 function formatRelativeAge(iso: string, locale: "fr" | "ar") {
@@ -129,37 +164,23 @@ function formatRelativeAge(iso: string, locale: "fr" | "ar") {
 }
 
 function buildBatchLabelsHtml(orders: OrderRow[], storeName: string): string {
-  const blocks = orders
-    .map((o) => {
+  return buildBatchThermalLabelsHtml(
+    orders.map((o) => {
       const ship = o.delivery_shipments?.[0];
-      const code = ship?.tracking_number || o.reference;
-      const carrier = ship?.delivery_providers?.name || "Livraison Tunisie";
-      const esc = (s: string) =>
-        String(s ?? "")
-          .replace(/&/g, "&amp;")
-          .replace(/</g, "&lt;")
-          .replace(/>/g, "&gt;");
-      return `<div class="lbl">
-        <div class="hdr"><strong>${esc(storeName)}</strong><span>${esc(carrier)}</span></div>
-        <div class="barcode">|||| ${esc(code)} ||||</div>
-        <div class="blk"><strong>DESTINATAIRE :</strong><br>${esc(o.customer_name)}<br>Tél : <strong>${esc(o.phone)}</strong><br><strong>${esc(o.city)}</strong> — ${esc(o.address)}</div>
-        <div class="blk sm">Réf. : ${esc(o.reference)} · ${o.order_items?.reduce((s, i) => s + i.quantity, 0) ?? 1} art.</div>
-        <div class="cod">COD : ${Number(o.total).toFixed(3)} DT</div>
-      </div>`;
-    })
-    .join("");
-  return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Étiquettes (${orders.length})</title>
-  <style>
-    @page { size: 100mm 150mm; margin: 4mm; }
-    body{font-family:system-ui,sans-serif;margin:0;padding:0}
-    .lbl{width:92mm;margin:0 auto 6mm;padding:8px;border:2px solid #000;page-break-after:always}
-    .lbl:last-child{page-break-after:auto}
-    .hdr{display:flex;justify-content:space-between;border-bottom:2px solid #000;padding-bottom:6px;margin-bottom:8px;font-size:13px}
-    .barcode{font-family:monospace;font-size:18px;font-weight:900;letter-spacing:2px;text-align:center;border:1px dashed #000;padding:8px 4px;margin:10px 0}
-    .cod{background:#000;color:#fff;text-align:center;padding:10px;font-size:18px;font-weight:800;margin-top:10px}
-    .blk{font-size:13px;line-height:1.45;margin-bottom:6px}
-    .sm{font-size:11px;border-top:1px solid #ccc;padding-top:6px}
-  </style></head><body>${blocks}</body></html>`;
+      return {
+        storeName,
+        orderReference: o.reference,
+        trackingNumber: ship?.tracking_number ?? null,
+        carrierName: ship?.delivery_providers?.name ?? null,
+        customerName: o.customer_name,
+        phone: o.phone,
+        city: o.city,
+        address: o.address,
+        codAmountTnd: Number(o.total),
+        itemCount: o.order_items?.reduce((s, i) => s + i.quantity, 0) ?? 1,
+      };
+    }),
+  );
 }
 
 function AdminOrdersPage() {
@@ -174,6 +195,15 @@ function AdminOrdersPage() {
   const [status, setStatus] = useState(ALL);
   const [paymentFilter, setPaymentFilter] = useState(ALL);
   const [period, setPeriod] = useState<"all" | "today" | "7d" | "30d">("all");
+  const [cityFilter, setCityFilter] = useState(ALL);
+  const [channelFilter, setChannelFilter] = useState(ALL);
+  const [methodFilter, setMethodFilter] = useState(ALL);
+  const [originFilter, setOriginFilter] = useState<"ALL" | "IMPORT" | "LOCAL">("ALL");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+  const [minTotal, setMinTotal] = useState("");
+  const [maxTotal, setMaxTotal] = useState("");
+  const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
   const [page, setPage] = useState(0);
   const [draftOpen, setDraftOpen] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -189,7 +219,20 @@ function AdminOrdersPage() {
   useEffect(() => {
     setPage(0);
     setSelectedIds([]);
-  }, [debounced, status, paymentFilter, period]);
+  }, [
+    debounced,
+    status,
+    paymentFilter,
+    period,
+    cityFilter,
+    channelFilter,
+    methodFilter,
+    originFilter,
+    dateFrom,
+    dateTo,
+    minTotal,
+    maxTotal,
+  ]);
 
   // Live pipeline counts across all non-archived orders
   const countsQ = useQuery({
@@ -226,17 +269,36 @@ function AdminOrdersPage() {
   });
 
   const list = useQuery({
-    queryKey: ["admin", "orders", { debounced, status, paymentFilter, period, page }],
+    queryKey: [
+      "admin",
+      "orders",
+      {
+        debounced,
+        status,
+        paymentFilter,
+        period,
+        cityFilter,
+        channelFilter,
+        methodFilter,
+        originFilter,
+        dateFrom,
+        dateTo,
+        minTotal,
+        maxTotal,
+        page,
+      },
+    ],
     placeholderData: keepPreviousData,
     queryFn: async () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       let query = (supabase as any)
         .from("orders")
         .select(
-          `id, reference, customer_name, phone, city, address, instructions, status, payment_status,
+          `id, reference, customer_name, phone, city, address, instructions, status, payment_status, payment_method, channel,
            total, subtotal, delivery_fee, discount_total, created_at,
-           order_items(id, product_name, variant_label, quantity, unit_price, line_total, image_url),
-           delivery_shipments(id, tracking_number, status, delivery_providers(name))`,
+           order_items(id, sku, product_name, variant_label, quantity, unit_price, line_total, image_url),
+           delivery_shipments(id, tracking_number, status, delivery_providers(name)),
+           order_batch_allocations(origin_type, released_at)`,
           { count: "exact" },
         )
         .is("archived_at", null)
@@ -255,7 +317,21 @@ function AdminOrdersPage() {
         query = query.eq("payment_status", paymentFilter as PaymentStatus);
       }
 
-      if (period !== "all") {
+      if (cityFilter !== ALL) {
+        query = query.ilike("city", `%${cityFilter}%`);
+      }
+
+      if (channelFilter !== ALL) {
+        query = query.eq("channel", channelFilter);
+      }
+
+      if (methodFilter !== ALL) {
+        query = query.eq("payment_method", methodFilter);
+      }
+
+      if (dateFrom) {
+        query = query.gte("created_at", `${dateFrom}T00:00:00`);
+      } else if (period !== "all") {
         const now = new Date();
         let since: Date;
         if (period === "today") {
@@ -268,6 +344,17 @@ function AdminOrdersPage() {
         query = query.gte("created_at", since.toISOString());
       }
 
+      if (dateTo) {
+        query = query.lte("created_at", `${dateTo}T23:59:59`);
+      }
+
+      if (minTotal && Number.isFinite(Number(minTotal))) {
+        query = query.gte("total", Number(minTotal));
+      }
+      if (maxTotal && Number.isFinite(Number(maxTotal))) {
+        query = query.lte("total", Number(maxTotal));
+      }
+
       if (debounced) {
         const like = `%${debounced.replace(/[%,()]/g, " ").trim()}%`;
         query = query.or(
@@ -277,7 +364,15 @@ function AdminOrdersPage() {
 
       const { data, error, count } = await query;
       if (error) throw error;
-      return { rows: (data ?? []) as OrderRow[], total: count ?? 0 };
+      let rowsOut = (data ?? []) as OrderRow[];
+      if (originFilter !== "ALL") {
+        rowsOut = rowsOut.filter((o) =>
+          (o.order_batch_allocations ?? []).some(
+            (a) => !a.released_at && a.origin_type === originFilter,
+          ),
+        );
+      }
+      return { rows: rowsOut, total: originFilter === "ALL" ? (count ?? 0) : rowsOut.length };
     },
   });
 
@@ -321,7 +416,18 @@ function AdminOrdersPage() {
   const selectedPending = selectedOrders.filter((r) => r.status === "pending");
 
   const hasFilters =
-    Boolean(debounced) || status !== ALL || paymentFilter !== ALL || period !== "all";
+    Boolean(debounced) ||
+    status !== ALL ||
+    paymentFilter !== ALL ||
+    period !== "all" ||
+    cityFilter !== ALL ||
+    channelFilter !== ALL ||
+    methodFilter !== ALL ||
+    originFilter !== "ALL" ||
+    Boolean(dateFrom) ||
+    Boolean(dateTo) ||
+    Boolean(minTotal) ||
+    Boolean(maxTotal);
 
   const pipelineItems = [
     {
@@ -580,6 +686,17 @@ function AdminOrdersPage() {
           </SelectContent>
         </Select>
 
+        <Button
+          type="button"
+          variant={showAdvancedFilters ? "secondary" : "outline"}
+          size="sm"
+          className="h-9 px-2.5 text-xs"
+          onClick={() => setShowAdvancedFilters((v) => !v)}
+        >
+          <SlidersHorizontal className="h-3.5 w-3.5" />
+          {tr("Filtres avancés", "فلاتر متقدمة")}
+        </Button>
+
         {hasFilters && (
           <Button
             type="button"
@@ -591,6 +708,14 @@ function AdminOrdersPage() {
               setStatus(ALL);
               setPaymentFilter(ALL);
               setPeriod("all");
+              setCityFilter(ALL);
+              setChannelFilter(ALL);
+              setMethodFilter(ALL);
+              setOriginFilter("ALL");
+              setDateFrom("");
+              setDateTo("");
+              setMinTotal("");
+              setMaxTotal("");
             }}
           >
             <X className="h-3.5 w-3.5" />
@@ -598,6 +723,103 @@ function AdminOrdersPage() {
           </Button>
         )}
       </AdminFilterBar>
+
+      {showAdvancedFilters && (
+        <div className="mb-4 grid gap-2.5 rounded-xl border bg-card p-3 shadow-xs sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-8">
+          <Select value={cityFilter} onValueChange={setCityFilter}>
+            <SelectTrigger className="h-8 text-xs">
+              <SelectValue placeholder={tr("Gouvernorat", "الولاية")} />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>{tr("Tous gouvernorats", "كل الولايات")}</SelectItem>
+              {TUNISIA_GOVERNORATES.map((g) => (
+                <SelectItem key={g} value={g}>
+                  {g}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
+          <Select value={channelFilter} onValueChange={setChannelFilter}>
+            <SelectTrigger className="h-8 text-xs">
+              <SelectValue placeholder={tr("Canal", "القناة")} />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>{tr("Tous canaux", "كل القنوات")}</SelectItem>
+              <SelectItem value="web">Web</SelectItem>
+              <SelectItem value="pos">POS / Boutique</SelectItem>
+              <SelectItem value="whatsapp">WhatsApp</SelectItem>
+              <SelectItem value="phone">{tr("Téléphone", "هاتف")}</SelectItem>
+              <SelectItem value="instagram">Instagram</SelectItem>
+              <SelectItem value="facebook">Facebook</SelectItem>
+              <SelectItem value="exchange">{tr("Échange SAV", "استبدال")}</SelectItem>
+            </SelectContent>
+          </Select>
+
+          <Select value={methodFilter} onValueChange={setMethodFilter}>
+            <SelectTrigger className="h-8 text-xs">
+              <SelectValue placeholder={tr("Méthode", "طريقة الدفع")} />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>{tr("Toutes méthodes", "كل الطرق")}</SelectItem>
+              <SelectItem value="cod">COD</SelectItem>
+              <SelectItem value="pos_cash">POS Espèces</SelectItem>
+              <SelectItem value="pos_card">POS Carte</SelectItem>
+              <SelectItem value="konnect">Konnect</SelectItem>
+              <SelectItem value="flouci">Flouci</SelectItem>
+              <SelectItem value="paymee">Paymee</SelectItem>
+              <SelectItem value="clictopay">ClicToPay</SelectItem>
+            </SelectContent>
+          </Select>
+
+          <Select
+            value={originFilter}
+            onValueChange={(v) => setOriginFilter(v as "ALL" | "IMPORT" | "LOCAL")}
+          >
+            <SelectTrigger className="h-8 text-xs">
+              <SelectValue placeholder={tr("Origine lot", "المصدر")} />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="ALL">{tr("Import & Local", "الكل")}</SelectItem>
+              <SelectItem value="IMPORT">IMPORT</SelectItem>
+              <SelectItem value="LOCAL">LOCAL</SelectItem>
+            </SelectContent>
+          </Select>
+
+          <Input
+            type="date"
+            value={dateFrom}
+            onChange={(e) => setDateFrom(e.target.value)}
+            aria-label={tr("Date début", "من تاريخ")}
+            className="h-8 text-xs"
+          />
+          <Input
+            type="date"
+            value={dateTo}
+            onChange={(e) => setDateTo(e.target.value)}
+            aria-label={tr("Date fin", "إلى تاريخ")}
+            className="h-8 text-xs"
+          />
+          <Input
+            type="number"
+            min="0"
+            step="1"
+            placeholder={tr("Min DT", "أدنى د.ت")}
+            value={minTotal}
+            onChange={(e) => setMinTotal(e.target.value)}
+            className="h-8 text-xs"
+          />
+          <Input
+            type="number"
+            min="0"
+            step="1"
+            placeholder={tr("Max DT", "أقصى د.ت")}
+            value={maxTotal}
+            onChange={(e) => setMaxTotal(e.target.value)}
+            className="h-8 text-xs"
+          />
+        </div>
+      )}
 
       {/* Bulk Action Bar */}
       {selectedIds.length > 0 && (
@@ -632,6 +854,37 @@ function AdminOrdersPage() {
                 {tr(`Confirmer (${selectedPending.length})`, `تأكيد (${selectedPending.length})`)}
               </Button>
             )}
+            <Button
+              size="sm"
+              variant="outline"
+              className="bg-card"
+              onClick={() =>
+                openPrintableWindow(
+                  buildPickingSlipHtml(
+                    selectedOrders.map((o) => ({
+                      storeName: storeSettings?.store_name || "Maison Noura",
+                      orderReference: o.reference,
+                      orderDate: formatDate(o.created_at, "fr", true),
+                      channel: o.channel ?? null,
+                      customerName: o.customer_name,
+                      phone: o.phone,
+                      city: o.city,
+                      address: o.address,
+                      instructions: o.instructions,
+                      items: (o.order_items ?? []).map((i) => ({
+                        sku: i.sku ?? null,
+                        name: i.product_name,
+                        variant: i.variant_label,
+                        qty: i.quantity,
+                      })),
+                    })),
+                  ),
+                )
+              }
+            >
+              <ClipboardList className="h-3.5 w-3.5" />
+              {tr("Bons de préparation", "أوراق التحضير")}
+            </Button>
             <Button
               size="sm"
               variant="outline"

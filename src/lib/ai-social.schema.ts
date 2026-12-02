@@ -79,7 +79,12 @@ export const socialCampaignResultSchema = z.object({
 export type SocialCampaignResult = z.infer<typeof socialCampaignResultSchema>;
 
 export type SocialCampaignResponse =
-  | { ok: true; source: "openai" | "smart_template"; data: SocialCampaignResult }
+  | {
+      ok: true;
+      source: "openai" | "smart_template";
+      data: SocialCampaignResult;
+      usage?: { inputTokens: number; outputTokens: number };
+    }
   | {
       ok: false;
       code:

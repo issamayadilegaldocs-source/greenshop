@@ -522,6 +522,16 @@ function AiSettingsCard() {
   const [aiModel, setAiModel] = useState("gpt-4o-mini");
   const [imageModel, setImageModel] = useState("gpt-image-1");
   const [assistantEnabled, setAssistantEnabled] = useState(true);
+  const [aiEnabled, setAiEnabled] = useState(true);
+  const [monthlyBudget, setMonthlyBudget] = useState("");
+  const [derjaTone, setDerjaTone] = useState<"match_user" | "standard_ar" | "french">("match_user");
+  const [featureFlags, setFeatureFlags] = useState({
+    assistant: true,
+    search_semantic: true,
+    reactive_storefront: true,
+    ops_copilot: true,
+    creative_studio: true,
+  });
   const [showOpenai, setShowOpenai] = useState(false);
   const [showFal, setShowFal] = useState(false);
   const [showRep, setShowRep] = useState(false);
@@ -534,11 +544,16 @@ function AiSettingsCard() {
     setAiModel(q.data.aiModel || "gpt-4o-mini");
     setImageModel(q.data.imageModel || "gpt-image-1");
     setAssistantEnabled(q.data.assistantEnabled);
+    setAiEnabled(q.data.aiEnabled);
+    setMonthlyBudget(q.data.monthlyBudgetUsd != null ? String(q.data.monthlyBudgetUsd) : "");
+    setDerjaTone(q.data.derjaTone);
+    setFeatureFlags(q.data.featureFlags);
   }, [q.data]);
 
   const save = useMutation({
-    mutationFn: (opts?: { clearOpenai?: boolean; clearFal?: boolean; clearRep?: boolean }) =>
-      saveAiSettings({
+    mutationFn: (opts?: { clearOpenai?: boolean; clearFal?: boolean; clearRep?: boolean }) => {
+      const parsedBudget = monthlyBudget.trim() === "" ? null : Number(monthlyBudget);
+      return saveAiSettings({
         data: {
           openaiApiKey: opts?.clearOpenai ? null : openaiKey.trim() || null,
           clearOpenaiKey: Boolean(opts?.clearOpenai),
@@ -549,8 +564,17 @@ function AiSettingsCard() {
           replicateApiToken: opts?.clearRep ? null : repToken.trim() || null,
           clearReplicateToken: Boolean(opts?.clearRep),
           assistantEnabled,
+          aiEnabled,
+          monthlyBudgetUsd:
+            parsedBudget != null && Number.isFinite(parsedBudget) && parsedBudget >= 0
+              ? parsedBudget
+              : null,
+          clearMonthlyBudget: monthlyBudget.trim() === "",
+          featureFlags: { ...featureFlags, assistant: assistantEnabled },
+          derjaTone,
         },
-      }),
+      });
+    },
     onSuccess: () => {
       setOpenaiKey("");
       setFalKey("");
@@ -726,19 +750,126 @@ function AiSettingsCard() {
             </div>
           </div>
 
-          <div className="flex items-center justify-between rounded-xl border bg-muted/40 px-3.5 py-3">
-            <div className="space-y-0.5 pe-3">
-              <p className="text-sm font-medium">
-                {tr("Assistant Shopping IA sur la boutique", "مساعد التسوق الذكي في المتجر")}
-              </p>
-              <p className="text-xs text-muted-foreground">
-                {tr(
-                  "Bulle de chat bilingue FR/AR connectée au catalogue réel et au suivi de commandes.",
-                  "محادثة ثنائية اللغة مرتبطة بالكتالوج الحقيقي وتتبع الطلبات.",
-                )}
-              </p>
+          <div className="space-y-2.5 rounded-xl border bg-muted/40 p-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="space-y-0.5 pe-3">
+                <p className="text-sm font-medium">
+                  {tr("Activer l'intelligence IA globalement", "تفعيل الذكاء الاصطناعي عامّاً")}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {tr(
+                    "Interrupteur maître. Désactivé, le site bascule proprement en moteur SQL local.",
+                    "المفتاح الرئيسي. عند التعطيل يعمل الموقع بمحرك SQL المحلي بدون API.",
+                  )}
+                </p>
+              </div>
+              <Switch checked={aiEnabled} onCheckedChange={setAiEnabled} />
             </div>
-            <Switch checked={assistantEnabled} onCheckedChange={setAssistantEnabled} />
+
+            <div className="grid grid-cols-1 gap-3 border-t pt-3 sm:grid-cols-2">
+              <div className="space-y-1">
+                <Label htmlFor="ai-budget" className="text-xs">
+                  {tr("Plafond mensuel IA (USD)", "السقف الشهري (دولار)")}
+                </Label>
+                <Input
+                  id="ai-budget"
+                  type="number"
+                  min={0}
+                  step="1"
+                  dir="ltr"
+                  placeholder={tr("Ex. 50 (vide = illimité)", "مثال: 50")}
+                  value={monthlyBudget}
+                  onChange={(e) => setMonthlyBudget(e.target.value)}
+                  className="h-8 text-xs"
+                />
+                <p className="text-[11px] text-muted-foreground">
+                  {tr(
+                    `Dépense estimée ce mois : ${(status?.monthlySpendUsd ?? 0).toFixed(3)} USD`,
+                    `المصروف المقدر هذا الشهر: ${(status?.monthlySpendUsd ?? 0).toFixed(3)} USD`,
+                  )}
+                </p>
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">
+                  {tr("Ton linguistique Derja / AR", "نبرة اللغة (دارجة / عربية)")}
+                </Label>
+                <Select
+                  value={derjaTone}
+                  onValueChange={(v) => setDerjaTone(v as "match_user" | "standard_ar" | "french")}
+                >
+                  <SelectTrigger className="h-8 text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="match_user">
+                      {tr(
+                        "S'adapter au client (FR / AR / Derja poli)",
+                        "حسب لغة الحريف (FR/AR/دارجة)",
+                      )}
+                    </SelectItem>
+                    <SelectItem value="standard_ar">
+                      {tr("Arabe standard fluide si arabe/derja", "عربية فصحى سلسة")}
+                    </SelectItem>
+                    <SelectItem value="french">
+                      {tr("Français prioritaire", "الفرنسية أولاً")}
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <div className="space-y-2 border-t pt-3">
+              <p className="text-xs font-semibold text-foreground">
+                {tr("Modules IA actifs", "وحدات الذكاء المفعّلة")}
+              </p>
+              {(
+                [
+                  {
+                    key: "assistant" as const,
+                    fr: "Assistant Shopping vitrine (FR/AR/Derja)",
+                    ar: "مساعد التسوق في المتجر",
+                  },
+                  {
+                    key: "search_semantic" as const,
+                    fr: "Recherche intelligente & visuelle",
+                    ar: "البحث الذكي والبحث بالصور",
+                  },
+                  {
+                    key: "reactive_storefront" as const,
+                    fr: "Réactions IA vitrine (alternatives, coach)",
+                    ar: "التفاعل الذكي في المتجر",
+                  },
+                  {
+                    key: "ops_copilot" as const,
+                    fr: "Copilote Ops Admin (Paste-to-Order, Analyste, Coach)",
+                    ar: "مساعد الإدارة والطلبات",
+                  },
+                  {
+                    key: "creative_studio" as const,
+                    fr: "Studios Génératifs (Rédaction, Photo, Social, Vidéo)",
+                    ar: "استوديو التحرير والصور والفيديو",
+                  },
+                ] as const
+              ).map((mod) => {
+                const checked =
+                  mod.key === "assistant"
+                    ? assistantEnabled && featureFlags.assistant
+                    : featureFlags[mod.key];
+                return (
+                  <div key={mod.key} className="flex items-center justify-between gap-2 text-xs">
+                    <span className="text-muted-foreground">{tr(mod.fr, mod.ar)}</span>
+                    <Switch
+                      disabled={!aiEnabled}
+                      checked={checked}
+                      onCheckedChange={(v) => {
+                        if (mod.key === "assistant") setAssistantEnabled(v);
+                        setFeatureFlags((prev) => ({ ...prev, [mod.key]: v }));
+                      }}
+                    />
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </div>
 

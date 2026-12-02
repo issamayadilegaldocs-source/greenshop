@@ -3,7 +3,7 @@ import { createOpenAI } from "@ai-sdk/openai";
 import { generateText } from "ai";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { resolveAiConfig } from "./config.server";
+import { checkAiFeatureGate, recordAiUsage } from "./runtime.server";
 import { roundTnd } from "@/lib/erp/landed-cost";
 
 const analystInputSchema = z.object({
@@ -145,14 +145,18 @@ export const askAiBusinessAnalyst = createServerFn({ method: "POST" })
       deadStockProducts: deadStockProducts.slice(0, 5),
     };
 
-    const aiConfig = await resolveAiConfig(sb);
+    const startedAt = performance.now();
+    const gate = await checkAiFeatureGate("ops_copilot", sb);
+    const aiConfig = gate.config;
     let answer = "";
     let mode: "openai" | "validated_sql" = "validated_sql";
+    let inputTokens = 0;
+    let outputTokens = 0;
 
-    if (aiConfig.openaiApiKey) {
+    if (gate.allowed && aiConfig.openaiApiKey) {
       try {
         const provider = createOpenAI({ apiKey: aiConfig.openaiApiKey });
-        const { text } = await generateText({
+        const { text, usage } = await generateText({
           model: provider.chat(aiConfig.aiModel),
           system: [
             "Tu es l'Analyste Business IA de Maison Noura (e-commerce COD en Tunisie, monnaie TND).",
@@ -166,6 +170,8 @@ export const askAiBusinessAnalyst = createServerFn({ method: "POST" })
           prompt: data.question,
           maxRetries: 0,
         });
+        inputTokens = usage?.inputTokens ?? 0;
+        outputTokens = usage?.outputTokens ?? 0;
         if (text.trim()) {
           answer = text.replace(/\*\*/g, "").trim();
           mode = "openai";
@@ -216,15 +222,17 @@ export const askAiBusinessAnalyst = createServerFn({ method: "POST" })
             ].join("\n");
     }
 
-    // Log AI usage
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await (sb as any).from("ai_usage_logs").insert({
+    await recordAiUsage({
+      authClient: sb,
       feature: "business_analyst",
       provider: mode === "openai" ? "openai" : "local_sql_engine",
       model: mode === "openai" ? aiConfig.aiModel : "sql-aggregator",
-      prompt_summary: data.question.slice(0, 140),
-      tokens_used: mode === "openai" ? 450 : 0,
-      estimated_cost_usd: mode === "openai" ? 0.001 : 0,
+      promptSummary: data.question.slice(0, 140),
+      inputTokens,
+      outputTokens,
+      latencyMs: performance.now() - startedAt,
+      outcome: mode === "openai" ? "success" : gate.allowed ? "fallback" : "blocked",
+      surface: "admin",
     });
 
     return { ok: true, mode, answer, snapshot };

@@ -54,15 +54,32 @@ export function ProductCard({ product }: { product: ProductCardData }) {
       >
         <div className="relative aspect-[10/13] overflow-hidden bg-[#f8f8f8]">
           {product.image ? (
-            <img
-              src={thumb(product.image)}
-              alt={displayTitle}
-              width={600}
-              height={780}
-              loading="lazy"
-              decoding="async"
-              className="h-full w-full animate-in fade-in object-cover transition-transform duration-500 group-hover:scale-[1.04]"
-            />
+            <>
+              <img
+                src={thumb(product.image)}
+                alt={displayTitle}
+                width={600}
+                height={780}
+                loading="lazy"
+                decoding="async"
+                className={cn(
+                  "h-full w-full animate-in fade-in object-cover transition-all duration-500 group-hover:scale-[1.04]",
+                  product.hover_image && "group-hover:opacity-0",
+                )}
+              />
+              {product.hover_image && (
+                <img
+                  src={thumb(product.hover_image)}
+                  alt=""
+                  aria-hidden
+                  width={600}
+                  height={780}
+                  loading="lazy"
+                  decoding="async"
+                  className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-0 transition-all duration-500 group-hover:scale-[1.04] group-hover:opacity-100"
+                />
+              )}
+            </>
           ) : (
             <span className="grid h-full w-full place-items-center font-display text-5xl font-light text-black/20">
               {name.charAt(0)}

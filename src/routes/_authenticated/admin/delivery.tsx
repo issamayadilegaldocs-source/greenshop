@@ -29,6 +29,7 @@ import {
 } from "@/components/admin/delivery/CarrierApiPanel";
 import { DeliveryZonesPanel } from "@/components/admin/delivery/DeliveryZonesPanel";
 import { CodAgingPerformancePanel } from "@/components/admin/delivery/CodAgingPerformancePanel";
+import { CodRemittancesPanel } from "@/components/admin/delivery/CodRemittancesPanel";
 import { syncCarrierTracking } from "@/lib/ops/carrier.functions";
 import {
   buildThermalLabelHtml,
@@ -239,6 +240,8 @@ function DeliveryPage() {
     onSuccess: () => {
       toast.success(tr("COD réconcilié et journalisé !", "تمت تسوية الدفع عند الاستلام!"));
       qc.invalidateQueries({ queryKey: ["ops", "delivery-shipments"] });
+      qc.invalidateQueries({ queryKey: ["admin", "orders"] });
+      qc.invalidateQueries({ queryKey: ["admin", "finances"] });
     },
     onError: (e) => toast.error(dbErrorMessage(e)),
   });
@@ -736,7 +739,8 @@ function DeliveryPage() {
           <CarrierApiConfigList />
         </TabsContent>
 
-        <TabsContent value="cod">
+        <TabsContent value="cod" className="space-y-5">
+          <CodRemittancesPanel providers={providersQ.data ?? []} shipments={shipments} />
           <div className="overflow-hidden rounded-2xl border bg-card shadow-card">
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
@@ -785,7 +789,15 @@ function DeliveryPage() {
                         {s.reconciliation_status !== "reconciled" && (
                           <Button
                             size="sm"
-                            disabled={reconcileMut.isPending}
+                            disabled={reconcileMut.isPending || s.status !== "delivered"}
+                            title={
+                              s.status !== "delivered"
+                                ? tr(
+                                    "Disponible uniquement une fois le colis livré",
+                                    "متاح فقط بعد تسليم الطرد",
+                                  )
+                                : undefined
+                            }
                             onClick={() => reconcileMut.mutate(s.id)}
                           >
                             <Wallet className="h-3.5 w-3.5" />

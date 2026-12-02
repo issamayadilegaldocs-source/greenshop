@@ -72,20 +72,18 @@ beforeAll(async () => {
     create function storage.foldername(name text) returns text[] language sql as $$ select string_to_array(name,'/') $$;
     grant usage on schema public, auth to anon, authenticated, service_role;
   `);
+  const demoSeedOnly = new Set([52, 53, 54, 55, 56, 58, 59]);
   const dir = path.resolve(__dirname, "../../supabase/migrations");
   for (const f of fs
     .readdirSync(dir)
     .filter((x) => x.endsWith(".sql"))
     .sort()) {
+    const num = Number(f.slice(0, 4));
+    if (demoSeedOnly.has(num)) continue;
     try {
       await db.exec(fs.readFileSync(path.join(dir, f), "utf8"));
     } catch (err) {
-      if (
-        f.startsWith("0037_") ||
-        f.startsWith("0038_") ||
-        f.startsWith("0039_") ||
-        Number(f.slice(0, 4)) >= 48
-      ) {
+      if (f.startsWith("0037_") || f.startsWith("0038_") || f.startsWith("0039_") || num >= 48) {
         throw err;
       }
       /* seed-only / storage-only migrations that need real Supabase; core schema is asserted below */
@@ -1023,3 +1021,365 @@ describe("Plan 2 / Lot 1: phone OTP and notification outbox", () => {
 });
 
 const cancel2 = (id: string) => setStatus(id, "cancelled");
+
+describe("Lot A: P0 integrity, Import/Local lots, COD sync & RBAC hardening (0061–0063)", () => {
+  it("import PO reception creates IMPORT batch with supplier_id and supplier payment syncs PO payment_status", async () => {
+    const sup = await one<{ id: string }>(
+      `insert into suppliers (name, country, origin_type, currency)
+       values ('Shenzhen Co', 'Chine', 'IMPORT', 'USD')
+       returning id`,
+    );
+    const po = await one<{ id: string }>(
+      `insert into purchase_orders (po_number, supplier_id, status, currency, exchange_rate, subtotal_foreign, total_foreign, total_tnd, origin_type)
+       values ('PO-IMP-E2E', $1, 'CONFIRMED', 'USD', 3.1000, 100, 100, 310.000, 'IMPORT')
+       returning id`,
+      [sup.id],
+    );
+    const poItem = await one<{ id: string }>(
+      `insert into purchase_order_items (purchase_order_id, product_id, variant_id, sku, product_name, quantity_ordered, unit_cost_foreign)
+       values ($1, '22222222-2222-2222-2222-222222222222', $2, 'SKU-E2E-V', 'Produit E2E', 5, 20)
+       returning id`,
+      [po.id, variantId],
+    );
+
+    const rec = await as("admin", () =>
+      one<{ r: { origin_type: string; batch_code: string } }>(
+        `select public.receive_purchase_order_item($1, 5, null) as r`,
+        [poItem.id],
+      ),
+    );
+    expect(rec.r.origin_type).toBe("IMPORT");
+
+    const batch = await one<{
+      origin_type: string;
+      supplier_id: string;
+      quantity_remaining: number;
+    }>(
+      `select origin_type, supplier_id, quantity_remaining from stock_batches where batch_code=$1`,
+      [rec.r.batch_code],
+    );
+    expect(batch.origin_type).toBe("IMPORT");
+    expect(batch.supplier_id).toBe(sup.id);
+    expect(batch.quantity_remaining).toBe(5);
+
+    // Partial payment -> 'partial', remaining payment -> 'paid'
+    await db.query(
+      `insert into supplier_payments (supplier_id, purchase_order_id, amount_foreign, currency, exchange_rate, amount_tnd)
+       values ($1, $2, 50, 'USD', 3.1000, 155.000)`,
+      [sup.id, po.id],
+    );
+    expect(
+      (
+        await one<{ payment_status: string }>(
+          `select payment_status from purchase_orders where id=$1`,
+          [po.id],
+        )
+      ).payment_status,
+    ).toBe("partial");
+
+    await db.query(
+      `insert into supplier_payments (supplier_id, purchase_order_id, amount_foreign, currency, exchange_rate, amount_tnd)
+       values ($1, $2, 50, 'USD', 3.1000, 155.000)`,
+      [sup.id, po.id],
+    );
+    expect(
+      (
+        await one<{ payment_status: string }>(
+          `select payment_status from purchase_orders where id=$1`,
+          [po.id],
+        )
+      ).payment_status,
+    ).toBe("paid");
+  });
+
+  it("reconcile_cod_shipment requires delivered status and syncs order + cash_collections + finance_entries", async () => {
+    const o = await placeOrder(null, 1);
+    const prov = await one<{ id: string }>(
+      `insert into delivery_providers (code, name, adapter_type, default_fee_tnd, cod_commission_pct, config, webhook_secret)
+       values ('test_carrier_e2e', 'Test Carrier', 'api', 7, 1, '{"api_token":"SECRET_TOKEN_XYZ"}'::jsonb, 'WH_SECRET_123')
+       returning id`,
+    );
+    const ship = await one<{ id: string }>(
+      `insert into delivery_shipments (order_id, order_reference, customer_name, customer_phone, city, address, provider_id, tracking_number, status, cod_amount_tnd, carrier_fee_tnd, carrier_commission_tnd, net_payable_tnd)
+       values ($1, $2, 'Client Test', '+21620120099', 'Tunis', 'Rue test', $3, 'TRK-E2E-1', 'in_transit', $4::numeric, 7, 1, ($4::numeric) - 8)
+       returning id`,
+      [o.order_id, o.reference, prov.id, Number(o.total)],
+    );
+
+    // Non-delivered shipment must be rejected
+    await fails(
+      as("admin", () => db.query(`select public.reconcile_cod_shipment($1)`, [ship.id])),
+      /delivered/i,
+    );
+
+    await fullDelivery(o.order_id);
+    await db.query(`update delivery_shipments set status='delivered' where id=$1`, [ship.id]);
+
+    const shipAfterDeliver = await one<{ delivered_at: string | null }>(
+      `select delivered_at from delivery_shipments where id=$1`,
+      [ship.id],
+    );
+    expect(shipAfterDeliver.delivered_at).not.toBeNull();
+
+    await as("admin", () => db.query(`select public.reconcile_cod_shipment($1)`, [ship.id]));
+
+    const ord = await one<{ payment_status: string }>(
+      `select payment_status from orders where id=$1`,
+      [o.order_id],
+    );
+    expect(ord.payment_status).toBe("paid");
+    const cc = await one<{ amount_collected: number }>(
+      `select amount_collected from cash_collections where order_id=$1`,
+      [o.order_id],
+    );
+    expect(Number(cc.amount_collected)).toBe(Number(o.total));
+
+    // Delivered order amounts cannot be modified retroactively
+    await fails(
+      db.query(`update orders set total = total + 10 where id=$1`, [o.order_id]),
+      /cannot_modify_delivered_order_amounts/,
+    );
+  });
+
+  it("closes RBAC escalation, protects delivery_providers secrets, allows track rate-limit & service_role run_audit_total", async () => {
+    const analystId = "00000000-0000-0000-0000-0000000000b1";
+    await db.exec(`
+      insert into auth.users(id, email) values ('${analystId}', 'analyst@test.tn') on conflict do nothing;
+      insert into user_roles(user_id, role) values ('${analystId}', 'staff') on conflict do nothing;
+      insert into user_rbac_roles(user_id, role_code) values ('${analystId}', 'analyst') on conflict do nothing;
+    `);
+    const o = await placeOrder(null, 1);
+
+    await db.query(`select set_config('request.jwt.claim.sub', $1, false)`, [analystId]);
+    await db.exec(`set role authenticated`);
+    try {
+      await fails(
+        db.query(`select public.update_order_status($1, 'confirmed'::order_status, null)`, [
+          o.order_id,
+        ]),
+        /forbidden/,
+      );
+      await fails(
+        db.query(`select public.adjust_inventory($1, 'restock', 1, 'unauth')`, [variantId]),
+        /forbidden/,
+      );
+      // Column-level protection: authenticated cannot read config or webhook_secret directly
+      await fails(
+        db.query(`select config, webhook_secret from public.delivery_providers limit 1`),
+        /permission denied/i,
+      );
+    } finally {
+      await db.exec(`reset role`);
+    }
+
+    // Track scope accepted by rate_limit_hit
+    const okTrack = await one<{ ok: boolean }>(
+      `select public.rate_limit_hit('track:1.2.3.4', 15, 600) as ok`,
+    );
+    expect(okTrack.ok).toBe(true);
+
+    // run_audit_total works as service_role (auth.uid() IS NULL) and logs cleanly
+    await db.query(`select set_config('request.jwt.claim.sub', '', false)`);
+    const run = await one<{ id: string }>(
+      `select public.run_audit_total('scheduled-daily', '1.0.0') as id`,
+    );
+    expect(run.id).toBeTruthy();
+    const auditLog = await one<{ entity: string; summary: string }>(
+      `select entity, summary from audit_logs where entity_id=$1 order by created_at desc limit 1`,
+      [run.id],
+    );
+    expect(auditLog.entity).toBe("audit_run");
+    expect(auditLog.summary).toContain("Score");
+
+    await cancel2(o.order_id);
+  });
+});
+
+describe("Lot B (0065): ERP docs/invoices, COD remittances, credit notes, search, reviews, stock alerts & redirects", () => {
+  it("locks COMPLETED import shipments from landed cost edits and supports supplier fiscal fields + invoices + attachments", async () => {
+    const sup = await one<{ id: string }>(
+      `insert into suppliers (name, origin_type, country, currency, tax_id, trade_register, bank_rib, swift_code)
+       values ('Fournisseur TN LotB', 'LOCAL', 'Tunisie', 'TND', '1234567/A/M/000', 'B1234562020', 'TN5910006035183598478831', 'STBKTNTT')
+       returning id`,
+    );
+    const inv = await one<{ id: string; status: string }>(
+      `insert into supplier_invoices (invoice_number, supplier_id, origin_type, amount_foreign, amount_tnd, vat_amount_tnd, due_date)
+       values ('FAC-2026-001', $1, 'LOCAL', 1190, 1190, 190, current_date + 30)
+       returning id, status`,
+      [sup.id],
+    );
+    expect(inv.status).toBe("unpaid");
+
+    const att = await as("admin", () =>
+      one<{ id: string }>(
+        `insert into erp_attachments (entity_type, entity_id, doc_type, file_name, storage_path, mime_type, size_bytes)
+         values ('supplier_invoice', $1::uuid, 'invoice', 'facture-001.pdf', 'supplier_invoice/' || $1::text || '/facture-001.pdf', 'application/pdf', 12400)
+         returning id`,
+        [inv.id],
+      ),
+    );
+    expect(att.id).toBeTruthy();
+
+    const ship = await one<{ id: string }>(
+      `insert into import_shipments (reference, supplier_id, origin_country, destination_city, transport_method, status)
+       values ('IMP-LOCK-001', $1, 'Chine', 'Tunis', 'sea', 'COMPLETED')
+       returning id`,
+      [sup.id],
+    );
+    await fails(
+      as("admin", () =>
+        db.query(`select public.apply_shipment_landed_cost($1, 'VALUE', '[]'::jsonb)`, [ship.id]),
+      ),
+      /shipment_completed_locked/,
+    );
+  });
+
+  it("reconciles COD remittance bordereaux with variance detection and issues redeemable credit notes", async () => {
+    const o1 = await placeOrder("client", 1);
+    const o2 = await placeOrder("client", 1);
+    await fullDelivery(o1.order_id);
+    await fullDelivery(o2.order_id);
+
+    const prov = await one<{ id: string }>(
+      `insert into delivery_providers (code, name, adapter_type, default_fee_tnd, cod_commission_pct)
+       values ('aramex_lotb', 'Aramex TN', 'manual', 7, 1)
+       returning id`,
+    );
+    const s1 = await one<{ id: string }>(
+      `insert into delivery_shipments (order_id, order_reference, customer_name, customer_phone, city, address, provider_id, status, cod_amount_tnd, carrier_fee_tnd, carrier_commission_tnd, net_payable_tnd)
+       values ($1, $2, 'Client', '+21620120001', 'Tunis', 'Rue 1', $3, 'delivered', $4::numeric, 7, 1, ($4::numeric) - 8)
+       returning id`,
+      [o1.order_id, o1.reference, prov.id, Number(o1.total)],
+    );
+    const s2 = await one<{ id: string }>(
+      `insert into delivery_shipments (order_id, order_reference, customer_name, customer_phone, city, address, provider_id, status, cod_amount_tnd, carrier_fee_tnd, carrier_commission_tnd, net_payable_tnd)
+       values ($1, $2, 'Client', '+21620120002', 'Tunis', 'Rue 2', $3, 'delivered', $4::numeric, 7, 1, ($4::numeric) - 8)
+       returning id`,
+      [o2.order_id, o2.reference, prov.id, Number(o2.total)],
+    );
+
+    const expectedNet = Number(o1.total) - 8 + (Number(o2.total) - 8);
+    // Deliberate -5 TND shortage -> status must be 'disputed'
+    const remRes = await as("admin", () =>
+      one<{ r: { id: string; reference: string; status: string; variance_tnd: number; shipment_count: number } }>(
+        `select public.reconcile_cod_remittance($1, $2::uuid[], $3::numeric, 'VIR-BIAT-991', current_date, 'Test bordereau') as r`,
+        [prov.id, `{${s1.id},${s2.id}}`, expectedNet - 5],
+      ),
+    );
+    expect(remRes.r.shipment_count).toBe(2);
+    expect(remRes.r.status).toBe("disputed");
+    expect(Number(remRes.r.variance_tnd)).toBeCloseTo(-5, 2);
+
+    // Both orders marked paid
+    const paidCnt = await one<{ cnt: string }>(
+      `select count(*)::text as cnt from orders where id in ($1, $2) and payment_status = 'paid'`,
+      [o1.order_id, o2.order_id],
+    );
+    expect(Number(paidCnt.cnt)).toBe(2);
+
+    // Issue credit note on a return of o1, then redeem it at checkout
+    const ret = await one<{ id: string }>(
+      `insert into returns (reference, order_id, user_id, status, reason)
+       values ('RET-AV-001', $1, $2, 'approved', 'Taille trop petite')
+       returning id`,
+      [o1.order_id, ids.client],
+    );
+    const cnRes = await as("admin", () =>
+      one<{ r: { id: string; code: string; amount_tnd: number } }>(
+        `select public.admin_issue_credit_note($1, 40, 'Avoir client 40 DT', 180) as r`,
+        [ret.id],
+      ),
+    );
+    expect(cnRes.r.code).toMatch(/^AV-/);
+    // Duplicate credit note on same return rejected
+    await fails(
+      as("admin", () => db.query(`select public.admin_issue_credit_note($1, 10, null, 180)`, [ret.id])),
+      /credit_note_already_issued/,
+    );
+
+    // Redeem the issued credit note code as gift_card_code in create_order
+    n += 1;
+    const o3 = await as("client", () =>
+      one<{ r: { order_id: string; gift_card_amount: number } }>(
+        `select public.create_order('Client Test','+2162099' || lpad($2::text, 4, '0'),'Tunis','Rue de test 12',null,null,$1::jsonb,null,false,null,'cod',null,null,0,$3,null) as r`,
+        [JSON.stringify([{ variant_id: variantId, quantity: 1 }]), n, cnRes.r.code],
+      ),
+    );
+    expect(Number(o3.r.gift_card_amount)).toBeCloseTo(40, 2);
+    const cnAfter = await one<{ remaining_tnd: number; status: string }>(
+      `select remaining_tnd, status from credit_notes where id=$1`,
+      [cnRes.r.id],
+    );
+    expect(Number(cnAfter.remaining_tnd)).toBe(0);
+    expect(cnAfter.status).toBe("used");
+    await cancel2(o3.r.order_id);
+  });
+
+  it("supports multi-word/accent/variant-SKU/typo search, back-in-stock alerts, verified reviews & 301 redirects", async () => {
+    const pid = "22222222-2222-2222-2222-222222222222";
+    await db.query(
+      `update products set name_fr = 'Baskets Femme Édition Noir', brand = 'Noura Lab' where id = $1`,
+      [pid],
+    );
+
+    // Multi-word + accent-insensitive
+    const rMulti = await db.query<{ product_id: string }>(
+      `select product_id from public.search_products('edition noir', null, '{}'::jsonb, 'relevance', 10, 0, null, null, null, false, false)`,
+    );
+    expect(rMulti.rows.map((x) => x.product_id)).toContain(pid);
+
+    // Variant SKU search
+    const rSku = await db.query<{ product_id: string }>(
+      `select product_id from public.search_products('SKU-E2E-V', null, '{}'::jsonb, 'relevance', 10, 0, null, null, null, false, false)`,
+    );
+    expect(rSku.rows.map((x) => x.product_id)).toContain(pid);
+
+    // Typo tolerance ('baskts' -> 'baskets')
+    const rTypo = await db.query<{ product_id: string }>(
+      `select product_id from public.search_products('baskts', null, '{}'::jsonb, 'relevance', 10, 0, null, null, null, false, false)`,
+    );
+    expect(rTypo.rows.map((x) => x.product_id)).toContain(pid);
+
+    // Back-in-stock alert + deduplication
+    const sub1 = await as(null, () =>
+      one<{ r: { id: string; already_subscribed: boolean } }>(
+        `select public.subscribe_back_in_stock($1, $2, '+21622112233', null, 'fr') as r`,
+        [pid, variantId],
+      ),
+    );
+    expect(sub1.r.already_subscribed).toBe(false);
+    const sub2 = await as(null, () =>
+      one<{ r: { id: string; already_subscribed: boolean } }>(
+        `select public.subscribe_back_in_stock($1, $2, '+21622112233', null, 'fr') as r`,
+        [pid, variantId],
+      ),
+    );
+    expect(sub2.r.already_subscribed).toBe(true);
+
+    // Verified customer review submission (client already had delivered orders above)
+    const rev = await as("client", () =>
+      one<{ r: { id: string; is_verified: boolean; rating: number; title: string } }>(
+        `select public.submit_product_review($1, 5, 'Super qualité', 'Livraison rapide à Tunis', 'Amira', array['https://cdn.example.com/a.jpg']) as r`,
+        [pid],
+      ),
+    );
+    expect(rev.r.is_verified).toBe(true);
+    expect(rev.r.rating).toBe(5);
+    expect(rev.r.title).toBe("Super qualité");
+
+    // 301 Redirects: admin writes, anon reads active only
+    await as("admin", () =>
+      db.query(
+        `insert into url_redirects (source_path, target_path, status_code, is_active)
+         values ('/old-collection', '/shop?c=femme', 301, true)`,
+      ),
+    );
+    const redirAnon = await as(null, () =>
+      one<{ target_path: string; status_code: number }>(
+        `select target_path, status_code from url_redirects where source_path = '/old-collection'`,
+      ),
+    );
+    expect(redirAnon.target_path).toBe("/shop?c=femme");
+    expect(redirAnon.status_code).toBe(301);
+  });
+});

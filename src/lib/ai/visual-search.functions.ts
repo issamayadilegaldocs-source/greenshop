@@ -7,7 +7,7 @@ import { z } from "zod";
 import type { Database } from "@/integrations/supabase/types";
 import { supabasePublishableKey, supabaseUrl } from "@/integrations/supabase/env";
 import { createSupabaseFetch } from "@/integrations/supabase/fetch";
-import { resolveAiConfig } from "./config.server";
+import { checkAiFeatureGate, recordAiUsage } from "./runtime.server";
 
 function createPublicClient() {
   const key = supabasePublishableKey();
@@ -42,15 +42,18 @@ export const visualSearchProducts = createServerFn({ method: "POST" })
   .handler(async ({ data }): Promise<VisualSearchResult> => {
     const sb = createPublicClient();
     await enforceRateLimit(sb, "ai", 10, 600);
+    const startedAt = performance.now();
     let keywords: string[] = [];
     let mode: VisualSearchResult["mode"] = "catalog_matcher";
+    let inputTokens = 0;
+    let outputTokens = 0;
 
+    const gate = await checkAiFeatureGate("search_semantic", sb);
     try {
-      const cfg = await resolveAiConfig(sb);
-      if (cfg.openaiApiKey) {
-        const provider = createOpenAI({ apiKey: cfg.openaiApiKey });
-        const { text } = await generateText({
-          model: provider.chat(cfg.aiModel),
+      if (gate.allowed && gate.config.openaiApiKey) {
+        const provider = createOpenAI({ apiKey: gate.config.openaiApiKey });
+        const { text, usage } = await generateText({
+          model: provider.chat(gate.config.aiModel),
           messages: [
             {
               role: "user",
@@ -65,6 +68,8 @@ export const visualSearchProducts = createServerFn({ method: "POST" })
           ],
           maxRetries: 0,
         });
+        inputTokens = usage?.inputTokens ?? 0;
+        outputTokens = usage?.outputTokens ?? 0;
         keywords = text
           .split(/[,;\n]+/)
           .map((w) => w.trim().toLowerCase())
@@ -75,6 +80,18 @@ export const visualSearchProducts = createServerFn({ method: "POST" })
     } catch {
       // Fallback to catalog matcher
     }
+
+    await recordAiUsage({
+      feature: "visual_search",
+      provider: mode === "openai_vision" ? "openai" : "catalog_matcher",
+      model: mode === "openai_vision" ? gate.config.aiModel : "keyword-matcher",
+      promptSummary: keywords.join(", ") || data.filenameHint || "visual_search",
+      inputTokens,
+      outputTokens,
+      latencyMs: performance.now() - startedAt,
+      outcome: mode === "openai_vision" ? "success" : gate.allowed ? "fallback" : "blocked",
+      surface: "storefront",
+    });
 
     if (keywords.length === 0 && data.filenameHint) {
       keywords = data.filenameHint

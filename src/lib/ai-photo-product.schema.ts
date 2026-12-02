@@ -42,7 +42,12 @@ export const photoProductDraftSchema = z.object({
 export type PhotoProductDraft = z.output<typeof photoProductDraftSchema>;
 
 export type PhotoAnalyzeResponse =
-  | { ok: true; source: "openai"; data: PhotoProductDraft }
+  | {
+      ok: true;
+      source: "openai";
+      data: PhotoProductDraft;
+      usage?: { inputTokens: number; outputTokens: number };
+    }
   | {
       ok: false;
       code: "forbidden" | "not_configured" | "rate_limited" | "failed";

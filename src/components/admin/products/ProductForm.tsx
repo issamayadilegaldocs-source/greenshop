@@ -38,6 +38,8 @@ import {
 } from "@/components/ui/dialog";
 import { DescriptionGenerator } from "@/components/admin/ai/DescriptionGenerator";
 import { PhotoToProductCard } from "@/components/admin/products/PhotoToProductCard";
+import { ProductQualityCoach } from "@/components/admin/products/ProductQualityCoach";
+import type { ProductQuickFixResult } from "@/lib/ai/product-coach.functions";
 import type { PhotoProductDraft } from "@/lib/ai-photo-product.schema";
 import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
@@ -598,7 +600,7 @@ export function ProductForm({
 
   return (
     <form onSubmit={submit} className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="sticky top-16 z-10 flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card/95 px-4 py-3 shadow-card backdrop-blur">
         <div className="flex items-center gap-3">
           <Button asChild size="icon" variant="outline" aria-label={tr("Retour", "رجوع")}>
             <Link to="/admin/products">
@@ -1263,6 +1265,42 @@ export function ProductForm({
         </div>
 
         <aside className="space-y-6">
+          <ProductQualityCoach
+            input={{
+              nameFr: name_fr,
+              nameAr: name_ar,
+              categoryId,
+              brand,
+              descFr,
+              descAr,
+              seoTitleFr,
+              seoTitleAr,
+              seoDescFr,
+              seoDescAr,
+              weightGrams: num(weightGrams),
+              imagesCount: images.length,
+              purchaseCostTnd: num(purchase),
+              variants: variants.map((v) => ({
+                price: num(v.price),
+                promoPrice: num(v.promo_price),
+                cost: num(v.cost),
+                isActive: v.is_active,
+              })),
+            }}
+            categoryLabel={categoryId ? catLabel(categoryId) : ""}
+            onOpenWriter={() => setAiOpen(true)}
+            onApplyQuickFix={(patch: ProductQuickFixResult) => {
+              if (patch.name_ar && !name_ar.trim()) setNameAr(patch.name_ar);
+              if (patch.description_ar && descAr.trim().length < 20)
+                setDescAr(patch.description_ar);
+              if (patch.seo_title_fr && !seoTitleFr.trim()) setSeoTitleFr(patch.seo_title_fr);
+              if (patch.seo_description_fr && !seoDescFr.trim())
+                setSeoDescFr(patch.seo_description_fr);
+              if (patch.seo_title_ar && !seoTitleAr.trim()) setSeoTitleAr(patch.seo_title_ar);
+              if (patch.seo_description_ar && !seoDescAr.trim())
+                setSeoDescAr(patch.seo_description_ar);
+            }}
+          />
           <Section title={tr("Publication", "النشر")}>
             <div className="space-y-4">
               <Field label={tr("Statut", "الحالة")}>

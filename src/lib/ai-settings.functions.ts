@@ -1,7 +1,16 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { resolveAiConfig, testOpenAiKey } from "./ai/config.server";
+import {
+  DEFAULT_AI_FEATURE_FLAGS,
+  getMonthlyAiSpendUsd,
+  normalizeDerjaTone,
+  normalizeFeatureFlags,
+  resolveAiConfig,
+  testOpenAiKey,
+  type AiDerjaTone,
+  type AiFeatureFlags,
+} from "./ai/config.server";
 import {
   falApiKey as envFalApiKey,
   openAiApiKey as envOpenAiApiKey,
@@ -22,9 +31,25 @@ export type AiSettingsStatus = {
   replicateTokenHint: string | null;
   replicateEnvConfigured: boolean;
   assistantEnabled: boolean;
+  aiEnabled: boolean;
+  monthlyBudgetUsd: number | null;
+  monthlySpendUsd: number;
+  featureFlags: AiFeatureFlags;
+  derjaTone: AiDerjaTone;
   hasServiceRole: boolean;
   updatedAt: string | null;
 };
+
+const featureFlagsSchema = z
+  .object({
+    assistant: z.boolean().optional(),
+    search_semantic: z.boolean().optional(),
+    reactive_storefront: z.boolean().optional(),
+    ops_copilot: z.boolean().optional(),
+    creative_studio: z.boolean().optional(),
+  })
+  .optional()
+  .nullable();
 
 const saveSchema = z.object({
   openaiApiKey: z.string().trim().max(300).optional().nullable(),
@@ -36,6 +61,11 @@ const saveSchema = z.object({
   replicateApiToken: z.string().trim().max(300).optional().nullable(),
   clearReplicateToken: z.boolean().optional(),
   assistantEnabled: z.boolean().optional(),
+  aiEnabled: z.boolean().optional(),
+  monthlyBudgetUsd: z.number().min(0).max(100_000).optional().nullable(),
+  clearMonthlyBudget: z.boolean().optional(),
+  featureFlags: featureFlagsSchema,
+  derjaTone: z.enum(["match_user", "standard_ar", "french"]).optional().nullable(),
 });
 
 export type SaveAiSettingsInput = z.input<typeof saveSchema>;
@@ -46,10 +76,18 @@ export const getAiSettingsStatus = createServerFn({ method: "GET" })
     const { data: isAdmin, error: roleError } = await context.supabase.rpc("is_admin");
     if (roleError || !isAdmin) throw new Error("Accès réservé aux administrateurs.");
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const { data, error } = await (context.supabase as any).rpc("admin_get_ai_settings_status");
-    if (error) throw new Error(error.message);
-    const row = Array.isArray(data) ? data[0] : data;
+    const [rpcV2, monthlySpendUsd] = await Promise.all([
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (context.supabase as any).rpc("admin_get_ai_settings_status_v2"),
+      getMonthlyAiSpendUsd(context.supabase),
+    ]);
+    let rpcRes = rpcV2;
+    if (rpcRes.error) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      rpcRes = await (context.supabase as any).rpc("admin_get_ai_settings_status");
+    }
+    if (rpcRes.error) throw new Error(rpcRes.error.message);
+    const row = Array.isArray(rpcRes.data) ? rpcRes.data[0] : rpcRes.data;
 
     return {
       hasOpenaiKey: Boolean(row?.has_openai_key),
@@ -64,6 +102,13 @@ export const getAiSettingsStatus = createServerFn({ method: "GET" })
       replicateTokenHint: row?.replicate_token_hint ?? null,
       replicateEnvConfigured: Boolean(envReplicateApiToken()?.trim()),
       assistantEnabled: row?.assistant_enabled ?? true,
+      aiEnabled: row?.ai_enabled ?? true,
+      monthlyBudgetUsd: row?.monthly_budget_usd != null ? Number(row.monthly_budget_usd) : null,
+      monthlySpendUsd: Math.round(monthlySpendUsd * 10000) / 10000,
+      featureFlags: row?.feature_flags
+        ? normalizeFeatureFlags(row.feature_flags)
+        : { ...DEFAULT_AI_FEATURE_FLAGS },
+      derjaTone: normalizeDerjaTone(row?.derja_tone),
       hasServiceRole: Boolean(supabaseServiceRoleKey()),
       updatedAt: row?.updated_at ?? null,
     };
@@ -76,8 +121,7 @@ export const saveAiSettings = createServerFn({ method: "POST" })
     const { data: isAdmin, error: roleError } = await context.supabase.rpc("is_admin");
     if (roleError || !isAdmin) throw new Error("Accès réservé aux administrateurs.");
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const { error } = await (context.supabase as any).rpc("admin_save_ai_settings", {
+    const extendedArgs = {
       _openai_api_key: data.openaiApiKey || null,
       _clear_openai_key: Boolean(data.clearOpenaiKey),
       _ai_model: data.aiModel || null,
@@ -87,8 +131,35 @@ export const saveAiSettings = createServerFn({ method: "POST" })
       _replicate_api_token: data.replicateApiToken || null,
       _clear_replicate_token: Boolean(data.clearReplicateToken),
       _assistant_enabled: data.assistantEnabled ?? null,
-    });
-    if (error) throw new Error(error.message);
+      _ai_enabled: data.aiEnabled ?? null,
+      _monthly_budget_usd: data.clearMonthlyBudget ? null : (data.monthlyBudgetUsd ?? null),
+      _clear_monthly_budget: Boolean(data.clearMonthlyBudget),
+      _feature_flags: data.featureFlags ?? null,
+      _derja_tone: data.derjaTone ?? null,
+    };
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { error } = await (context.supabase as any).rpc("admin_save_ai_settings_v2", extendedArgs);
+    if (error) {
+      // Fallback for databases that have not pushed migration 0064 yet
+      if (String(error.message || "").includes("admin_save_ai_settings")) {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const legacy = await (context.supabase as any).rpc("admin_save_ai_settings", {
+          _openai_api_key: data.openaiApiKey || null,
+          _clear_openai_key: Boolean(data.clearOpenaiKey),
+          _ai_model: data.aiModel || null,
+          _image_model: data.imageModel || null,
+          _fal_api_key: data.falApiKey || null,
+          _clear_fal_key: Boolean(data.clearFalKey),
+          _replicate_api_token: data.replicateApiToken || null,
+          _clear_replicate_token: Boolean(data.clearReplicateToken),
+          _assistant_enabled: data.assistantEnabled ?? null,
+        });
+        if (legacy.error) throw new Error(legacy.error.message);
+        return { ok: true };
+      }
+      throw new Error(error.message);
+    }
     return { ok: true };
   });
 

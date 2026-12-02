@@ -44,4 +44,9 @@ export type DescriptionResult = {
 };
 
 export type DescriptionResponse =
-  { ok: true; data: DescriptionResult } | { ok: false; code: string; error: string };
+  | {
+      ok: true;
+      data: DescriptionResult;
+      usage?: { inputTokens: number; outputTokens: number };
+    }
+  | { ok: false; code: string; error: string };

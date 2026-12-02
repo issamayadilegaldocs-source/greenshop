@@ -12,6 +12,7 @@ import {
 } from "./ai/video.server";
 
 import { resolveAiConfig } from "./ai/config.server";
+import { checkAiFeatureGate, recordAiUsage } from "./ai/runtime.server";
 
 export const startAiProductVideo = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -26,8 +27,33 @@ export const startAiProductVideo = createServerFn({ method: "POST" })
         error: "Fonction réservée à l'équipe et aux administrateurs.",
       };
     }
-    const aiConfig = await resolveAiConfig(context.supabase);
-    return startGenerativeVideo(data, aiConfig);
+    const startedAt = performance.now();
+    const gate = await checkAiFeatureGate("creative_studio", context.supabase);
+    if (!gate.allowed) {
+      await recordAiUsage({
+        authClient: context.supabase,
+        feature: "promo_video",
+        provider: "gate",
+        promptSummary: data.productName,
+        latencyMs: performance.now() - startedAt,
+        outcome: "blocked",
+        surface: "admin",
+      });
+      return { ok: false, code: "forbidden", prompt: "", error: gate.reason };
+    }
+    const res = await startGenerativeVideo(data, gate.config);
+    await recordAiUsage({
+      authClient: context.supabase,
+      feature: "promo_video",
+      provider: res.ok ? res.provider : "video_gate",
+      model: res.ok ? "kling-v2.1" : null,
+      promptSummary: data.productName,
+      estimatedCostUsd: res.ok ? 0.25 : 0,
+      latencyMs: performance.now() - startedAt,
+      outcome: res.ok ? "success" : "error",
+      surface: "admin",
+    });
+    return res;
   });
 
 export const pollAiProductVideo = createServerFn({ method: "POST" })

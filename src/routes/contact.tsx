@@ -1,9 +1,10 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useMutation, useQuery, useSuspenseQuery } from "@tanstack/react-query";
+import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import {
   AlertTriangle,
+  ArrowRight,
   CheckCircle2,
   Clock,
   Loader2,
@@ -12,6 +13,8 @@ import {
   MessageCircle,
   Phone,
   Send,
+  Sparkles,
+  X,
 } from "lucide-react";
 import { StoreLayout } from "@/components/store/StoreLayout";
 import { canonicalUrl } from "@/lib/growth/seo";
@@ -20,6 +23,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { storeSettingsQuery, submitContactInquiry } from "@/lib/catalog.functions";
+import { getInstantSupportHelp } from "@/lib/ai/support-deflection.functions";
 import { buildWhatsappDirectUrl } from "@/lib/commerce/conversion";
 import { dbErrorMessage } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
@@ -53,6 +57,50 @@ function ContactPage() {
   const [sentResult, setSentResult] = useState<{ reference: string; persisted: boolean } | null>(
     null,
   );
+  const [dismissedHelpKind, setDismissedHelpKind] = useState<string | null>(null);
+  const [debouncedHelpInput, setDebouncedHelpInput] = useState({
+    subject: "",
+    message: "",
+    orderRef: "",
+    phone: "",
+  });
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setDebouncedHelpInput({
+        subject: subject.trim(),
+        message: message.trim(),
+        orderRef: orderRef.trim(),
+        phone: phone.trim(),
+      });
+    }, 450);
+    return () => clearTimeout(t);
+  }, [subject, message, orderRef, phone]);
+
+  const shouldCheckInstantHelp =
+    debouncedHelpInput.orderRef.length >= 5 ||
+    `${debouncedHelpInput.subject} ${debouncedHelpInput.message}`.trim().length >= 8;
+
+  const instantHelpQ = useQuery({
+    queryKey: [
+      "public",
+      "contact-instant-help",
+      debouncedHelpInput.subject,
+      debouncedHelpInput.message,
+      debouncedHelpInput.orderRef,
+      debouncedHelpInput.phone,
+      locale,
+    ],
+    queryFn: () =>
+      getInstantSupportHelp({
+        data: { ...debouncedHelpInput, locale },
+      }),
+    enabled: shouldCheckInstantHelp,
+    staleTime: 60_000,
+  });
+
+  const instantHelp =
+    instantHelpQ.data && instantHelpQ.data.kind !== dismissedHelpKind ? instantHelpQ.data : null;
 
   const sendMut = useMutation({
     mutationFn: () =>
@@ -289,6 +337,54 @@ function ContactPage() {
                   placeholder={tr("Décrivez votre besoin...", "اكتب استفسارك هنا...")}
                 />
               </div>
+
+              {instantHelp && (
+                <div className="rounded-xl border border-[#154734]/25 bg-[#f6f9f7] p-4 text-xs">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-start gap-2">
+                      <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-[#154734]" />
+                      <div className="space-y-1">
+                        <p className="text-[11px] font-semibold uppercase tracking-wide text-[#154734]">
+                          {tr("Réponse instantanée", "إجابة فورية")}
+                        </p>
+                        <p className="text-sm font-semibold text-foreground">
+                          {locale === "ar" ? instantHelp.titleAr : instantHelp.titleFr}
+                        </p>
+                        <p className="leading-relaxed text-muted-foreground">
+                          {locale === "ar" ? instantHelp.bodyAr : instantHelp.bodyFr}
+                        </p>
+                        {instantHelp.ctaTo && (
+                          <div className="pt-1.5">
+                            <Button
+                              asChild
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              className="h-7 bg-white text-xs"
+                            >
+                              <Link
+                                to={instantHelp.ctaTo as never}
+                                search={instantHelp.ctaSearch as never}
+                              >
+                                {locale === "ar" ? instantHelp.ctaLabelAr : instantHelp.ctaLabelFr}
+                                <ArrowRight className="h-3.5 w-3.5 rtl:rotate-180" />
+                              </Link>
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setDismissedHelpKind(instantHelp.kind)}
+                      className="rounded p-0.5 text-muted-foreground hover:bg-white hover:text-foreground"
+                      aria-label={tr("Fermer", "إغلاق")}
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              )}
 
               <Button type="submit" disabled={sendMut.isPending} className="w-full sm:w-auto">
                 {sendMut.isPending ? (

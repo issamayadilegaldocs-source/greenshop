@@ -73,7 +73,12 @@ export type NotificationRow = {
 };
 
 export async function fetchDeliveryProviders(): Promise<DeliveryProviderRow[]> {
-  const { data, error } = await sb().from("delivery_providers").select("*").order("name");
+  const { data, error } = await sb()
+    .from("delivery_providers")
+    .select(
+      "id, code, name, adapter_type, is_active, default_fee_tnd, cod_commission_pct, return_fee_tnd, api_base_url, created_at, updated_at",
+    )
+    .order("name");
   if (error) throw error;
   return (data ?? []) as DeliveryProviderRow[];
 }
@@ -172,6 +177,64 @@ export async function reconcileCodShipmentRpc(id: string) {
   const { data, error } = await sb().rpc("reconcile_cod_shipment", { _shipment_id: id });
   if (error) throw error;
   return data;
+}
+
+export type CodRemittanceRow = {
+  id: string;
+  reference: string;
+  provider_id: string;
+  remittance_date: string;
+  shipment_count: number;
+  gross_cod_tnd: number;
+  carrier_fees_tnd: number;
+  expected_net_tnd: number;
+  received_tnd: number;
+  variance_tnd: number;
+  bank_reference: string | null;
+  status: "draft" | "reconciled" | "disputed";
+  notes: string | null;
+  reconciled_at: string;
+  created_at: string;
+  delivery_providers?: { name: string; code: string } | null;
+};
+
+export async function fetchCodRemittances(): Promise<CodRemittanceRow[]> {
+  const { data, error } = await sb()
+    .from("cod_remittances")
+    .select("*, delivery_providers(name, code)")
+    .order("remittance_date", { ascending: false })
+    .order("created_at", { ascending: false })
+    .limit(80);
+  if (error) throw error;
+  return (data ?? []) as CodRemittanceRow[];
+}
+
+export async function reconcileCodRemittanceRpc(input: {
+  provider_id: string;
+  shipment_ids: string[];
+  received_tnd: number;
+  bank_reference?: string;
+  remittance_date?: string;
+  notes?: string;
+}) {
+  const { data, error } = await sb().rpc("reconcile_cod_remittance", {
+    _provider_id: input.provider_id,
+    _shipment_ids: input.shipment_ids,
+    _received_tnd: input.received_tnd,
+    _bank_reference: input.bank_reference?.trim() || null,
+    _remittance_date: input.remittance_date || new Date().toISOString().slice(0, 10),
+    _notes: input.notes?.trim() || null,
+  });
+  if (error) throw error;
+  return data as {
+    id: string;
+    reference: string;
+    shipment_count: number;
+    expected_net_tnd: number;
+    received_tnd: number;
+    variance_tnd: number;
+    status: string;
+  };
 }
 
 export async function fetchCustomerNotes(customerKey: string) {

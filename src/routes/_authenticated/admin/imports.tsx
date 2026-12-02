@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Calculator, Loader2, Pencil, Plus, Ship, Trash2 } from "lucide-react";
+import { Calculator, Loader2, Lock, Pencil, Plus, Ship, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -30,6 +30,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { EmptyState, ErrorState, PageHeader } from "@/components/admin/AdminShell";
+import { ErpAttachmentsPanel } from "@/components/admin/erp/ErpAttachmentsPanel";
 import { useAdminConfirm } from "@/components/admin/ui";
 import { useI18n } from "@/lib/i18n";
 import { dbErrorMessage, formatTND } from "@/lib/format";
@@ -40,15 +41,19 @@ import {
   type LandedCostLineInput,
 } from "@/lib/erp/landed-cost";
 import {
+  addExchangeRate,
   addImportExpense,
   applyShipmentLandedCostRpc,
   createImportShipment,
   deleteImportExpense,
   deleteImportShipment,
+  fetchExchangeRates,
   fetchImportShipments,
   fetchPurchaseOrders,
+  latestRateMap,
   updateImportShipment,
   updateShipmentStatus,
+  type CurrencyCode,
   type ImportExpenseRow,
   type ImportShipmentRow,
 } from "@/lib/erp/erp-api";
@@ -97,18 +102,47 @@ function ImportsPage() {
     transport_method: "sea" as ImportShipmentRow["transport_method"],
     tracking_number: "",
     estimated_arrival: "",
+    estimated_expenses_tnd: "",
+  });
+
+  const [fxOpen, setFxOpen] = useState(false);
+  const [fxForm, setFxForm] = useState({
+    currency_code: "USD" as CurrencyCode,
+    rate_to_tnd: "3.1200",
+    effective_date: new Date().toISOString().slice(0, 10),
+    notes: "",
   });
 
   const [expForm, setExpForm] = useState({
     expense_type: "shipping" as ImportExpenseRow["expense_type"],
     label: "",
-    amount_tnd: "",
+    currency: "TND" as CurrencyCode,
+    exchange_rate: "1",
+    amount_foreign: "",
   });
   const [method, setMethod] = useState<AllocationMethod>("value");
   const [manualShares, setManualShares] = useState<Record<string, string>>({});
 
   const shipQ = useQuery({ queryKey: ["erp", "import-shipments"], queryFn: fetchImportShipments });
   const posQ = useQuery({ queryKey: ["erp", "purchase-orders"], queryFn: fetchPurchaseOrders });
+  const ratesQ = useQuery({ queryKey: ["erp", "exchange-rates"], queryFn: fetchExchangeRates });
+  const rateMap = latestRateMap(ratesQ.data ?? []);
+
+  const addFxMut = useMutation({
+    mutationFn: () =>
+      addExchangeRate({
+        currency_code: fxForm.currency_code,
+        rate_to_tnd: Number(fxForm.rate_to_tnd),
+        effective_date: fxForm.effective_date,
+        notes: fxForm.notes,
+      }),
+    onSuccess: () => {
+      setFxOpen(false);
+      toast.success(tr("Taux de change enregistré", "تم تسجيل سعر الصرف"));
+      qc.invalidateQueries({ queryKey: ["erp", "exchange-rates"] });
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
+  });
 
   const activeShipment = (shipQ.data ?? []).find((s) => s.id === activeId) ?? null;
 
@@ -122,6 +156,7 @@ function ImportsPage() {
           transport_method: shipForm.transport_method,
           tracking_number: shipForm.tracking_number.trim() || null,
           estimated_arrival: shipForm.estimated_arrival || null,
+          estimated_expenses_tnd: roundTnd(Number(shipForm.estimated_expenses_tnd || 0)),
         });
         return editingShipId;
       }
@@ -135,6 +170,7 @@ function ImportsPage() {
         transport_method: shipForm.transport_method,
         tracking_number: shipForm.tracking_number,
         estimated_arrival: shipForm.estimated_arrival || null,
+        estimated_expenses_tnd: roundTnd(Number(shipForm.estimated_expenses_tnd || 0)),
       });
     },
     onSuccess: (id) => {
@@ -174,16 +210,22 @@ function ImportsPage() {
   const addExpMut = useMutation({
     mutationFn: () => {
       if (!activeShipment) throw new Error("Expédition non sélectionnée");
+      const rate =
+        expForm.currency === "TND" ? 1 : Math.max(0.0001, Number(expForm.exchange_rate || 1));
+      const amtForeign = Number(expForm.amount_foreign);
       return addImportExpense({
         shipment_id: activeShipment.id,
         expense_type: expForm.expense_type,
         label: expForm.label || expForm.expense_type,
-        amount_tnd: Number(expForm.amount_tnd),
+        currency: expForm.currency,
+        exchange_rate: rate,
+        amount_foreign: amtForeign,
+        amount_tnd: roundTnd(amtForeign * rate),
       });
     },
     onSuccess: () => {
-      setExpForm({ ...expForm, label: "", amount_tnd: "" });
-      toast.success(tr("Frais d'import ajouté en TND", "تمت إضافة المصروف بالدينار"));
+      setExpForm({ ...expForm, label: "", amount_foreign: "" });
+      toast.success(tr("Frais d'import ajouté", "تمت إضافة المصروف"));
       qc.invalidateQueries({ queryKey: ["erp", "import-shipments"] });
     },
     onError: (e) => toast.error(dbErrorMessage(e)),
@@ -250,9 +292,14 @@ function ImportsPage() {
           "تتبع شحناتك، سجّل مصاريف الشحن والجمارك بالدينار التونسي واحسب التكلفة الحقيقية.",
         )}
         actions={
-          <Button onClick={() => setCreateOpen(true)}>
-            <Plus /> {tr("Nouvelle expédition", "شحنة جديدة")}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => setFxOpen(true)}>
+              {tr("Taux de change (FX)", "أسعار الصرف")}
+            </Button>
+            <Button onClick={() => setCreateOpen(true)}>
+              <Plus /> {tr("Nouvelle expédition", "شحنة جديدة")}
+            </Button>
+          </div>
         }
       />
 
@@ -364,6 +411,7 @@ function ImportsPage() {
                                 transport_method: s.transport_method,
                                 tracking_number: s.tracking_number ?? "",
                                 estimated_arrival: s.estimated_arrival ?? "",
+                                estimated_expenses_tnd: String(s.estimated_expenses_tnd ?? ""),
                               });
                               setCreateOpen(true);
                             }}
@@ -482,6 +530,24 @@ function ImportsPage() {
                 onChange={(e) => setShipForm({ ...shipForm, estimated_arrival: e.target.value })}
               />
             </div>
+            <div className="space-y-1 md:col-span-2">
+              <Label>
+                {tr(
+                  "Budget frais d'import estimé avant arrivée (TND)",
+                  "الميزانية التقديرية لمصاريف الاستيراد (د.ت)",
+                )}
+              </Label>
+              <Input
+                type="number"
+                step="0.001"
+                min="0"
+                placeholder="Ex: 1500.000"
+                value={shipForm.estimated_expenses_tnd}
+                onChange={(e) =>
+                  setShipForm({ ...shipForm, estimated_expenses_tnd: e.target.value })
+                }
+              />
+            </div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setCreateOpen(false)}>
@@ -490,6 +556,85 @@ function ImportsPage() {
             <Button disabled={createMut.isPending} onClick={() => createMut.mutate()}>
               {createMut.isPending && <Loader2 className="animate-spin" />}
               {editingShipId ? tr("Enregistrer", "حفظ") : tr("Créer l'expédition", "إنشاء الشحنة")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Exchange Rates Dialog */}
+      <Dialog open={fxOpen} onOpenChange={setFxOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>{tr("Taux de change vers TND", "أسعار الصرف إلى الدينار")}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="grid grid-cols-3 gap-2 rounded-lg border bg-muted/30 p-2.5 text-xs">
+              {(["USD", "EUR", "CNY"] as CurrencyCode[]).map((c) => (
+                <div key={c}>
+                  <span className="font-semibold">{c}</span> :{" "}
+                  <span className="tabular-nums">{rateMap[c].toFixed(4)} DT</span>
+                </div>
+              ))}
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-1">
+                <Label>{tr("Devise", "العملة")}</Label>
+                <Select
+                  value={fxForm.currency_code}
+                  onValueChange={(v) => {
+                    const cur = v as CurrencyCode;
+                    setFxForm({
+                      ...fxForm,
+                      currency_code: cur,
+                      rate_to_tnd: String(rateMap[cur] ?? 1),
+                    });
+                  }}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="USD">USD</SelectItem>
+                    <SelectItem value="EUR">EUR</SelectItem>
+                    <SelectItem value="CNY">CNY</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1">
+                <Label>{tr("Taux (1 unité = ? DT)", "سعر الصرف")}</Label>
+                <Input
+                  type="number"
+                  step="0.0001"
+                  min="0.0001"
+                  value={fxForm.rate_to_tnd}
+                  onChange={(e) => setFxForm({ ...fxForm, rate_to_tnd: e.target.value })}
+                />
+              </div>
+            </div>
+            <div className="space-y-1">
+              <Label>{tr("Date d'effet", "تاريخ السريان")}</Label>
+              <Input
+                type="date"
+                value={fxForm.effective_date}
+                onChange={(e) => setFxForm({ ...fxForm, effective_date: e.target.value })}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label>{tr("Source / Justificatif (BCT, banque…)", "المصدر / المرجع")}</Label>
+              <Input
+                placeholder="Ex: Cours BCT / Avis de débit banque"
+                value={fxForm.notes}
+                onChange={(e) => setFxForm({ ...fxForm, notes: e.target.value })}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setFxOpen(false)}>
+              {tr("Fermer", "إغلاق")}
+            </Button>
+            <Button disabled={addFxMut.isPending} onClick={() => addFxMut.mutate()}>
+              {addFxMut.isPending && <Loader2 className="animate-spin" />}
+              {tr("Enregistrer le taux", "حفظ السعر")}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -525,12 +670,24 @@ function ImportsPage() {
                 ))}
               </div>
 
-              {/* Add import expense (TND only) */}
+              {activeShipment.status === "COMPLETED" && (
+                <div className="flex items-start gap-2 rounded-xl border border-amber-500/40 bg-amber-50/70 px-3.5 py-2.5 text-xs text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+                  <Lock className="mt-0.5 h-4 w-4 shrink-0" />
+                  <p>
+                    {tr(
+                      "Dossier d'import clôturé : le coût de revient (Landed Cost) et les frais sont verrouillés afin de préserver la valorisation des lots déjà en stock.",
+                      "ملف الاستيراد مغلق: تكلفة الهبوط والمصاريف مقفلة لحماية تقييم دفعات المخزون.",
+                    )}
+                  </p>
+                </div>
+              )}
+
+              {/* Add import expense (multi-currency -> TND) */}
               <div className="space-y-3 rounded-xl border bg-muted/30 p-4">
                 <p className="text-sm font-semibold">
                   {tr(
-                    "1. Frais d'importation en TND (fret, douane, assurance…)",
-                    "1. مصاريف الاستيراد بالدينار",
+                    "1. Frais d'importation (fret, douane, assurance… — devise & change)",
+                    "1. مصاريف الاستيراد (شحن، جمارك، تأمين...)",
                   )}
                 </p>
                 <div className="grid gap-2 sm:grid-cols-2">
@@ -559,21 +716,62 @@ function ImportsPage() {
                     value={expForm.label}
                     onChange={(e) => setExpForm({ ...expForm, label: e.target.value })}
                   />
-                  <Input
-                    type="number"
-                    step="0.001"
-                    min="0"
-                    placeholder={tr("Montant (DT)", "المبلغ (د.ت)")}
-                    value={expForm.amount_tnd}
-                    onChange={(e) => setExpForm({ ...expForm, amount_tnd: e.target.value })}
-                  />
-                  <Button
-                    type="button"
-                    disabled={addExpMut.isPending || !expForm.amount_tnd}
-                    onClick={() => addExpMut.mutate()}
-                  >
-                    <Plus className="h-4 w-4" /> {tr("Ajouter ce frais", "إضافة المصروف")}
-                  </Button>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Select
+                      value={expForm.currency}
+                      onValueChange={(v) => {
+                        const cur = v as CurrencyCode;
+                        setExpForm({
+                          ...expForm,
+                          currency: cur,
+                          exchange_rate: String(rateMap[cur] ?? 1),
+                        });
+                      }}
+                    >
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="TND">TND</SelectItem>
+                        <SelectItem value="USD">USD</SelectItem>
+                        <SelectItem value="EUR">EUR</SelectItem>
+                        <SelectItem value="CNY">CNY</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <Input
+                      type="number"
+                      step="0.0001"
+                      min="0.0001"
+                      disabled={expForm.currency === "TND"}
+                      placeholder="Taux"
+                      value={expForm.currency === "TND" ? "1" : expForm.exchange_rate}
+                      onChange={(e) => setExpForm({ ...expForm, exchange_rate: e.target.value })}
+                    />
+                  </div>
+                  <div className="flex gap-2">
+                    <Input
+                      type="number"
+                      step="0.001"
+                      min="0"
+                      placeholder={tr(
+                        `Montant (${expForm.currency})`,
+                        `المبلغ (${expForm.currency})`,
+                      )}
+                      value={expForm.amount_foreign}
+                      onChange={(e) => setExpForm({ ...expForm, amount_foreign: e.target.value })}
+                    />
+                    <Button
+                      type="button"
+                      disabled={
+                        addExpMut.isPending ||
+                        !expForm.amount_foreign ||
+                        activeShipment.status === "COMPLETED"
+                      }
+                      onClick={() => addExpMut.mutate()}
+                    >
+                      <Plus className="h-4 w-4" /> {tr("Ajouter", "إضافة")}
+                    </Button>
+                  </div>
                 </div>
 
                 {(activeShipment.import_expenses ?? []).length > 0 && (
@@ -690,22 +888,32 @@ function ImportsPage() {
 
                     <Button
                       className="w-full"
-                      disabled={applyLandedMut.isPending}
+                      disabled={applyLandedMut.isPending || activeShipment.status === "COMPLETED"}
                       onClick={() => applyLandedMut.mutate()}
                     >
                       {applyLandedMut.isPending ? (
                         <Loader2 className="animate-spin" />
+                      ) : activeShipment.status === "COMPLETED" ? (
+                        <Lock />
                       ) : (
                         <Calculator />
                       )}
-                      {tr(
-                        "Appliquer le Coût de Revient (Landed Cost) aux produits",
-                        "تطبيق تكلفة الهبوط على المنتجات",
-                      )}
+                      {activeShipment.status === "COMPLETED"
+                        ? tr("Dossier clôturé (coût rendu verrouillé)", "ملف مغلق (التكلفة مقفلة)")
+                        : tr(
+                            "Appliquer le Coût de Revient (Landed Cost) aux produits",
+                            "تطبيق تكلفة الهبوط على المنتجات",
+                          )}
                     </Button>
                   </>
                 )}
               </div>
+
+              <ErpAttachmentsPanel
+                entityType="import_shipment"
+                entityId={activeShipment.id}
+                defaultDocType="bl_awb"
+              />
             </div>
           )}
         </SheetContent>

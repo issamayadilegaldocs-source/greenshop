@@ -14,7 +14,9 @@ export type CacheTag =
   | "feeds"
   | "blog"
   | "cms"
-  | `product:${string}`;
+  | "reviews"
+  | `product:${string}`
+  | `reviews:${string}`;
 
 type MemoryEntry<T> = {
   value: T;

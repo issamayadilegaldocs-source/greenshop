@@ -491,7 +491,9 @@ function CartButton() {
             <div className="space-y-2.5 border-t bg-white p-5">
               <div className="flex items-center justify-between text-sm">
                 <span className="text-muted-foreground">{tr("Sous-total", "المجموع الفرعي")}</span>
-                <span className="text-base font-bold tabular-nums">{formatTND(subtotal, locale)}</span>
+                <span className="text-base font-bold tabular-nums">
+                  {formatTND(subtotal, locale)}
+                </span>
               </div>
               <p className="flex items-center gap-1.5 text-[11px] text-[#154734]">
                 <Banknote className="h-3.5 w-3.5 shrink-0" />
@@ -597,19 +599,20 @@ export function StoreLayout({ children }: { children: ReactNode }) {
   );
   const navRoots = (drestRoots.length >= 3 ? drestRoots : roots).slice(0, 6);
 
+  const returnDays = settings?.return_window_days ?? 14;
   const bannerMessages = useMemo(
     () =>
       [
         settings?.support_phone
-          ? `${tr("Commandez au", "اطلب على")} ${settings.support_phone}, 7j/7`
+          ? `${tr("Commandez au", "اطلب على")} ${settings.support_phone} (${tr("Lun–Sam", "الإثنين–السبت")})`
           : announcement,
         tr(
-          "Livraison standard partout en Tunisie · Paiement à la réception",
-          "توصيل سريع لكامل تونس · الدفع عند الاستلام",
+          "Livraison 24–72h partout en Tunisie · Paiement à la réception",
+          "توصيل 24–72 ساعة لكامل تونس · الدفع عند الاستلام",
         ),
-        tr("Retours & échanges gratuits sous 5 jours", "إرجاع واستبدال مجاني خلال 5 أيام"),
+        tr(`Retours & échanges sous ${returnDays} jours`, `إرجاع واستبدال خلال ${returnDays} يوماً`),
       ].filter(Boolean),
-    [settings?.support_phone, announcement, tr],
+    [settings?.support_phone, returnDays, announcement, tr],
   );
 
   useEffect(() => {

@@ -4,7 +4,9 @@ import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import {
+  AlertTriangle,
   CheckCircle2,
+  ClipboardPaste,
   Loader2,
   Mail,
   MessageCircle,
@@ -12,6 +14,9 @@ import {
   Plus,
   Search,
   ShoppingBag,
+  Sparkles,
+  ThumbsDown,
+  ThumbsUp,
   Trash2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -38,6 +43,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { storeSettingsQuery } from "@/lib/catalog.functions";
 import { checkPromoCode } from "@/lib/shop.functions";
 import { sendOrderEmailAction } from "@/lib/email/email.functions";
+import { parsePasteToOrder } from "@/lib/ai/paste-order.functions";
+import { submitAiFeedback } from "@/lib/ai/feedback.functions";
 import { roundTnd } from "@/lib/erp/landed-cost";
 import { dbErrorMessage, formatTND } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
@@ -84,7 +91,13 @@ export function DraftOrderDialog({
   const [debouncedPromo, setDebouncedPromo] = useState("");
   const [autoConfirm, setAutoConfirm] = useState(true);
   const [sendEmail, setSendEmail] = useState(true);
+  const [pasteOpen, setPasteOpen] = useState(false);
+  const [rawPaste, setRawPaste] = useState("");
+  const [pasteWarnings, setPasteWarnings] = useState<string[]>([]);
+  const [pasteSource, setPasteSource] = useState<"openai" | "tunisian_parser" | null>(null);
+  const [pasteFeedback, setPasteFeedback] = useState<"up" | "down" | null>(null);
   const checkPromo = useServerFn(checkPromoCode);
+  const runPasteToOrder = useServerFn(parsePasteToOrder);
 
   useEffect(() => {
     const t = setTimeout(() => setDebouncedPromo(promoCode.trim().toUpperCase()), 300);
@@ -263,6 +276,42 @@ export function DraftOrderDialog({
     onError: (e) => toast.error(dbErrorMessage(e)),
   });
 
+  const pasteMut = useMutation({
+    mutationFn: () => runPasteToOrder({ data: { rawMessage: rawPaste } }),
+    onSuccess: (draft) => {
+      if (draft.customerName) setCustomerName(draft.customerName);
+      if (draft.phone) setPhone(draft.phone);
+      if (draft.city && cities.includes(draft.city)) setCity(draft.city);
+      if (draft.address) setAddress(draft.address);
+      if (draft.email) setEmail(draft.email);
+      if (draft.promoCode) setPromoCode(draft.promoCode);
+      if (draft.instructions) setInstructions(draft.instructions);
+
+      if (draft.items.length > 0 && variantsQ.data) {
+        const byId = new Map(variantsQ.data.map((v) => [v.id, v]));
+        const nextLines: DraftLine[] = [];
+        for (const item of draft.items) {
+          const found = byId.get(item.variantId);
+          if (found && found.available > 0) {
+            nextLines.push({ ...found, qty: Math.min(item.qty, found.available) });
+          }
+        }
+        if (nextLines.length > 0) setLines(nextLines);
+      }
+
+      setPasteWarnings(draft.warnings);
+      setPasteSource(draft.source);
+      setPasteFeedback(null);
+      toast.success(
+        tr(
+          `Message analysé (${draft.items.length} article(s) associé(s)). Vérifiez avant de créer.`,
+          `تم تحليل الرسالة (${draft.items.length} منتج مطابق). يرجى المراجعة قبل الإنشاء.`,
+        ),
+      );
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
+  });
+
   function resetForm() {
     setLines([]);
     setCustomerName("");
@@ -272,6 +321,11 @@ export function DraftOrderDialog({
     setPromoCode("");
     setDebouncedPromo("");
     setInstructions("");
+    setRawPaste("");
+    setPasteWarnings([]);
+    setPasteSource(null);
+    setPasteFeedback(null);
+    setPasteOpen(false);
     setCreatedOrder(null);
   }
 
@@ -334,248 +388,363 @@ export function DraftOrderDialog({
             </div>
           </div>
         ) : (
-          <div className="grid gap-5 md:grid-cols-2">
-            {/* Left: Products selector */}
-            <div className="space-y-3">
-              <Label>{tr("1. Sélectionner les articles", "1. اختيار المنتجات")}</Label>
-              <div className="relative">
-                <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder={tr("Nom ou SKU…", "اسم المنتج أو SKU…")}
-                  className="ps-9"
-                />
-              </div>
-              <div className="max-h-52 space-y-1.5 overflow-y-auto rounded-xl border p-2">
-                {filteredVariants.slice(0, 25).map((v) => (
-                  <button
-                    key={v.id}
-                    type="button"
-                    onClick={() => addVariant(v)}
-                    disabled={v.available <= 0}
-                    className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-start text-xs transition hover:bg-muted disabled:opacity-40"
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate font-medium">{v.product_name}</p>
-                      <p className="font-mono text-[11px] text-muted-foreground">
-                        {v.sku} · {tr("Stock", "المخزون")}: {v.available}
-                      </p>
-                    </div>
-                    <span className="shrink-0 font-semibold text-primary">
-                      {formatTND(v.promo_price ?? v.price)}
-                    </span>
-                  </button>
-                ))}
+          <div className="space-y-4">
+            {/* Smart Paste-to-Order AI Panel */}
+            <div className="rounded-xl border border-primary/25 bg-primary/[0.03] p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
+                  <Sparkles className="h-4 w-4 text-primary" />
+                  {tr(
+                    "Paste-to-Order IA — Collez un message WhatsApp / IG / Messenger",
+                    "استخراج الطلب بالذكاء الاصطناعي من رسالة واتساب / إنستغرام",
+                  )}
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={pasteOpen ? "secondary" : "outline"}
+                  className="h-7 gap-1.5 text-xs"
+                  onClick={() => setPasteOpen((v) => !v)}
+                >
+                  <ClipboardPaste className="h-3.5 w-3.5" />
+                  {pasteOpen ? tr("Masquer", "إخفاء") : tr("Coller un message", "لصق رسالة")}
+                </Button>
               </div>
 
-              {/* Selected lines */}
-              <div className="space-y-2 rounded-xl border bg-muted/30 p-3">
-                <p className="text-xs font-semibold uppercase text-muted-foreground">
-                  {tr("Panier de la commande", "سلة الطلبية")} ({lines.length})
-                </p>
-                {lines.length === 0 ? (
-                  <p className="text-xs text-muted-foreground">
-                    {tr(
-                      "Cliquez sur un produit ci-dessus pour l'ajouter.",
-                      "انقر على منتج لإضافته.",
+              {pasteOpen && (
+                <div className="mt-3 space-y-2.5">
+                  <Textarea
+                    rows={3}
+                    value={rawPaste}
+                    onChange={(e) => setRawPaste(e.target.value)}
+                    placeholder={tr(
+                      "Ex. : Salem nhab robe fleurie taille M w casque noir l Sousse Hammam Sousse Rue 14 Janvier — Amira Ben Ali 22 456 789",
+                      "مثال: سلام نحب فستان صيفي مقاس M لـ سوسة حي سهلول — أميرة بن علي 22456789",
                     )}
+                    className="bg-background text-xs"
+                  />
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={pasteMut.isPending || rawPaste.trim().length < 5}
+                      onClick={() => pasteMut.mutate()}
+                      className="h-8 gap-1.5 text-xs"
+                    >
+                      {pasteMut.isPending ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Sparkles className="h-3.5 w-3.5" />
+                      )}
+                      {tr("Analyser & pré-remplir", "تحليل وملء تلقائي")}
+                    </Button>
+                    {pasteSource && (
+                      <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
+                        <Badge variant="secondary" className="text-[10px]">
+                          {pasteSource === "openai"
+                            ? tr("OpenAI structuré", "OpenAI منظم")
+                            : tr("Parseur Tunisie local", "محلل تونسي محلي")}
+                        </Badge>
+                        <button
+                          type="button"
+                          disabled={!!pasteFeedback}
+                          onClick={() => {
+                            setPasteFeedback("up");
+                            void submitAiFeedback({
+                              data: { feature: "paste_to_order", surface: "admin", rating: "up" },
+                            });
+                          }}
+                          className={
+                            pasteFeedback === "up" ? "text-emerald-600" : "hover:text-emerald-600"
+                          }
+                          aria-label={tr("Extraction correcte", "استخراج صحيح")}
+                        >
+                          <ThumbsUp className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!!pasteFeedback}
+                          onClick={() => {
+                            setPasteFeedback("down");
+                            void submitAiFeedback({
+                              data: { feature: "paste_to_order", surface: "admin", rating: "down" },
+                            });
+                          }}
+                          className={
+                            pasteFeedback === "down" ? "text-rose-600" : "hover:text-rose-600"
+                          }
+                          aria-label={tr("Extraction imprécise", "استخراج غير دقيق")}
+                        >
+                          <ThumbsDown className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {pasteWarnings.length > 0 && (
+                <div className="mt-2.5 space-y-1 rounded-lg border border-amber-300/60 bg-amber-50/80 px-3 py-2 text-xs text-amber-950">
+                  <p className="flex items-center gap-1.5 font-semibold">
+                    <AlertTriangle className="h-3.5 w-3.5 text-amber-600" />
+                    {tr("Points à vérifier avant création :", "نقاط للمراجعة قبل الإنشاء:")}
                   </p>
-                ) : (
-                  <ul className="space-y-2">
-                    {lines.map((l) => (
-                      <li key={l.id} className="flex items-center justify-between gap-2 text-xs">
-                        <span className="min-w-0 flex-1 truncate font-medium">
-                          {l.product_name}
-                        </span>
-                        <div className="flex items-center gap-1">
-                          <Button
-                            type="button"
-                            size="icon"
-                            variant="outline"
-                            className="h-6 w-6"
-                            onClick={() => setQty(l.id, -1)}
-                          >
-                            <Minus className="h-3 w-3" />
-                          </Button>
-                          <span className="w-6 text-center font-mono">{l.qty}</span>
-                          <Button
-                            type="button"
-                            size="icon"
-                            variant="outline"
-                            className="h-6 w-6"
-                            onClick={() => setQty(l.id, 1)}
-                          >
-                            <Plus className="h-3 w-3" />
-                          </Button>
-                          <Button
-                            type="button"
-                            size="icon"
-                            variant="ghost"
-                            className="h-6 w-6 text-destructive"
-                            onClick={() => setQty(l.id, -l.qty)}
-                          >
-                            <Trash2 className="h-3 w-3" />
-                          </Button>
-                        </div>
-                      </li>
+                  <ul className="list-disc space-y-0.5 ps-5">
+                    {pasteWarnings.map((w) => (
+                      <li key={w}>{w}</li>
                     ))}
                   </ul>
-                )}
-                <div className="border-t pt-2 text-xs">
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">
-                      {tr("Sous-total", "المجموع الفرعي")}
-                    </span>
-                    <span>{formatTND(subtotal, locale)}</span>
-                  </div>
-                  {promoDiscount > 0 && (
-                    <div className="flex justify-between text-emerald-700">
-                      <span>
-                        {tr("Remise", "الخصم")} ({debouncedPromo})
-                      </span>
-                      <span>-{formatTND(promoDiscount, locale)}</span>
-                    </div>
-                  )}
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">
-                      {tr("Livraison estimée", "التوصيل")}
-                    </span>
-                    <span>
-                      {estDelivery === 0 ? tr("Offerte", "مجاني") : formatTND(estDelivery, locale)}
-                    </span>
-                  </div>
-                  <div className="mt-1 flex justify-between text-sm font-bold text-primary">
-                    <span>{tr("Total estimé", "المجموع")}</span>
-                    <span>{formatTND(estTotal, locale)}</span>
-                  </div>
                 </div>
-              </div>
+              )}
             </div>
 
-            {/* Right: Customer details */}
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <Label>{tr("2. Coordonnées client (Tunisie)", "2. بيانات الحريف")}</Label>
-                <Badge variant="secondary">COD TND</Badge>
-              </div>
-              <div className="grid grid-cols-2 gap-2.5">
-                <div className="space-y-1">
-                  <Label className="text-xs">{tr("Canal source", "المصدر")}</Label>
-                  <Select value={channel} onValueChange={setChannel}>
-                    <SelectTrigger className="h-9">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {CHANNELS.map((c) => (
-                        <SelectItem key={c.value} value={c.value}>
-                          {tr(c.fr, c.ar)}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+            <div className="grid gap-5 md:grid-cols-2">
+              {/* Left: Products selector */}
+              <div className="space-y-3">
+                <Label>{tr("1. Sélectionner les articles", "1. اختيار المنتجات")}</Label>
+                <div className="relative">
+                  <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder={tr("Nom ou SKU…", "اسم المنتج أو SKU…")}
+                    className="ps-9"
+                  />
                 </div>
-                <div className="space-y-1">
-                  <Label className="text-xs">{tr("Gouvernorat *", "الولاية *")}</Label>
-                  <Select value={city} onValueChange={setCity}>
-                    <SelectTrigger className="h-9">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {cities.map((c) => (
-                        <SelectItem key={c} value={c}>
-                          {c}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                <div className="max-h-52 space-y-1.5 overflow-y-auto rounded-xl border p-2">
+                  {filteredVariants.slice(0, 25).map((v) => (
+                    <button
+                      key={v.id}
+                      type="button"
+                      onClick={() => addVariant(v)}
+                      disabled={v.available <= 0}
+                      className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-start text-xs transition hover:bg-muted disabled:opacity-40"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate font-medium">{v.product_name}</p>
+                        <p className="font-mono text-[11px] text-muted-foreground">
+                          {v.sku} · {tr("Stock", "المخزون")}: {v.available}
+                        </p>
+                      </div>
+                      <span className="shrink-0 font-semibold text-primary">
+                        {formatTND(v.promo_price ?? v.price)}
+                      </span>
+                    </button>
+                  ))}
                 </div>
-              </div>
 
-              <div className="space-y-1">
-                <Label className="text-xs">{tr("Nom complet *", "الاسم الكامل *")}</Label>
-                <Input
-                  value={customerName}
-                  onChange={(e) => setCustomerName(e.target.value)}
-                  placeholder="Ex. Youssef Gharbi"
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-2.5">
-                <div className="space-y-1">
-                  <Label className="text-xs">{tr("Téléphone *", "الهاتف *")}</Label>
-                  <Input
-                    dir="ltr"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="+216 20 123 456"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-xs">{tr("Code promo / Influenceur", "رمز التخفيض")}</Label>
-                  <Input
-                    dir="ltr"
-                    value={promoCode}
-                    onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
-                    placeholder="EX: NOURA10"
-                  />
-                  {debouncedPromo.length >= 2 &&
-                    subtotal > 0 &&
-                    promoQ.data &&
-                    !promoQ.data.valid && (
-                      <p className="text-[11px] text-destructive">
-                        {promoQ.data.error === "promo_min_not_met"
-                          ? tr(
-                              `Minimum non atteint${promoQ.data.min ? ` (${formatTND(promoQ.data.min, locale)})` : ""}.`,
-                              "لم يتم بلوغ الحد الأدنى.",
-                            )
-                          : tr("Code promo invalide ou expiré.", "رمز غير صالح.")}
-                      </p>
+                {/* Selected lines */}
+                <div className="space-y-2 rounded-xl border bg-muted/30 p-3">
+                  <p className="text-xs font-semibold uppercase text-muted-foreground">
+                    {tr("Panier de la commande", "سلة الطلبية")} ({lines.length})
+                  </p>
+                  {lines.length === 0 ? (
+                    <p className="text-xs text-muted-foreground">
+                      {tr(
+                        "Cliquez sur un produit ci-dessus pour l'ajouter.",
+                        "انقر على منتج لإضافته.",
+                      )}
+                    </p>
+                  ) : (
+                    <ul className="space-y-2">
+                      {lines.map((l) => (
+                        <li key={l.id} className="flex items-center justify-between gap-2 text-xs">
+                          <span className="min-w-0 flex-1 truncate font-medium">
+                            {l.product_name}
+                          </span>
+                          <div className="flex items-center gap-1">
+                            <Button
+                              type="button"
+                              size="icon"
+                              variant="outline"
+                              className="h-6 w-6"
+                              onClick={() => setQty(l.id, -1)}
+                            >
+                              <Minus className="h-3 w-3" />
+                            </Button>
+                            <span className="w-6 text-center font-mono">{l.qty}</span>
+                            <Button
+                              type="button"
+                              size="icon"
+                              variant="outline"
+                              className="h-6 w-6"
+                              onClick={() => setQty(l.id, 1)}
+                            >
+                              <Plus className="h-3 w-3" />
+                            </Button>
+                            <Button
+                              type="button"
+                              size="icon"
+                              variant="ghost"
+                              className="h-6 w-6 text-destructive"
+                              onClick={() => setQty(l.id, -l.qty)}
+                            >
+                              <Trash2 className="h-3 w-3" />
+                            </Button>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <div className="border-t pt-2 text-xs">
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">
+                        {tr("Sous-total", "المجموع الفرعي")}
+                      </span>
+                      <span>{formatTND(subtotal, locale)}</span>
+                    </div>
+                    {promoDiscount > 0 && (
+                      <div className="flex justify-between text-emerald-700">
+                        <span>
+                          {tr("Remise", "الخصم")} ({debouncedPromo})
+                        </span>
+                        <span>-{formatTND(promoDiscount, locale)}</span>
+                      </div>
                     )}
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">
+                        {tr("Livraison estimée", "التوصيل")}
+                      </span>
+                      <span>
+                        {estDelivery === 0
+                          ? tr("Offerte", "مجاني")
+                          : formatTND(estDelivery, locale)}
+                      </span>
+                    </div>
+                    <div className="mt-1 flex justify-between text-sm font-bold text-primary">
+                      <span>{tr("Total estimé", "المجموع")}</span>
+                      <span>{formatTND(estTotal, locale)}</span>
+                    </div>
+                  </div>
                 </div>
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs">{tr("Adresse complète *", "العنوان الكامل *")}</Label>
-                <Input
-                  value={address}
-                  onChange={(e) => setAddress(e.target.value)}
-                  placeholder={tr("Rue, quartier, immeuble…", "الشارع، الحي…")}
-                />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs">
-                  {tr("E-mail (pour confirmation auto)", "البريد الإلكتروني")}
-                </Label>
-                <Input
-                  type="email"
-                  dir="ltr"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="client@email.tn"
-                />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs">
-                  {tr("Notes / Instructions livreur", "ملاحظات التوصيل")}
-                </Label>
-                <Textarea
-                  rows={2}
-                  value={instructions}
-                  onChange={(e) => setInstructions(e.target.value)}
-                  placeholder={tr("Ex. Appeler 30 min avant…", "مثال: الاتصال قبل التوصيل…")}
-                />
               </div>
 
-              <div className="space-y-2 rounded-xl border p-3 text-xs">
+              {/* Right: Customer details */}
+              <div className="space-y-3">
                 <div className="flex items-center justify-between">
-                  <span>{tr("Marquer immédiatement « Confirmée »", "تأكيد الطلبية مباشرة")}</span>
-                  <Switch checked={autoConfirm} onCheckedChange={setAutoConfirm} />
+                  <Label>{tr("2. Coordonnées client (Tunisie)", "2. بيانات الحريف")}</Label>
+                  <Badge variant="secondary">COD TND</Badge>
                 </div>
-                <div className="flex items-center justify-between">
-                  <span className="flex items-center gap-1.5">
-                    <Mail className="h-3.5 w-3.5 text-primary" />
-                    {tr("Envoyer e-mail de confirmation", "إرسال تأكيد عبر البريد")}
-                  </span>
-                  <Switch checked={sendEmail} onCheckedChange={setSendEmail} />
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div className="space-y-1">
+                    <Label className="text-xs">{tr("Canal source", "المصدر")}</Label>
+                    <Select value={channel} onValueChange={setChannel}>
+                      <SelectTrigger className="h-9">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {CHANNELS.map((c) => (
+                          <SelectItem key={c.value} value={c.value}>
+                            {tr(c.fr, c.ar)}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs">{tr("Gouvernorat *", "الولاية *")}</Label>
+                    <Select value={city} onValueChange={setCity}>
+                      <SelectTrigger className="h-9">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {cities.map((c) => (
+                          <SelectItem key={c} value={c}>
+                            {c}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <Label className="text-xs">{tr("Nom complet *", "الاسم الكامل *")}</Label>
+                  <Input
+                    value={customerName}
+                    onChange={(e) => setCustomerName(e.target.value)}
+                    placeholder="Ex. Youssef Gharbi"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div className="space-y-1">
+                    <Label className="text-xs">{tr("Téléphone *", "الهاتف *")}</Label>
+                    <Input
+                      dir="ltr"
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value)}
+                      placeholder="+216 20 123 456"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs">
+                      {tr("Code promo / Influenceur", "رمز التخفيض")}
+                    </Label>
+                    <Input
+                      dir="ltr"
+                      value={promoCode}
+                      onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
+                      placeholder="EX: NOURA10"
+                    />
+                    {debouncedPromo.length >= 2 &&
+                      subtotal > 0 &&
+                      promoQ.data &&
+                      !promoQ.data.valid && (
+                        <p className="text-[11px] text-destructive">
+                          {promoQ.data.error === "promo_min_not_met"
+                            ? tr(
+                                `Minimum non atteint${promoQ.data.min ? ` (${formatTND(promoQ.data.min, locale)})` : ""}.`,
+                                "لم يتم بلوغ الحد الأدنى.",
+                              )
+                            : tr("Code promo invalide ou expiré.", "رمز غير صالح.")}
+                        </p>
+                      )}
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">{tr("Adresse complète *", "العنوان الكامل *")}</Label>
+                  <Input
+                    value={address}
+                    onChange={(e) => setAddress(e.target.value)}
+                    placeholder={tr("Rue, quartier, immeuble…", "الشارع، الحي…")}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">
+                    {tr("E-mail (pour confirmation auto)", "البريد الإلكتروني")}
+                  </Label>
+                  <Input
+                    type="email"
+                    dir="ltr"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="client@email.tn"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">
+                    {tr("Notes / Instructions livreur", "ملاحظات التوصيل")}
+                  </Label>
+                  <Textarea
+                    rows={2}
+                    value={instructions}
+                    onChange={(e) => setInstructions(e.target.value)}
+                    placeholder={tr("Ex. Appeler 30 min avant…", "مثال: الاتصال قبل التوصيل…")}
+                  />
+                </div>
+
+                <div className="space-y-2 rounded-xl border p-3 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span>{tr("Marquer immédiatement « Confirmée »", "تأكيد الطلبية مباشرة")}</span>
+                    <Switch checked={autoConfirm} onCheckedChange={setAutoConfirm} />
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="flex items-center gap-1.5">
+                      <Mail className="h-3.5 w-3.5 text-primary" />
+                      {tr("Envoyer e-mail de confirmation", "إرسال تأكيد عبر البريد")}
+                    </span>
+                    <Switch checked={sendEmail} onCheckedChange={setSendEmail} />
+                  </div>
                 </div>
               </div>
             </div>

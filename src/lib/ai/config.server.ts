@@ -8,6 +8,37 @@ import {
   supabaseServiceRoleKey,
 } from "@/integrations/supabase/secrets.server";
 
+export type AiFeatureFlagKey =
+  "assistant" | "search_semantic" | "reactive_storefront" | "ops_copilot" | "creative_studio";
+
+export type AiFeatureFlags = Record<AiFeatureFlagKey, boolean>;
+
+export type AiDerjaTone = "match_user" | "standard_ar" | "french";
+
+export const DEFAULT_AI_FEATURE_FLAGS: AiFeatureFlags = {
+  assistant: true,
+  search_semantic: true,
+  reactive_storefront: true,
+  ops_copilot: true,
+  creative_studio: true,
+};
+
+export function normalizeFeatureFlags(raw: unknown): AiFeatureFlags {
+  const obj = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  return {
+    assistant: obj["assistant"] !== false,
+    search_semantic: obj["search_semantic"] !== false,
+    reactive_storefront: obj["reactive_storefront"] !== false,
+    ops_copilot: obj["ops_copilot"] !== false,
+    creative_studio: obj["creative_studio"] !== false,
+  };
+}
+
+export function normalizeDerjaTone(raw: unknown): AiDerjaTone {
+  if (raw === "standard_ar" || raw === "french" || raw === "match_user") return raw;
+  return "match_user";
+}
+
 export type ResolvedAiConfig = {
   openaiApiKey: string | undefined;
   aiModel: string;
@@ -17,6 +48,8 @@ export type ResolvedAiConfig = {
   assistantEnabled: boolean;
   aiEnabled: boolean;
   monthlyBudgetUsd: number | null;
+  featureFlags: AiFeatureFlags;
+  derjaTone: AiDerjaTone;
   openaiSource: "database" | "env" | "none";
 };
 
@@ -29,6 +62,8 @@ type DbRow = {
   assistant_enabled: boolean | null;
   ai_enabled?: boolean | null;
   monthly_budget_usd?: number | null;
+  feature_flags?: unknown;
+  derja_tone?: string | null;
 };
 
 /**
@@ -50,14 +85,27 @@ export async function resolveAiConfig(
     try {
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const { data } = await (supabaseAdmin as any)
+      const { data, error } = await (supabaseAdmin as any)
         .from("ai_provider_settings")
         .select(
-          "openai_api_key, ai_model, image_model, fal_api_key, replicate_api_token, assistant_enabled, ai_enabled, monthly_budget_usd",
+          "openai_api_key, ai_model, image_model, fal_api_key, replicate_api_token, assistant_enabled, ai_enabled, monthly_budget_usd, feature_flags, derja_tone",
         )
         .eq("id", true)
         .maybeSingle();
-      if (data) dbRow = data as DbRow;
+      if (!error && data) {
+        dbRow = data as DbRow;
+      } else {
+        // Fallback for databases where migration 0063 is not applied yet
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const { data: legacy } = await (supabaseAdmin as any)
+          .from("ai_provider_settings")
+          .select(
+            "openai_api_key, ai_model, image_model, fal_api_key, replicate_api_token, assistant_enabled, ai_enabled, monthly_budget_usd",
+          )
+          .eq("id", true)
+          .maybeSingle();
+        if (legacy) dbRow = legacy as DbRow;
+      }
     } catch {
       // Fall through to RPC / env fallback.
     }
@@ -67,9 +115,15 @@ export async function resolveAiConfig(
   if (!dbRow && authClient) {
     try {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const { data, error } = await (authClient as any).rpc("staff_get_ai_runtime_config");
+      const { data, error } = await (authClient as any).rpc("staff_get_ai_runtime_config_v2");
       if (!error && Array.isArray(data) && data.length > 0) {
         dbRow = data[0] as DbRow;
+      } else {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const legacy = await (authClient as any).rpc("staff_get_ai_runtime_config");
+        if (!legacy.error && Array.isArray(legacy.data) && legacy.data.length > 0) {
+          dbRow = legacy.data[0] as DbRow;
+        }
       }
     } catch {
       // Non-staff caller or migration not applied yet — fall back cleanly to env.
@@ -95,22 +149,14 @@ export async function resolveAiConfig(
     assistantEnabled: dbRow?.assistant_enabled ?? true,
     aiEnabled: dbRow?.ai_enabled ?? true,
     monthlyBudgetUsd: dbRow?.monthly_budget_usd != null ? Number(dbRow.monthly_budget_usd) : null,
+    featureFlags: normalizeFeatureFlags(dbRow?.feature_flags),
+    derjaTone: normalizeDerjaTone(dbRow?.derja_tone),
     openaiSource: dbOpenAi ? "database" : envOpenAi ? "env" : "none",
   };
 }
 
-/**
- * Verifies that AI is globally enabled and has not exceeded the configured
- * monthly USD budget ceiling (Section 14 P0/P1).
- */
-export async function assertAiAllowed(
-  authClient?: SupabaseClient<Database>,
-): Promise<ResolvedAiConfig> {
-  const cfg = await resolveAiConfig(authClient);
-  if (!cfg.aiEnabled) {
-    throw new Error("Les fonctions IA sont actuellement désactivées par l'administrateur.");
-  }
-  if (cfg.monthlyBudgetUsd !== null && cfg.monthlyBudgetUsd > 0 && supabaseServiceRoleKey()) {
+export async function getMonthlyAiSpendUsd(authClient?: SupabaseClient<Database>): Promise<number> {
+  if (supabaseServiceRoleKey()) {
     try {
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       const monthStart = new Date();
@@ -121,18 +167,50 @@ export async function assertAiAllowed(
         .from("ai_usage_logs")
         .select("estimated_cost_usd")
         .gte("created_at", monthStart.toISOString());
-      const spent = (data ?? []).reduce(
+      return (data ?? []).reduce(
         (s: number, r: { estimated_cost_usd?: number | null }) =>
           s + Number(r.estimated_cost_usd ?? 0),
         0,
       );
-      if (spent >= cfg.monthlyBudgetUsd) {
-        throw new Error(
-          `Plafond mensuel IA atteint (${spent.toFixed(2)} / ${cfg.monthlyBudgetUsd.toFixed(2)} USD).`,
-        );
-      }
-    } catch (err) {
-      if (err instanceof Error && err.message.includes("Plafond mensuel IA")) throw err;
+    } catch {
+      // Fall through to RPC path.
+    }
+  }
+
+  if (authClient) {
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { data, error } = await (authClient as any).rpc("get_ai_monthly_spend_usd");
+      if (!error && data != null) return Number(data);
+    } catch {
+      // Migration 0063 may not be applied yet.
+    }
+  }
+
+  return 0;
+}
+
+/**
+ * Verifies that AI is globally enabled, that the requested feature flag is active,
+ * and that the configured monthly USD budget ceiling has not been exceeded.
+ */
+export async function assertAiAllowed(
+  authClient?: SupabaseClient<Database>,
+  featureFlag?: AiFeatureFlagKey,
+): Promise<ResolvedAiConfig> {
+  const cfg = await resolveAiConfig(authClient);
+  if (!cfg.aiEnabled) {
+    throw new Error("Les fonctions IA sont actuellement désactivées par l'administrateur.");
+  }
+  if (featureFlag && !cfg.featureFlags[featureFlag]) {
+    throw new Error(`Le module IA « ${featureFlag} » est désactivé dans les paramètres.`);
+  }
+  if (cfg.monthlyBudgetUsd !== null && cfg.monthlyBudgetUsd > 0) {
+    const spent = await getMonthlyAiSpendUsd(authClient);
+    if (spent >= cfg.monthlyBudgetUsd) {
+      throw new Error(
+        `Plafond mensuel IA atteint (${spent.toFixed(2)} / ${cfg.monthlyBudgetUsd.toFixed(2)} USD).`,
+      );
     }
   }
   return cfg;

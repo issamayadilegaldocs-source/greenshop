@@ -28,11 +28,72 @@ export type SupplierRow = {
   payment_terms: string | null;
   currency: CurrencyCode;
   origin_type?: "IMPORT" | "LOCAL";
+  tax_id?: string | null;
+  trade_register?: string | null;
+  bank_rib?: string | null;
+  swift_code?: string | null;
   lead_time_days: number;
   rating: number;
   notes: string | null;
   is_active: boolean;
   created_at: string;
+};
+
+export type ErpAttachmentEntityType =
+  | "supplier"
+  | "purchase_order"
+  | "import_shipment"
+  | "supplier_invoice"
+  | "supplier_payment"
+  | "cod_remittance"
+  | "return"
+  | "order";
+
+export type ErpAttachmentDocType =
+  | "invoice"
+  | "proforma"
+  | "bl_awb"
+  | "customs_dua"
+  | "packing_list"
+  | "payment_receipt"
+  | "bank_transfer"
+  | "cod_bordereau"
+  | "contract"
+  | "other";
+
+export type ErpAttachmentRow = {
+  id: string;
+  entity_type: ErpAttachmentEntityType;
+  entity_id: string;
+  doc_type: ErpAttachmentDocType;
+  file_name: string;
+  storage_path: string;
+  mime_type: string | null;
+  size_bytes: number | null;
+  notes: string | null;
+  created_at: string;
+};
+
+export type SupplierInvoiceRow = {
+  id: string;
+  invoice_number: string;
+  supplier_id: string;
+  purchase_order_id: string | null;
+  shipment_id: string | null;
+  origin_type: "IMPORT" | "LOCAL";
+  invoice_date: string;
+  due_date: string | null;
+  currency: CurrencyCode;
+  exchange_rate: number;
+  amount_foreign: number;
+  amount_tnd: number;
+  vat_amount_tnd: number;
+  paid_tnd: number;
+  status: "unpaid" | "partial" | "paid" | "disputed" | "cancelled";
+  notes: string | null;
+  created_at: string;
+  suppliers?: { name: string; country: string } | null;
+  purchase_orders?: { po_number: string } | null;
 };
 
 export type SupplierPaymentRow = {
@@ -186,18 +247,24 @@ export async function saveSupplier(input: Partial<SupplierRow> & { name: string 
   )
     ? "LOCAL"
     : "IMPORT";
+  const origin_type = input.origin_type ?? inferredOrigin;
+  const currency: CurrencyCode = input.currency ?? (origin_type === "IMPORT" ? "USD" : "TND");
   const payload = {
     name: input.name.trim(),
     company_name: input.company_name?.trim() || null,
     country,
-    origin_type: input.origin_type ?? inferredOrigin,
+    origin_type,
     contact_person: input.contact_person?.trim() || null,
     email: input.email?.trim() || null,
     phone: input.phone?.trim() || null,
     address: input.address?.trim() || null,
     website: input.website?.trim() || null,
     payment_terms: input.payment_terms?.trim() || null,
-    currency: "TND",
+    currency,
+    tax_id: input.tax_id?.trim() || null,
+    trade_register: input.trade_register?.trim() || null,
+    bank_rib: input.bank_rib?.trim() || null,
+    swift_code: input.swift_code?.trim() || null,
     lead_time_days: Number(input.lead_time_days ?? 7),
     rating: Number(input.rating ?? 4.5),
     notes: input.notes?.trim() || null,
@@ -227,20 +294,36 @@ export async function fetchSupplierPayments(): Promise<SupplierPaymentRow[]> {
 export async function recordSupplierPayment(input: {
   supplier_id: string;
   purchase_order_id?: string | null;
-  amount_tnd: number;
+  amount_tnd?: number;
+  amount_foreign?: number;
+  currency?: CurrencyCode;
+  exchange_rate?: number;
   payment_method: string;
   reference?: string;
   notes?: string;
 }) {
-  const amount_tnd = roundTnd(input.amount_tnd);
+  const currency: CurrencyCode = input.currency ?? "TND";
+  const exchange_rate = currency === "TND" ? 1 : Math.max(0.0001, Number(input.exchange_rate ?? 1));
+  const amount_foreign =
+    input.amount_foreign != null
+      ? Math.max(0, Number(input.amount_foreign))
+      : Math.max(0, Number(input.amount_tnd ?? 0));
+  const amount_tnd =
+    currency === "TND"
+      ? roundTnd(amount_foreign)
+      : roundTnd(
+          input.amount_tnd != null && input.amount_foreign == null
+            ? Number(input.amount_tnd)
+            : amount_foreign * exchange_rate,
+        );
   const { error } = await sb()
     .from("supplier_payments")
     .insert({
       supplier_id: input.supplier_id,
       purchase_order_id: input.purchase_order_id || null,
-      amount_foreign: amount_tnd,
-      currency: "TND",
-      exchange_rate: 1,
+      amount_foreign,
+      currency,
+      exchange_rate,
       amount_tnd,
       payment_method: input.payment_method,
       reference: input.reference?.trim() || null,
@@ -285,8 +368,11 @@ export async function fetchCatalogVariantsForPo() {
 export async function createPurchaseOrder(input: {
   supplier_id: string;
   origin_type?: "IMPORT" | "LOCAL";
+  currency?: CurrencyCode;
+  exchange_rate?: number;
   due_date?: string | null;
   discount_tnd?: number;
+  discount_foreign?: number;
   expected_at?: string | null;
   notes?: string;
   items: {
@@ -295,17 +381,25 @@ export async function createPurchaseOrder(input: {
     sku: string;
     product_name: string;
     quantity_ordered: number;
-    unit_cost_tnd: number;
+    unit_cost_tnd?: number;
+    unit_cost_foreign?: number;
     unit_weight_grams?: number;
     unit_volume_cm3?: number;
   }[];
 }) {
   if (!input.items.length) throw new Error("Ajoutez au moins un article au bon de commande.");
-  const subtotal = roundTnd(
-    input.items.reduce((s, i) => s + i.quantity_ordered * i.unit_cost_tnd, 0),
-  );
-  const discount = roundTnd(Math.max(0, input.discount_tnd ?? 0));
-  const totalTnd = roundTnd(Math.max(0, subtotal - discount));
+  const currency: CurrencyCode = input.currency ?? "TND";
+  const exchange_rate = currency === "TND" ? 1 : Math.max(0.0001, Number(input.exchange_rate ?? 1));
+  const subtotalForeign =
+    Math.round(
+      input.items.reduce(
+        (s, i) => s + i.quantity_ordered * Number(i.unit_cost_foreign ?? i.unit_cost_tnd ?? 0),
+        0,
+      ) * 10000,
+    ) / 10000;
+  const discountForeign = Math.max(0, Number(input.discount_foreign ?? input.discount_tnd ?? 0));
+  const totalForeign = Math.max(0, Math.round((subtotalForeign - discountForeign) * 10000) / 10000);
+  const totalTnd = roundTnd(totalForeign * exchange_rate);
   const poNumber = `PO-${new Date().toISOString().slice(2, 10).replace(/-/g, "")}-${Math.floor(1000 + Math.random() * 9000)}`;
 
   const { data: po, error } = await sb()
@@ -314,13 +408,13 @@ export async function createPurchaseOrder(input: {
       po_number: poNumber,
       supplier_id: input.supplier_id,
       status: "DRAFT",
-      currency: "TND",
-      exchange_rate: 1,
-      discount_foreign: discount,
-      subtotal_foreign: subtotal,
-      total_foreign: totalTnd,
+      currency,
+      exchange_rate,
+      discount_foreign: discountForeign,
+      subtotal_foreign: subtotalForeign,
+      total_foreign: totalForeign,
       total_tnd: totalTnd,
-      origin_type: input.origin_type ?? "LOCAL",
+      origin_type: input.origin_type ?? (currency === "TND" ? "LOCAL" : "IMPORT"),
       due_date: input.due_date || null,
       expected_at: input.expected_at || null,
       notes: input.notes?.trim() || null,
@@ -339,7 +433,7 @@ export async function createPurchaseOrder(input: {
         sku: i.sku,
         product_name: i.product_name,
         quantity_ordered: i.quantity_ordered,
-        unit_cost_foreign: roundTnd(i.unit_cost_tnd),
+        unit_cost_foreign: Number(i.unit_cost_foreign ?? i.unit_cost_tnd ?? 0),
         unit_weight_grams: i.unit_weight_grams ?? 0,
         unit_volume_cm3: i.unit_volume_cm3 ?? 0,
       })),
@@ -349,10 +443,16 @@ export async function createPurchaseOrder(input: {
   await sb().rpc("log_audit_event", {
     _module: "erp",
     _action: "purchases.po_created",
-    _summary: `Bon de commande ${poNumber} créé (${totalTnd.toFixed(3)} DT)`,
+    _summary: `Bon de commande ${poNumber} créé (${totalForeign.toFixed(2)} ${currency} / ${totalTnd.toFixed(3)} DT)`,
     _entity_type: "purchase_order",
     _entity_id: String(po.id),
-    _metadata: { po_number: poNumber, currency: "TND", total_tnd: totalTnd },
+    _metadata: {
+      po_number: poNumber,
+      currency,
+      exchange_rate,
+      total_foreign: totalForeign,
+      total_tnd: totalTnd,
+    },
   });
 
   return String(po.id);
@@ -397,6 +497,7 @@ export async function createImportShipment(input: {
   transport_method: ImportShipmentRow["transport_method"];
   tracking_number?: string;
   estimated_arrival?: string | null;
+  estimated_expenses_tnd?: number;
   notes?: string;
 }) {
   const reference = `IMP-${new Date().toISOString().slice(2, 10).replace(/-/g, "")}-${Math.floor(100 + Math.random() * 900)}`;
@@ -412,6 +513,7 @@ export async function createImportShipment(input: {
       transport_method: input.transport_method,
       tracking_number: input.tracking_number?.trim() || null,
       estimated_arrival: input.estimated_arrival || null,
+      estimated_expenses_tnd: roundTnd(Math.max(0, Number(input.estimated_expenses_tnd ?? 0))),
       notes: input.notes?.trim() || null,
     })
     .select("id")
@@ -434,16 +536,32 @@ export async function addImportExpense(input: {
   shipment_id: string;
   expense_type: ImportExpenseRow["expense_type"];
   label: string;
-  amount_tnd: number;
+  amount_tnd?: number;
+  amount_foreign?: number;
+  currency?: CurrencyCode;
+  exchange_rate?: number;
 }) {
-  const amount_tnd = roundTnd(input.amount_tnd);
+  const currency: CurrencyCode = input.currency ?? "TND";
+  const exchange_rate = currency === "TND" ? 1 : Math.max(0.0001, Number(input.exchange_rate ?? 1));
+  const amount_foreign =
+    input.amount_foreign != null
+      ? Math.max(0, Number(input.amount_foreign))
+      : Math.max(0, Number(input.amount_tnd ?? 0));
+  const amount_tnd =
+    currency === "TND"
+      ? roundTnd(amount_foreign)
+      : roundTnd(
+          input.amount_tnd != null && input.amount_foreign == null
+            ? Number(input.amount_tnd)
+            : amount_foreign * exchange_rate,
+        );
   const { error } = await sb().from("import_expenses").insert({
     shipment_id: input.shipment_id,
     expense_type: input.expense_type,
     label: input.label.trim(),
-    amount_foreign: amount_tnd,
-    currency: "TND",
-    exchange_rate: 1,
+    amount_foreign,
+    currency,
+    exchange_rate,
     amount_tnd,
   });
   if (error) throw error;
@@ -480,6 +598,7 @@ export async function updateImportShipment(
       | "transport_method"
       | "tracking_number"
       | "estimated_arrival"
+      | "estimated_expenses_tnd"
       | "notes"
     >
   >,
@@ -583,4 +702,141 @@ export async function fetchReplenishmentSuggestions(
       };
     })
     .sort((a, b) => b.suggested_qty - a.suggested_qty || a.available - b.available);
+}
+
+/* ---------------- ERP Documents & Attachments ---------------- */
+
+export async function fetchErpAttachments(
+  entityType: ErpAttachmentEntityType,
+  entityId: string,
+): Promise<ErpAttachmentRow[]> {
+  const { data, error } = await sb()
+    .from("erp_attachments")
+    .select("*")
+    .eq("entity_type", entityType)
+    .eq("entity_id", entityId)
+    .order("created_at", { ascending: false });
+  if (error) throw error;
+  return (data ?? []) as ErpAttachmentRow[];
+}
+
+export async function uploadErpAttachment(input: {
+  entity_type: ErpAttachmentEntityType;
+  entity_id: string;
+  doc_type: ErpAttachmentDocType;
+  file: File;
+  notes?: string;
+}): Promise<ErpAttachmentRow> {
+  const safeName = input.file.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 120);
+  const storagePath = `${input.entity_type}/${input.entity_id}/${Date.now()}-${safeName}`;
+  const { error: upErr } = await supabase.storage
+    .from("erp-documents")
+    .upload(storagePath, input.file, {
+      contentType: input.file.type || "application/octet-stream",
+      upsert: false,
+    });
+  if (upErr) throw upErr;
+
+  const { data, error } = await sb()
+    .from("erp_attachments")
+    .insert({
+      entity_type: input.entity_type,
+      entity_id: input.entity_id,
+      doc_type: input.doc_type,
+      file_name: input.file.name,
+      storage_path: storagePath,
+      mime_type: input.file.type || null,
+      size_bytes: input.file.size,
+      notes: input.notes?.trim() || null,
+    })
+    .select("*")
+    .single();
+  if (error) {
+    await supabase.storage.from("erp-documents").remove([storagePath]).catch(() => {});
+    throw error;
+  }
+  return data as ErpAttachmentRow;
+}
+
+export async function getErpAttachmentSignedUrl(storagePath: string): Promise<string> {
+  const { data, error } = await supabase.storage
+    .from("erp-documents")
+    .createSignedUrl(storagePath, 3600);
+  if (error || !data?.signedUrl) throw error ?? new Error("Lien signé introuvable.");
+  return data.signedUrl;
+}
+
+export async function deleteErpAttachment(row: ErpAttachmentRow) {
+  await supabase.storage.from("erp-documents").remove([row.storage_path]).catch(() => {});
+  const { error } = await sb().from("erp_attachments").delete().eq("id", row.id);
+  if (error) throw error;
+}
+
+/* ---------------- Supplier Invoices (Factures fournisseurs) ---------------- */
+
+export async function fetchSupplierInvoices(): Promise<SupplierInvoiceRow[]> {
+  const { data, error } = await sb()
+    .from("supplier_invoices")
+    .select("*, suppliers(name, country), purchase_orders(po_number)")
+    .order("invoice_date", { ascending: false })
+    .limit(150);
+  if (error) throw error;
+  return (data ?? []) as SupplierInvoiceRow[];
+}
+
+export async function saveSupplierInvoice(input: {
+  id?: string;
+  invoice_number: string;
+  supplier_id: string;
+  purchase_order_id?: string | null;
+  shipment_id?: string | null;
+  origin_type: "IMPORT" | "LOCAL";
+  invoice_date: string;
+  due_date?: string | null;
+  currency: CurrencyCode;
+  exchange_rate: number;
+  amount_foreign: number;
+  vat_amount_tnd?: number;
+  paid_tnd?: number;
+  status: SupplierInvoiceRow["status"];
+  notes?: string;
+}) {
+  const rate = input.currency === "TND" ? 1 : Math.max(0.0001, Number(input.exchange_rate || 1));
+  const amount_foreign = Math.max(0, Number(input.amount_foreign || 0));
+  const amount_tnd = roundTnd(amount_foreign * rate);
+  const payload = {
+    invoice_number: input.invoice_number.trim(),
+    supplier_id: input.supplier_id,
+    purchase_order_id: input.purchase_order_id || null,
+    shipment_id: input.shipment_id || null,
+    origin_type: input.origin_type,
+    invoice_date: input.invoice_date,
+    due_date: input.due_date || null,
+    currency: input.currency,
+    exchange_rate: rate,
+    amount_foreign,
+    amount_tnd,
+    vat_amount_tnd: roundTnd(Math.max(0, Number(input.vat_amount_tnd ?? 0))),
+    paid_tnd: roundTnd(Math.max(0, Number(input.paid_tnd ?? 0))),
+    status: input.status,
+    notes: input.notes?.trim() || null,
+    updated_at: new Date().toISOString(),
+  };
+  if (input.id) {
+    const { error } = await sb().from("supplier_invoices").update(payload).eq("id", input.id);
+    if (error) throw error;
+    return input.id;
+  }
+  const { data, error } = await sb()
+    .from("supplier_invoices")
+    .insert(payload)
+    .select("id")
+    .single();
+  if (error) throw error;
+  return String(data.id);
+}
+
+export async function deleteSupplierInvoice(id: string) {
+  const { error } = await sb().from("supplier_invoices").delete().eq("id", id);
+  if (error) throw error;
 }

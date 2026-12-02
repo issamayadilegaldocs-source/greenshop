@@ -9,6 +9,7 @@ import {
   Banknote,
   CheckCircle2,
   ChevronDown,
+  ClipboardList,
   Copy,
   FileText,
   History,
@@ -25,6 +26,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   ShoppingBag,
+  Sparkles,
   Tag,
   TrendingUp,
   Truck,
@@ -80,12 +82,14 @@ import {
   type DeliveryShipmentRow,
 } from "@/lib/ops/ops-api";
 import {
+  buildPickingSlipHtml,
   buildThermalLabelHtml,
   buildTunisianInvoiceHtml,
-  computeCodTrustScore,
   normalizeTunisianPhone,
   openPrintableWindow,
 } from "@/lib/ops/tunisia-ops";
+import { evaluateEnhancedCodRisk, type ScriptChannel, type ScriptTone } from "@/lib/ai/cod-risk";
+import { generateOrderConfirmationScript } from "@/lib/ai/cod-risk.functions";
 import { useI18n } from "@/lib/i18n";
 import { useAuth } from "@/hooks/use-auth";
 import { dbErrorMessage, formatDate, formatTND } from "@/lib/format";
@@ -140,6 +144,7 @@ type OrderDetail = {
   status: OrderStatus;
   payment_status: PaymentStatus;
   payment_method: string;
+  channel?: string | null;
   subtotal: number;
   discount_total: number;
   delivery_fee: number;
@@ -259,6 +264,22 @@ function AdminOrderDetailPage() {
     kind: "confirmation" | "invoice";
     email: string;
   } | null>(null);
+  const [scriptChannel, setScriptChannel] = useState<ScriptChannel>("whatsapp");
+  const [scriptTone, setScriptTone] = useState<ScriptTone>("fr");
+  const [scriptText, setScriptText] = useState("");
+  const [scriptSource, setScriptSource] = useState<"openai" | "local_template" | null>(null);
+
+  const scriptMut = useMutation({
+    mutationFn: () =>
+      generateOrderConfirmationScript({
+        data: { orderId, channel: scriptChannel, tone: scriptTone },
+      }),
+    onSuccess: (res) => {
+      setScriptText(res.text);
+      setScriptSource(res.source);
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
+  });
 
   const returnsQ = useQuery({
     queryKey: ["admin", "order", orderId, "returns"],
@@ -332,7 +353,7 @@ function AdminOrderDetailPage() {
       const { data, error } = await (supabase as any)
         .from("order_batch_allocations")
         .select(
-          "id, order_item_id, origin_type, quantity, unit_cost_tnd, valuation_method, released_at, stock_batches(batch_number)",
+          "id, order_item_id, origin_type, quantity, unit_cost_tnd, valuation_method, released_at, stock_batches(batch_code)",
         )
         .eq("order_id", orderId)
         .is("released_at", null);
@@ -344,7 +365,7 @@ function AdminOrderDetailPage() {
         quantity: number;
         unit_cost_tnd: number;
         valuation_method: string;
-        stock_batches?: { batch_number: string } | null;
+        stock_batches?: { batch_code: string } | null;
       }[];
     },
   });
@@ -572,12 +593,17 @@ function AdminOrderDetailPage() {
   const deliveredHist = phoneHist.filter((x) => x.status === "delivered").length;
   const cancelledHist = phoneHist.filter((x) => x.status === "cancelled").length;
   const returnedHist = phoneHist.filter((x) => x.status === "returned").length;
-  const trust = computeCodTrustScore({
+  const trust = evaluateEnhancedCodRisk({
     deliveredCount: deliveredHist,
     cancelledCount: cancelledHist,
     returnedCount: returnedHist,
     isBlacklisted: Boolean(blEntry),
     ...(blEntry ? { blacklistLevel: blEntry.risk_level } : {}),
+    address: o.address,
+    city: o.city,
+    totalTnd: Number(o.total),
+    createdAt: o.created_at,
+    paymentMethod: o.payment_method,
   });
   const trustTone: AdminTone =
     trust.tier === "blocked" || trust.tier === "high_risk"
@@ -644,6 +670,29 @@ function AdminOrderDetailPage() {
         city: o.city,
         address: o.address,
         codAmountTnd: Number(o.total),
+        itemCount: o.order_items.reduce((s, i) => s + i.quantity, 0),
+      }),
+    );
+  }
+
+  function printPickingSlip() {
+    openPrintableWindow(
+      buildPickingSlipHtml({
+        storeName: storeSettings?.store_name || "Maison Noura",
+        orderReference: o.reference,
+        orderDate: formatDate(o.created_at, "fr", true),
+        channel: o.channel ?? null,
+        customerName: o.customer_name,
+        phone: o.phone,
+        city: o.city,
+        address: o.address,
+        instructions: o.instructions,
+        items: o.order_items.map((i) => ({
+          sku: i.sku,
+          name: i.product_name,
+          variant: i.variant_label,
+          qty: i.quantity,
+        })),
       }),
     );
   }
@@ -767,6 +816,10 @@ function AdminOrderDetailPage() {
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-52">
               <DropdownMenuLabel>{tr("Impression & PDF", "الطباعة وPDF")}</DropdownMenuLabel>
+              <DropdownMenuItem onClick={printPickingSlip}>
+                <ClipboardList className="h-4 w-4 text-primary" />
+                {tr("Bon de préparation (Picking)", "ورقة التحضير (Picking)")}
+              </DropdownMenuItem>
               <DropdownMenuItem onClick={printLabel}>
                 <Tag className="h-4 w-4 text-primary" />
                 {tr("Étiquette thermique 10×15", "ملصق حراري 10×15")}
@@ -1140,7 +1193,7 @@ function AdminOrderDetailPage() {
                             {a.origin_type}
                           </Badge>
                           <span className="font-mono">
-                            {a.stock_batches?.batch_number ?? tr("Défaut", "افتراضي")}
+                            {a.stock_batches?.batch_code ?? tr("Défaut", "افتراضي")}
                           </span>
                           <span className="tabular-nums">×{a.quantity}</span>
                           <span className="text-muted-foreground tabular-nums">
@@ -1304,6 +1357,141 @@ function AdminOrderDetailPage() {
                     <p className="text-muted-foreground">{tr("Retours", "مرتجعة")}</p>
                   </div>
                 </div>
+
+                {trust.reasons.length > 0 && (
+                  <ul className="mt-2.5 space-y-1 border-t pt-2 text-[11px]">
+                    {trust.reasons.map((r) => (
+                      <li key={r.fr} className="flex items-start gap-1.5">
+                        <span
+                          className={cn(
+                            "mt-1 h-1.5 w-1.5 shrink-0 rounded-full",
+                            r.severity === "high"
+                              ? "bg-rose-500"
+                              : r.severity === "medium"
+                                ? "bg-amber-500"
+                                : "bg-emerald-500",
+                          )}
+                        />
+                        <span className="text-foreground/90">{locale === "ar" ? r.ar : r.fr}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <p className="mt-2 rounded-md bg-background/80 px-2.5 py-1.5 text-[11px] font-medium text-foreground">
+                  {locale === "ar" ? trust.recommendedActionAr : trust.recommendedActionFr}
+                </p>
+              </div>
+
+              {/* AI Confirmation Script Assistant (WhatsApp / Call, FR / AR / Derja) */}
+              <div className="space-y-2.5 rounded-lg border border-primary/20 bg-primary-soft/20 p-3 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-foreground">
+                    <Sparkles className="h-3.5 w-3.5 text-primary" />
+                    {tr("Script Confirmation (IA)", "نص التأكيد (ذكاء اصطناعي)")}
+                  </span>
+                  {scriptSource && (
+                    <span className="text-[10px] text-muted-foreground">
+                      {scriptSource === "openai" ? "IA" : tr("Modèle local", "قالب محلي")}
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(["whatsapp", "call"] as const).map((ch) => (
+                    <button
+                      key={ch}
+                      type="button"
+                      onClick={() => setScriptChannel(ch)}
+                      className={cn(
+                        "rounded-md border px-2 py-1 text-[11px] font-medium transition",
+                        scriptChannel === ch
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "bg-background text-muted-foreground hover:text-foreground",
+                      )}
+                    >
+                      {ch === "whatsapp" ? "WhatsApp" : tr("Appel", "مكالمة")}
+                    </button>
+                  ))}
+                  <span className="mx-0.5 text-border">|</span>
+                  {(
+                    [
+                      { k: "fr", label: "FR" },
+                      { k: "ar", label: "AR" },
+                      { k: "derja", label: "Derja" },
+                    ] as const
+                  ).map((t) => (
+                    <button
+                      key={t.k}
+                      type="button"
+                      onClick={() => setScriptTone(t.k)}
+                      className={cn(
+                        "rounded-md border px-2 py-1 text-[11px] font-medium transition",
+                        scriptTone === t.k
+                          ? "border-foreground bg-foreground text-background"
+                          : "bg-background text-muted-foreground hover:text-foreground",
+                      )}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
+
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-8 w-full bg-background text-xs"
+                  disabled={scriptMut.isPending}
+                  onClick={() => scriptMut.mutate()}
+                >
+                  {scriptMut.isPending ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Sparkles className="h-3.5 w-3.5 text-primary" />
+                  )}
+                  {scriptText
+                    ? tr("Régénérer le message", "إعادة التوليد")
+                    : tr("Générer script personnalisé", "توليد رسالة مخصصة")}
+                </Button>
+
+                {scriptText && (
+                  <div className="space-y-2">
+                    <Textarea
+                      rows={4}
+                      value={scriptText}
+                      onChange={(e) => setScriptText(e.target.value)}
+                      className="bg-background text-xs leading-relaxed"
+                    />
+                    <div className="flex flex-wrap gap-1.5">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-7 flex-1 bg-background text-[11px]"
+                        onClick={() => copyText(scriptText, tr("Message", "الرسالة"))}
+                      >
+                        <Copy className="h-3 w-3" />
+                        {tr("Copier", "نسخ")}
+                      </Button>
+                      {scriptChannel === "whatsapp" && (
+                        <Button
+                          asChild
+                          size="sm"
+                          className="h-7 flex-1 bg-emerald-600 text-[11px] text-white hover:bg-emerald-700"
+                        >
+                          <a
+                            href={`https://wa.me/216${normPhone}?text=${encodeURIComponent(scriptText)}`}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            <MessageCircle className="h-3 w-3" />
+                            {tr("Ouvrir WhatsApp", "فتح واتساب")}
+                          </a>
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           </AdminSectionCard>

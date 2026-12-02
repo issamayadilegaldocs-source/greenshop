@@ -23,17 +23,16 @@ const db = supabase as any;
 
 type BatchRow = {
   id: string;
-  batch_number: string;
+  batch_code: string;
   origin_type: "IMPORT" | "LOCAL";
-  quantity_received: number;
+  quantity_initial: number;
   quantity_remaining: number;
   unit_landed_cost_tnd: number;
   received_at: string;
   suppliers?: { name: string } | null;
   product_variants?: {
     sku: string;
-    label_fr: string | null;
-    products?: { name_fr: string } | null;
+    products?: { name_fr: string; name_ar?: string | null } | null;
   } | null;
 };
 
@@ -48,7 +47,7 @@ export function StockBatchesTab() {
       let query = db
         .from("stock_batches")
         .select(
-          "id, batch_number, origin_type, quantity_received, quantity_remaining, unit_landed_cost_tnd, received_at, suppliers(name), product_variants(sku, label_fr, products(name_fr))",
+          "id, batch_code, origin_type, quantity_initial, quantity_remaining, unit_landed_cost_tnd, received_at, suppliers(name), product_variants(sku, products(name_fr, name_ar))",
         )
         .order("received_at", { ascending: false })
         .limit(200);
@@ -127,7 +126,7 @@ export function StockBatchesTab() {
             <tbody className="divide-y">
               {rows.map((b) => (
                 <tr key={b.id}>
-                  <td className="px-4 py-2.5 font-mono text-xs">{b.batch_number}</td>
+                  <td className="px-4 py-2.5 font-mono text-xs">{b.batch_code}</td>
                   <td className="px-4 py-2.5">
                     <Badge variant={b.origin_type === "IMPORT" ? "default" : "secondary"}>
                       {b.origin_type}
@@ -135,14 +134,18 @@ export function StockBatchesTab() {
                   </td>
                   <td className="px-4 py-2.5">
                     <div className="font-medium">
-                      {b.product_variants?.products?.name_fr ?? "—"}
+                      {locale === "ar"
+                        ? (b.product_variants?.products?.name_ar ??
+                          b.product_variants?.products?.name_fr ??
+                          "—")
+                        : (b.product_variants?.products?.name_fr ?? "—")}
                     </div>
                     <div className="font-mono text-xs text-muted-foreground">
                       {b.product_variants?.sku}
                     </div>
                   </td>
                   <td className="px-4 py-2.5 text-muted-foreground">{b.suppliers?.name ?? "—"}</td>
-                  <td className="px-4 py-2.5 text-end tabular-nums">{b.quantity_received}</td>
+                  <td className="px-4 py-2.5 text-end tabular-nums">{b.quantity_initial}</td>
                   <td className="px-4 py-2.5 text-end font-semibold tabular-nums">
                     {b.quantity_remaining}
                   </td>

@@ -26,6 +26,7 @@ import {
   type ChartConfig,
 } from "@/components/ui/chart";
 import { EmptyState, ErrorState, PageHeader } from "@/components/admin/AdminShell";
+import { AdminMorningBriefing } from "@/components/admin/dashboard/AdminMorningBriefing";
 import { AdminKpiCard, AdminSectionCard } from "@/components/admin/ui";
 import { OrderStatusBadge, PaymentStatusBadge } from "@/components/store/OrderStatus";
 import { supabase } from "@/integrations/supabase/client";
@@ -224,6 +225,8 @@ function DashboardPage() {
           </div>
         }
       />
+
+      <AdminMorningBriefing />
 
       {q.isLoading || !d ? (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

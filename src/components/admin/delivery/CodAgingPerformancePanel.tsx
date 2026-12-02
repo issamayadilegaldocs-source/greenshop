@@ -13,11 +13,18 @@ type ShipmentLite = {
   status: string;
   cod_amount_tnd: number;
   carrier_fee_tnd: number;
+  carrier_commission_tnd?: number;
   net_payable_tnd: number;
   reconciliation_status: "unreconciled" | "reconciled";
+  delivered_at?: string | null;
+  updated_at?: string | null;
   created_at: string;
   delivery_providers?: { name: string } | null;
 };
+
+function shipmentDeliveredRef(s: ShipmentLite): string {
+  return s.delivered_at || s.updated_at || s.created_at;
+}
 
 export function CodAgingPerformancePanel({ shipments }: { shipments: ShipmentLite[] }) {
   const { tr, locale } = useI18n();
@@ -43,7 +50,7 @@ export function CodAgingPerformancePanel({ shipments }: { shipments: ShipmentLit
   );
 
   const overdue = unreconciledDelivered.filter(
-    (s) => (now - new Date(s.created_at).getTime()) / 86_400_000 > thresholdDays,
+    (s) => (now - new Date(shipmentDeliveredRef(s)).getTime()) / 86_400_000 > thresholdDays,
   );
 
   const byCarrier = new Map<
@@ -72,9 +79,15 @@ export function CodAgingPerformancePanel({ shipments }: { shipments: ShipmentLit
     };
     cur.total += 1;
     if (s.status === "delivered") cur.delivered += 1;
-    if (s.status === "failed_attempt" || s.status === "returned_to_origin") cur.failed += 1;
+    if (
+      s.status === "failed_delivery" ||
+      s.status === "failed_attempt" ||
+      s.status === "returned_to_origin"
+    ) {
+      cur.failed += 1;
+    }
     cur.codTotal += Number(s.cod_amount_tnd ?? 0);
-    cur.fees += Number(s.carrier_fee_tnd ?? 0);
+    cur.fees += Number(s.carrier_fee_tnd ?? 0) + Number(s.carrier_commission_tnd ?? 0);
     if (s.status === "delivered" && s.reconciliation_status === "unreconciled") {
       cur.unreconciledDue += Number(s.net_payable_tnd ?? s.cod_amount_tnd ?? 0);
     }
@@ -126,8 +139,10 @@ export function CodAgingPerformancePanel({ shipments }: { shipments: ShipmentLit
                 </thead>
                 <tbody className="divide-y">
                   {unreconciledDelivered.slice(0, 50).map((s) => {
-                    const ageDays = Math.floor(
-                      (now - new Date(s.created_at).getTime()) / 86_400_000,
+                    const deliveredRef = shipmentDeliveredRef(s);
+                    const ageDays = Math.max(
+                      0,
+                      Math.floor((now - new Date(deliveredRef).getTime()) / 86_400_000),
                     );
                     const isOverdue = ageDays > thresholdDays;
                     return (
@@ -143,7 +158,7 @@ export function CodAgingPerformancePanel({ shipments }: { shipments: ShipmentLit
                           {formatTND(Number(s.net_payable_tnd ?? s.cod_amount_tnd), locale)}
                         </td>
                         <td className="px-3 py-2 text-end text-xs text-muted-foreground">
-                          {formatDate(s.created_at, locale)}
+                          {formatDate(deliveredRef, locale)}
                         </td>
                       </tr>
                     );

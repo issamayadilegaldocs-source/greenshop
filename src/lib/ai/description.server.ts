@@ -258,8 +258,11 @@ export async function generateProductDescription(
       },
     });
 
-    const output = await result.output;
-    const finish = await result.finishReason;
+    const [output, finish, usage] = await Promise.all([
+      result.output,
+      result.finishReason,
+      result.usage,
+    ]);
     if (finish === "content-filter") {
       return {
         ok: false,
@@ -277,7 +280,14 @@ export async function generateProductDescription(
     if (!data.description_fr && !data.description_ar) {
       return { ok: true, data: buildFallbackDescription(template, input) };
     }
-    return { ok: true, data };
+    return {
+      ok: true,
+      data,
+      usage: {
+        inputTokens: usage?.inputTokens ?? 0,
+        outputTokens: usage?.outputTokens ?? 0,
+      },
+    };
   } catch (error) {
     const err = streamError ?? error;
     console.error("[ai-description] OpenAI failed, using smart template fallback", err);

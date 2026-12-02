@@ -74,6 +74,9 @@
 --   0059_replace_green_demo_images.sql
 --   0060_drest_catalog_and_stock_filter.sql
 --   0061_p0_audit_total_and_import_local.sql
+--   0062_p0_completion.sql
+--   0063_lot_a_p0_integrity_security.sql
+--   0064_ai_fabric_foundation.sql
 -- =========================================================
 
 -- ===== 0000_clean_old_supabase =====
@@ -17148,6 +17151,2985 @@ end;
 $$;
 revoke all on function public.run_audit_total(text, text) from public;
 grant execute on function public.run_audit_total(text, text) to authenticated;
+
+notify pgrst, 'reload schema';
+
+-- ===== 0062_p0_completion.sql =====
+-- 0062: P0 completion — Batch allocation triggers, physical inventory counts,
+-- order contact attempts, expanded AUDIT TOTAL checks, and AI monthly budget cap.
+-- Additive and idempotent.
+
+-- =====================================================================
+-- 1. Automatic batch allocation (FIFO / CMP) & release on cancel/return
+-- =====================================================================
+alter table public.order_batch_allocations
+  add column if not exists released_at timestamptz;
+
+create or replace function public._allocate_order_batches_internal(_order_id uuid)
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_method text;
+  v_item record;
+  v_batch record;
+  v_needed integer;
+  v_take integer;
+  v_cmp_cost numeric(12,3);
+  v_count integer := 0;
+begin
+  select coalesce(stock_valuation_method, 'FIFO')
+  into v_method
+  from public.store_settings
+  limit 1;
+  v_method := coalesce(v_method, 'FIFO');
+
+  for v_item in
+    select oi.id, oi.variant_id, oi.quantity, oi.unit_cost
+    from public.order_items oi
+    where oi.order_id = _order_id
+      and not exists (
+        select 1 from public.order_batch_allocations oba
+        where oba.order_item_id = oi.id and oba.released_at is null
+      )
+  loop
+    v_needed := v_item.quantity;
+
+    if v_method = 'CMP' then
+      select coalesce(
+        sum(sb.quantity_remaining * sb.unit_landed_cost_tnd) / nullif(sum(sb.quantity_remaining), 0),
+        coalesce(v_item.unit_cost, 0)
+      )::numeric(12,3)
+      into v_cmp_cost
+      from public.stock_batches sb
+      where sb.variant_id = v_item.variant_id and sb.quantity_remaining > 0;
+    end if;
+
+    for v_batch in
+      select sb.id, sb.origin_type, sb.quantity_remaining, sb.unit_landed_cost_tnd
+      from public.stock_batches sb
+      where sb.variant_id = v_item.variant_id and sb.quantity_remaining > 0
+      order by sb.received_at asc
+      for update
+    loop
+      exit when v_needed <= 0;
+      v_take := least(v_needed, v_batch.quantity_remaining);
+
+      update public.stock_batches
+      set quantity_remaining = quantity_remaining - v_take
+      where id = v_batch.id;
+
+      insert into public.order_batch_allocations (
+        order_id, order_item_id, batch_id, origin_type, quantity, unit_cost_tnd, valuation_method
+      ) values (
+        _order_id,
+        v_item.id,
+        v_batch.id,
+        v_batch.origin_type,
+        v_take,
+        case when v_method = 'CMP' then coalesce(v_cmp_cost, v_batch.unit_landed_cost_tnd) else v_batch.unit_landed_cost_tnd end,
+        v_method
+      );
+
+      v_needed := v_needed - v_take;
+      v_count := v_count + 1;
+    end loop;
+
+    if v_needed > 0 then
+      insert into public.order_batch_allocations (
+        order_id, order_item_id, batch_id, origin_type, quantity, unit_cost_tnd, valuation_method
+      ) values (
+        _order_id, v_item.id, null, 'LOCAL', v_needed, coalesce(v_item.unit_cost, 0), v_method
+      );
+      v_count := v_count + 1;
+    end if;
+  end loop;
+
+  return v_count;
+end;
+$$;
+revoke all on function public._allocate_order_batches_internal(uuid) from public, anon, authenticated;
+
+create or replace function public.allocate_order_batches(_order_id uuid)
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if not public.is_staff() then
+    raise exception 'forbidden';
+  end if;
+  return public._allocate_order_batches_internal(_order_id);
+end;
+$$;
+revoke all on function public.allocate_order_batches(uuid) from public;
+grant execute on function public.allocate_order_batches(uuid) to authenticated;
+
+create or replace function public._release_order_batches_internal(_order_id uuid)
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_alloc record;
+  v_count integer := 0;
+begin
+  for v_alloc in
+    select id, batch_id, quantity
+    from public.order_batch_allocations
+    where order_id = _order_id and released_at is null
+    for update
+  loop
+    if v_alloc.batch_id is not null then
+      update public.stock_batches
+      set quantity_remaining = quantity_remaining + v_alloc.quantity
+      where id = v_alloc.batch_id;
+    end if;
+
+    update public.order_batch_allocations
+    set released_at = now()
+    where id = v_alloc.id;
+
+    v_count := v_count + 1;
+  end loop;
+
+  return v_count;
+end;
+$$;
+revoke all on function public._release_order_batches_internal(uuid) from public, anon, authenticated;
+
+create or replace function public._trg_orders_batch_allocation()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if new.status in ('confirmed', 'preparing', 'shipped', 'out_for_delivery', 'delivered')
+     and old.status is distinct from new.status then
+    perform public._allocate_order_batches_internal(new.id);
+  elsif new.status in ('cancelled', 'returned')
+     and old.status is distinct from new.status then
+    perform public._release_order_batches_internal(new.id);
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_orders_batch_allocation on public.orders;
+create trigger trg_orders_batch_allocation
+  after update of status on public.orders
+  for each row
+  execute function public._trg_orders_batch_allocation();
+
+-- Update get_origin_financial_summary to exclude released allocations
+create or replace function public.get_origin_financial_summary(
+  _from timestamptz default null,
+  _to timestamptz default null
+) returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_method text;
+  v_imp_po numeric(12,3) := 0;
+  v_loc_po numeric(12,3) := 0;
+  v_imp_paid numeric(12,3) := 0;
+  v_loc_paid numeric(12,3) := 0;
+  v_imp_stock numeric(12,3) := 0;
+  v_loc_stock numeric(12,3) := 0;
+  v_imp_cogs numeric(12,3) := 0;
+  v_loc_cogs numeric(12,3) := 0;
+  v_imp_rev numeric(12,3) := 0;
+  v_loc_rev numeric(12,3) := 0;
+begin
+  if not public.is_staff() then
+    raise exception 'forbidden';
+  end if;
+
+  select coalesce(stock_valuation_method, 'FIFO') into v_method from public.store_settings limit 1;
+
+  select
+    coalesce(sum(case when origin_type = 'IMPORT' then total_tnd else 0 end), 0),
+    coalesce(sum(case when origin_type = 'LOCAL' then total_tnd else 0 end), 0)
+  into v_imp_po, v_loc_po
+  from public.purchase_orders
+  where status != 'CANCELLED'
+    and (_from is null or created_at >= _from)
+    and (_to is null or created_at <= _to);
+
+  select
+    coalesce(sum(case when s.origin_type = 'IMPORT' then sp.amount_tnd else 0 end), 0),
+    coalesce(sum(case when s.origin_type = 'LOCAL' then sp.amount_tnd else 0 end), 0)
+  into v_imp_paid, v_loc_paid
+  from public.supplier_payments sp
+  join public.suppliers s on s.id = sp.supplier_id
+  where (_from is null or sp.paid_at >= _from)
+    and (_to is null or sp.paid_at <= _to);
+
+  select
+    coalesce(sum(case when origin_type = 'IMPORT' then quantity_remaining * unit_landed_cost_tnd else 0 end), 0),
+    coalesce(sum(case when origin_type = 'LOCAL' then quantity_remaining * unit_landed_cost_tnd else 0 end), 0)
+  into v_imp_stock, v_loc_stock
+  from public.stock_batches
+  where quantity_remaining > 0;
+
+  select
+    coalesce(sum(case when oba.origin_type = 'IMPORT' then oba.quantity * oba.unit_cost_tnd else 0 end), 0),
+    coalesce(sum(case when oba.origin_type = 'LOCAL' then oba.quantity * oba.unit_cost_tnd else 0 end), 0),
+    coalesce(sum(case when oba.origin_type = 'IMPORT' then oba.quantity * oi.unit_price else 0 end), 0),
+    coalesce(sum(case when oba.origin_type = 'LOCAL' then oba.quantity * oi.unit_price else 0 end), 0)
+  into v_imp_cogs, v_loc_cogs, v_imp_rev, v_loc_rev
+  from public.order_batch_allocations oba
+  join public.order_items oi on oi.id = oba.order_item_id
+  join public.orders o on o.id = oba.order_id
+  where oba.released_at is null
+    and o.archived_at is null
+    and o.status not in ('cancelled', 'returned')
+    and (_from is null or o.created_at >= _from)
+    and (_to is null or o.created_at <= _to);
+
+  return jsonb_build_object(
+    'valuation_method', coalesce(v_method, 'FIFO'),
+    'import', jsonb_build_object(
+      'purchases_tnd', v_imp_po,
+      'paid_tnd', v_imp_paid,
+      'payable_tnd', greatest(v_imp_po - v_imp_paid, 0),
+      'stock_value_tnd', v_imp_stock,
+      'cogs_tnd', v_imp_cogs,
+      'revenue_tnd', v_imp_rev,
+      'gross_margin_tnd', v_imp_rev - v_imp_cogs
+    ),
+    'local', jsonb_build_object(
+      'purchases_tnd', v_loc_po,
+      'paid_tnd', v_loc_paid,
+      'payable_tnd', greatest(v_loc_po - v_loc_paid, 0),
+      'stock_value_tnd', v_loc_stock,
+      'cogs_tnd', v_loc_cogs,
+      'revenue_tnd', v_loc_rev,
+      'gross_margin_tnd', v_loc_rev - v_loc_cogs
+    ),
+    'consolidated', jsonb_build_object(
+      'purchases_tnd', v_imp_po + v_loc_po,
+      'paid_tnd', v_imp_paid + v_loc_paid,
+      'payable_tnd', greatest((v_imp_po + v_loc_po) - (v_imp_paid + v_loc_paid), 0),
+      'stock_value_tnd', v_imp_stock + v_loc_stock,
+      'cogs_tnd', v_imp_cogs + v_loc_cogs,
+      'revenue_tnd', v_imp_rev + v_loc_rev,
+      'gross_margin_tnd', (v_imp_rev + v_loc_rev) - (v_imp_cogs + v_loc_cogs)
+    )
+  );
+end;
+$$;
+
+-- Backfill active confirmed+ orders that were created before trigger existed
+do $$
+declare
+  v_oid uuid;
+begin
+  for v_oid in
+    select id from public.orders
+    where archived_at is null
+      and status in ('confirmed', 'preparing', 'shipped', 'out_for_delivery', 'delivered')
+  loop
+    perform public._allocate_order_batches_internal(v_oid);
+  end loop;
+end $$;
+
+-- =====================================================================
+-- 2. Physical inventory counts (Section 6)
+-- =====================================================================
+create table if not exists public.inventory_counts (
+  id uuid primary key default gen_random_uuid(),
+  reference text not null unique,
+  count_type text not null default 'cycle' check (count_type in ('full', 'cycle')),
+  status text not null default 'draft' check (status in ('draft', 'validated')),
+  notes text,
+  created_by uuid references auth.users(id) on delete set null,
+  validated_by uuid references auth.users(id) on delete set null,
+  validated_at timestamptz,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.inventory_count_lines (
+  id uuid primary key default gen_random_uuid(),
+  count_id uuid not null references public.inventory_counts(id) on delete cascade,
+  variant_id uuid not null references public.product_variants(id) on delete cascade,
+  expected_qty integer not null default 0,
+  counted_qty integer not null default 0,
+  variance_qty integer generated always as (counted_qty - expected_qty) stored,
+  reason text,
+  applied boolean not null default false
+);
+
+create index if not exists idx_inventory_count_lines_count on public.inventory_count_lines(count_id);
+
+alter table public.inventory_counts enable row level security;
+alter table public.inventory_count_lines enable row level security;
+grant select, insert, update on table public.inventory_counts to authenticated;
+grant select, insert, update on table public.inventory_count_lines to authenticated;
+
+do $$
+begin
+  if not exists (select 1 from pg_policies where schemaname='public' and tablename='inventory_counts' and policyname='inventory_counts_staff') then
+    create policy "inventory_counts_staff" on public.inventory_counts for all to authenticated
+      using (public.has_permission('inventory.manage') or public.is_admin())
+      with check (public.has_permission('inventory.manage') or public.is_admin());
+  end if;
+  if not exists (select 1 from pg_policies where schemaname='public' and tablename='inventory_count_lines' and policyname='inventory_count_lines_staff') then
+    create policy "inventory_count_lines_staff" on public.inventory_count_lines for all to authenticated
+      using (public.has_permission('inventory.manage') or public.is_admin())
+      with check (public.has_permission('inventory.manage') or public.is_admin());
+  end if;
+end $$;
+
+create or replace function public.validate_inventory_count(_count_id uuid)
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_cnt public.inventory_counts;
+  v_line record;
+  v_applied integer := 0;
+begin
+  if not (public.has_permission('inventory.manage') or public.is_admin()) then
+    raise exception 'forbidden';
+  end if;
+
+  select * into v_cnt from public.inventory_counts where id = _count_id for update;
+  if not found then raise exception 'count_not_found'; end if;
+  if v_cnt.status = 'validated' then raise exception 'already_validated'; end if;
+
+  for v_line in
+    select * from public.inventory_count_lines where count_id = _count_id and not applied
+  loop
+    if v_line.variance_qty <> 0 then
+      if coalesce(length(btrim(v_line.reason)), 0) < 2 then
+        raise exception 'reason_required_for_variance';
+      end if;
+      if v_line.variance_qty > 0 then
+        perform public.adjust_inventory(v_line.variant_id, 'restock', v_line.variance_qty, 'Inventaire ' || v_cnt.reference || ' : ' || v_line.reason);
+      else
+        perform public.adjust_inventory(v_line.variant_id, 'remove', abs(v_line.variance_qty), 'Inventaire ' || v_cnt.reference || ' : ' || v_line.reason);
+      end if;
+      v_applied := v_applied + 1;
+    end if;
+
+    update public.inventory_count_lines set applied = true where id = v_line.id;
+  end loop;
+
+  update public.inventory_counts
+  set status = 'validated', validated_by = auth.uid(), validated_at = now()
+  where id = _count_id;
+
+  perform public.log_audit_event('inventory', 'validate_count', 'inventory_count', _count_id::text, format('Inventaire %s validé (%s écart(s))', v_cnt.reference, v_applied));
+  return v_applied;
+end;
+$$;
+revoke all on function public.validate_inventory_count(uuid) from public;
+grant execute on function public.validate_inventory_count(uuid) to authenticated;
+
+-- =====================================================================
+-- 3. Order contact attempts (Section 4.2)
+-- =====================================================================
+create table if not exists public.order_contact_attempts (
+  id uuid primary key default gen_random_uuid(),
+  order_id uuid not null references public.orders(id) on delete cascade,
+  channel text not null default 'phone' check (channel in ('phone', 'whatsapp', 'sms')),
+  outcome text not null check (outcome in ('answered', 'no_answer', 'unreachable', 'wrong_number', 'callback_requested')),
+  reason_code text,
+  note text,
+  created_by uuid references auth.users(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_order_contact_attempts_order on public.order_contact_attempts(order_id, created_at desc);
+
+alter table public.order_contact_attempts enable row level security;
+grant select, insert on table public.order_contact_attempts to authenticated;
+
+do $$
+begin
+  if not exists (select 1 from pg_policies where schemaname='public' and tablename='order_contact_attempts' and policyname='order_contact_attempts_staff') then
+    create policy "order_contact_attempts_staff" on public.order_contact_attempts for all to authenticated
+      using (public.is_staff())
+      with check (public.is_staff());
+  end if;
+end $$;
+
+-- =====================================================================
+-- 4. AI monthly budget cap & global kill switch (Section 14)
+-- =====================================================================
+alter table public.ai_provider_settings
+  add column if not exists ai_enabled boolean not null default true,
+  add column if not exists monthly_budget_usd numeric(10,2);
+
+-- =====================================================================
+-- 5. Expanded run_audit_total covering Delivery, CRM, Outbox & Batches
+-- =====================================================================
+create or replace function public.run_audit_total(
+  _scope text default 'full',
+  _app_version text default '1.0.0'
+) returns uuid
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_run_id uuid;
+  v_started timestamptz := clock_timestamp();
+  v_email text;
+  v_cnt integer;
+  v_alert_days integer := 7;
+  v_crit integer := 0;
+  v_maj integer := 0;
+  v_min integer := 0;
+  v_ok integer := 0;
+  v_untested integer := 0;
+  v_score integer := 100;
+begin
+  if auth.uid() is not null and not (public.has_permission('audit.view') or public.is_admin()) then
+    raise exception 'forbidden';
+  end if;
+
+  if auth.uid() is not null then
+    select email into v_email from auth.users where id = auth.uid();
+  else
+    v_email := 'system-cron';
+  end if;
+  select coalesce(cod_reconcile_alert_days, 7) into v_alert_days from public.store_settings limit 1;
+
+  insert into public.audit_runs (run_by, actor_email, scope, app_version, started_at)
+  values (auth.uid(), v_email, coalesce(nullif(btrim(_scope), ''), 'full'), coalesce(nullif(btrim(_app_version), ''), '1.0.0'), v_started)
+  returning id into v_run_id;
+
+  -- 1. Catalogue: produits publiés sans image
+  select count(*) into v_cnt
+  from public.products p
+  where p.status = 'published'
+    and not exists (select 1 from public.product_images pi where pi.product_id = p.id);
+  insert into public.audit_findings (run_id, domain, check_key, title_fr, title_ar, status, severity, description_fr, description_ar, impact_fr, recommended_action, evidence)
+  values (
+    v_run_id, 'Catalogue', 'cat_missing_images',
+    'Produits publiés sans image', 'منتجات منشورة بدون صور',
+    case when v_cnt > 0 then 'ERREUR' else 'OK' end,
+    case when v_cnt > 0 then 'majeur' else 'information' end,
+    format('%s produit(s) publié(s) sans visuel.', v_cnt),
+    format('%s منتج منشور بدون صور.', v_cnt),
+    'Perte de conversion et fiches incomplètes.',
+    'Ajouter au moins une image produit dans Catalogue > Produits.',
+    jsonb_build_object('count', v_cnt)
+  );
+
+  -- 2. Catalogue: promo_price >= price
+  select count(*) into v_cnt
+  from public.products p
+  where p.promo_price is not null and p.promo_price >= p.price;
+  insert into public.audit_findings (run_id, domain, check_key, title_fr, title_ar, status, severity, description_fr, description_ar, impact_fr, recommended_action, evidence)
+  values (
+    v_run_id, 'Catalogue', 'cat_invalid_promo',
+    'Prix promotionnels incohérents', 'أسعار ترويجية غير متناسقة',
+    case when v_cnt > 0 then 'ERREUR' else 'OK' end,
+    case when v_cnt > 0 then 'majeur' else 'information' end,
+    format('%s produit(s) avec prix promo >= prix normal.', v_cnt),
+    format('%s منتج بسعر ترويجي أعلى أو يساوي السعر الأصلي.', v_cnt),
+    'Affichage trompeur de remise sur le front-office.',
+    'Corriger promo_price < price ou supprimer la promotion.',
+    jsonb_build_object('count', v_cnt)
+  );
+
+  -- 3. Stock: stock négatif
+  select count(*) into v_cnt from public.inventory where available < 0 or reserved < 0;
+  insert into public.audit_findings (run_id, domain, check_key, title_fr, title_ar, status, severity, description_fr, description_ar, impact_fr, recommended_action, evidence)
+  values (
+    v_run_id, 'Stock', 'stock_negative',
+    'Niveaux de stock négatifs', 'كميات مخزون سالبة',
+    case when v_cnt > 0 then 'ERREUR' else 'OK' end,
+    case when v_cnt > 0 then 'critique' else 'information' end,
+    format('%s variante(s) avec stock disponible ou réservé négatif.', v_cnt),
+    format('%s متغير بمخزون متاح أو محجوز سالب.', v_cnt),
+    'Risque de survendre un article indisponible.',
+    'Effectuer un inventaire et un ajustement de stock autorisé.',
+    jsonb_build_object('count', v_cnt)
+  );
+
+  -- 4. Stock & Lots: lots sans coût unitaire
+  select count(*) into v_cnt from public.stock_batches where quantity_remaining > 0 and unit_landed_cost_tnd <= 0;
+  insert into public.audit_findings (run_id, domain, check_key, title_fr, title_ar, status, severity, description_fr, description_ar, impact_fr, recommended_action, evidence)
+  values (
+    v_run_id, 'Stock', 'stock_batches_missing_cost',
+    'Lots en stock sans coût unitaire', 'دفعات مخزون بدون تكلفة وحدة',
+    case when v_cnt > 0 then 'A_SURVEILLER' else 'OK' end,
+    case when v_cnt > 0 then 'majeur' else 'information' end,
+    format('%s lot(s) actif(s) avec coût rendu <= 0 TND.', v_cnt),
+    format('%s دفعة نشطة بتكلفة تساوي أو تقل عن 0 د.ت.', v_cnt),
+    'Marges brutes surestimées.',
+    'Vérifier les coûts d''achat ou la répartition du coût rendu.',
+    jsonb_build_object('count', v_cnt)
+  );
+
+  -- 5. Commandes: incohérence de total
+  select count(*) into v_cnt
+  from public.orders o
+  where o.archived_at is null
+    and abs(o.total - (o.subtotal + o.delivery_fee - o.discount_total)) > 0.05;
+  insert into public.audit_findings (run_id, domain, check_key, title_fr, title_ar, status, severity, description_fr, description_ar, impact_fr, recommended_action, evidence)
+  values (
+    v_run_id, 'Commandes', 'orders_total_mismatch',
+    'Cohérence des totaux commandes', 'تطابق مجاميع الطلبات',
+    case when v_cnt > 0 then 'ERREUR' else 'OK' end,
+    case when v_cnt > 0 then 'critique' else 'information' end,
+    format('%s commande(s) avec écart entre total et sous-total + livraison - remise.', v_cnt),
+    format('%s طلب بفرق في الحساب الإجمالي.', v_cnt),
+    'Écart comptable et risque d''erreur d''encaissement COD.',
+    'Vérifier les lignes et remises des commandes concernées.',
+    jsonb_build_object('count', v_cnt)
+  );
+
+  -- 6. COD & Paiements: commandes livrées COD non rapprochées
+  select count(*) into v_cnt
+  from public.orders o
+  where o.archived_at is null
+    and o.status = 'delivered'
+    and o.payment_method = 'cod'
+    and o.payment_status != 'paid'
+    and o.delivered_at < now() - make_interval(days => v_alert_days)
+    and not exists (
+      select 1 from public.cash_collections cc
+      where cc.order_id = o.id and cc.amount_collected >= cc.amount_expected
+    );
+  insert into public.audit_findings (run_id, domain, check_key, title_fr, title_ar, status, severity, description_fr, description_ar, impact_fr, recommended_action, evidence)
+  values (
+    v_run_id, 'COD & paiements', 'cod_overdue_reconcile',
+    'Colis livrés COD non rapprochés', 'طرود مسلمة لم تتم تسويتها مالياً',
+    case when v_cnt > 0 then 'A_SURVEILLER' else 'OK' end,
+    case when v_cnt > 0 then 'majeur' else 'information' end,
+    format('%s commande(s) COD livrée(s) depuis > %s j sans rapprochement.', v_cnt, v_alert_days),
+    format('%s طلب دفع عند الاستلام مسلم منذ أكثر من %s أيام بدون تسوية.', v_cnt, v_alert_days),
+    'Retard de trésorerie et risque de perte COD transporteur.',
+    'Rapprocher les bordereaux dans Livraison & COD.',
+    jsonb_build_object('count', v_cnt, 'threshold_days', v_alert_days)
+  );
+
+  -- 7. Livraison: expéditions sans numéro de suivi
+  select count(*) into v_cnt
+  from public.delivery_shipments ds
+  where ds.status in ('picked_up', 'in_transit', 'out_for_delivery')
+    and coalesce(btrim(ds.tracking_number), '') = '';
+  insert into public.audit_findings (run_id, domain, check_key, title_fr, title_ar, status, severity, description_fr, description_ar, impact_fr, recommended_action, evidence)
+  values (
+    v_run_id, 'Livraison', 'delivery_missing_tracking',
+    'Expéditions en cours sans numéro de suivi', 'شحنات جارية بدون رقم تتبع',
+    case when v_cnt > 0 then 'A_SURVEILLER' else 'OK' end,
+    case when v_cnt > 0 then 'mineur' else 'information' end,
+    format('%s expédition(s) en transit sans numéro de suivi.', v_cnt),
+    format('%s شحنة في الطريق بدون رقم تتبع.', v_cnt),
+    'Impossibilité de tracer le colis côté client et SAV.',
+    'Compléter le numéro de bordereau dans Livraison & COD.',
+    jsonb_build_object('count', v_cnt)
+  );
+
+  -- 8. Importations: dépenses saisies sans allocation de coût rendu
+  select count(*) into v_cnt
+  from public.import_shipments s
+  where s.total_expenses_tnd > 0
+    and not exists (select 1 from public.landed_cost_allocations l where l.shipment_id = s.id);
+  insert into public.audit_findings (run_id, domain, check_key, title_fr, title_ar, status, severity, description_fr, description_ar, impact_fr, recommended_action, evidence)
+  values (
+    v_run_id, 'Importations', 'import_unallocated_costs',
+    'Frais d''import non répartis', 'مصاريف استيراد غير موزعة',
+    case when v_cnt > 0 then 'A_SURVEILLER' else 'OK' end,
+    case when v_cnt > 0 then 'majeur' else 'information' end,
+    format('%s dossier(s) d''import avec frais saisis sans calcul de coût rendu.', v_cnt),
+    format('%s ملف استيراد بمصاريف غير موزعة على المنتجات.', v_cnt),
+    'Coûts unitaires et marges import incomplets.',
+    'Ouvrir Imports & Landed Cost et appliquer la clé de répartition.',
+    jsonb_build_object('count', v_cnt)
+  );
+
+  -- 9. Achats locaux: commandes en retard de paiement
+  select count(*) into v_cnt
+  from public.purchase_orders po
+  where po.origin_type = 'LOCAL'
+    and po.payment_status != 'paid'
+    and po.due_date is not null
+    and po.due_date < current_date;
+  insert into public.audit_findings (run_id, domain, check_key, title_fr, title_ar, status, severity, description_fr, description_ar, impact_fr, recommended_action, evidence)
+  values (
+    v_run_id, 'Achats locaux', 'local_overdue_payables',
+    'Échéances fournisseurs locaux dépassées', 'فواتير موردين محليين متأخرة الدفع',
+    case when v_cnt > 0 then 'A_SURVEILLER' else 'OK' end,
+    case when v_cnt > 0 then 'mineur' else 'information' end,
+    format('%s bon(s) de commande locaux non réglé(s) à échéance dépassée.', v_cnt),
+    format('%s أمر شراء محلي متأخر عن تاريخ الاستحقاق.', v_cnt),
+    'Risque de blocage d''approvisionnement local.',
+    'Planifier le règlement dans Fournisseurs & Paiements.',
+    jsonb_build_object('count', v_cnt)
+  );
+
+  -- 10. Finance: détection potentielle de paiement fournisseur en double
+  select count(*) into v_cnt
+  from (
+    select supplier_id, amount_tnd, date_trunc('day', paid_at)
+    from public.supplier_payments
+    group by supplier_id, amount_tnd, date_trunc('day', paid_at)
+    having count(*) > 1
+  ) dup;
+  insert into public.audit_findings (run_id, domain, check_key, title_fr, title_ar, status, severity, description_fr, description_ar, impact_fr, recommended_action, evidence)
+  values (
+    v_run_id, 'Finance', 'finance_duplicate_supplier_payments',
+    'Doublons potentiels paiements fournisseurs', 'احتمال تكرار دفعات الموردين',
+    case when v_cnt > 0 then 'A_SURVEILLER' else 'OK' end,
+    case when v_cnt > 0 then 'majeur' else 'information' end,
+    format('%s groupe(s) de paiements identiques (même fournisseur/montant/jour).', v_cnt),
+    format('%s مجموعة دفعات متطابقة لنفس المورد واليوم.', v_cnt),
+    'Risque de double décaissement.',
+    'Vérifier les références bancaires dans Fournisseurs & Paiements.',
+    jsonb_build_object('count', v_cnt)
+  );
+
+  -- 11. CRM: doublons de téléphone dans les contacts actifs
+  select count(*) into v_cnt
+  from (
+    select btrim(phone)
+    from public.crm_contacts
+    where not is_archived and coalesce(btrim(phone), '') <> ''
+    group by btrim(phone)
+    having count(*) > 1
+  ) dup_phone;
+  insert into public.audit_findings (run_id, domain, check_key, title_fr, title_ar, status, severity, description_fr, description_ar, impact_fr, recommended_action, evidence)
+  values (
+    v_run_id, 'CRM & service', 'crm_duplicate_phones',
+    'Doublons de numéros clients CRM', 'أرقام هواتف مكررة في إدارة العملاء',
+    case when v_cnt > 0 then 'A_SURVEILLER' else 'OK' end,
+    case when v_cnt > 0 then 'mineur' else 'information' end,
+    format('%s numéro(s) de téléphone présent(s) sur plusieurs fiches CRM actives.', v_cnt),
+    format('%s رقم هاتف مكرر في ملفات العملاء.', v_cnt),
+    'Historique client fragmenté.',
+    'Fusionner ou archiver les fiches en double dans Clients & CRM.',
+    jsonb_build_object('count', v_cnt)
+  );
+
+  -- 12. Intégrations: notifications en échec définitif
+  if to_regclass('public.notification_outbox') is not null then
+    execute 'select count(*) from public.notification_outbox where status in (''failed'', ''dead'')' into v_cnt;
+    insert into public.audit_findings (run_id, domain, check_key, title_fr, title_ar, status, severity, description_fr, description_ar, impact_fr, recommended_action, evidence)
+    values (
+      v_run_id, 'Intégrations', 'integrations_outbox_failures',
+      'Notifications en échec (Email/SMS/WhatsApp)', 'إشعارات فاشلة في صندوق الإرسال',
+      case when v_cnt > 0 then 'ERREUR' else 'OK' end,
+      case when v_cnt > 0 then 'majeur' else 'information' end,
+      format('%s message(s) en erreur ou abandonné(s) dans notification_outbox.', v_cnt),
+      format('%s رسالة فاشلة في صندوق الإشعارات.', v_cnt),
+      'Clients non notifiés des confirmations ou expéditions.',
+      'Vérifier les clés API Email/SMS/WhatsApp et relancer via Notifications.',
+      jsonb_build_object('count', v_cnt)
+    );
+  else
+    insert into public.audit_findings (run_id, domain, check_key, title_fr, title_ar, status, severity, description_fr, description_ar, recommended_action)
+    values (
+      v_run_id, 'Intégrations', 'integrations_outbox_failures',
+      'File notifications (outbox)', 'صندوق الإشعارات',
+      'NON_CONFIGURE', 'information',
+      'La table notification_outbox (migration 0051) n''est pas encore activée.',
+      'جدول notification_outbox غير مفعل بعد.',
+      'Appliquer la migration 0051_notification_outbox.sql.'
+    );
+  end if;
+
+  -- 13. Marketing & SEO: produits publiés sans description FR ou AR
+  select count(*) into v_cnt
+  from public.products p
+  where p.status = 'published'
+    and (coalesce(btrim(p.description_fr), '') = '' or coalesce(btrim(p.description_ar), '') = '');
+  insert into public.audit_findings (run_id, domain, check_key, title_fr, title_ar, status, severity, description_fr, description_ar, impact_fr, recommended_action, evidence)
+  values (
+    v_run_id, 'Marketing & SEO', 'seo_missing_bilingual_desc',
+    'Descriptions FR/AR incomplètes', 'أوصاف المنتجات بالفرنسية/العربية غير مكتملة',
+    case when v_cnt > 0 then 'A_SURVEILLER' else 'OK' end,
+    case when v_cnt > 0 then 'mineur' else 'information' end,
+    format('%s produit(s) publié(s) sans description complète FR + AR.', v_cnt),
+    format('%s منتج منشور بوصف ناقص بالفرنسية أو العربية.', v_cnt),
+    'Impact SEO et compréhension client en RTL.',
+    'Compléter via Rédaction IA ou fiche produit.',
+    jsonb_build_object('count', v_cnt)
+  );
+
+  -- 14. Contrôles transparents NON_TESTE / NON_CONFIGURE (Section 16.5)
+  insert into public.audit_findings (run_id, domain, check_key, title_fr, title_ar, status, severity, description_fr, description_ar, recommended_action)
+  values
+    (v_run_id, 'Sécurité', 'sec_mfa_enforcement', 'Vérification MFA administrateurs', 'التحقق من المصادقة الثنائية للمسؤولين', 'A_SURVEILLER', 'information', 'MFA AAL2 requis pour les accès administrateurs ; vérifier que chaque compte admin a un facteur TOTP actif.', 'المصادقة الثنائية مطلوبة للمسؤولين.', 'Activer TOTP sur chaque compte admin/direction dans Paramètres > Sécurité & MFA.'),
+    (v_run_id, 'Sauvegardes', 'backup_restore_drill', 'Test de restauration sauvegarde chiffrée', 'اختبار استعادة النسخة الاحتياطية', 'NON_TESTE', 'information', 'La restauration réelle d''un dump chiffré (db-backup.yml) requiert une validation humaine périodique sur environnement isolé.', 'يتطلب اختبار الاستعادة تحققاً يدوياً دورياً.', 'Exécuter un test de restauration et consigner la date.'),
+    (v_run_id, 'Performance', 'perf_load_test_500', 'Test de montée en charge 300–500 cmd/j', 'اختبار التحمل 300-500 طلب/يوم', 'NON_TESTE', 'information', 'Les tests de charge ne s''exécutent pas automatiquement en production.', 'اختبارات التحمل لا تُنفذ تلقائياً في بيئة الإنتاج.', 'Lancer un test de charge sur staging avant pic commercial.');
+
+  select
+    count(*) filter (where severity = 'critique' and status in ('ERREUR', 'A_SURVEILLER')),
+    count(*) filter (where severity = 'majeur' and status in ('ERREUR', 'A_SURVEILLER')),
+    count(*) filter (where severity = 'mineur' and status in ('ERREUR', 'A_SURVEILLER')),
+    count(*) filter (where status = 'OK'),
+    count(*) filter (where status in ('NON_TESTE', 'NON_CONFIGURE'))
+  into v_crit, v_maj, v_min, v_ok, v_untested
+  from public.audit_findings
+  where run_id = v_run_id;
+
+  v_score := greatest(0, least(100, 100 - (v_crit * 20) - (v_maj * 8) - (v_min * 3)));
+
+  update public.audit_runs
+  set
+    finished_at = clock_timestamp(),
+    duration_ms = greatest(1, extract(milliseconds from (clock_timestamp() - v_started))::integer),
+    score_100 = v_score,
+    summary = jsonb_build_object(
+      'critique', v_crit,
+      'majeur', v_maj,
+      'mineur', v_min,
+      'ok', v_ok,
+      'untested', v_untested
+    )
+  where id = v_run_id;
+
+  perform public.log_audit_event('audit_total', 'run', 'audit_run', v_run_id::text, format('Audit Total exécuté — Score %s/100', v_score));
+  return v_run_id;
+end;
+$$;
+revoke all on function public.run_audit_total(text, text) from public;
+grant execute on function public.run_audit_total(text, text) to authenticated, service_role;
+
+notify pgrst, 'reload schema';
+
+-- ===== 0063_lot_a_p0_integrity_security.sql =====
+-- 0063: Lot A P0 integrity, COD/ERP/batch synchronization & security hardening.
+-- Additive and idempotent. Never modifies already-applied migrations.
+
+-- =====================================================================
+-- 1. Granular RBAC helper for operational RPCs (Section 17)
+--    - Admins / super_admin always allowed.
+--    - Staff with assigned RBAC roles MUST hold the exact permission
+--      (blocks analyst / marketing_manager from mutating orders/stock/finance).
+--    - Legacy staff without RBAC rows falls back to is_staff().
+-- =====================================================================
+create or replace function public.has_staff_permission(_perm text)
+returns boolean
+language sql
+security definer
+stable
+set search_path = public
+as $$
+  select
+    public.is_admin()
+    or (
+      case
+        when exists (select 1 from public.user_rbac_roles ur where ur.user_id = (select auth.uid()))
+          then public.has_permission(_perm)
+        else public.is_staff()
+      end
+    );
+$$;
+
+revoke all on function public.has_staff_permission(text) from public;
+grant execute on function public.has_staff_permission(text) to authenticated;
+
+-- Tighten core operational RPCs with granular permission checks
+create or replace function public.update_order_status(
+  _order_id uuid,
+  _status public.order_status,
+  _note text default null
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if not (public.has_staff_permission('orders.manage') or public.has_staff_permission('delivery.manage')) then
+    raise exception 'forbidden';
+  end if;
+  perform public._apply_order_status(_order_id, _status, _note, auth.uid());
+end;
+$$;
+revoke all on function public.update_order_status(uuid, public.order_status, text) from public;
+grant execute on function public.update_order_status(uuid, public.order_status, text) to authenticated;
+
+create or replace function public.adjust_inventory(
+  _variant_id uuid,
+  _action text,
+  _quantity int,
+  _reason text
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_cost numeric(12,3);
+  v_mid uuid;
+begin
+  if not public.has_staff_permission('inventory.manage') then
+    raise exception 'forbidden';
+  end if;
+  if coalesce(length(trim(_reason)), 0) < 2 then raise exception 'reason_required'; end if;
+  if _quantity is null or _quantity <= 0 or _quantity > 100000 then raise exception 'invalid_quantity'; end if;
+
+  case _action
+    when 'restock'          then perform public._move_stock(_variant_id, null, 'available', _quantity, 'restock', _reason, null, null, auth.uid());
+    when 'initial'          then perform public._move_stock(_variant_id, null, 'available', _quantity, 'initial', _reason, null, null, auth.uid());
+    when 'remove'           then perform public._move_stock(_variant_id, 'available', null, _quantity, 'removal', _reason, null, null, auth.uid());
+    when 'damage'           then perform public._move_stock(_variant_id, 'available', 'damaged', _quantity, 'damage', _reason, null, null, auth.uid());
+    when 'repair_damaged'   then perform public._move_stock(_variant_id, 'damaged', 'available', _quantity, 'damage_repaired', _reason, null, null, auth.uid());
+    when 'writeoff_damaged' then perform public._move_stock(_variant_id, 'damaged', null, _quantity, 'damage_writeoff', _reason, null, null, auth.uid());
+    when 'incoming'         then perform public._move_stock(_variant_id, null, 'incoming', _quantity, 'incoming', _reason, null, null, auth.uid());
+    when 'receive_incoming' then perform public._move_stock(_variant_id, 'incoming', 'available', _quantity, 'incoming_received', _reason, null, null, auth.uid());
+    else raise exception 'invalid_action';
+  end case;
+
+  if _action = 'damage' then
+    select cost into v_cost from public.variant_costs where variant_id = _variant_id;
+    select id into v_mid from public.inventory_movements where variant_id = _variant_id order by created_at desc limit 1;
+    insert into public.finance_entries(entry_type, amount, variant_id, dedupe_key, created_by, note)
+    values ('damage_loss', coalesce(v_cost, 0) * _quantity, _variant_id, 'damage:' || v_mid, auth.uid(), left(_reason, 300))
+    on conflict (dedupe_key) do nothing;
+  end if;
+
+  if auth.uid() is not null then
+    perform public.log_audit_event(
+      'inventory',
+      'inventory.adjust_' || _action,
+      format('Ajustement stock (%s ×%s) : %s', _action, _quantity, left(trim(_reason), 200)),
+      'product_variant',
+      _variant_id::text,
+      jsonb_build_object('action', _action, 'quantity', _quantity, 'reason', left(trim(_reason), 200))
+    );
+  end if;
+end;
+$$;
+revoke all on function public.adjust_inventory(uuid, text, int, text) from public;
+grant execute on function public.adjust_inventory(uuid, text, int, text) to authenticated;
+
+create or replace function public.set_low_stock_threshold(_variant_id uuid, _threshold int)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if not public.has_staff_permission('inventory.manage') then
+    raise exception 'forbidden';
+  end if;
+  if _threshold is null or _threshold < 0 or _threshold > 100000 then raise exception 'invalid_threshold'; end if;
+  update public.inventory set low_stock_threshold = _threshold, updated_at = now() where variant_id = _variant_id;
+end;
+$$;
+revoke all on function public.set_low_stock_threshold(uuid, int) from public;
+grant execute on function public.set_low_stock_threshold(uuid, int) to authenticated;
+
+create or replace function public.allocate_order_batches(_order_id uuid)
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if not (public.has_staff_permission('orders.manage') or public.has_staff_permission('inventory.manage')) then
+    raise exception 'forbidden';
+  end if;
+  return public._allocate_order_batches_internal(_order_id);
+end;
+$$;
+revoke all on function public.allocate_order_batches(uuid) from public;
+grant execute on function public.allocate_order_batches(uuid) to authenticated;
+
+-- =====================================================================
+-- 2. Stock Batches: supplier_id + accurate IMPORT/LOCAL origin on receive
+-- =====================================================================
+alter table public.stock_batches
+  add column if not exists supplier_id uuid references public.suppliers(id) on delete set null;
+
+create index if not exists idx_stock_batches_supplier on public.stock_batches(supplier_id);
+
+update public.stock_batches sb
+set
+  supplier_id = coalesce(sb.supplier_id, po.supplier_id),
+  origin_type = case
+    when sb.shipment_id is not null or po.origin_type = 'IMPORT' then 'IMPORT'
+    else 'LOCAL'
+  end
+from public.purchase_orders po
+where sb.purchase_order_id = po.id;
+
+create or replace function public.receive_purchase_order_item(
+  _po_item_id uuid,
+  _qty integer,
+  _shipment_id uuid default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_item public.purchase_order_items%rowtype;
+  v_po public.purchase_orders%rowtype;
+  v_remaining integer;
+  v_unit_tnd numeric(12,3);
+  v_batch_code text;
+  v_all_received boolean;
+  v_new_status text;
+  v_wh_id uuid;
+  v_resolved_shipment_id uuid;
+  v_origin text;
+begin
+  if not (public.has_staff_permission('purchases.manage') or public.has_staff_permission('inventory.manage')) then
+    raise exception 'forbidden';
+  end if;
+  if _qty is null or _qty <= 0 then
+    raise exception 'La quantité reçue doit être supérieure à 0.';
+  end if;
+
+  select * into v_item from public.purchase_order_items where id = _po_item_id for update;
+  if not found then
+    raise exception 'Ligne de commande fournisseur introuvable.';
+  end if;
+
+  select * into v_po from public.purchase_orders where id = v_item.purchase_order_id for update;
+  if v_po.status in ('CANCELLED', 'CLOSED') then
+    raise exception 'Impossible de réceptionner un bon de commande annulé ou clôturé.';
+  end if;
+
+  v_remaining := v_item.quantity_ordered - v_item.quantity_received;
+  if _qty > v_remaining then
+    raise exception 'Quantité reçue (%) supérieure au reliquat (%).', _qty, v_remaining;
+  end if;
+
+  -- Resolve linked import shipment if omitted by caller
+  v_resolved_shipment_id := _shipment_id;
+  if v_resolved_shipment_id is null then
+    select id into v_resolved_shipment_id
+    from public.import_shipments
+    where purchase_order_id = v_po.id
+    order by created_at desc
+    limit 1;
+  end if;
+
+  v_origin := case
+    when v_resolved_shipment_id is not null or v_po.origin_type = 'IMPORT' then 'IMPORT'
+    else 'LOCAL'
+  end;
+
+  v_unit_tnd := coalesce(v_item.landed_unit_cost_tnd, round(v_item.unit_cost_foreign * v_po.exchange_rate, 3));
+  v_batch_code := v_po.po_number || '-' || to_char(now(), 'YYMMDD-HH24MI');
+
+  select coalesce(v_po.warehouse_id, (select id from public.warehouses where is_default = true limit 1))
+  into v_wh_id;
+
+  update public.purchase_order_items
+  set quantity_received = quantity_received + _qty
+  where id = _po_item_id;
+
+  insert into public.stock_batches (
+    batch_code, variant_id, product_id, warehouse_id, supplier_id,
+    purchase_order_id, shipment_id, origin_type,
+    quantity_initial, quantity_remaining, unit_landed_cost_tnd
+  )
+  values (
+    v_batch_code, v_item.variant_id, v_item.product_id, v_wh_id, v_po.supplier_id,
+    v_po.id, v_resolved_shipment_id, v_origin,
+    _qty, _qty, v_unit_tnd
+  );
+
+  insert into public.inventory (variant_id, available, reserved, low_stock_threshold)
+  values (v_item.variant_id, _qty, 0, 5)
+  on conflict (variant_id) do update
+    set available = public.inventory.available + _qty,
+        updated_at = now();
+
+  insert into public.inventory_movements (
+    variant_id, sku, movement_type, quantity, to_bucket, reason, created_by
+  )
+  values (
+    v_item.variant_id, v_item.sku, 'incoming_received', _qty, 'available',
+    'Réception ' || v_origin || ' ' || v_po.po_number || ' (lot ' || v_batch_code || ' · ' || v_unit_tnd || ' DT)',
+    auth.uid()
+  );
+
+  update public.products set landed_cost = v_unit_tnd, updated_at = now() where id = v_item.product_id;
+  insert into public.variant_costs (variant_id, cost)
+  values (v_item.variant_id, v_unit_tnd)
+  on conflict (variant_id) do update
+    set cost = excluded.cost, updated_at = now();
+
+  select not exists (
+    select 1 from public.purchase_order_items
+    where purchase_order_id = v_po.id and quantity_received < quantity_ordered
+  ) into v_all_received;
+
+  v_new_status := case when v_all_received then 'RECEIVED' else 'PARTIALLY_RECEIVED' end;
+  update public.purchase_orders set status = v_new_status, updated_at = now() where id = v_po.id;
+
+  if auth.uid() is not null then
+    perform public.log_audit_event(
+      'erp',
+      'purchases.item_received',
+      'Réception stock ' || v_origin || ' +' || _qty || ' × ' || v_item.sku || ' (' || v_po.po_number || ')',
+      'purchase_order',
+      v_po.id::text,
+      jsonb_build_object(
+        'po_item_id', _po_item_id,
+        'qty', _qty,
+        'origin_type', v_origin,
+        'batch_code', v_batch_code,
+        'unit_landed_cost_tnd', v_unit_tnd
+      )
+    );
+  end if;
+
+  return jsonb_build_object(
+    'status', v_new_status,
+    'origin_type', v_origin,
+    'batch_code', v_batch_code,
+    'unit_landed_cost_tnd', v_unit_tnd
+  );
+end;
+$$;
+revoke all on function public.receive_purchase_order_item(uuid, integer, uuid) from public;
+grant execute on function public.receive_purchase_order_item(uuid, integer, uuid) to authenticated;
+
+-- =====================================================================
+-- 3. Automatic purchase_orders.payment_status sync on supplier_payments
+-- =====================================================================
+create or replace function public._sync_purchase_order_payment_status(_po_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_total numeric(12,3);
+  v_paid numeric(12,3);
+  v_status text;
+begin
+  if _po_id is null then
+    return;
+  end if;
+
+  select total_tnd into v_total from public.purchase_orders where id = _po_id;
+  if not found then
+    return;
+  end if;
+
+  select coalesce(sum(amount_tnd), 0) into v_paid
+  from public.supplier_payments
+  where purchase_order_id = _po_id;
+
+  if v_paid <= 0 then
+    v_status := 'unpaid';
+  elsif v_total > 0 and v_paid >= (v_total - 0.005) then
+    v_status := 'paid';
+  else
+    v_status := 'partial';
+  end if;
+
+  update public.purchase_orders
+  set payment_status = v_status, updated_at = now()
+  where id = _po_id and payment_status is distinct from v_status;
+end;
+$$;
+revoke all on function public._sync_purchase_order_payment_status(uuid) from public, anon, authenticated;
+
+create or replace function public._trg_supplier_payments_sync_po()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if tg_op = 'DELETE' then
+    perform public._sync_purchase_order_payment_status(old.purchase_order_id);
+    return old;
+  end if;
+
+  if tg_op = 'UPDATE' and old.purchase_order_id is distinct from new.purchase_order_id then
+    perform public._sync_purchase_order_payment_status(old.purchase_order_id);
+  end if;
+
+  perform public._sync_purchase_order_payment_status(new.purchase_order_id);
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_supplier_payments_sync_po on public.supplier_payments;
+create trigger trg_supplier_payments_sync_po
+  after insert or update or delete on public.supplier_payments
+  for each row
+  execute function public._trg_supplier_payments_sync_po();
+
+-- Backfill existing PO payment statuses
+do $$
+declare
+  v_po_id uuid;
+begin
+  for v_po_id in select distinct purchase_order_id from public.supplier_payments where purchase_order_id is not null loop
+    perform public._sync_purchase_order_payment_status(v_po_id);
+  end loop;
+end $$;
+
+-- =====================================================================
+-- 4. FIFO / CMP batch allocation: POS/exchange INSERT + real COGS sync
+--    + safe release on damaged returns
+-- =====================================================================
+create or replace function public._allocate_order_batches_internal(_order_id uuid)
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_method text;
+  v_item record;
+  v_batch record;
+  v_needed integer;
+  v_take integer;
+  v_cmp_cost numeric(12,3);
+  v_count integer := 0;
+  v_alloc_total_cost numeric(14,3);
+  v_alloc_qty integer;
+  v_has_real_batch boolean;
+begin
+  select coalesce(stock_valuation_method, 'FIFO')
+  into v_method
+  from public.store_settings
+  limit 1;
+  v_method := coalesce(v_method, 'FIFO');
+
+  for v_item in
+    select oi.id, oi.variant_id, oi.quantity, oi.unit_cost
+    from public.order_items oi
+    where oi.order_id = _order_id
+      and not exists (
+        select 1 from public.order_batch_allocations oba
+        where oba.order_item_id = oi.id and oba.released_at is null
+      )
+  loop
+    v_needed := v_item.quantity;
+    v_alloc_total_cost := 0;
+    v_alloc_qty := 0;
+    v_has_real_batch := false;
+
+    if v_method = 'CMP' then
+      select coalesce(
+        sum(sb.quantity_remaining * sb.unit_landed_cost_tnd) / nullif(sum(sb.quantity_remaining), 0),
+        coalesce(v_item.unit_cost, 0)
+      )::numeric(12,3)
+      into v_cmp_cost
+      from public.stock_batches sb
+      where sb.variant_id = v_item.variant_id and sb.quantity_remaining > 0;
+    end if;
+
+    for v_batch in
+      select sb.id, sb.origin_type, sb.quantity_remaining, sb.unit_landed_cost_tnd
+      from public.stock_batches sb
+      where sb.variant_id = v_item.variant_id and sb.quantity_remaining > 0
+      order by sb.received_at asc
+      for update
+    loop
+      exit when v_needed <= 0;
+      v_take := least(v_needed, v_batch.quantity_remaining);
+
+      update public.stock_batches
+      set quantity_remaining = quantity_remaining - v_take
+      where id = v_batch.id;
+
+      insert into public.order_batch_allocations (
+        order_id, order_item_id, batch_id, origin_type, quantity, unit_cost_tnd, valuation_method
+      ) values (
+        _order_id,
+        v_item.id,
+        v_batch.id,
+        v_batch.origin_type,
+        v_take,
+        case when v_method = 'CMP' then coalesce(v_cmp_cost, v_batch.unit_landed_cost_tnd) else v_batch.unit_landed_cost_tnd end,
+        v_method
+      );
+
+      v_alloc_total_cost := v_alloc_total_cost + (v_take * case when v_method = 'CMP' then coalesce(v_cmp_cost, v_batch.unit_landed_cost_tnd) else v_batch.unit_landed_cost_tnd end);
+      v_alloc_qty := v_alloc_qty + v_take;
+      v_has_real_batch := true;
+      v_needed := v_needed - v_take;
+      v_count := v_count + 1;
+    end loop;
+
+    if v_needed > 0 then
+      insert into public.order_batch_allocations (
+        order_id, order_item_id, batch_id, origin_type, quantity, unit_cost_tnd, valuation_method
+      ) values (
+        _order_id, v_item.id, null, 'LOCAL', v_needed, coalesce(v_item.unit_cost, 0), v_method
+      );
+      v_alloc_total_cost := v_alloc_total_cost + (v_needed * coalesce(v_item.unit_cost, 0));
+      v_alloc_qty := v_alloc_qty + v_needed;
+      v_count := v_count + 1;
+    end if;
+
+    -- Keep order_items.unit_cost aligned with real FIFO/CMP batch cost when real stock batches were allocated
+    if v_has_real_batch and v_alloc_qty > 0 then
+      update public.order_items
+      set unit_cost = round(v_alloc_total_cost / v_alloc_qty, 3)
+      where id = v_item.id;
+    end if;
+  end loop;
+
+  return v_count;
+end;
+$$;
+revoke all on function public._allocate_order_batches_internal(uuid) from public, anon, authenticated;
+
+create or replace function public._release_order_batches_internal(_order_id uuid)
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_alloc record;
+  v_damaged_qty integer;
+  v_restore_qty integer;
+  v_count integer := 0;
+begin
+  for v_alloc in
+    select id, order_item_id, batch_id, quantity
+    from public.order_batch_allocations
+    where order_id = _order_id and released_at is null
+    for update
+  loop
+    -- Never return damaged/unsellable returned units back into sellable stock_batches
+    select coalesce(sum(ri.quantity), 0)
+    into v_damaged_qty
+    from public.return_items ri
+    join public.returns rt on rt.id = ri.return_id
+    where rt.order_id = _order_id
+      and ri.order_item_id = v_alloc.order_item_id
+      and ri.processed_at is not null
+      and ri.condition in ('damaged', 'unsellable');
+
+    v_restore_qty := greatest(0, v_alloc.quantity - coalesce(v_damaged_qty, 0));
+
+    if v_alloc.batch_id is not null and v_restore_qty > 0 then
+      update public.stock_batches
+      set quantity_remaining = quantity_remaining + v_restore_qty
+      where id = v_alloc.batch_id;
+    end if;
+
+    update public.order_batch_allocations
+    set released_at = now()
+    where id = v_alloc.id;
+
+    v_count := v_count + 1;
+  end loop;
+
+  return v_count;
+end;
+$$;
+revoke all on function public._release_order_batches_internal(uuid) from public, anon, authenticated;
+
+create or replace function public._trg_orders_batch_allocation()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if tg_op = 'INSERT' then
+    if new.status in ('confirmed', 'preparing', 'shipped', 'out_for_delivery', 'delivered') then
+      perform public._allocate_order_batches_internal(new.id);
+    end if;
+    return new;
+  end if;
+
+  if new.status in ('confirmed', 'preparing', 'shipped', 'out_for_delivery', 'delivered')
+     and old.status is distinct from new.status then
+    perform public._allocate_order_batches_internal(new.id);
+  elsif new.status in ('cancelled', 'returned')
+     and old.status is distinct from new.status then
+    perform public._release_order_batches_internal(new.id);
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_orders_batch_allocation on public.orders;
+create trigger trg_orders_batch_allocation
+  after insert or update of status on public.orders
+  for each row
+  execute function public._trg_orders_batch_allocation();
+
+-- Also allocate when order_items are inserted onto an already confirmed/delivered order (e.g. POS & exchanges)
+create or replace function public._trg_order_items_batch_allocation()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_status public.order_status;
+begin
+  select status into v_status from public.orders where id = new.order_id;
+  if v_status in ('confirmed', 'preparing', 'shipped', 'out_for_delivery', 'delivered') then
+    perform public._allocate_order_batches_internal(new.order_id);
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_order_items_batch_allocation on public.order_items;
+create trigger trg_order_items_batch_allocation
+  after insert on public.order_items
+  for each row
+  execute function public._trg_order_items_batch_allocation();
+
+-- Tighten get_origin_financial_summary permission
+create or replace function public.get_origin_financial_summary(
+  _from timestamptz default null,
+  _to timestamptz default null
+) returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_method text;
+  v_imp_po numeric(12,3) := 0;
+  v_loc_po numeric(12,3) := 0;
+  v_imp_paid numeric(12,3) := 0;
+  v_loc_paid numeric(12,3) := 0;
+  v_imp_stock numeric(12,3) := 0;
+  v_loc_stock numeric(12,3) := 0;
+  v_imp_cogs numeric(12,3) := 0;
+  v_loc_cogs numeric(12,3) := 0;
+  v_imp_rev numeric(12,3) := 0;
+  v_loc_rev numeric(12,3) := 0;
+begin
+  if not (
+    public.has_staff_permission('finances.view')
+    or public.has_staff_permission('finances.manage')
+    or public.has_staff_permission('analytics.view')
+  ) then
+    raise exception 'forbidden';
+  end if;
+
+  select coalesce(stock_valuation_method, 'FIFO') into v_method from public.store_settings limit 1;
+
+  select
+    coalesce(sum(case when origin_type = 'IMPORT' then total_tnd else 0 end), 0),
+    coalesce(sum(case when origin_type = 'LOCAL' then total_tnd else 0 end), 0)
+  into v_imp_po, v_loc_po
+  from public.purchase_orders
+  where status != 'CANCELLED'
+    and (_from is null or created_at >= _from)
+    and (_to is null or created_at <= _to);
+
+  select
+    coalesce(sum(case when s.origin_type = 'IMPORT' then sp.amount_tnd else 0 end), 0),
+    coalesce(sum(case when s.origin_type = 'LOCAL' then sp.amount_tnd else 0 end), 0)
+  into v_imp_paid, v_loc_paid
+  from public.supplier_payments sp
+  join public.suppliers s on s.id = sp.supplier_id
+  where (_from is null or sp.paid_at >= _from)
+    and (_to is null or sp.paid_at <= _to);
+
+  select
+    coalesce(sum(case when origin_type = 'IMPORT' then quantity_remaining * unit_landed_cost_tnd else 0 end), 0),
+    coalesce(sum(case when origin_type = 'LOCAL' then quantity_remaining * unit_landed_cost_tnd else 0 end), 0)
+  into v_imp_stock, v_loc_stock
+  from public.stock_batches
+  where quantity_remaining > 0;
+
+  select
+    coalesce(sum(case when oba.origin_type = 'IMPORT' then oba.quantity * oba.unit_cost_tnd else 0 end), 0),
+    coalesce(sum(case when oba.origin_type = 'LOCAL' then oba.quantity * oba.unit_cost_tnd else 0 end), 0),
+    coalesce(sum(case when oba.origin_type = 'IMPORT' then oba.quantity * oi.unit_price else 0 end), 0),
+    coalesce(sum(case when oba.origin_type = 'LOCAL' then oba.quantity * oi.unit_price else 0 end), 0)
+  into v_imp_cogs, v_loc_cogs, v_imp_rev, v_loc_rev
+  from public.order_batch_allocations oba
+  join public.order_items oi on oi.id = oba.order_item_id
+  join public.orders o on o.id = oba.order_id
+  where oba.released_at is null
+    and o.archived_at is null
+    and o.status not in ('cancelled', 'returned')
+    and (_from is null or o.created_at >= _from)
+    and (_to is null or o.created_at <= _to);
+
+  return jsonb_build_object(
+    'valuation_method', coalesce(v_method, 'FIFO'),
+    'import', jsonb_build_object(
+      'purchases_tnd', v_imp_po,
+      'paid_tnd', v_imp_paid,
+      'payable_tnd', greatest(v_imp_po - v_imp_paid, 0),
+      'stock_value_tnd', v_imp_stock,
+      'cogs_tnd', v_imp_cogs,
+      'revenue_tnd', v_imp_rev,
+      'gross_margin_tnd', v_imp_rev - v_imp_cogs
+    ),
+    'local', jsonb_build_object(
+      'purchases_tnd', v_loc_po,
+      'paid_tnd', v_loc_paid,
+      'payable_tnd', greatest(v_loc_po - v_loc_paid, 0),
+      'stock_value_tnd', v_loc_stock,
+      'cogs_tnd', v_loc_cogs,
+      'revenue_tnd', v_loc_rev,
+      'gross_margin_tnd', v_loc_rev - v_loc_cogs
+    ),
+    'consolidated', jsonb_build_object(
+      'purchases_tnd', v_imp_po + v_loc_po,
+      'paid_tnd', v_imp_paid + v_loc_paid,
+      'payable_tnd', greatest((v_imp_po + v_loc_po) - (v_imp_paid + v_loc_paid), 0),
+      'stock_value_tnd', v_imp_stock + v_loc_stock,
+      'cogs_tnd', v_imp_cogs + v_loc_cogs,
+      'revenue_tnd', v_imp_rev + v_loc_rev,
+      'gross_margin_tnd', (v_imp_rev + v_loc_rev) - (v_imp_cogs + v_loc_cogs)
+    )
+  );
+end;
+$$;
+revoke all on function public.get_origin_financial_summary(timestamptz, timestamptz) from public;
+grant execute on function public.get_origin_financial_summary(timestamptz, timestamptz) to authenticated;
+
+-- =====================================================================
+-- 5. COD Synchronization + delivery_shipments.delivered_at (Section 4.3)
+-- =====================================================================
+alter table public.delivery_shipments
+  add column if not exists delivered_at timestamptz;
+
+update public.delivery_shipments ds
+set delivered_at = coalesce(o.delivered_at, ds.updated_at, ds.created_at)
+from public.orders o
+where ds.order_id = o.id
+  and ds.status = 'delivered'
+  and ds.delivered_at is null;
+
+update public.delivery_shipments
+set delivered_at = coalesce(updated_at, created_at)
+where status = 'delivered'
+  and delivered_at is null;
+
+create or replace function public._trg_delivery_shipments_delivered_at()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if new.status = 'delivered' and new.delivered_at is null then
+    new.delivered_at := now();
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_delivery_shipments_delivered_at on public.delivery_shipments;
+create trigger trg_delivery_shipments_delivered_at
+  before insert or update of status on public.delivery_shipments
+  for each row
+  execute function public._trg_delivery_shipments_delivered_at();
+
+create or replace function public.collect_cod_payment(
+  _order_id uuid,
+  _amount numeric,
+  _collected_by text,
+  _collected_at timestamptz default now(),
+  _note text default null
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v public.orders;
+begin
+  if not (public.has_staff_permission('finances.manage') or public.has_staff_permission('orders.manage')) then
+    raise exception 'forbidden';
+  end if;
+  if _amount is null or _amount < 0 then raise exception 'invalid_amount'; end if;
+  if coalesce(length(trim(_collected_by)), 0) < 2 then raise exception 'collector_required'; end if;
+  select * into v from public.orders where id = _order_id for update;
+  if not found then raise exception 'order_not_found'; end if;
+  if v.status <> 'delivered' then raise exception 'order_not_delivered'; end if;
+  if v.payment_status <> 'unpaid' then raise exception 'already_collected'; end if;
+
+  insert into public.cash_collections(order_id, amount_expected, amount_collected, collected_at, collected_by_name, recorded_by, note)
+  values (_order_id, v.total, _amount, coalesce(_collected_at, now()), trim(_collected_by), auth.uid(), nullif(trim(coalesce(_note, '')), ''));
+
+  update public.orders set payment_status = 'paid' where id = _order_id;
+
+  insert into public.finance_entries(entry_type, amount, order_id, dedupe_key, created_by, note)
+  values ('cash_collected', _amount, _order_id, 'cash:' || _order_id, auth.uid(), 'Encaissé par ' || trim(_collected_by))
+  on conflict (dedupe_key) do nothing;
+
+  -- Keep linked delivery_shipments synchronized
+  update public.delivery_shipments
+  set reconciliation_status = 'reconciled',
+      reconciled_at = coalesce(reconciled_at, coalesce(_collected_at, now())),
+      updated_at = now()
+  where order_id = _order_id
+    and reconciliation_status = 'unreconciled';
+
+  insert into public.order_status_history(order_id, from_status, to_status, note, changed_by)
+  values (_order_id, v.status, v.status, 'Paiement encaissé : ' || _amount::text || ' TND (' || trim(_collected_by) || ')', auth.uid());
+
+  if auth.uid() is not null then
+    perform public.log_audit_event(
+      'finance',
+      'cod.collected',
+      format('Encaissement COD %s : %s TND (%s)', v.reference, _amount::text, trim(_collected_by)),
+      'order',
+      _order_id::text,
+      jsonb_build_object('reference', v.reference, 'amount_expected', v.total, 'amount_collected', _amount)
+    );
+  end if;
+end;
+$$;
+revoke all on function public.collect_cod_payment(uuid, numeric, text, timestamptz, text) from public;
+grant execute on function public.collect_cod_payment(uuid, numeric, text, timestamptz, text) to authenticated;
+
+create or replace function public.reconcile_cod_shipment(_shipment_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_ship public.delivery_shipments%rowtype;
+  v_order public.orders%rowtype;
+  v_provider_name text;
+  v_net numeric(12,3);
+begin
+  if not (public.has_staff_permission('delivery.manage') or public.has_staff_permission('finances.manage')) then
+    raise exception 'forbidden';
+  end if;
+
+  select * into v_ship from public.delivery_shipments where id = _shipment_id for update;
+  if not found then
+    raise exception 'Expédition introuvable.';
+  end if;
+  if v_ship.status <> 'delivered' then
+    raise exception 'Seul un colis livré (delivered) peut être rapproché en COD.';
+  end if;
+
+  select name into v_provider_name from public.delivery_providers where id = v_ship.provider_id;
+  v_net := greatest(0, round(v_ship.cod_amount_tnd - v_ship.carrier_fee_tnd - v_ship.carrier_commission_tnd, 3));
+
+  update public.delivery_shipments
+  set reconciliation_status = 'reconciled',
+      net_payable_tnd = v_net,
+      reconciled_at = coalesce(reconciled_at, now()),
+      updated_at = now()
+  where id = _shipment_id;
+
+  -- Synchronize linked order + cash_collections + finance_entries atomically (idempotent)
+  if v_ship.order_id is not null then
+    select * into v_order from public.orders where id = v_ship.order_id for update;
+    if found and v_order.status = 'delivered' and v_order.payment_status = 'unpaid' then
+      insert into public.cash_collections(
+        order_id, amount_expected, amount_collected, collected_at, collected_by_name, recorded_by, note
+      )
+      values (
+        v_order.id,
+        v_order.total,
+        v_ship.cod_amount_tnd,
+        now(),
+        coalesce(v_provider_name, 'Transporteur'),
+        auth.uid(),
+        'Rapprochement COD expédition ' || coalesce(v_ship.tracking_number, v_ship.id::text)
+      )
+      on conflict (order_id) do nothing;
+
+      update public.orders set payment_status = 'paid' where id = v_order.id;
+
+      insert into public.finance_entries(entry_type, amount, order_id, dedupe_key, created_by, note)
+      values (
+        'cash_collected',
+        v_ship.cod_amount_tnd,
+        v_order.id,
+        'cash:' || v_order.id,
+        auth.uid(),
+        'Rapprochement COD ' || coalesce(v_provider_name, 'Transporteur')
+      )
+      on conflict (dedupe_key) do nothing;
+
+      insert into public.order_status_history(order_id, from_status, to_status, note, changed_by)
+      values (
+        v_order.id,
+        v_order.status,
+        v_order.status,
+        'COD rapproché transporteur (' || coalesce(v_provider_name, 'Transporteur') || ') : ' || v_ship.cod_amount_tnd::text || ' TND (net ' || v_net::text || ' TND)',
+        auth.uid()
+      );
+    end if;
+  end if;
+
+  if auth.uid() is not null then
+    perform public.log_audit_event(
+      'delivery',
+      'delivery.cod_reconciled',
+      'COD réconcilié pour ' || coalesce(v_ship.order_reference, _shipment_id::text) || ' (net à recevoir : ' || v_net || ' DT)',
+      'delivery_shipment',
+      _shipment_id::text,
+      jsonb_build_object(
+        'order_id', v_ship.order_id,
+        'order_reference', v_ship.order_reference,
+        'cod_amount_tnd', v_ship.cod_amount_tnd,
+        'net_payable_tnd', v_net
+      )
+    );
+  end if;
+
+  return jsonb_build_object('reconciled', true, 'net_payable_tnd', v_net);
+end;
+$$;
+revoke all on function public.reconcile_cod_shipment(uuid) from public;
+grant execute on function public.reconcile_cod_shipment(uuid) to authenticated;
+
+-- =====================================================================
+-- 6. Protect delivered order amounts from retroactive edits (Section 4.3)
+-- =====================================================================
+create or replace function public._trg_orders_protect_delivered_amounts()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if old.status = 'delivered' and old.total > 0 and (
+    new.subtotal is distinct from old.subtotal
+    or new.discount_total is distinct from old.discount_total
+    or new.delivery_fee is distinct from old.delivery_fee
+    or new.total is distinct from old.total
+  ) then
+    raise exception 'cannot_modify_delivered_order_amounts';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_orders_protect_delivered_amounts on public.orders;
+create trigger trg_orders_protect_delivered_amounts
+  before update on public.orders
+  for each row
+  execute function public._trg_orders_protect_delivered_amounts();
+
+-- =====================================================================
+-- 7. Security: rate_limit_hit 'track' scope + carrier secret protection
+-- =====================================================================
+create or replace function public.rate_limit_hit(_key text, _max integer, _window_seconds integer)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_hits integer;
+begin
+  if _key is null or length(_key) > 120 or _key !~ '^(ai|form|order|otp|track):' then
+    return false;
+  end if;
+  if _max < 1 or _window_seconds < 1 then
+    return false;
+  end if;
+
+  if random() < 0.02 then
+    delete from public.rate_limits where window_start < now() - interval '1 day';
+  end if;
+
+  insert into public.rate_limits as r (key, window_start, hits)
+  values (_key, now(), 1)
+  on conflict (key) do update
+    set hits = case
+          when r.window_start < now() - make_interval(secs => _window_seconds) then 1
+          else r.hits + 1
+        end,
+        window_start = case
+          when r.window_start < now() - make_interval(secs => _window_seconds) then now()
+          else r.window_start
+        end
+  returning hits into v_hits;
+
+  return v_hits <= _max;
+end;
+$$;
+revoke all on function public.rate_limit_hit(text, integer, integer) from public;
+grant execute on function public.rate_limit_hit(text, integer, integer) to anon, authenticated;
+
+-- Protect delivery_providers secrets (config & webhook_secret) from browser queries.
+-- In Postgres, column-level protection requires revoking table-level SELECT first, then granting safe columns only.
+revoke select on table public.delivery_providers from anon, authenticated;
+grant select (
+  id, code, name, adapter_type, is_active,
+  default_fee_tnd, cod_commission_pct, return_fee_tnd,
+  api_base_url, created_at, updated_at
+) on table public.delivery_providers to authenticated;
+
+create or replace function public.staff_get_delivery_providers_runtime(_provider_id uuid default null)
+returns table (
+  id uuid,
+  code text,
+  name text,
+  adapter_type text,
+  is_active boolean,
+  default_fee_tnd numeric,
+  cod_commission_pct numeric,
+  return_fee_tnd numeric,
+  api_base_url text,
+  webhook_secret text,
+  config jsonb
+)
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if not (public.has_staff_permission('delivery.manage') or public.has_staff_permission('orders.manage')) then
+    raise exception 'forbidden';
+  end if;
+
+  return query
+  select
+    dp.id, dp.code, dp.name, dp.adapter_type, dp.is_active,
+    dp.default_fee_tnd, dp.cod_commission_pct, dp.return_fee_tnd,
+    dp.api_base_url, dp.webhook_secret, dp.config
+  from public.delivery_providers dp
+  where _provider_id is null or dp.id = _provider_id
+  order by dp.name;
+end;
+$$;
+revoke all on function public.staff_get_delivery_providers_runtime(uuid) from public;
+grant execute on function public.staff_get_delivery_providers_runtime(uuid) to authenticated;
+
+create or replace function public.staff_save_delivery_provider_api(
+  _id uuid,
+  _adapter_type text,
+  _api_base_url text,
+  _webhook_secret text,
+  _config jsonb
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if not public.has_staff_permission('delivery.manage') then
+    raise exception 'forbidden';
+  end if;
+
+  update public.delivery_providers
+  set
+    adapter_type = coalesce(nullif(btrim(_adapter_type), ''), adapter_type),
+    api_base_url = nullif(btrim(coalesce(_api_base_url, '')), ''),
+    webhook_secret = nullif(btrim(coalesce(_webhook_secret, '')), ''),
+    config = coalesce(_config, '{}'::jsonb),
+    updated_at = now()
+  where id = _id;
+end;
+$$;
+revoke all on function public.staff_save_delivery_provider_api(uuid, text, text, text, jsonb) from public;
+grant execute on function public.staff_save_delivery_provider_api(uuid, text, text, text, jsonb) to authenticated;
+
+-- =====================================================================
+-- 8. Fix run_audit_total log_audit_event argument order + service_role cron
+-- =====================================================================
+create or replace function public.run_audit_total(
+  _scope text default 'full',
+  _app_version text default '1.0.0'
+) returns uuid
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_run_id uuid;
+  v_started timestamptz := clock_timestamp();
+  v_email text;
+  v_cnt integer;
+  v_alert_days integer := 7;
+  v_crit integer := 0;
+  v_maj integer := 0;
+  v_min integer := 0;
+  v_ok integer := 0;
+  v_untested integer := 0;
+  v_score integer := 100;
+begin
+  if auth.uid() is not null and not (public.has_permission('audit.view') or public.is_admin()) then
+    raise exception 'forbidden';
+  end if;
+
+  if auth.uid() is not null then
+    select email into v_email from auth.users where id = auth.uid();
+  else
+    v_email := 'system-cron';
+  end if;
+  select coalesce(cod_reconcile_alert_days, 7) into v_alert_days from public.store_settings limit 1;
+
+  insert into public.audit_runs (run_by, actor_email, scope, app_version, started_at)
+  values (auth.uid(), v_email, coalesce(nullif(btrim(_scope), ''), 'full'), coalesce(nullif(btrim(_app_version), ''), '1.0.0'), v_started)
+  returning id into v_run_id;
+
+  -- 1. Catalogue: produits publiés sans image
+  select count(*) into v_cnt
+  from public.products p
+  where p.status = 'published'
+    and not exists (select 1 from public.product_images pi where pi.product_id = p.id);
+  insert into public.audit_findings (run_id, domain, check_key, title_fr, title_ar, status, severity, description_fr, description_ar, impact_fr, recommended_action, evidence)
+  values (
+    v_run_id, 'Catalogue', 'cat_missing_images',
+    'Produits publiés sans image', 'منتجات منشورة بدون صور',
+    case when v_cnt > 0 then 'ERREUR' else 'OK' end,
+    case when v_cnt > 0 then 'majeur' else 'information' end,
+    format('%s produit(s) publié(s) sans visuel.', v_cnt),
+    format('%s منتج منشور بدون صور.', v_cnt),
+    'Perte de conversion et fiches incomplètes.',
+    'Ajouter au moins une image produit dans Catalogue > Produits.',
+    jsonb_build_object('count', v_cnt)
+  );
+
+  -- 2. Catalogue: promo_price >= price
+  select count(*) into v_cnt
+  from public.products p
+  where p.promo_price is not null and p.promo_price >= p.price;
+  insert into public.audit_findings (run_id, domain, check_key, title_fr, title_ar, status, severity, description_fr, description_ar, impact_fr, recommended_action, evidence)
+  values (
+    v_run_id, 'Catalogue', 'cat_invalid_promo',
+    'Prix promotionnels incohérents', 'أسعار ترويجية غير متناسقة',
+    case when v_cnt > 0 then 'ERREUR' else 'OK' end,
+    case when v_cnt > 0 then 'majeur' else 'information' end,
+    format('%s produit(s) avec prix promo >= prix normal.', v_cnt),
+    format('%s منتج بسعر ترويجي أعلى أو يساوي السعر الأصلي.', v_cnt),
+    'Affichage trompeur de remise sur le front-office.',
+    'Corriger promo_price < price ou supprimer la promotion.',
+    jsonb_build_object('count', v_cnt)
+  );
+
+  -- 3. Stock: stock négatif
+  select count(*) into v_cnt from public.inventory where available < 0 or reserved < 0;
+  insert into public.audit_findings (run_id, domain, check_key, title_fr, title_ar, status, severity, description_fr, description_ar, impact_fr, recommended_action, evidence)
+  values (
+    v_run_id, 'Stock', 'stock_negative',
+    'Niveaux de stock négatifs', 'كميات مخزون سالبة',
+    case when v_cnt > 0 then 'ERREUR' else 'OK' end,
+    case when v_cnt > 0 then 'critique' else 'information' end,
+    format('%s variante(s) avec stock disponible ou réservé négatif.', v_cnt),
+    format('%s متغير بمخزون متاح أو محجوز سالب.', v_cnt),
+    'Risque de survendre un article indisponible.',
+    'Effectuer un inventaire et un ajustement de stock autorisé.',
+    jsonb_build_object('count', v_cnt)
+  );
+
+  -- 4. Stock & Lots: lots sans coût unitaire
+  select count(*) into v_cnt from public.stock_batches where quantity_remaining > 0 and unit_landed_cost_tnd <= 0;
+  insert into public.audit_findings (run_id, domain, check_key, title_fr, title_ar, status, severity, description_fr, description_ar, impact_fr, recommended_action, evidence)
+  values (
+    v_run_id, 'Stock', 'stock_batches_missing_cost',
+    'Lots en stock sans coût unitaire', 'دفعات مخزون بدون تكلفة وحدة',
+    case when v_cnt > 0 then 'A_SURVEILLER' else 'OK' end,
+    case when v_cnt > 0 then 'majeur' else 'information' end,
+    format('%s lot(s) actif(s) avec coût rendu <= 0 TND.', v_cnt),
+    format('%s دفعة نشطة بتكلفة تساوي أو تقل عن 0 د.ت.', v_cnt),
+    'Marges brutes surestimées.',
+    'Vérifier les coûts d''achat ou la répartition du coût rendu.',
+    jsonb_build_object('count', v_cnt)
+  );
+
+  -- 5. Commandes: incohérence de total
+  select count(*) into v_cnt
+  from public.orders o
+  where o.archived_at is null
+    and abs(o.total - (o.subtotal + o.delivery_fee - o.discount_total)) > 0.05;
+  insert into public.audit_findings (run_id, domain, check_key, title_fr, title_ar, status, severity, description_fr, description_ar, impact_fr, recommended_action, evidence)
+  values (
+    v_run_id, 'Commandes', 'orders_total_mismatch',
+    'Cohérence des totaux commandes', 'تطابق مجاميع الطلبات',
+    case when v_cnt > 0 then 'ERREUR' else 'OK' end,
+    case when v_cnt > 0 then 'critique' else 'information' end,
+    format('%s commande(s) avec écart entre total et sous-total + livraison - remise.', v_cnt),
+    format('%s طلب بفرق في الحساب الإجمالي.', v_cnt),
+    'Écart comptable et risque d''erreur d''encaissement COD.',
+    'Vérifier les lignes et remises des commandes concernées.',
+    jsonb_build_object('count', v_cnt)
+  );
+
+  -- 6. COD & Paiements: commandes livrées COD non rapprochées
+  select count(*) into v_cnt
+  from public.orders o
+  where o.archived_at is null
+    and o.status = 'delivered'
+    and o.payment_method = 'cod'
+    and o.payment_status != 'paid'
+    and o.delivered_at < now() - make_interval(days => v_alert_days)
+    and not exists (
+      select 1 from public.cash_collections cc
+      where cc.order_id = o.id and cc.amount_collected >= cc.amount_expected
+    );
+  insert into public.audit_findings (run_id, domain, check_key, title_fr, title_ar, status, severity, description_fr, description_ar, impact_fr, recommended_action, evidence)
+  values (
+    v_run_id, 'COD & paiements', 'cod_overdue_reconcile',
+    'Colis livrés COD non rapprochés', 'طرود مسلمة لم تتم تسويتها مالياً',
+    case when v_cnt > 0 then 'A_SURVEILLER' else 'OK' end,
+    case when v_cnt > 0 then 'majeur' else 'information' end,
+    format('%s commande(s) COD livrée(s) depuis > %s j sans rapprochement.', v_cnt, v_alert_days),
+    format('%s طلب دفع عند الاستلام مسلم منذ أكثر من %s أيام بدون تسوية.', v_cnt, v_alert_days),
+    'Retard de trésorerie et risque de perte COD transporteur.',
+    'Rapprocher les bordereaux dans Livraison & COD.',
+    jsonb_build_object('count', v_cnt, 'threshold_days', v_alert_days)
+  );
+
+  -- 7. Livraison: expéditions sans numéro de suivi
+  select count(*) into v_cnt
+  from public.delivery_shipments ds
+  where ds.status in ('picked_up', 'in_transit', 'out_for_delivery')
+    and coalesce(btrim(ds.tracking_number), '') = '';
+  insert into public.audit_findings (run_id, domain, check_key, title_fr, title_ar, status, severity, description_fr, description_ar, impact_fr, recommended_action, evidence)
+  values (
+    v_run_id, 'Livraison', 'delivery_missing_tracking',
+    'Expéditions en cours sans numéro de suivi', 'شحنات جارية بدون رقم تتبع',
+    case when v_cnt > 0 then 'A_SURVEILLER' else 'OK' end,
+    case when v_cnt > 0 then 'mineur' else 'information' end,
+    format('%s expédition(s) en transit sans numéro de suivi.', v_cnt),
+    format('%s شحنة في الطريق بدون رقم تتبع.', v_cnt),
+    'Impossibilité de tracer le colis côté client et SAV.',
+    'Compléter le numéro de bordereau dans Livraison & COD.',
+    jsonb_build_object('count', v_cnt)
+  );
+
+  -- 8. Importations: dépenses saisies sans allocation de coût rendu
+  select count(*) into v_cnt
+  from public.import_shipments s
+  where s.total_expenses_tnd > 0
+    and not exists (select 1 from public.landed_cost_allocations l where l.shipment_id = s.id);
+  insert into public.audit_findings (run_id, domain, check_key, title_fr, title_ar, status, severity, description_fr, description_ar, impact_fr, recommended_action, evidence)
+  values (
+    v_run_id, 'Importations', 'import_unallocated_costs',
+    'Frais d''import non répartis', 'مصاريف استيراد غير موزعة',
+    case when v_cnt > 0 then 'A_SURVEILLER' else 'OK' end,
+    case when v_cnt > 0 then 'majeur' else 'information' end,
+    format('%s dossier(s) d''import avec frais saisis sans calcul de coût rendu.', v_cnt),
+    format('%s ملف استيراد بمصاريف غير موزعة على المنتجات.', v_cnt),
+    'Coûts unitaires et marges import incomplets.',
+    'Ouvrir Imports & Landed Cost et appliquer la clé de répartition.',
+    jsonb_build_object('count', v_cnt)
+  );
+
+  -- 9. Achats locaux: commandes en retard de paiement
+  select count(*) into v_cnt
+  from public.purchase_orders po
+  where po.origin_type = 'LOCAL'
+    and po.payment_status != 'paid'
+    and po.due_date is not null
+    and po.due_date < current_date;
+  insert into public.audit_findings (run_id, domain, check_key, title_fr, title_ar, status, severity, description_fr, description_ar, impact_fr, recommended_action, evidence)
+  values (
+    v_run_id, 'Achats locaux', 'local_overdue_payables',
+    'Échéances fournisseurs locaux dépassées', 'فواتير موردين محليين متأخرة الدفع',
+    case when v_cnt > 0 then 'A_SURVEILLER' else 'OK' end,
+    case when v_cnt > 0 then 'mineur' else 'information' end,
+    format('%s bon(s) de commande locaux non réglé(s) à échéance dépassée.', v_cnt),
+    format('%s أمر شراء محلي متأخر عن تاريخ الاستحقاق.', v_cnt),
+    'Risque de blocage d''approvisionnement local.',
+    'Planifier le règlement dans Fournisseurs & Paiements.',
+    jsonb_build_object('count', v_cnt)
+  );
+
+  -- 10. Finance: détection potentielle de paiement fournisseur en double
+  select count(*) into v_cnt
+  from (
+    select supplier_id, amount_tnd, date_trunc('day', paid_at)
+    from public.supplier_payments
+    group by supplier_id, amount_tnd, date_trunc('day', paid_at)
+    having count(*) > 1
+  ) dup;
+  insert into public.audit_findings (run_id, domain, check_key, title_fr, title_ar, status, severity, description_fr, description_ar, impact_fr, recommended_action, evidence)
+  values (
+    v_run_id, 'Finance', 'finance_duplicate_supplier_payments',
+    'Doublons potentiels paiements fournisseurs', 'احتمال تكرار دفعات الموردين',
+    case when v_cnt > 0 then 'A_SURVEILLER' else 'OK' end,
+    case when v_cnt > 0 then 'majeur' else 'information' end,
+    format('%s groupe(s) de paiements identiques (même fournisseur/montant/jour).', v_cnt),
+    format('%s مجموعة دفعات متطابقة لنفس المورد واليوم.', v_cnt),
+    'Risque de double décaissement.',
+    'Vérifier les références bancaires dans Fournisseurs & Paiements.',
+    jsonb_build_object('count', v_cnt)
+  );
+
+  -- 11. CRM: doublons de téléphone dans les contacts actifs
+  select count(*) into v_cnt
+  from (
+    select btrim(phone)
+    from public.crm_contacts
+    where not is_archived and coalesce(btrim(phone), '') <> ''
+    group by btrim(phone)
+    having count(*) > 1
+  ) dup_phone;
+  insert into public.audit_findings (run_id, domain, check_key, title_fr, title_ar, status, severity, description_fr, description_ar, impact_fr, recommended_action, evidence)
+  values (
+    v_run_id, 'CRM & service', 'crm_duplicate_phones',
+    'Doublons de numéros clients CRM', 'أرقام هواتف مكررة في إدارة العملاء',
+    case when v_cnt > 0 then 'A_SURVEILLER' else 'OK' end,
+    case when v_cnt > 0 then 'mineur' else 'information' end,
+    format('%s numéro(s) de téléphone présent(s) sur plusieurs fiches CRM actives.', v_cnt),
+    format('%s رقم هاتف مكرر في ملفات العملاء.', v_cnt),
+    'Historique client fragmenté.',
+    'Fusionner ou archiver les fiches en double dans Clients & CRM.',
+    jsonb_build_object('count', v_cnt)
+  );
+
+  -- 12. Intégrations: notifications en échec définitif
+  if to_regclass('public.notification_outbox') is not null then
+    execute 'select count(*) from public.notification_outbox where status in (''failed'', ''dead'')' into v_cnt;
+    insert into public.audit_findings (run_id, domain, check_key, title_fr, title_ar, status, severity, description_fr, description_ar, impact_fr, recommended_action, evidence)
+    values (
+      v_run_id, 'Intégrations', 'integrations_outbox_failures',
+      'Notifications en échec (Email/SMS/WhatsApp)', 'إشعارات فاشلة في صندوق الإرسال',
+      case when v_cnt > 0 then 'ERREUR' else 'OK' end,
+      case when v_cnt > 0 then 'majeur' else 'information' end,
+      format('%s message(s) en erreur ou abandonné(s) dans notification_outbox.', v_cnt),
+      format('%s رسالة فاشلة في صندوق الإشعارات.', v_cnt),
+      'Clients non notifiés des confirmations ou expéditions.',
+      'Vérifier les clés API Email/SMS/WhatsApp et relancer via Notifications.',
+      jsonb_build_object('count', v_cnt)
+    );
+  else
+    insert into public.audit_findings (run_id, domain, check_key, title_fr, title_ar, status, severity, description_fr, description_ar, recommended_action)
+    values (
+      v_run_id, 'Intégrations', 'integrations_outbox_failures',
+      'File notifications (outbox)', 'صندوق الإشعارات',
+      'NON_CONFIGURE', 'information',
+      'La table notification_outbox (migration 0051) n''est pas encore activée.',
+      'جدول notification_outbox غير مفعل بعد.',
+      'Appliquer la migration 0051_notification_outbox.sql.'
+    );
+  end if;
+
+  -- 13. Marketing & SEO: produits publiés sans description FR ou AR
+  select count(*) into v_cnt
+  from public.products p
+  where p.status = 'published'
+    and (coalesce(btrim(p.description_fr), '') = '' or coalesce(btrim(p.description_ar), '') = '');
+  insert into public.audit_findings (run_id, domain, check_key, title_fr, title_ar, status, severity, description_fr, description_ar, impact_fr, recommended_action, evidence)
+  values (
+    v_run_id, 'Marketing & SEO', 'seo_missing_bilingual_desc',
+    'Descriptions FR/AR incomplètes', 'أوصاف المنتجات بالفرنسية/العربية غير مكتملة',
+    case when v_cnt > 0 then 'A_SURVEILLER' else 'OK' end,
+    case when v_cnt > 0 then 'mineur' else 'information' end,
+    format('%s produit(s) publié(s) sans description complète FR + AR.', v_cnt),
+    format('%s منتج منشور بوصف ناقص بالفرنسية أو العربية.', v_cnt),
+    'Impact SEO et compréhension client en RTL.',
+    'Compléter via Rédaction IA ou fiche produit.',
+    jsonb_build_object('count', v_cnt)
+  );
+
+  -- 14. Contrôles transparents NON_TESTE / NON_CONFIGURE (Section 16.5)
+  insert into public.audit_findings (run_id, domain, check_key, title_fr, title_ar, status, severity, description_fr, description_ar, recommended_action)
+  values
+    (v_run_id, 'Sécurité', 'sec_mfa_enforcement', 'Vérification MFA administrateurs', 'التحقق من المصادقة الثنائية للمسؤولين', 'A_SURVEILLER', 'information', 'MFA AAL2 requis pour les accès administrateurs ; vérifier que chaque compte admin a un facteur TOTP actif.', 'المصادقة الثنائية مطلوبة للمسؤولين.', 'Activer TOTP sur chaque compte admin/direction dans Paramètres > Sécurité & MFA.'),
+    (v_run_id, 'Sauvegardes', 'backup_restore_drill', 'Test de restauration sauvegarde chiffrée', 'اختبار استعادة النسخة الاحتياطية', 'NON_TESTE', 'information', 'La restauration réelle d''un dump chiffré (db-backup.yml) requiert une validation humaine périodique sur environnement isolé.', 'يتطلب اختبار الاستعادة تحققاً يدوياً دورياً.', 'Exécuter un test de restauration et consigner la date.'),
+    (v_run_id, 'Performance', 'perf_load_test_500', 'Test de montée en charge 300–500 cmd/j', 'اختبار التحمل 300-500 طلب/يوم', 'NON_TESTE', 'information', 'Les tests de charge ne s''exécutent pas automatiquement en production.', 'اختبارات التحمل لا تُنفذ تلقائياً في بيئة الإنتاج.', 'Lancer un test de charge sur staging avant pic commercial.');
+
+  select
+    count(*) filter (where severity = 'critique' and status in ('ERREUR', 'A_SURVEILLER')),
+    count(*) filter (where severity = 'majeur' and status in ('ERREUR', 'A_SURVEILLER')),
+    count(*) filter (where severity = 'mineur' and status in ('ERREUR', 'A_SURVEILLER')),
+    count(*) filter (where status = 'OK'),
+    count(*) filter (where status in ('NON_TESTE', 'NON_CONFIGURE'))
+  into v_crit, v_maj, v_min, v_ok, v_untested
+  from public.audit_findings
+  where run_id = v_run_id;
+
+  v_score := greatest(0, least(100, 100 - (v_crit * 20) - (v_maj * 8) - (v_min * 3)));
+
+  update public.audit_runs
+  set
+    finished_at = clock_timestamp(),
+    duration_ms = greatest(1, extract(milliseconds from (clock_timestamp() - v_started))::integer),
+    score_100 = v_score,
+    summary = jsonb_build_object(
+      'critique', v_crit,
+      'majeur', v_maj,
+      'mineur', v_min,
+      'ok', v_ok,
+      'untested', v_untested
+    )
+  where id = v_run_id;
+
+  if auth.uid() is not null then
+    perform public.log_audit_event(
+      'audit_total',
+      'run',
+      format('Audit Total exécuté — Score %s/100', v_score),
+      'audit_run',
+      v_run_id::text,
+      jsonb_build_object('score_100', v_score, 'critique', v_crit, 'majeur', v_maj, 'mineur', v_min)
+    );
+  else
+    insert into public.audit_logs (actor_email, module, action, entity, entity_id, summary, details)
+    values (
+      'system-cron',
+      'audit_total',
+      'run',
+      'audit_run',
+      v_run_id::text,
+      format('Audit Total planifié exécuté — Score %s/100', v_score),
+      jsonb_build_object('score_100', v_score, 'critique', v_crit, 'majeur', v_maj, 'mineur', v_min)
+    );
+  end if;
+
+  return v_run_id;
+end;
+$$;
+revoke all on function public.run_audit_total(text, text) from public;
+grant execute on function public.run_audit_total(text, text) to authenticated, service_role;
+
+-- Revoke direct RPC execute from trigger functions (triggers still fire automatically; closes Supabase security advisor 0028/0029)
+revoke all on function public._trg_supplier_payments_sync_po() from public, anon, authenticated;
+revoke all on function public._trg_orders_batch_allocation() from public, anon, authenticated;
+revoke all on function public._trg_order_items_batch_allocation() from public, anon, authenticated;
+revoke all on function public._trg_delivery_shipments_delivered_at() from public, anon, authenticated;
+revoke all on function public._trg_orders_protect_delivered_amounts() from public, anon, authenticated;
+
+notify pgrst, 'reload schema';
+
+-- ===== 0064_ai_fabric_foundation.sql =====
+-- 0064: AI Fabric Foundation (Wave 1)
+-- - Granular AI feature flags, Derja tone preference & budget/enablement RPC exposure
+-- - Exact AI usage metering columns (input/output tokens, latency_ms, cache_hit, outcome, surface)
+-- - Proactive reactive insights table (ai_insights) & feedback loop (ai_feedback)
+-- - Hybrid search & embeddings index table (product_search_index, PGlite + Supabase compatible)
+-- - Atomic SECURITY DEFINER execution for all 5 ai_approvals action types
+
+-- =====================================================================
+-- 1. AI Provider Settings: feature flags, Derja tone & complete RPCs
+-- =====================================================================
+alter table public.ai_provider_settings
+  add column if not exists ai_enabled boolean not null default true,
+  add column if not exists monthly_budget_usd numeric(10,2),
+  add column if not exists feature_flags jsonb not null default '{
+    "assistant": true,
+    "search_semantic": true,
+    "reactive_storefront": true,
+    "ops_copilot": true,
+    "creative_studio": true
+  }'::jsonb,
+  add column if not exists derja_tone text not null default 'match_user';
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint
+    where conname = 'ai_provider_settings_derja_tone_check'
+      and conrelid = 'public.ai_provider_settings'::regclass
+  ) then
+    alter table public.ai_provider_settings
+      add constraint ai_provider_settings_derja_tone_check
+      check (derja_tone in ('match_user', 'standard_ar', 'french'));
+  end if;
+end $$;
+
+create or replace function public.admin_get_ai_settings_status_v2()
+returns table (
+  has_openai_key boolean,
+  openai_key_hint text,
+  ai_model text,
+  image_model text,
+  has_fal_key boolean,
+  fal_key_hint text,
+  has_replicate_token boolean,
+  replicate_token_hint text,
+  assistant_enabled boolean,
+  ai_enabled boolean,
+  monthly_budget_usd numeric(10,2),
+  feature_flags jsonb,
+  derja_tone text,
+  updated_at timestamptz
+)
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if not public.is_admin() then
+    raise exception 'forbidden';
+  end if;
+
+  return query
+  select
+    nullif(btrim(coalesce(s.openai_api_key, '')), '') is not null,
+    public.mask_secret_hint(s.openai_api_key),
+    s.ai_model,
+    s.image_model,
+    nullif(btrim(coalesce(s.fal_api_key, '')), '') is not null,
+    public.mask_secret_hint(s.fal_api_key),
+    nullif(btrim(coalesce(s.replicate_api_token, '')), '') is not null,
+    public.mask_secret_hint(s.replicate_api_token),
+    s.assistant_enabled,
+    s.ai_enabled,
+    s.monthly_budget_usd,
+    s.feature_flags,
+    s.derja_tone,
+    s.updated_at
+  from public.ai_provider_settings s
+  where s.id = true;
+end;
+$$;
+
+revoke all on function public.admin_get_ai_settings_status_v2() from public;
+grant execute on function public.admin_get_ai_settings_status_v2() to authenticated;
+
+create or replace function public.admin_save_ai_settings_v2(
+  _openai_api_key text default null,
+  _clear_openai_key boolean default false,
+  _ai_model text default null,
+  _image_model text default null,
+  _fal_api_key text default null,
+  _clear_fal_key boolean default false,
+  _replicate_api_token text default null,
+  _clear_replicate_token boolean default false,
+  _assistant_enabled boolean default null,
+  _ai_enabled boolean default null,
+  _monthly_budget_usd numeric default null,
+  _clear_monthly_budget boolean default false,
+  _feature_flags jsonb default null,
+  _derja_tone text default null
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if not public.is_admin() then
+    raise exception 'forbidden';
+  end if;
+
+  if _derja_tone is not null and _derja_tone not in ('match_user', 'standard_ar', 'french') then
+    raise exception 'invalid_derja_tone';
+  end if;
+
+  if _monthly_budget_usd is not null and _monthly_budget_usd < 0 then
+    raise exception 'invalid_monthly_budget';
+  end if;
+
+  insert into public.ai_provider_settings (id)
+  values (true)
+  on conflict (id) do nothing;
+
+  update public.ai_provider_settings
+  set
+    openai_api_key = case
+      when coalesce(_clear_openai_key, false) then null
+      when nullif(btrim(coalesce(_openai_api_key, '')), '') is not null then btrim(_openai_api_key)
+      else openai_api_key
+    end,
+    ai_model = coalesce(nullif(btrim(coalesce(_ai_model, '')), ''), ai_model),
+    image_model = coalesce(nullif(btrim(coalesce(_image_model, '')), ''), image_model),
+    fal_api_key = case
+      when coalesce(_clear_fal_key, false) then null
+      when nullif(btrim(coalesce(_fal_api_key, '')), '') is not null then btrim(_fal_api_key)
+      else fal_api_key
+    end,
+    replicate_api_token = case
+      when coalesce(_clear_replicate_token, false) then null
+      when nullif(btrim(coalesce(_replicate_api_token, '')), '') is not null then btrim(_replicate_api_token)
+      else replicate_api_token
+    end,
+    assistant_enabled = coalesce(_assistant_enabled, assistant_enabled),
+    ai_enabled = coalesce(_ai_enabled, ai_enabled),
+    monthly_budget_usd = case
+      when coalesce(_clear_monthly_budget, false) then null
+      when _monthly_budget_usd is not null then round(_monthly_budget_usd, 2)
+      else monthly_budget_usd
+    end,
+    feature_flags = case
+      when _feature_flags is not null and jsonb_typeof(_feature_flags) = 'object'
+        then feature_flags || _feature_flags
+      else feature_flags
+    end,
+    derja_tone = coalesce(_derja_tone, derja_tone),
+    updated_at = now(),
+    updated_by = auth.uid()
+  where id = true;
+end;
+$$;
+
+revoke all on function public.admin_save_ai_settings_v2(text, boolean, text, text, text, boolean, text, boolean, boolean, boolean, numeric, boolean, jsonb, text) from public;
+grant execute on function public.admin_save_ai_settings_v2(text, boolean, text, text, text, boolean, text, boolean, boolean, boolean, numeric, boolean, jsonb, text) to authenticated;
+
+create or replace function public.staff_get_ai_runtime_config_v2()
+returns table (
+  openai_api_key text,
+  ai_model text,
+  image_model text,
+  fal_api_key text,
+  replicate_api_token text,
+  assistant_enabled boolean,
+  ai_enabled boolean,
+  monthly_budget_usd numeric(10,2),
+  feature_flags jsonb,
+  derja_tone text
+)
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if not public.is_staff() then
+    raise exception 'forbidden';
+  end if;
+
+  return query
+  select
+    s.openai_api_key,
+    s.ai_model,
+    s.image_model,
+    s.fal_api_key,
+    s.replicate_api_token,
+    s.assistant_enabled,
+    s.ai_enabled,
+    s.monthly_budget_usd,
+    s.feature_flags,
+    s.derja_tone
+  from public.ai_provider_settings s
+  where s.id = true;
+end;
+$$;
+
+revoke all on function public.staff_get_ai_runtime_config_v2() from public;
+grant execute on function public.staff_get_ai_runtime_config_v2() to authenticated;
+
+create or replace function public.get_assistant_public_status()
+returns boolean
+language sql
+security definer
+stable
+set search_path = public
+as $$
+  select coalesce(
+    (
+      select s.ai_enabled
+        and s.assistant_enabled
+        and coalesce((s.feature_flags->>'assistant')::boolean, true)
+      from public.ai_provider_settings s
+      where s.id = true
+    ),
+    true
+  );
+$$;
+
+revoke all on function public.get_assistant_public_status() from public;
+grant execute on function public.get_assistant_public_status() to anon, authenticated;
+
+create or replace function public.get_ai_public_flags()
+returns jsonb
+language sql
+security definer
+stable
+set search_path = public
+as $$
+  select coalesce(
+    (
+      select jsonb_build_object(
+        'ai_enabled', s.ai_enabled,
+        'assistant', s.ai_enabled and s.assistant_enabled and coalesce((s.feature_flags->>'assistant')::boolean, true),
+        'search_semantic', s.ai_enabled and coalesce((s.feature_flags->>'search_semantic')::boolean, true),
+        'reactive_storefront', s.ai_enabled and coalesce((s.feature_flags->>'reactive_storefront')::boolean, true)
+      )
+      from public.ai_provider_settings s
+      where s.id = true
+    ),
+    '{"ai_enabled":true,"assistant":true,"search_semantic":true,"reactive_storefront":true}'::jsonb
+  );
+$$;
+
+revoke all on function public.get_ai_public_flags() from public;
+grant execute on function public.get_ai_public_flags() to anon, authenticated;
+
+-- =====================================================================
+-- 2. Exact AI Usage Metering & Monthly Spend Helper
+-- =====================================================================
+alter table public.ai_usage_logs
+  add column if not exists input_tokens integer not null default 0,
+  add column if not exists output_tokens integer not null default 0,
+  add column if not exists latency_ms integer not null default 0,
+  add column if not exists cache_hit boolean not null default false,
+  add column if not exists outcome text not null default 'success',
+  add column if not exists surface text not null default 'admin';
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint
+    where conname = 'ai_usage_logs_outcome_check'
+      and conrelid = 'public.ai_usage_logs'::regclass
+  ) then
+    alter table public.ai_usage_logs
+      add constraint ai_usage_logs_outcome_check
+      check (outcome in ('success', 'fallback', 'blocked', 'error'));
+  end if;
+
+  if not exists (
+    select 1 from pg_constraint
+    where conname = 'ai_usage_logs_surface_check'
+      and conrelid = 'public.ai_usage_logs'::regclass
+  ) then
+    alter table public.ai_usage_logs
+      add constraint ai_usage_logs_surface_check
+      check (surface in ('storefront', 'admin', 'cron'));
+  end if;
+end $$;
+
+create index if not exists idx_ai_usage_feature_created
+  on public.ai_usage_logs(feature, created_at desc);
+
+create or replace function public.get_ai_monthly_spend_usd()
+returns numeric(10,4)
+language plpgsql
+security definer
+stable
+set search_path = public
+as $$
+declare
+  v_spend numeric(10,4);
+begin
+  if auth.uid() is not null and not public.is_staff() then
+    raise exception 'forbidden';
+  end if;
+
+  select coalesce(sum(estimated_cost_usd), 0)::numeric(10,4)
+  into v_spend
+  from public.ai_usage_logs
+  where created_at >= date_trunc('month', now());
+
+  return coalesce(v_spend, 0);
+end;
+$$;
+
+revoke all on function public.get_ai_monthly_spend_usd() from public;
+grant execute on function public.get_ai_monthly_spend_usd() to authenticated, service_role;
+
+create or replace function public.log_ai_usage(
+  _feature text,
+  _provider text default 'local_engine',
+  _model text default null,
+  _prompt_summary text default null,
+  _input_tokens integer default 0,
+  _output_tokens integer default 0,
+  _estimated_cost_usd numeric default 0,
+  _latency_ms integer default 0,
+  _cache_hit boolean default false,
+  _outcome text default 'success',
+  _surface text default 'admin'
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_id uuid;
+  v_in integer := greatest(0, coalesce(_input_tokens, 0));
+  v_out integer := greatest(0, coalesce(_output_tokens, 0));
+  v_outcome text := case when _outcome in ('success', 'fallback', 'blocked', 'error') then _outcome else 'success' end;
+  v_surface text := case when _surface in ('storefront', 'admin', 'cron') then _surface else 'admin' end;
+begin
+  if auth.uid() is not null and v_surface = 'admin' and not public.is_staff() then
+    raise exception 'forbidden';
+  end if;
+
+  insert into public.ai_usage_logs (
+    feature,
+    provider,
+    model,
+    prompt_summary,
+    input_tokens,
+    output_tokens,
+    tokens_used,
+    estimated_cost_usd,
+    latency_ms,
+    cache_hit,
+    outcome,
+    surface,
+    created_by
+  ) values (
+    left(coalesce(nullif(btrim(_feature), ''), 'unknown'), 80),
+    left(coalesce(nullif(btrim(_provider), ''), 'local_engine'), 60),
+    nullif(left(btrim(coalesce(_model, '')), 80), ''),
+    nullif(left(btrim(coalesce(_prompt_summary, '')), 180), ''),
+    v_in,
+    v_out,
+    v_in + v_out,
+    greatest(0, round(coalesce(_estimated_cost_usd, 0), 4)),
+    greatest(0, coalesce(_latency_ms, 0)),
+    coalesce(_cache_hit, false),
+    v_outcome,
+    v_surface,
+    auth.uid()
+  )
+  returning id into v_id;
+
+  return v_id;
+end;
+$$;
+
+revoke all on function public.log_ai_usage(text, text, text, text, integer, integer, numeric, integer, boolean, text, text) from public;
+grant execute on function public.log_ai_usage(text, text, text, text, integer, integer, numeric, integer, boolean, text, text) to authenticated, service_role;
+
+-- =====================================================================
+-- 3. Reactive Proactive Insights (ai_insights)
+-- =====================================================================
+create table if not exists public.ai_insights (
+  id uuid primary key default gen_random_uuid(),
+  dedupe_key text unique,
+  domain text not null check (
+    domain in ('orders', 'inventory', 'imports', 'pricing', 'delivery', 'returns', 'marketing', 'finance', 'catalog', 'crm')
+  ),
+  severity text not null default 'info' check (severity in ('critical', 'warning', 'opportunity', 'info')),
+  target_permission text not null default 'dashboard.view',
+  title_fr text not null,
+  title_ar text not null,
+  summary_fr text not null,
+  summary_ar text not null,
+  entity_type text,
+  entity_id text,
+  impact_tnd numeric(12,3),
+  suggested_action jsonb not null default '{}'::jsonb,
+  status text not null default 'active' check (status in ('active', 'snoozed', 'dismissed', 'acted')),
+  snoozed_until timestamptz,
+  expires_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_ai_insights_status_sev
+  on public.ai_insights(status, severity, created_at desc);
+create index if not exists idx_ai_insights_domain_status
+  on public.ai_insights(domain, status);
+
+alter table public.ai_insights enable row level security;
+grant select, insert, update, delete on table public.ai_insights to authenticated;
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_policies
+    where schemaname = 'public' and tablename = 'ai_insights' and policyname = 'ai_insights_staff_all'
+  ) then
+    create policy "ai_insights_staff_all" on public.ai_insights
+      for all to authenticated
+      using ((select public.is_staff()))
+      with check ((select public.is_staff()));
+  end if;
+end $$;
+
+-- =====================================================================
+-- 4. AI Feedback Loop (ai_feedback) — Storefront & Admin 👍/👎
+-- =====================================================================
+create table if not exists public.ai_feedback (
+  id uuid primary key default gen_random_uuid(),
+  feature text not null,
+  surface text not null default 'admin' check (surface in ('storefront', 'admin')),
+  reference_id text,
+  rating text not null check (rating in ('up', 'down')),
+  edited_before_apply boolean not null default false,
+  reason text check (reason is null or length(reason) <= 500),
+  metadata jsonb not null default '{}'::jsonb,
+  user_id uuid references auth.users(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_ai_feedback_feature_created
+  on public.ai_feedback(feature, created_at desc);
+
+alter table public.ai_feedback enable row level security;
+grant select on table public.ai_feedback to authenticated;
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_policies
+    where schemaname = 'public' and tablename = 'ai_feedback' and policyname = 'ai_feedback_staff_select'
+  ) then
+    create policy "ai_feedback_staff_select" on public.ai_feedback
+      for select to authenticated
+      using ((select public.is_staff()));
+  end if;
+end $$;
+
+create or replace function public.record_ai_feedback(
+  _feature text,
+  _surface text,
+  _rating text,
+  _reference_id text default null,
+  _edited_before_apply boolean default false,
+  _reason text default null,
+  _metadata jsonb default '{}'::jsonb
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_id uuid;
+begin
+  if _rating not in ('up', 'down') then
+    raise exception 'invalid_rating';
+  end if;
+  if _surface not in ('storefront', 'admin') then
+    raise exception 'invalid_surface';
+  end if;
+  if _surface = 'admin' and not public.is_staff() then
+    raise exception 'forbidden';
+  end if;
+
+  insert into public.ai_feedback (
+    feature,
+    surface,
+    reference_id,
+    rating,
+    edited_before_apply,
+    reason,
+    metadata,
+    user_id
+  ) values (
+    left(coalesce(nullif(btrim(_feature), ''), 'unknown'), 80),
+    _surface,
+    nullif(left(btrim(coalesce(_reference_id, '')), 120), ''),
+    _rating,
+    coalesce(_edited_before_apply, false),
+    nullif(left(btrim(coalesce(_reason, '')), 500), ''),
+    case when jsonb_typeof(coalesce(_metadata, '{}'::jsonb)) = 'object' then coalesce(_metadata, '{}'::jsonb) else '{}'::jsonb end,
+    auth.uid()
+  )
+  returning id into v_id;
+
+  return v_id;
+end;
+$$;
+
+revoke all on function public.record_ai_feedback(text, text, text, text, boolean, text, jsonb) from public;
+grant execute on function public.record_ai_feedback(text, text, text, text, boolean, text, jsonb) to anon, authenticated;
+
+-- =====================================================================
+-- 5. Hybrid Product Search Index (Derja/FR/AR synonyms + optional vector)
+-- =====================================================================
+create table if not exists public.product_search_index (
+  product_id uuid primary key references public.products(id) on delete cascade,
+  search_text text not null default '',
+  synonyms text[] not null default array[]::text[],
+  embedding double precision[],
+  model text,
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_product_search_synonyms
+  on public.product_search_index using gin (synonyms);
+
+create index if not exists idx_product_search_fts
+  on public.product_search_index using gin (to_tsvector('simple', search_text));
+
+alter table public.product_search_index enable row level security;
+grant select on table public.product_search_index to anon, authenticated;
+grant insert, update, delete on table public.product_search_index to authenticated;
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_policies
+    where schemaname = 'public' and tablename = 'product_search_index' and policyname = 'product_search_index_public_read'
+  ) then
+    create policy "product_search_index_public_read" on public.product_search_index
+      for select to anon, authenticated
+      using (
+        exists (
+          select 1 from public.products p
+          where p.id = product_search_index.product_id
+            and p.status = 'published'
+        )
+      );
+  end if;
+
+  if not exists (
+    select 1 from pg_policies
+    where schemaname = 'public' and tablename = 'product_search_index' and policyname = 'product_search_index_staff_write'
+  ) then
+    create policy "product_search_index_staff_write" on public.product_search_index
+      for all to authenticated
+      using ((select public.is_staff()))
+      with check ((select public.is_staff()));
+  end if;
+end $$;
+
+-- =====================================================================
+-- 6. Complete Atomic Execution for All 5 ai_approvals Action Types
+-- =====================================================================
+create or replace function public.resolve_ai_approval(
+  _approval_id uuid,
+  _decision text,
+  _note text default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_row public.ai_approvals%rowtype;
+  v_prod_id uuid;
+  v_variant_id uuid;
+  v_new_price numeric(12,3);
+  v_supplier_id uuid;
+  v_currency text;
+  v_rate numeric(14,4);
+  v_po_id uuid;
+  v_po_number text;
+  v_po_sub numeric(14,4) := 0;
+  v_line jsonb;
+  v_line_qty integer;
+  v_line_cost numeric(14,4);
+  v_line_prod uuid;
+  v_line_var uuid;
+  v_line_sku text;
+  v_line_name text;
+  v_stock_action text;
+  v_stock_qty integer;
+  v_stock_reason text;
+  v_camp_id uuid;
+  v_camp_budget numeric(12,3);
+  v_return_id uuid;
+  v_ret_status public.return_status;
+  v_result_meta jsonb := '{}'::jsonb;
+  v_final_status text;
+begin
+  if not (public.has_permission('ai.approve') or public.is_admin()) then
+    raise exception 'forbidden';
+  end if;
+  if _decision not in ('approved', 'rejected') then
+    raise exception 'Décision invalide (approved ou rejected).';
+  end if;
+
+  select * into v_row from public.ai_approvals where id = _approval_id for update;
+  if not found then
+    raise exception 'Demande d''approbation introuvable.';
+  end if;
+  if v_row.status <> 'pending' then
+    raise exception 'Cette proposition a déjà été traitée (%).', v_row.status;
+  end if;
+
+  v_final_status := _decision;
+
+  if _decision = 'approved' then
+    case v_row.action_type
+      when 'price_update' then
+        v_prod_id := (v_row.payload->>'product_id')::uuid;
+        v_variant_id := nullif(v_row.payload->>'variant_id', '')::uuid;
+        v_new_price := greatest(0.100, round((v_row.payload->>'suggested_price_tnd')::numeric, 3));
+
+        if v_variant_id is not null then
+          update public.product_variants
+          set price = v_new_price, updated_at = now()
+          where id = v_variant_id;
+          if v_prod_id is not null then
+            update public.products
+            set price = (select min(pv.price) from public.product_variants pv where pv.product_id = v_prod_id and pv.is_active),
+                updated_at = now()
+            where id = v_prod_id;
+          end if;
+        else
+          update public.products
+          set price = v_new_price, updated_at = now()
+          where id = v_prod_id;
+          update public.product_variants
+          set price = v_new_price, updated_at = now()
+          where product_id = v_prod_id;
+        end if;
+        v_result_meta := jsonb_build_object('product_id', v_prod_id, 'variant_id', v_variant_id, 'applied_price_tnd', v_new_price);
+        v_final_status := 'executed';
+
+      when 'po_draft' then
+        v_supplier_id := nullif(v_row.payload->>'supplier_id', '')::uuid;
+        if v_supplier_id is null then
+          select id into v_supplier_id from public.suppliers order by created_at asc limit 1;
+        end if;
+        if v_supplier_id is null then
+          raise exception 'supplier_required_for_po_draft';
+        end if;
+        v_currency := coalesce(nullif(v_row.payload->>'currency', ''), 'TND');
+        if v_currency not in ('TND', 'CNY', 'USD', 'EUR') then
+          v_currency := 'TND';
+        end if;
+        v_rate := coalesce(nullif((v_row.payload->>'exchange_rate')::numeric, 0), 1.0000);
+        v_po_number := 'PO-AI-' || to_char(now(), 'YYYYMMDD') || '-' || upper(left(replace(gen_random_uuid()::text, '-', ''), 5));
+
+        insert into public.purchase_orders (
+          po_number, supplier_id, status, currency, exchange_rate, notes, created_by
+        ) values (
+          v_po_number,
+          v_supplier_id,
+          'DRAFT',
+          v_currency,
+          v_rate,
+          coalesce(nullif(btrim(coalesce(_note, '')), ''), 'Généré via approbation IA : ' || v_row.title),
+          auth.uid()
+        )
+        returning id into v_po_id;
+
+        if jsonb_typeof(v_row.payload->'lines') = 'array' then
+          for v_line in select * from jsonb_array_elements(v_row.payload->'lines')
+          loop
+            v_line_var := nullif(v_line->>'variant_id', '')::uuid;
+            v_line_qty := greatest(1, coalesce((v_line->>'quantity')::integer, 1));
+            v_line_cost := greatest(0, coalesce((v_line->>'unit_cost_foreign')::numeric, 0));
+
+            if v_line_var is not null then
+              select pv.product_id, pv.sku, coalesce(p.name_fr, pv.sku)
+              into v_line_prod, v_line_sku, v_line_name
+              from public.product_variants pv
+              join public.products p on p.id = pv.product_id
+              where pv.id = v_line_var;
+
+              if v_line_prod is not null then
+                insert into public.purchase_order_items (
+                  purchase_order_id, product_id, variant_id, sku, product_name,
+                  quantity_ordered, unit_cost_foreign
+                ) values (
+                  v_po_id, v_line_prod, v_line_var, v_line_sku, v_line_name,
+                  v_line_qty, v_line_cost
+                );
+                v_po_sub := v_po_sub + (v_line_qty * v_line_cost);
+              end if;
+            end if;
+          end loop;
+        end if;
+
+        update public.purchase_orders
+        set subtotal_foreign = v_po_sub,
+            total_foreign = v_po_sub,
+            total_tnd = round(v_po_sub * v_rate, 3),
+            updated_at = now()
+        where id = v_po_id;
+
+        v_result_meta := jsonb_build_object('purchase_order_id', v_po_id, 'po_number', v_po_number, 'total_tnd', round(v_po_sub * v_rate, 3));
+        v_final_status := 'executed';
+
+      when 'stock_adjustment' then
+        v_variant_id := (v_row.payload->>'variant_id')::uuid;
+        v_stock_action := coalesce(nullif(v_row.payload->>'action', ''), 'restock');
+        v_stock_qty := coalesce((v_row.payload->>'quantity')::integer, 0);
+        v_stock_reason := coalesce(nullif(btrim(coalesce(v_row.payload->>'reason', '')), ''), 'Approbation IA : ' || v_row.title);
+
+        if v_variant_id is null or v_stock_qty <= 0 then
+          raise exception 'invalid_stock_adjustment_payload';
+        end if;
+        perform public.adjust_inventory(v_variant_id, v_stock_action, v_stock_qty, v_stock_reason);
+        v_result_meta := jsonb_build_object('variant_id', v_variant_id, 'action', v_stock_action, 'quantity', v_stock_qty);
+        v_final_status := 'executed';
+
+      when 'campaign_budget' then
+        v_camp_id := nullif(v_row.payload->>'campaign_id', '')::uuid;
+        v_camp_budget := greatest(0, round(coalesce((v_row.payload->>'suggested_budget_tnd')::numeric, 0), 3));
+
+        if v_camp_id is not null then
+          update public.marketing_campaigns
+          set budget_tnd = v_camp_budget,
+              updated_at = now()
+          where id = v_camp_id;
+          if not found then
+            raise exception 'campaign_not_found';
+          end if;
+        else
+          insert into public.marketing_campaigns (
+            name, campaign_type, channel, budget_tnd, status, notes, created_by
+          ) values (
+            coalesce(nullif(btrim(v_row.payload->>'name'), ''), v_row.title),
+            case when (v_row.payload->>'campaign_type') in ('launch','promo','seasonal','flash_sale','retargeting','reactivation','cross_sell')
+              then v_row.payload->>'campaign_type' else 'promo' end,
+            case when (v_row.payload->>'channel') in ('meta_ads','facebook','instagram','whatsapp','email','sms')
+              then v_row.payload->>'channel' else 'meta_ads' end,
+            v_camp_budget,
+            'draft',
+            v_row.rationale,
+            auth.uid()
+          )
+          returning id into v_camp_id;
+        end if;
+        v_result_meta := jsonb_build_object('campaign_id', v_camp_id, 'budget_tnd', v_camp_budget);
+        v_final_status := 'executed';
+
+      when 'refund' then
+        v_return_id := (v_row.payload->>'return_id')::uuid;
+        if v_return_id is null then
+          raise exception 'return_id_required';
+        end if;
+        select status into v_ret_status from public.returns where id = v_return_id;
+        if not found then
+          raise exception 'return_not_found';
+        end if;
+
+        if v_ret_status = 'requested' then
+          perform public.update_return_status(
+            v_return_id,
+            'approved'::public.return_status,
+            coalesce(nullif(btrim(coalesce(_note, '')), ''), 'Approuvé via Centre IA')
+          );
+          v_result_meta := jsonb_build_object('return_id', v_return_id, 'new_return_status', 'approved');
+          v_final_status := 'executed';
+        elsif v_ret_status = 'received' and jsonb_typeof(v_row.payload->'items') = 'array' then
+          v_result_meta := public.process_return(
+            v_return_id,
+            v_row.payload->'items',
+            coalesce(nullif(btrim(coalesce(_note, '')), ''), 'Traité via Centre IA')
+          );
+          v_final_status := 'executed';
+        else
+          v_final_status := 'approved';
+        end if;
+
+      else
+        v_final_status := 'approved';
+    end case;
+  end if;
+
+  update public.ai_approvals
+  set status = v_final_status,
+      reviewed_by = auth.uid(),
+      review_note = nullif(btrim(coalesce(_note, '')), ''),
+      reviewed_at = now()
+  where id = _approval_id;
+
+  perform public.log_audit_event(
+    'ai',
+    'ai.approval_' || v_final_status,
+    'Proposition IA « ' || v_row.title || ' » : ' || v_final_status,
+    'ai_approval',
+    _approval_id::text,
+    jsonb_build_object(
+      'action_type', v_row.action_type,
+      'decision', v_final_status,
+      'payload', v_row.payload,
+      'execution', v_result_meta
+    )
+  );
+
+  return jsonb_build_object('id', _approval_id, 'status', v_final_status, 'execution', v_result_meta);
+end;
+$$;
+
+revoke all on function public.resolve_ai_approval(uuid, text, text) from public;
+grant execute on function public.resolve_ai_approval(uuid, text, text) to authenticated;
 
 notify pgrst, 'reload schema';
 

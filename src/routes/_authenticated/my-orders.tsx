@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
   AlertTriangle,
+  ArrowLeftRight,
   Award,
   CheckCircle2,
   ChevronRight,
@@ -16,9 +17,11 @@ import {
   Plus,
   RefreshCw,
   RotateCcw,
+  Sparkles,
 } from "lucide-react";
 import { fetchMyLoyaltySummary, redeemMyLoyaltyPoints } from "@/lib/commerce/conversion-api";
 import { storeSettingsQuery } from "@/lib/catalog.functions";
+import { getExchangeVariantOptions } from "@/lib/ai/support-deflection.functions";
 import { useCart } from "@/lib/cart";
 import { getCartLines } from "@/lib/shop.functions";
 import { cn } from "@/lib/utils";
@@ -113,7 +116,9 @@ function MyOrdersPage() {
   const qc = useQueryClient();
   const cart = useCart();
   const fetchCartLines = useServerFn(getCartLines);
-  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "delivered" | "closed">("all");
+  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "delivered" | "closed">(
+    "all",
+  );
   const [reorderingId, setReorderingId] = useState<string | null>(null);
   const [cancelId, setCancelId] = useState<string | null>(null);
   const [reason, setReason] = useState("");
@@ -208,6 +213,51 @@ function MyOrdersPage() {
       .filter((it) => it.remainingQty > 0);
   }, [returnOrder]);
 
+  const selectedReturnProductIds = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          returnableForOrder
+            .filter((it) => (returnQuantities[it.id] ?? 0) > 0 && it.product_id)
+            .map((it) => it.product_id!),
+        ),
+      ),
+    [returnableForOrder, returnQuantities],
+  );
+  const selectedReturnVariantIds = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          returnableForOrder
+            .filter((it) => (returnQuantities[it.id] ?? 0) > 0 && it.variant_id)
+            .map((it) => it.variant_id!),
+        ),
+      ),
+    [returnableForOrder, returnQuantities],
+  );
+  const isSizeOrStyleReason =
+    /(taille|mod[eè]le|couleur|petit|grand|pointure|coupe|مقاس|موديل|لون|كبير|صغير)/i.test(
+      `${returnReason} ${returnDescription}`,
+    );
+
+  const exchangeOptionsQ = useQuery({
+    queryKey: [
+      "public",
+      "return-exchange-options",
+      selectedReturnProductIds.join(","),
+      selectedReturnVariantIds.join(","),
+    ],
+    queryFn: () =>
+      getExchangeVariantOptions({
+        data: {
+          productIds: selectedReturnProductIds,
+          excludeVariantIds: selectedReturnVariantIds,
+        },
+      }),
+    enabled: Boolean(returnOrder) && selectedReturnProductIds.length > 0,
+    staleTime: 120_000,
+  });
+
   const requestReturnMut = useMutation({
     mutationFn: async () => {
       if (!returnOrder) return;
@@ -298,10 +348,7 @@ function MyOrdersPage() {
       }
       if (added > 0) {
         toast.success(
-          tr(
-            `${added} article(s) ajouté(s) au panier !`,
-            `تمت إضافة ${added} منتج إلى السلة!`,
-          ),
+          tr(`${added} article(s) ajouté(s) au panier !`, `تمت إضافة ${added} منتج إلى السلة!`),
         );
         cart.openDrawer();
       } else {
@@ -338,7 +385,8 @@ function MyOrdersPage() {
     {
       key: "active" as const,
       label: tr("En cours", "قيد التنفيذ"),
-      count: allOrders.filter((o) => !["delivered", "cancelled", "returned"].includes(o.status)).length,
+      count: allOrders.filter((o) => !["delivered", "cancelled", "returned"].includes(o.status))
+        .length,
     },
     {
       key: "delivered" as const,
@@ -618,8 +666,9 @@ function MyOrdersPage() {
                     o.status === "delivered" && withinWindow && hasRemainingItems;
                   const stepIdx = TIMELINE_STEPS.indexOf(o.status);
                   const showProgress = stepIdx >= 0 && o.status !== "delivered";
-                  const progressPct =
-                    showProgress ? Math.round(((stepIdx + 1) / TIMELINE_STEPS.length) * 100) : 0;
+                  const progressPct = showProgress
+                    ? Math.round(((stepIdx + 1) / TIMELINE_STEPS.length) * 100)
+                    : 0;
 
                   return (
                     <li
@@ -628,7 +677,9 @@ function MyOrdersPage() {
                     >
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div>
-                          <p className="font-mono text-sm font-bold text-[#154734]">{o.reference}</p>
+                          <p className="font-mono text-sm font-bold text-[#154734]">
+                            {o.reference}
+                          </p>
                           <p className="mt-1 text-xs text-muted-foreground">
                             {formatDate(o.created_at, locale, true)} · {o.city}
                           </p>
@@ -637,7 +688,10 @@ function MyOrdersPage() {
                             <PaymentStatusBadge status={o.payment_status} />
                             {(o.returns ?? []).map((ret) => (
                               <Link key={ret.id} to="/my-returns">
-                                <Badge variant="outline" className="gap-1 text-xs hover:border-primary">
+                                <Badge
+                                  variant="outline"
+                                  className="gap-1 text-xs hover:border-primary"
+                                >
                                   <RotateCcw className="h-3 w-3" />
                                   {ret.reference} ·{" "}
                                   {tr(
@@ -689,7 +743,8 @@ function MyOrdersPage() {
                             </Button>
                             <Button asChild size="sm" variant="ghost" className="h-8 text-xs">
                               <Link to="/track-order" search={{ ref: o.reference, phone: o.phone }}>
-                                {tr("Suivre", "تتبع")} <ChevronRight className="h-4 w-4 rtl:rotate-180" />
+                                {tr("Suivre", "تتبع")}{" "}
+                                <ChevronRight className="h-4 w-4 rtl:rotate-180" />
                               </Link>
                             </Button>
                           </div>
@@ -732,7 +787,8 @@ function MyOrdersPage() {
                               <div className="min-w-0 flex-1">
                                 <p className="truncate font-medium">{item.product_name}</p>
                                 <p className="text-muted-foreground">
-                                  {item.variant_label ? `${item.variant_label} · ` : ""}×{item.quantity}
+                                  {item.variant_label ? `${item.variant_label} · ` : ""}×
+                                  {item.quantity}
                                 </p>
                               </div>
                               <span className="shrink-0 font-semibold tabular-nums">
@@ -903,6 +959,52 @@ function MyOrdersPage() {
               </div>
             </div>
 
+            {returnResolutionType === "refund" &&
+              isSizeOrStyleReason &&
+              (exchangeOptionsQ.data?.length ?? 0) > 0 && (
+                <div className="space-y-2 rounded-xl border border-violet-300/70 bg-violet-50/70 p-3 text-xs">
+                  <div className="flex items-start gap-2 text-violet-950">
+                    <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-violet-700" />
+                    <div>
+                      <p className="font-semibold">
+                        {tr(
+                          "Bonne nouvelle : d'autres tailles / couleurs sont en stock !",
+                          "خبر سار: تتوفر مقاسات وألوان أخرى في المخزون!",
+                        )}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-violet-900/80">
+                        {tr(
+                          "Choisissez directement la variante souhaitée pour passer en échange prioritaire (plus rapide qu'un remboursement) :",
+                          "اختر المقاس أو اللون المناسب للاستبدال السريع:",
+                        )}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {exchangeOptionsQ.data!.slice(0, 6).map((opt) => {
+                      const optLabel = locale === "ar" ? opt.labelAr : opt.labelFr;
+                      return (
+                        <button
+                          key={opt.variantId}
+                          type="button"
+                          onClick={() => {
+                            setReturnResolutionType("exchange");
+                            setReturnExchangeNote(
+                              `${opt.productNameFr} — ${optLabel} (${opt.sku})`,
+                            );
+                          }}
+                          className="inline-flex items-center gap-1 rounded-full border border-violet-300 bg-white px-2.5 py-1 text-[11px] font-medium text-violet-950 transition hover:border-violet-600 hover:bg-violet-100"
+                        >
+                          <ArrowLeftRight className="h-3 w-3 text-violet-600" />
+                          <span>{optLabel}</span>
+                          <span className="text-[10px] text-emerald-700">({opt.available})</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
             {returnResolutionType === "exchange" && (
               <div className="space-y-1.5">
                 <Label>
@@ -911,6 +1013,31 @@ function MyOrdersPage() {
                     "المقاس أو اللون أو المنتج المطلوب للاستبدال",
                   )}
                 </Label>
+                {(exchangeOptionsQ.data?.length ?? 0) > 0 && (
+                  <div className="flex flex-wrap gap-1.5 pb-1">
+                    {exchangeOptionsQ.data!.slice(0, 8).map((opt) => {
+                      const optLabel = locale === "ar" ? opt.labelAr : opt.labelFr;
+                      const noteValue = `${opt.productNameFr} — ${optLabel} (${opt.sku})`;
+                      const selected = returnExchangeNote === noteValue;
+                      return (
+                        <button
+                          key={opt.variantId}
+                          type="button"
+                          onClick={() => setReturnExchangeNote(noteValue)}
+                          className={cn(
+                            "inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] transition",
+                            selected
+                              ? "border-violet-600 bg-violet-100 font-semibold text-violet-950"
+                              : "bg-muted/40 hover:border-violet-400 hover:text-violet-900",
+                          )}
+                        >
+                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                          <span>{optLabel}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
                 <Input
                   value={returnExchangeNote}
                   onChange={(e) => setReturnExchangeNote(e.target.value)}

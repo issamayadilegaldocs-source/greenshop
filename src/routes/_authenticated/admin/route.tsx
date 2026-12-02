@@ -8,11 +8,16 @@ export const Route = createFileRoute("/_authenticated/admin")({
     const { data, error } = await supabase.rpc("is_staff");
     if (error || !data) throw redirect({ to: "/admin-setup" });
 
-    // Enforce MFA (AAL2) when the staff/admin account already has a verified TOTP factor
-    const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+    // Enforce MFA (AAL2) for enrolled staff/admins AND require TOTP enrollment for admins in production
+    const [{ data: aal }, { data: isAdmin }] = await Promise.all([
+      supabase.auth.mfa.getAuthenticatorAssuranceLevel(),
+      supabase.rpc("is_admin"),
+    ]);
+    const needsAal2StepUp = aal?.nextLevel === "aal2" && aal?.currentLevel !== "aal2";
+    const needsAdminMfaEnrollment =
+      Boolean(isAdmin) && import.meta.env.PROD && aal?.nextLevel !== "aal2";
     if (
-      aal?.nextLevel === "aal2" &&
-      aal?.currentLevel !== "aal2" &&
+      (needsAal2StepUp || needsAdminMfaEnrollment) &&
       !location.pathname.startsWith("/admin/settings")
     ) {
       throw redirect({ to: "/admin/settings" });

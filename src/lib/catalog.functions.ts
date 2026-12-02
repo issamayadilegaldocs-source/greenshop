@@ -7,6 +7,7 @@ import type { Database } from "@/integrations/supabase/types";
 import { supabasePublishableKey, supabaseUrl } from "@/integrations/supabase/env";
 import { createSupabaseFetch } from "@/integrations/supabase/fetch";
 import { withServerCache } from "./cache/server-cache.server";
+import { parseSmartSearchQuery, scoreCatalogItem } from "./ai/tunisian-search";
 import type { ProductCardData } from "./shop.functions";
 
 /** Read-only client with the publishable key; RLS limits it to public rows. */
@@ -309,9 +310,12 @@ const FALLBACK_SETTINGS: Database["public"]["Tables"]["store_settings"]["Row"] =
   commission_fixed_fee: 0,
   condition_options: ["new", "like_new", "good"],
   default_commission_pct: 10,
+  notify_channels: ["email"],
   reapprove_seller_edits: true,
+  require_phone_otp: false,
   seller_terms_ar: null,
   seller_terms_fr: null,
+  sms_provider: "none",
   updated_at: new Date().toISOString(),
 };
 
@@ -406,11 +410,12 @@ export const searchCatalogSuggestions = createServerFn({ method: "GET" })
     const term = data.q.replace(/[%,()]/g, " ").trim();
     if (!term) return [];
     return withServerCache(
-      `catalog:suggest:${term.toLowerCase()}`,
+      `catalog:suggest:v2:${term.toLowerCase()}`,
       { ttlSeconds: 60, swrSeconds: 180, tags: ["catalog"] },
       async () => {
         const sb = publicClient();
-        const { data: rows, error } = await sb
+        const intent = parseSmartSearchQuery(term);
+        const { data: exactRows } = await sb
           .from("products")
           .select(
             "id, slug, name_fr, name_ar, brand, price, promo_price, product_images(url, position)",
@@ -421,8 +426,8 @@ export const searchCatalogSuggestions = createServerFn({ method: "GET" })
           )
           .order("is_featured", { ascending: false })
           .limit(6);
-        if (error || !rows) return [];
-        return rows.map((p) => {
+
+        const mappedExact: SearchSuggestion[] = (exactRows ?? []).map((p) => {
           const imgs = [...(p.product_images ?? [])].sort((a, b) => a.position - b.position);
           return {
             id: p.id,
@@ -435,6 +440,78 @@ export const searchCatalogSuggestions = createServerFn({ method: "GET" })
             image: imgs[0]?.url ?? null,
           };
         });
+
+        // Tier-0/1 smart Derja/FR/AR/typo expansion when exact search yields few hits or intent signals exist
+        if (mappedExact.length >= 4 && !intent.hasIntentSignals) {
+          return mappedExact;
+        }
+
+        const [prodsRes, catsRes] = await Promise.all([
+          sb
+            .from("products")
+            .select(
+              "id, slug, name_fr, name_ar, sku, brand, category_id, description_fr, description_ar, price, promo_price, is_featured, product_images(url, position)",
+            )
+            .eq("status", "published")
+            .limit(250),
+          sb.from("categories").select("id, name_fr, name_ar").eq("is_active", true),
+        ]);
+
+        const catMap = new Map(
+          (catsRes.data ?? []).map((c) => [c.id, { fr: c.name_fr, ar: c.name_ar }]),
+        );
+
+        const scored = (prodsRes.data ?? [])
+          .map((p) => {
+            const cat = p.category_id ? catMap.get(p.category_id) : undefined;
+            const score = scoreCatalogItem(intent, {
+              id: p.id,
+              name_fr: p.name_fr,
+              name_ar: p.name_ar,
+              sku: p.sku,
+              brand: p.brand,
+              category_fr: cat?.fr ?? null,
+              category_ar: cat?.ar ?? null,
+              description_fr: p.description_fr,
+              description_ar: p.description_ar,
+              price: Number(p.price),
+              promo_price: p.promo_price == null ? null : Number(p.promo_price),
+              in_stock: true,
+              is_featured: p.is_featured,
+            });
+            return { p, score };
+          })
+          .filter((x) => x.score > 2)
+          .sort((a, b) => b.score - a.score)
+          .slice(0, 6);
+
+        if (!scored.length) return mappedExact;
+
+        const seen = new Set<string>();
+        const merged: SearchSuggestion[] = [];
+        for (const item of intent.hasIntentSignals ? [] : mappedExact) {
+          if (!seen.has(item.id)) {
+            seen.add(item.id);
+            merged.push(item);
+          }
+        }
+        for (const { p } of scored) {
+          if (merged.length >= 6) break;
+          if (seen.has(p.id)) continue;
+          seen.add(p.id);
+          const imgs = [...(p.product_images ?? [])].sort((a, b) => a.position - b.position);
+          merged.push({
+            id: p.id,
+            slug: p.slug,
+            name_fr: p.name_fr,
+            name_ar: p.name_ar,
+            brand: p.brand,
+            price: Number(p.price),
+            promo_price: p.promo_price == null ? null : Number(p.promo_price),
+            image: imgs[0]?.url ?? null,
+          });
+        }
+        return merged;
       },
     );
   });
@@ -475,6 +552,7 @@ export const getProductsByIds = createServerFn({ method: "POST" })
           price: Number(p.price),
           promo_price: p.promo_price == null ? null : Number(p.promo_price),
           image: imgs[0]?.url ?? null,
+          hover_image: imgs[1]?.url ?? null,
           rating_avg: Number(p.rating_avg),
           rating_count: p.rating_count,
           is_featured: p.is_featured,

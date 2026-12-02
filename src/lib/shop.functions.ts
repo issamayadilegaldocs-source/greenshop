@@ -15,6 +15,11 @@ import { slugifyBrand } from "./brand-slug";
 import { enforceRateLimit } from "./rate-limit.server";
 import { processOutbox, serviceClient } from "./notifications/outbox.server";
 import { issuePhoneOtp } from "./sms/otp.server";
+import {
+  buildUnderstoodSummary,
+  parseSmartSearchQuery,
+  scoreCatalogItem,
+} from "./ai/tunisian-search";
 
 /** Read-only client with the publishable key; RLS limits it to published catalog rows. */
 const publicClient = createServerOnlyFn(() => {
@@ -54,6 +59,7 @@ export type ProductCardData = {
   price: number;
   promo_price: number | null;
   image: string | null;
+  hover_image?: string | null;
   rating_avg: number;
   rating_count: number;
   is_featured: boolean;
@@ -134,6 +140,7 @@ async function loadCards(sb: Sb, ids: string[], categoryIds: string[]): Promise<
         price: Number(p.price),
         promo_price: p.promo_price == null ? null : Number(p.promo_price),
         image: imgs[0]?.url ?? null,
+        hover_image: imgs[1]?.url ?? null,
         rating_avg: Number(p.rating_avg),
         rating_count: p.rating_count,
         is_featured: p.is_featured,
@@ -454,6 +461,22 @@ const shopInput = z.object({
 });
 export type ShopInput = z.input<typeof shopInput>;
 
+export type ShopSmartMeta = {
+  understoodFr: string | null;
+  understoodAr: string | null;
+  mode: "exact" | "smart_hybrid";
+  extractedMaxPrice: number | null;
+  extractedMinPrice: number | null;
+  extractedOnSale: boolean;
+};
+
+export type ShopSmartRecovery = {
+  reasonFr: string;
+  reasonAr: string;
+  relaxFilter: "max_price" | "sale" | "brands" | "query" | null;
+  items: ProductCardData[];
+};
+
 function getMockShopResult(data: ShopInput, category: PublicCategory | null) {
   let filtered = [...MOCK_PRODUCTS];
   if (data.c) {
@@ -511,6 +534,8 @@ function getMockShopResult(data: ShopInput, category: PublicCategory | null) {
     category,
     facets: [] as Facet[],
     brands,
+    smartMeta: null as ShopSmartMeta | null,
+    smartRecovery: null as ShopSmartRecovery | null,
   };
 }
 
@@ -663,11 +688,191 @@ export const listShopProducts = createServerFn({ method: "GET" })
           }
           throw new Error(error.message);
         }
-        const items = await loadCards(
+        const activeCatIds = activeCategories.map((c) => c.id);
+        let items = await loadCards(
           sb,
           (rows ?? []).map((r) => r.product_id),
-          activeCategories.map((c) => c.id),
+          activeCatIds,
         );
+        let total = Number(rows?.[0]?.total ?? 0);
+        let smartMeta: ShopSmartMeta | null = null;
+        let smartRecovery: ShopSmartRecovery | null = null;
+
+        // Smart FR/AR/Derja/typo hybrid search when exact SQL misses or query contains Derja/budget/promo intents
+        const rawQ = data.q?.trim() ?? "";
+        const intent = rawQ ? parseSmartSearchQuery(rawQ) : null;
+        const understood = intent ? buildUnderstoodSummary(intent) : { fr: null, ar: null };
+
+        if (intent && (items.length === 0 || intent.hasIntentSignals) && page === 1) {
+          const catTreeIds = new Set<string>();
+          if (category) {
+            const stack = [category.id];
+            while (stack.length) {
+              const cid = stack.pop()!;
+              catTreeIds.add(cid);
+              for (const c of activeCategories) if (c.parent_id === cid) stack.push(c.id);
+            }
+          }
+          const catNameMap = new Map(
+            activeCategories.map((c) => [c.id, { fr: c.name_fr, ar: c.name_ar }]),
+          );
+          const { data: candidates } = await sb
+            .from("products")
+            .select(
+              "id, category_id, name_fr, name_ar, sku, brand, description_fr, description_ar, price, promo_price, is_featured",
+            )
+            .eq("status", "published")
+            .in("category_id", category ? [...catTreeIds] : activeCatIds)
+            .limit(400);
+
+          if (candidates?.length) {
+            const availRes = await sb.rpc("get_variant_availability", {
+              _product_ids: candidates.map((c) => c.id),
+            });
+            const stockByProd = new Map<string, number>();
+            for (const a of availRes.data ?? []) {
+              stockByProd.set(
+                a.product_id,
+                (stockByProd.get(a.product_id) ?? 0) + Math.max(a.available, 0),
+              );
+            }
+
+            const effMin = data.min ?? intent.minPrice;
+            const effMax = data.max ?? intent.maxPrice;
+            const effSale = Boolean(data.sale || intent.onSale);
+            const effStock = Boolean(data.inStock || intent.inStockOnly);
+            const brandSet = data.brands?.length ? new Set(data.brands) : null;
+
+            const scored = candidates
+              .map((c) => {
+                const catInfo = c.category_id ? catNameMap.get(c.category_id) : undefined;
+                const inStock = (stockByProd.get(c.id) ?? 0) > 0;
+                const price = Number(c.price);
+                const promo = c.promo_price == null ? null : Number(c.promo_price);
+                const effPrice = promo != null && promo < price ? promo : price;
+                const s = scoreCatalogItem(intent, {
+                  id: c.id,
+                  name_fr: c.name_fr,
+                  name_ar: c.name_ar,
+                  sku: c.sku,
+                  brand: c.brand,
+                  category_fr: catInfo?.fr ?? null,
+                  category_ar: catInfo?.ar ?? null,
+                  description_fr: c.description_fr,
+                  description_ar: c.description_ar,
+                  price,
+                  promo_price: promo,
+                  in_stock: inStock,
+                  is_featured: c.is_featured,
+                });
+                return { c, inStock, effPrice, promo, price, score: s };
+              })
+              .filter((x) => {
+                if (x.score <= 2) return false;
+                if (effMin != null && x.effPrice < effMin) return false;
+                if (effMax != null && x.effPrice > effMax) return false;
+                if (effSale && !(x.promo != null && x.promo < x.price)) return false;
+                if (effStock && !x.inStock) return false;
+                if (brandSet && (!x.c.brand || !brandSet.has(x.c.brand))) return false;
+                return true;
+              })
+              .sort((a, b) => {
+                if (data.sort === "price_asc") return a.effPrice - b.effPrice;
+                if (data.sort === "price_desc") return b.effPrice - a.effPrice;
+                return b.score - a.score;
+              });
+
+            if (items.length === 0 && scored.length > 0) {
+              const matchedIds = scored.slice(0, SHOP_PAGE_SIZE).map((x) => x.c.id);
+              items = await loadCards(sb, matchedIds, activeCatIds);
+              total = scored.length;
+              smartMeta = {
+                understoodFr:
+                  understood.fr ??
+                  `Résultats associés à « ${rawQ} » (orthographe & synonymes FR/AR/Derja)`,
+                understoodAr: understood.ar ?? `نتائج قريبة من «${rawQ}» (مرادفات وتصحيح ذكي)`,
+                mode: "smart_hybrid",
+                extractedMaxPrice: intent.maxPrice,
+                extractedMinPrice: intent.minPrice,
+                extractedOnSale: intent.onSale,
+              };
+            } else if (understood.fr) {
+              smartMeta = {
+                understoodFr: understood.fr,
+                understoodAr: understood.ar,
+                mode: "exact",
+                extractedMaxPrice: intent.maxPrice,
+                extractedMinPrice: intent.minPrice,
+                extractedOnSale: intent.onSale,
+              };
+            }
+          }
+        }
+
+        // Intelligent Zero-Result Recovery: never leave the shopper on a dead-end empty screen
+        if (
+          items.length === 0 &&
+          page === 1 &&
+          (rawQ || data.max != null || data.sale || data.brands?.length)
+        ) {
+          const { data: fallbackRows } = await sb
+            .from("products")
+            .select("id")
+            .eq("status", "published")
+            .in("category_id", activeCatIds)
+            .order("is_featured", { ascending: false })
+            .order("published_at", { ascending: false })
+            .limit(24);
+          const candidateCards = await loadCards(
+            sb,
+            (fallbackRows ?? []).map((r) => r.id),
+            activeCatIds,
+          );
+          const inStockCards = candidateCards.filter((c) => c.in_stock);
+          const recoveryPool = inStockCards.length > 0 ? inStockCards : candidateCards;
+
+          if (recoveryPool.length > 0) {
+            if (data.max != null) {
+              const nearBudget = [...recoveryPool]
+                .sort((a, b) => (a.promo_price ?? a.price) - (b.promo_price ?? b.price))
+                .slice(0, 4);
+              smartRecovery = {
+                reasonFr: `Aucun article trouvé sous ${data.max} DT — voici nos pièces en stock les plus accessibles :`,
+                reasonAr: `لم نجد منتجات أقل من ${data.max} د.ت — إليك أقرب الخيارات المتوفرة:`,
+                relaxFilter: "max_price",
+                items: nearBudget,
+              };
+            } else if (data.sale) {
+              smartRecovery = {
+                reasonFr:
+                  "Aucune promotion active sur ces critères — découvrez notre sélection disponible en stock :",
+                reasonAr: "لا توجد عروض مطابقة حالياً — إليك أبرز القطع المتوفرة:",
+                relaxFilter: "sale",
+                items: recoveryPool.slice(0, 4),
+              };
+            } else if (data.brands?.length) {
+              smartRecovery = {
+                reasonFr:
+                  "Aucun article en stock pour cette marque avec ces filtres — alternatives disponibles :",
+                reasonAr: "لا توجد قطع متوفرة لهذه العلامة حالياً — إليك بدائل متوفرة:",
+                relaxFilter: "brands",
+                items: recoveryPool.slice(0, 4),
+              };
+            } else {
+              smartRecovery = {
+                reasonFr: rawQ
+                  ? `Aucun résultat exact pour « ${rawQ} » — voici nos meilleures pièces en stock :`
+                  : "Voici notre sélection disponible immédiatement en stock :",
+                reasonAr: rawQ
+                  ? `لا توجد نتائج مطابقة تماماً لـ «${rawQ}» — إليك أبرز المنتجات المتوفرة:`
+                  : "إليك أبرز المنتجات المتوفرة حالياً:",
+                relaxFilter: "query",
+                items: recoveryPool.slice(0, 4),
+              };
+            }
+          }
+        }
+
         if (
           !items.length &&
           page === 1 &&
@@ -681,7 +886,6 @@ export const listShopProducts = createServerFn({ method: "GET" })
         ) {
           return getMockShopResult(data, category);
         }
-        const total = Number(rows?.[0]?.total ?? 0);
         return {
           items,
           total,
@@ -690,6 +894,8 @@ export const listShopProducts = createServerFn({ method: "GET" })
           category,
           facets: filterMeta.facets,
           brands: filterMeta.brands,
+          smartMeta,
+          smartRecovery,
         };
       },
     ),
@@ -1036,6 +1242,7 @@ export type Review = {
   id: string;
   author_name: string | null;
   rating: number;
+  title?: string | null;
   comment: string | null;
   is_verified: boolean;
   created_at: string;
@@ -1500,9 +1707,10 @@ export const getProductBySlug = createServerFn({ method: "GET" })
               .eq("is_active", true)
               .order("position"),
             sb.rpc("get_variant_availability", { _product_ids: [p.id] }),
-            sb
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            (sb as any)
               .from("reviews")
-              .select("id, author_name, rating, comment, is_verified, created_at")
+              .select("id, author_name, rating, title, comment, is_verified, created_at")
               .eq("product_id", p.id)
               .eq("status", "published")
               .order("created_at", { ascending: false })
@@ -1928,13 +2136,13 @@ export const createStoreOrder = createServerFn({ method: "POST" })
       })),
       ...(data.promoCode ? { _promo_code: data.promoCode } : {}),
       _save_address: false,
-      ...(data.pickupWarehouseId ? { _pickup_warehouse_id: data.pickupWarehouseId } : {}),
+      _pickup_warehouse_id: data.pickupWarehouseId ?? null,
       _payment_method: data.paymentMethod,
-      ...(data.delegation ? { _delegation: data.delegation } : {}),
-      ...(data.idempotencyKey ? { _idempotency_key: data.idempotencyKey } : {}),
-      ...(data.loyaltyPoints > 0 ? { _loyalty_points: data.loyaltyPoints } : {}),
-      ...(data.giftCardCode ? { _gift_card_code: data.giftCardCode } : {}),
-      ...(data.otpToken ? { _otp_token: data.otpToken } : {}),
+      _delegation: data.delegation ?? null,
+      _idempotency_key: data.idempotencyKey ?? null,
+      _loyalty_points: data.loyaltyPoints ?? 0,
+      _gift_card_code: data.giftCardCode ?? null,
+      _otp_token: data.otpToken ?? null,
     });
     if (error) throw new Error(error.message);
     const parsed = createOrderResult.parse(result);
@@ -1942,6 +2150,39 @@ export const createStoreOrder = createServerFn({ method: "POST" })
     // transaction as the order; flush opportunistically, the cron retries anything left.
     void processOutbox(serviceClient(), 10).catch(() => {});
     return parsed;
+  });
+
+const backInStockInput = z
+  .object({
+    productId: pgUuid(),
+    variantId: pgUuid().nullable().default(null),
+    phone: z.string().trim().max(40).optional().default(""),
+    email: z.string().trim().email().or(z.literal("")).optional().default(""),
+    locale: z.enum(["fr", "ar"]).default("fr"),
+  })
+  .refine((v) => v.phone.length >= 8 || v.email.length > 0, {
+    message: "Téléphone ou e-mail requis",
+  });
+
+export const subscribeBackInStock = createServerFn({ method: "POST" })
+  .inputValidator((input: z.input<typeof backInStockInput>) => backInStockInput.parse(input))
+  .handler(async ({ data }) => {
+    const sb = optionalAuthClient();
+    await enforceRateLimit(sb, "form", 15, 600);
+    const { data: res, error } = await (
+      sb.rpc as unknown as (
+        fn: string,
+        args: Record<string, unknown>,
+      ) => PromiseLike<{ data: unknown; error: { message: string } | null }>
+    )("subscribe_back_in_stock", {
+      _product_id: data.productId,
+      _variant_id: data.variantId,
+      _phone: data.phone || null,
+      _email: data.email || null,
+      _locale: data.locale,
+    });
+    if (error) throw new Error(error.message);
+    return res as { id: string; already_subscribed: boolean };
   });
 
 const trackOrderInput = z.object({
@@ -1998,7 +2239,9 @@ export type TrackedOrder = z.infer<typeof trackedOrderSchema>;
 export const trackStoreOrder = createServerFn({ method: "POST" })
   .inputValidator((input: z.input<typeof trackOrderInput>) => trackOrderInput.parse(input))
   .handler(async ({ data }) => {
-    const { data: result, error } = await publicClient().rpc("track_order", {
+    const sb = publicClient();
+    await enforceRateLimit(sb, "track", 15, 600);
+    const { data: result, error } = await sb.rpc("track_order", {
       _reference: data.reference,
       _phone: data.phone,
     });
@@ -2025,4 +2268,37 @@ export const trackStoreOrder = createServerFn({ method: "POST" })
     }
 
     return parsed;
+  });
+
+const backInStockInput = z
+  .object({
+    productId: pgUuid(),
+    variantId: pgUuid().nullable().default(null),
+    phone: z.string().trim().max(40).optional().default(""),
+    email: z.string().trim().email().or(z.literal("")).optional().default(""),
+    locale: z.enum(["fr", "ar"]).default("fr"),
+  })
+  .refine((v) => v.phone.length >= 8 || v.email.length > 0, {
+    message: "Téléphone ou e-mail requis",
+  });
+
+export const subscribeBackInStock = createServerFn({ method: "POST" })
+  .inputValidator((input: z.input<typeof backInStockInput>) => backInStockInput.parse(input))
+  .handler(async ({ data }) => {
+    const sb = optionalAuthClient();
+    await enforceRateLimit(sb, "form", 15, 600);
+    const { data: res, error } = await (
+      sb.rpc as unknown as (
+        fn: string,
+        args: Record<string, unknown>,
+      ) => PromiseLike<{ data: unknown; error: { message: string } | null }>
+    )("subscribe_back_in_stock", {
+      _product_id: data.productId,
+      _variant_id: data.variantId,
+      _phone: data.phone || null,
+      _email: data.email || null,
+      _locale: data.locale,
+    });
+    if (error) throw new Error(error.message);
+    return res as { id: string; already_subscribed: boolean };
   });

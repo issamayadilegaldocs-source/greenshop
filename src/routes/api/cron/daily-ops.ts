@@ -1,10 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { createClient } from "@supabase/supabase-js";
+import type { Database } from "@/integrations/supabase/types";
 import { safeEqual } from "@/lib/secure-compare.server";
 import { invalidateServerCache } from "@/lib/cache/server-cache.server";
 import { buildAbandonedCartEmail } from "@/lib/email/templates";
 import { resolveEnvEmailConfig, sendTransactionalEmail } from "@/lib/email/transactional.server";
 import { processOutbox, serviceClient } from "@/lib/notifications/outbox.server";
+import { refreshOperationalInsights } from "@/lib/ai/insights.server";
 
 /**
  * Scheduled daily operations endpoint (Vercel Schedules / Cron or external scheduler).
@@ -40,7 +42,7 @@ async function handleDailyOps({ request }: { request: Request }) {
     });
   }
 
-  const admin = createClient(url, serviceKey, { auth: { persistSession: false } });
+  const admin = createClient<Database>(url, serviceKey, { auth: { persistSession: false } });
   const nowIso = new Date().toISOString();
   const cutoff24hIso = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
 
@@ -105,6 +107,7 @@ async function handleDailyOps({ request }: { request: Request }) {
   }
 
   const outbox = await processOutbox(serviceClient(), 100).catch(() => null);
+  const aiInsights = await refreshOperationalInsights(admin).catch(() => null);
   const { data: auditRunId } = await admin
     .rpc("run_audit_total", { _scope: "scheduled-daily", _app_version: "1.0.0" })
     .then(
@@ -118,6 +121,7 @@ async function handleDailyOps({ request }: { request: Request }) {
       executed_at: nowIso,
       audit_run_id: auditRunId ?? null,
       notification_outbox: outbox,
+      ai_insights: aiInsights,
       deactivated_flash_sales: deactivatedFlashSales,
       pending_abandoned_carts_24h: abandonedRes.count ?? 0,
       recovery_emails_sent: recoveryEmailsSent,

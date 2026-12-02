@@ -336,8 +336,8 @@ export async function fetchBiAnalyticsSnapshot(): Promise<BiAnalyticsSnapshot> {
       .from("orders")
       .select("id, total, status, city, created_at")
       .is("archived_at", null)
-      .order("created_at", { ascending: true })
-      .limit(1000),
+      .order("created_at", { ascending: false })
+      .limit(2000),
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (supabase as any)
       .from("order_items")
@@ -428,7 +428,7 @@ export async function fetchBiAnalyticsSnapshot(): Promise<BiAnalyticsSnapshot> {
   const deliveredRevenueTnd = roundTnd(delivered.reduce((s, o) => s + Number(o.total || 0), 0));
 
   return {
-    salesByDate: [...dateMap.values()].slice(-14),
+    salesByDate: [...dateMap.values()].sort((a, b) => a.date.localeCompare(b.date)).slice(-14),
     salesByCity: [...cityMap.values()].sort((a, b) => b.revenueTnd - a.revenueTnd).slice(0, 8),
     salesByCategory: [...catMap.values()].sort((a, b) => b.revenueTnd - a.revenueTnd).slice(0, 8),
     kpis: {

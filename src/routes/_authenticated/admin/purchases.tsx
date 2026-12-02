@@ -40,6 +40,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { EmptyState, ErrorState, PageHeader } from "@/components/admin/AdminShell";
+import { ErpAttachmentsPanel } from "@/components/admin/erp/ErpAttachmentsPanel";
 import { useAdminConfirm } from "@/components/admin/ui";
 import { useI18n } from "@/lib/i18n";
 import { dbErrorMessage, formatDate, formatTND } from "@/lib/format";
@@ -48,11 +49,14 @@ import {
   createPurchaseOrder,
   deletePurchaseOrder,
   fetchCatalogVariantsForPo,
+  fetchExchangeRates,
   fetchPurchaseOrders,
   fetchReplenishmentSuggestions,
   fetchSuppliers,
+  latestRateMap,
   receivePoItem,
   updatePurchaseOrderStatus,
+  type CurrencyCode,
   type PurchaseOrderRow,
   type ReplenishmentSuggestionRow,
 } from "@/lib/erp/erp-api";
@@ -95,6 +99,8 @@ function PurchasesPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [activePoId, setActivePoId] = useState<string | null>(null);
   const [supplierId, setSupplierId] = useState("");
+  const [poCurrency, setPoCurrency] = useState<CurrencyCode>("TND");
+  const [poExchangeRate, setPoExchangeRate] = useState("1");
   const [originFilter, setOriginFilter] = useState<"ALL" | "LOCAL" | "IMPORT">("ALL");
   const [dueDate, setDueDate] = useState("");
   const [expectedAt, setExpectedAt] = useState("");
@@ -105,6 +111,8 @@ function PurchasesPage() {
 
   const posQ = useQuery({ queryKey: ["erp", "purchase-orders"], queryFn: fetchPurchaseOrders });
   const suppliersQ = useQuery({ queryKey: ["erp", "suppliers"], queryFn: fetchSuppliers });
+  const ratesQ = useQuery({ queryKey: ["erp", "exchange-rates"], queryFn: fetchExchangeRates });
+  const rateMap = latestRateMap(ratesQ.data ?? []);
   const variantsQ = useQuery({
     queryKey: ["erp", "variants-for-po"],
     queryFn: fetchCatalogVariantsForPo,
@@ -119,6 +127,9 @@ function PurchasesPage() {
   function openNewPo(prefillLines?: DraftLine[]) {
     const firstSup = suppliersQ.data?.[0];
     setSupplierId(firstSup?.id ?? "");
+    const cur: CurrencyCode = firstSup?.currency ?? "TND";
+    setPoCurrency(cur);
+    setPoExchangeRate(String(rateMap[cur] ?? 1));
     setExpectedAt("");
     setNotes("");
     setLines(prefillLines ?? []);
@@ -155,9 +166,12 @@ function PurchasesPage() {
         (["tunisie", "tunisia", "tn"].includes((sup?.country ?? "").toLowerCase())
           ? "LOCAL"
           : "IMPORT");
+      const rate = poCurrency === "TND" ? 1 : Math.max(0.0001, Number(poExchangeRate || 1));
       return createPurchaseOrder({
         supplier_id: supplierId,
         origin_type: inferredOrigin,
+        currency: poCurrency,
+        exchange_rate: rate,
         due_date: dueDate || null,
         expected_at: expectedAt || null,
         notes,
@@ -167,7 +181,7 @@ function PurchasesPage() {
           sku: l.sku,
           product_name: l.product_name,
           quantity_ordered: Math.max(1, Math.floor(Number(l.quantity_ordered))),
-          unit_cost_tnd: Math.max(0, Number(l.unit_cost_tnd)),
+          unit_cost_foreign: Math.max(0, Number(l.unit_cost_tnd)),
           unit_weight_grams: Math.max(0, Math.floor(Number(l.unit_weight_grams || 0))),
         })),
       });
@@ -175,7 +189,9 @@ function PurchasesPage() {
     onSuccess: (newId) => {
       setCreateOpen(false);
       setActivePoId(newId);
-      toast.success(tr("Bon de commande créé en brouillon (TND)", "تم إنشاء أمر الشراء كمسودة"));
+      toast.success(
+        tr(`Bon de commande créé en brouillon (${poCurrency})`, "تم إنشاء أمر الشراء كمسودة"),
+      );
       qc.invalidateQueries({ queryKey: ["erp", "purchase-orders"] });
     },
     onError: (e) => toast.error(dbErrorMessage(e)),
@@ -203,6 +219,7 @@ function PurchasesPage() {
       qc.invalidateQueries({ queryKey: ["erp", "purchase-orders"] });
       qc.invalidateQueries({ queryKey: ["erp", "replenishment"] });
       qc.invalidateQueries({ queryKey: ["admin", "inventory"] });
+      qc.invalidateQueries({ queryKey: ["admin", "stock-batches"] });
     },
     onError: (e) => toast.error(dbErrorMessage(e)),
   });
@@ -217,11 +234,15 @@ function PurchasesPage() {
     onError: (e) => toast.error(dbErrorMessage(e)),
   });
 
+  const draftSubtotalForeign =
+    Math.round(
+      lines.reduce(
+        (s, l) => s + (Number(l.quantity_ordered) || 0) * (Number(l.unit_cost_tnd) || 0),
+        0,
+      ) * 1000,
+    ) / 1000;
   const draftTotalTnd = roundTnd(
-    lines.reduce(
-      (s, l) => s + (Number(l.quantity_ordered) || 0) * (Number(l.unit_cost_tnd) || 0),
-      0,
-    ),
+    draftSubtotalForeign * (poCurrency === "TND" ? 1 : Number(poExchangeRate || 1)),
   );
 
   function draftPoFromReplenishment(row: ReplenishmentSuggestionRow) {
@@ -477,13 +498,11 @@ function PurchasesPage() {
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
         <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>
-              {tr("Nouveau bon de commande fournisseur (TND)", "أمر شراء جديد (د.ت)")}
-            </DialogTitle>
+            <DialogTitle>{tr("Nouveau bon de commande fournisseur", "أمر شراء جديد")}</DialogTitle>
             <DialogDescription>
               {tr(
-                "Saisissez vos coûts d'achat directement en Dinar Tunisien (TND).",
-                "أدخل أسعار الشراء مباشرة بالدينار التونسي (د.ت).",
+                "Sélectionnez la devise du fournisseur (TND pour local, USD/EUR/CNY pour import) et le taux de change.",
+                "اختر عملة المورد وسعر الصرف (دينار للمحلي أو عملة أجنبية للاستيراد).",
               )}
             </DialogDescription>
           </DialogHeader>
@@ -491,18 +510,61 @@ function PurchasesPage() {
           <div className="grid gap-3 md:grid-cols-2">
             <div className="space-y-1">
               <Label>{tr("Fournisseur", "المورد")}</Label>
-              <Select value={supplierId} onValueChange={setSupplierId}>
+              <Select
+                value={supplierId}
+                onValueChange={(v) => {
+                  setSupplierId(v);
+                  const sup = (suppliersQ.data ?? []).find((s) => s.id === v);
+                  const cur: CurrencyCode = sup?.currency ?? "TND";
+                  setPoCurrency(cur);
+                  setPoExchangeRate(String(rateMap[cur] ?? 1));
+                }}
+              >
                 <SelectTrigger>
                   <SelectValue placeholder={tr("Choisir un fournisseur", "اختر مورداً")} />
                 </SelectTrigger>
                 <SelectContent>
                   {(suppliersQ.data ?? []).map((s) => (
                     <SelectItem key={s.id} value={s.id}>
-                      {s.name} ({s.country})
+                      {s.name} ({s.country} · {s.currency ?? "TND"})
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-1">
+                <Label>{tr("Devise", "العملة")}</Label>
+                <Select
+                  value={poCurrency}
+                  onValueChange={(v) => {
+                    const cur = v as CurrencyCode;
+                    setPoCurrency(cur);
+                    setPoExchangeRate(String(rateMap[cur] ?? 1));
+                  }}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="TND">TND</SelectItem>
+                    <SelectItem value="USD">USD</SelectItem>
+                    <SelectItem value="EUR">EUR</SelectItem>
+                    <SelectItem value="CNY">CNY</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1">
+                <Label>{tr("Taux -> TND", "سعر الصرف")}</Label>
+                <Input
+                  type="number"
+                  step="0.0001"
+                  min="0.0001"
+                  disabled={poCurrency === "TND"}
+                  value={poCurrency === "TND" ? "1" : poExchangeRate}
+                  onChange={(e) => setPoExchangeRate(e.target.value)}
+                />
+              </div>
             </div>
             <div className="space-y-1">
               <Label>{tr("Arrivée prévue", "الوصول المتوقع")}</Label>
@@ -584,7 +646,7 @@ function PurchasesPage() {
                           ),
                         )
                       }
-                      placeholder="Coût DT"
+                      placeholder={`P.U. ${poCurrency}`}
                       className="h-8 text-xs"
                     />
                     <Input
@@ -614,7 +676,12 @@ function PurchasesPage() {
                 ))}
                 <div className="flex items-center justify-between pt-2 text-sm font-semibold">
                   <span>{tr("Total achat :", "المجموع:")}</span>
-                  <span className="text-primary">{formatTND(draftTotalTnd, locale)}</span>
+                  <span className="text-primary tabular-nums">
+                    {poCurrency !== "TND"
+                      ? `${draftSubtotalForeign.toFixed(2)} ${poCurrency} ≈ `
+                      : ""}
+                    {formatTND(draftTotalTnd, locale)}
+                  </span>
                 </div>
               </div>
             )}
@@ -729,6 +796,12 @@ function PurchasesPage() {
                   );
                 })}
               </div>
+
+              <ErpAttachmentsPanel
+                entityType="purchase_order"
+                entityId={activePo.id}
+                defaultDocType="proforma"
+              />
             </div>
           )}
         </SheetContent>

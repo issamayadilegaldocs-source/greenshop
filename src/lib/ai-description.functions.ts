@@ -6,7 +6,7 @@ import {
   type DescriptionResponse,
 } from "./ai-description.schema";
 import { generateProductDescription } from "./ai/description.server";
-import { resolveAiConfig } from "./ai/config.server";
+import { checkAiFeatureGate, recordAiUsage } from "./ai/runtime.server";
 
 /** Admin-only: write a ready-to-publish product description from its characteristics and a template. */
 export const generateDescription = createServerFn({ method: "POST" })
@@ -27,6 +27,33 @@ export const generateDescription = createServerFn({ method: "POST" })
     if (!template.is_active)
       return { ok: false, code: "template", error: "Ce modèle est désactivé." };
 
-    const aiConfig = await resolveAiConfig(context.supabase);
-    return generateProductDescription(template, data, aiConfig);
+    const startedAt = performance.now();
+    const gate = await checkAiFeatureGate("creative_studio", context.supabase);
+    if (!gate.allowed) {
+      await recordAiUsage({
+        authClient: context.supabase,
+        feature: "product_description",
+        provider: "gate",
+        promptSummary: data.productName,
+        latencyMs: performance.now() - startedAt,
+        outcome: "blocked",
+        surface: "admin",
+      });
+      return { ok: false, code: "denied", error: gate.reason };
+    }
+
+    const res = await generateProductDescription(template, data, gate.config);
+    await recordAiUsage({
+      authClient: context.supabase,
+      feature: "product_description",
+      provider: gate.config.openaiApiKey ? "openai" : "template_fallback",
+      model: gate.config.openaiApiKey ? gate.config.aiModel : "local-template",
+      promptSummary: `${data.productName} (${data.languages})`,
+      inputTokens: res.ok && res.usage ? res.usage.inputTokens : 0,
+      outputTokens: res.ok && res.usage ? res.usage.outputTokens : 0,
+      latencyMs: performance.now() - startedAt,
+      outcome: res.ok ? (gate.config.openaiApiKey ? "success" : "fallback") : "error",
+      surface: "admin",
+    });
+    return res;
   });

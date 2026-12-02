@@ -91,12 +91,21 @@ export async function processOutbox(
       };
 
       if (row.channel === "sms") {
-        await sendSms(
+        const res = await sendSms(
           { to: row.recipient, text: renderSms(row.event, ctx) },
           s["sms_provider"] as string,
         );
+        if (!res.sent) {
+          throw new Error(res.reason || "sms_not_configured");
+        }
       } else if (row.channel === "whatsapp") {
-        await sendWhatsapp({ to: row.recipient, text: renderBilingual(row.event, ctx) });
+        const res = await sendWhatsapp({
+          to: row.recipient,
+          text: renderBilingual(row.event, ctx),
+        });
+        if (!res.sent) {
+          throw new Error(res.reason || "whatsapp_not_configured");
+        }
       } else {
         if (row.event === "order_created" && emailRow?.auto_order_confirmation === false) {
           await rpc("complete_notification", { _id: row.id, _ok: true });
@@ -139,22 +148,28 @@ export async function processOutbox(
             deliveryFeeTnd: Number(order.delivery_fee),
             totalTnd: Number(order.total),
           });
-          await sendTransactionalEmail({
+          const res = await sendTransactionalEmail({
             to: row.recipient,
             subject: mail.subject,
             html: mail.html,
             text: mail.text,
             overrideConfig,
           });
+          if (!res.sent) {
+            throw new Error(res.reason || "email_not_configured");
+          }
         } else {
           const text = renderBilingual(row.event, ctx);
-          await sendTransactionalEmail({
+          const res = await sendTransactionalEmail({
             to: row.recipient,
             subject: statusEmailSubject(row.event, ctx),
             html: `<div style="font-family:system-ui,sans-serif;font-size:14px;line-height:1.6">${esc(text)}</div>`,
             text,
             overrideConfig,
           });
+          if (!res.sent) {
+            throw new Error(res.reason || "email_not_configured");
+          }
         }
       }
       await rpc("complete_notification", { _id: row.id, _ok: true });

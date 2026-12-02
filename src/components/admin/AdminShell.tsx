@@ -22,6 +22,7 @@ import {
   Megaphone,
   Menu,
   MessageSquareText,
+  Moon,
   Package,
   Plus,
   RotateCcw,
@@ -32,6 +33,7 @@ import {
   ShoppingBag,
   Sparkles,
   Store,
+  Sun,
   Tag,
   Target,
   Truck,
@@ -466,14 +468,34 @@ export function AdminShell({ children }: { children: ReactNode }) {
   const [cmdOpen, setCmdOpen] = useState(false);
   const [draftOpen, setDraftOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [adminDark, setAdminDark] = useState(false);
 
-  // Scope .admin-theme on <html> so Radix portals (Dialogs, Dropdowns, Sheets, Selects) inherit admin tokens too
+  useEffect(() => {
+    try {
+      if (window.localStorage.getItem("maison-noura.admin.dark.v1") === "1") {
+        setAdminDark(true);
+      }
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  // Scope .admin-theme (+ optional .admin-dark) on <html> so Radix portals inherit admin tokens too
   useEffect(() => {
     document.documentElement.classList.add("admin-theme");
     return () => {
-      document.documentElement.classList.remove("admin-theme");
+      document.documentElement.classList.remove("admin-theme", "admin-dark");
     };
   }, []);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle("admin-dark", adminDark);
+    try {
+      window.localStorage.setItem("maison-noura.admin.dark.v1", adminDark ? "1" : "0");
+    } catch {
+      /* ignore */
+    }
+  }, [adminDark]);
 
   const badgesQ = useAdminNavBadges(!auth.loading && canViewRoute);
 
@@ -536,7 +558,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
   });
 
   return (
-    <div className="admin-theme min-h-screen bg-background text-foreground">
+    <div className={cn("admin-theme min-h-screen bg-background text-foreground", adminDark && "admin-dark")}>
       <AdminCommandPalette
         open={cmdOpen}
         onOpenChange={setCmdOpen}
@@ -662,6 +684,30 @@ export function AdminShell({ children }: { children: ReactNode }) {
                 <Zap className="h-3.5 w-3.5 text-amber-500" />
               )}
               <span className="hidden 2xl:inline">{tr("Cache", "الكاش")}</span>
+            </Button>
+
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              className="h-8 w-8"
+              onClick={() => setAdminDark((d) => !d)}
+              aria-label={
+                adminDark
+                  ? tr("Activer le mode clair", "تفعيل الوضع الفاتح")
+                  : tr("Activer le mode sombre", "تفعيل الوضع الداكن")
+              }
+              title={
+                adminDark
+                  ? tr("Mode clair", "الوضع الفاتح")
+                  : tr("Mode sombre", "الوضع الداكن")
+              }
+            >
+              {adminDark ? (
+                <Sun className="h-3.5 w-3.5 text-amber-400" />
+              ) : (
+                <Moon className="h-3.5 w-3.5" />
+              )}
             </Button>
 
             <LanguageToggle />

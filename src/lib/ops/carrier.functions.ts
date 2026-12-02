@@ -44,9 +44,39 @@ function maskToken(token: string | undefined): string {
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-async function requireStaff(sb: any) {
-  const { data: ok } = await sb.rpc("is_staff");
-  if (!ok) throw new Error("Accès refusé : réservé à l'équipe d'administration.");
+async function requireDeliveryStaff(sb: any, requireManage = false) {
+  const perms = requireManage ? ["delivery.manage"] : ["delivery.manage", "orders.manage"];
+  for (const perm of perms) {
+    const { data, error } = await sb.rpc("has_staff_permission", { _perm: perm });
+    if (!error) {
+      if (data) return;
+      continue;
+    }
+    // Fallback if migration 0063 not applied yet
+    const { data: legacyOk } = await sb.rpc("is_staff");
+    if (legacyOk) return;
+    throw new Error("Accès refusé : réservé à l'équipe livraison/administration.");
+  }
+  throw new Error("Accès refusé : permission livraison requise.");
+}
+
+async function fetchRuntimeProviders(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  sb: any,
+  providerId?: string,
+): Promise<Record<string, unknown>[]> {
+  const { data, error } = await sb.rpc("staff_get_delivery_providers_runtime", {
+    _provider_id: providerId ?? null,
+  });
+  if (!error && Array.isArray(data)) {
+    return data as Record<string, unknown>[];
+  }
+  // Fallback when migration 0063 has not been pushed yet
+  let q = sb.from("delivery_providers").select("*").order("name");
+  if (providerId) q = q.eq("id", providerId);
+  const { data: fallback, error: fbErr } = await q;
+  if (fbErr) throw new Error(fbErr.message);
+  return (fallback ?? []) as Record<string, unknown>[];
 }
 
 export const getCarrierApiSettings = createServerFn({ method: "GET" })
@@ -54,12 +84,11 @@ export const getCarrierApiSettings = createServerFn({ method: "GET" })
   .handler(async ({ context }): Promise<CarrierApiConfigSummary[]> => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const sb = context.supabase as any;
-    await requireStaff(sb);
+    await requireDeliveryStaff(sb);
 
-    const { data, error } = await sb.from("delivery_providers").select("*").order("name");
-    if (error) throw new Error(error.message);
+    const rows = await fetchRuntimeProviders(sb);
 
-    return ((data ?? []) as Record<string, unknown>[]).map((row) => {
+    return rows.map((row) => {
       const code = String(row["code"] ?? "");
       const preset = findCarrierPreset(code);
       const cfg = ((row["config"] as CarrierProviderConfig | null) ?? {}) as CarrierProviderConfig;
@@ -114,16 +143,13 @@ export const saveCarrierApiSettings = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const sb = context.supabase as any;
-    await requireStaff(sb);
+    await requireDeliveryStaff(sb, true);
 
-    const { data: existing, error: readErr } = await sb
-      .from("delivery_providers")
-      .select("config")
-      .eq("id", data.id)
-      .single();
-    if (readErr) throw new Error(readErr.message);
+    const existingList = await fetchRuntimeProviders(sb, data.id);
+    const existing = existingList[0];
+    if (!existing) throw new Error("Transporteur introuvable.");
 
-    const prevCfg = ((existing?.config as CarrierProviderConfig | null) ??
+    const prevCfg = ((existing["config"] as CarrierProviderConfig | null) ??
       {}) as CarrierProviderConfig;
     const nextCfg: CarrierProviderConfig = {
       ...prevCfg,
@@ -144,17 +170,26 @@ export const saveCarrierApiSettings = createServerFn({ method: "POST" })
       nextCfg.account_pin = data.account_pin.trim();
     }
 
-    const { error } = await sb
-      .from("delivery_providers")
-      .update({
-        adapter_type: data.adapter_type,
-        api_base_url: data.api_base_url?.trim() || null,
-        webhook_secret: data.webhook_secret?.trim() || null,
-        config: nextCfg,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", data.id);
-    if (error) throw new Error(error.message);
+    const { error: rpcErr } = await sb.rpc("staff_save_delivery_provider_api", {
+      _id: data.id,
+      _adapter_type: data.adapter_type,
+      _api_base_url: data.api_base_url?.trim() || null,
+      _webhook_secret: data.webhook_secret?.trim() || null,
+      _config: nextCfg,
+    });
+    if (rpcErr) {
+      const { error } = await sb
+        .from("delivery_providers")
+        .update({
+          adapter_type: data.adapter_type,
+          api_base_url: data.api_base_url?.trim() || null,
+          webhook_secret: data.webhook_secret?.trim() || null,
+          config: nextCfg,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", data.id);
+      if (error) throw new Error(error.message);
+    }
 
     return { ok: true as const };
   });
@@ -172,18 +207,19 @@ export const dispatchOrderViaCarrierApi = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const sb = context.supabase as any;
-    await requireStaff(sb);
+    await requireDeliveryStaff(sb);
 
-    const [{ data: order, error: ordErr }, { data: prov, error: provErr }] = await Promise.all([
+    const [{ data: order, error: ordErr }, provList] = await Promise.all([
       sb
         .from("orders")
         .select("*, order_items(product_name, quantity)")
         .eq("id", data.orderId)
         .single(),
-      sb.from("delivery_providers").select("*").eq("id", data.providerId).single(),
+      fetchRuntimeProviders(sb, data.providerId),
     ]);
+    const prov = provList[0] as CarrierProviderRecord | undefined;
     if (ordErr || !order) throw new Error(ordErr?.message || "Commande introuvable");
-    if (provErr || !prov) throw new Error(provErr?.message || "Transporteur introuvable");
+    if (!prov) throw new Error("Transporteur introuvable");
 
     const items = (order.order_items ?? []) as { product_name: string; quantity: number }[];
     const itemCount = items.reduce((s, i) => s + Number(i.quantity || 1), 0) || 1;
@@ -291,18 +327,23 @@ export const syncCarrierTracking = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const sb = context.supabase as any;
-    await requireStaff(sb);
+    await requireDeliveryStaff(sb);
+
+    const runtimeProviders = await fetchRuntimeProviders(sb);
+    const providerById = new Map(
+      runtimeProviders.map((p) => [String(p["id"]), p as unknown as CarrierProviderRecord]),
+    );
 
     let q = sb
       .from("delivery_shipments")
-      .select("*, delivery_providers(*), orders(id, status)")
+      .select("*, orders(id, status)")
       .not("status", "in", "(delivered,returned_to_origin)")
       .order("updated_at", { ascending: true })
       .limit(30);
     if (data.shipmentId) {
       q = sb
         .from("delivery_shipments")
-        .select("*, delivery_providers(*), orders(id, status)")
+        .select("*, orders(id, status)")
         .eq("id", data.shipmentId)
         .limit(1);
     }
@@ -322,7 +363,7 @@ export const syncCarrierTracking = createServerFn({ method: "POST" })
     }[] = [];
 
     for (const s of rows) {
-      const prov = s["delivery_providers"] as CarrierProviderRecord | null;
+      const prov = providerById.get(String(s["provider_id"] ?? "")) ?? null;
       const tracking = String(s["tracking_number"] ?? "").trim();
       if (!prov || !tracking) continue;
 

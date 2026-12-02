@@ -1,6 +1,6 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import {
   Bot,
@@ -11,13 +11,20 @@ import {
   Send,
   ShoppingBag,
   Sparkles,
+  ThumbsDown,
+  ThumbsUp,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { getAssistantStatus, sendAssistantMessage } from "@/lib/ai-assistant.functions";
-import type { AssistantOrderCard, AssistantProductCard } from "@/lib/ai-assistant.schema";
+import { submitAiFeedback } from "@/lib/ai/feedback.functions";
+import type {
+  AssistantOrderCard,
+  AssistantProductCard,
+  AssistantVariantOption,
+} from "@/lib/ai-assistant.schema";
 import { useCart } from "@/lib/cart";
 import { formatTND } from "@/lib/format";
 import { pickLocale, useI18n } from "@/lib/i18n";
@@ -27,26 +34,174 @@ import { cn } from "@/lib/utils";
 
 type ChatEntry = {
   id: string;
+  replyId?: string;
   role: "user" | "assistant";
   content: string;
   products?: AssistantProductCard[];
   orders?: AssistantOrderCard[];
   quickReplies?: string[];
+  feedback?: "up" | "down";
 };
 
-const STARTERS_FR = [
-  "Idée cadeau moins de 150 DT",
-  "Meilleures promos",
-  "Frais de livraison & COD",
-  "Suivre ma commande",
-];
+function getContextualStarters(pathname: string, cartCount: number, locale: "fr" | "ar"): string[] {
+  if (pathname.startsWith("/product/")) {
+    return locale === "ar"
+      ? [
+          "ما هي المقاسات المتوفرة؟",
+          "كم رسوم التوصيل لولايتي؟",
+          "منتجات مشابهة متوفرة",
+          "سياسة الاستبدال والإرجاع",
+        ]
+      : [
+          "Quelles variantes sont en stock ?",
+          "Frais de livraison vers ma ville ?",
+          "Articles similaires",
+          "Conditions d'échange",
+        ];
+  }
+  if (pathname === "/cart" && cartCount > 0) {
+    return locale === "ar"
+      ? ["كيف أحصل على التوصيل المجاني؟", "طرق الدفع المتاحة", "كم تستغرق مدة التوصيل؟"]
+      : [
+          "Comment avoir la livraison gratuite ?",
+          "Quels modes de paiement ?",
+          "Délai de livraison ?",
+        ];
+  }
+  if (pathname === "/track-order") {
+    return locale === "ar"
+      ? ["تتبع طلبيتي الآن", "كم تستغرق مدة التوصيل؟", "أريد استبدال مقاس"]
+      : ["Suivre ma commande", "Délais de livraison", "Comment faire un échange ?"];
+  }
+  return locale === "ar"
+    ? ["فكرة هدية أقل من 150 د.ت", "أفضل العروض", "رسوم التوصيل والدفع", "تتبع طلبيتي"]
+    : [
+        "Idée cadeau moins de 150 DT",
+        "Meilleures promos",
+        "Frais de livraison & paiement",
+        "Suivre ma commande",
+      ];
+}
 
-const STARTERS_AR = [
-  "فكرة هدية أقل من 150 د.ت",
-  "أفضل العروض",
-  "رسوم التوصيل والدفع",
-  "تتبع طلبيتي",
-];
+function AssistantProductRow({
+  product,
+  locale,
+  onNavigate,
+  onAdd,
+}: {
+  product: AssistantProductCard;
+  locale: "fr" | "ar";
+  onNavigate: () => void;
+  onAdd: (product: AssistantProductCard, variant: AssistantVariantOption | null) => void;
+}) {
+  const { tr } = useI18n();
+  const variants = product.variants ?? [];
+  const defaultVar =
+    variants.find((v) => v.id === product.defaultVariantId) ??
+    variants.find((v) => v.available > 0) ??
+    variants[0] ??
+    null;
+  const [selectedId, setSelectedId] = useState<string | null>(defaultVar?.id ?? null);
+  const activeVar = variants.find((v) => v.id === selectedId) ?? defaultVar;
+
+  const title = pickLocale(product, "name", locale);
+  const price = activeVar ? activeVar.price : product.price;
+  const promo = activeVar ? activeVar.promo_price : product.promo_price;
+  const hasPromo = promo != null && promo < price;
+  const canBuy = activeVar
+    ? activeVar.available > 0
+    : Boolean(product.in_stock && product.defaultVariantId);
+
+  const showVariantPills =
+    variants.length > 1 || (variants.length === 1 && variants[0]!.labelFr !== "Standard");
+
+  return (
+    <div className="rounded-xl border bg-background p-2 shadow-xs">
+      <div className="flex items-center gap-2.5">
+        <Link
+          to="/product/$slug"
+          params={{ slug: product.slug }}
+          onClick={onNavigate}
+          className="h-14 w-14 shrink-0 overflow-hidden rounded-lg bg-muted"
+        >
+          {product.image ? (
+            <img src={product.image} alt={title} className="h-full w-full object-cover" />
+          ) : (
+            <div className="grid h-full w-full place-items-center text-muted-foreground">
+              <ShoppingBag className="h-5 w-5" />
+            </div>
+          )}
+        </Link>
+        <div className="min-w-0 flex-1">
+          <Link
+            to="/product/$slug"
+            params={{ slug: product.slug }}
+            onClick={onNavigate}
+            className="line-clamp-1 text-xs font-semibold hover:text-primary"
+          >
+            {title}
+          </Link>
+          <div className="mt-0.5 flex items-baseline gap-1.5">
+            <span className="text-xs font-bold text-primary">
+              {formatTND(hasPromo ? promo! : price)}
+            </span>
+            {hasPromo && (
+              <span className="text-[11px] text-muted-foreground line-through">
+                {formatTND(price)}
+              </span>
+            )}
+          </div>
+          <div className="mt-1.5 flex items-center gap-1.5">
+            <Button
+              type="button"
+              size="sm"
+              className="h-6 px-2 text-[11px]"
+              disabled={!canBuy}
+              onClick={() => onAdd(product, activeVar)}
+            >
+              <ShoppingBag className="h-3 w-3" />
+              {canBuy ? tr("+ Panier", "+ للسلة") : tr("Épuisé", "نفد")}
+            </Button>
+            <Button asChild size="sm" variant="ghost" className="h-6 px-2 text-[11px]">
+              <Link to="/product/$slug" params={{ slug: product.slug }} onClick={onNavigate}>
+                {tr("Voir", "عرض")}
+                <ExternalLink className="h-3 w-3" />
+              </Link>
+            </Button>
+          </div>
+        </div>
+      </div>
+
+      {showVariantPills && (
+        <div className="mt-2 flex flex-wrap gap-1 border-t pt-1.5">
+          {variants.slice(0, 6).map((v) => {
+            const label = locale === "ar" ? v.labelAr : v.labelFr;
+            const selected = activeVar?.id === v.id;
+            const out = v.available <= 0;
+            return (
+              <button
+                key={v.id}
+                type="button"
+                disabled={out}
+                onClick={() => setSelectedId(v.id)}
+                className={cn(
+                  "rounded-md border px-1.5 py-0.5 text-[10px] font-medium transition",
+                  selected
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : out
+                      ? "border-border/60 text-muted-foreground/50 line-through"
+                      : "border-border bg-muted/40 text-foreground hover:border-primary",
+                )}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function ShoppingAssistant() {
   const { tr, locale } = useI18n();
@@ -71,14 +226,22 @@ export function ShoppingAssistant() {
     }
   }, [entries, sending, open]);
 
-  if (statusQuery.data && !statusQuery.data.enabled) return null;
-
-  const welcomeText = tr(
-    "Bonjour ! Je suis le conseiller IA de Maison Noura. Demandez-moi un produit, une idée cadeau selon votre budget, les frais de livraison ou le suivi de votre commande.",
-    "مرحباً! أنا مستشار التسوق الذكي في دار نورة. اسألني عن أي منتج، فكرة هدية حسب ميزانيتك، رسوم التوصيل أو تتبع طلبيتك.",
+  const starters = useMemo(
+    () => getContextualStarters(pathname, cart.count, locale),
+    [pathname, cart.count, locale],
   );
 
-  const starters = locale === "ar" ? STARTERS_AR : STARTERS_FR;
+  if (statusQuery.data && !statusQuery.data.enabled) return null;
+
+  const welcomeText = pathname.startsWith("/product/")
+    ? tr(
+        "Bonjour ! Je vois la fiche que vous consultez. Demandez-moi les tailles disponibles, des alternatives similaires ou les frais de livraison vers votre gouvernorat.",
+        "مرحباً! أرى المنتج الذي تتصفحه الآن. اسألني عن المقاسات المتوفرة أو بدائل مشابهة أو رسوم التوصيل لولايتك.",
+      )
+    : tr(
+        "Bonjour ! Je suis le conseiller IA de Maison Noura (FR / AR / Derja). Demandez-moi un produit, un budget cadeau, les frais de livraison ou le suivi de votre commande.",
+        "مرحباً! أنا مستشار التسوق الذكي في دار نورة. اسألني عن أي منتج، فكرة هدية حسب ميزانيتك، رسوم التوصيل أو تتبع طلبيتك.",
+      );
 
   async function sendText(raw: string) {
     const text = raw.trim();
@@ -94,11 +257,27 @@ export function ShoppingAssistant() {
     setInput("");
     setSending(true);
 
+    const subtotalTnd = cart.items.reduce((s, i) => s + i.unitPrice * i.qty, 0);
+
     try {
       const res = await sendAssistantMessage({
         data: {
           locale,
           currentPath: pathname,
+          cartSummary:
+            cart.items.length > 0
+              ? {
+                  itemCount: cart.count,
+                  subtotalTnd: Math.round(subtotalTnd * 1000) / 1000,
+                  items: cart.items.slice(0, 10).map((i) => ({
+                    slug: i.slug,
+                    name: i.name_fr,
+                    variant: i.label_fr,
+                    qty: i.qty,
+                    unitPrice: i.unitPrice,
+                  })),
+                }
+              : null,
           messages: nextHistory.slice(-12).map((m) => ({ role: m.role, content: m.content })),
         },
       });
@@ -119,6 +298,7 @@ export function ShoppingAssistant() {
         ...prev,
         {
           id: `a-${Date.now()}`,
+          replyId: res.replyId,
           role: "assistant",
           content: res.reply,
           products: res.products,
@@ -148,26 +328,50 @@ export function ShoppingAssistant() {
     sendText(input);
   }
 
-  function handleAddToCart(p: AssistantProductCard) {
-    if (!p.defaultVariantId || !p.in_stock) return;
-    const unitPrice = p.promo_price != null && p.promo_price < p.price ? p.promo_price : p.price;
+  function handleAddToCart(p: AssistantProductCard, variant: AssistantVariantOption | null) {
+    const variantId = variant?.id ?? p.defaultVariantId;
+    if (!variantId) return;
+    if (variant ? variant.available <= 0 : !p.in_stock) return;
+
+    const basePrice = variant ? variant.price : p.price;
+    const promo = variant ? variant.promo_price : p.promo_price;
+    const unitPrice = promo != null && promo < basePrice ? promo : basePrice;
+    const labelFr = variant?.labelFr ?? p.variantLabelFr;
+    const labelAr = variant?.labelAr ?? p.variantLabelAr;
+
     cart.add(
       {
-        variantId: p.defaultVariantId,
+        variantId,
         productId: p.id,
         slug: p.slug,
         name_fr: p.name_fr,
         name_ar: p.name_ar,
-        label_fr: p.variantLabelFr,
-        label_ar: p.variantLabelAr,
+        label_fr: labelFr,
+        label_ar: labelAr,
         image: p.image,
         unitPrice,
       },
       1,
     );
     toast.success(
-      tr(`${p.name_fr} ajouté au panier`, `تمت إضافة ${p.name_ar || p.name_fr} إلى السلة`),
+      tr(
+        `${p.name_fr}${labelFr !== "Standard" ? ` (${labelFr})` : ""} ajouté au panier`,
+        `تمت إضافة ${p.name_ar || p.name_fr} إلى السلة`,
+      ),
     );
+  }
+
+  function handleFeedback(entryId: string, replyId: string | undefined, rating: "up" | "down") {
+    setEntries((prev) => prev.map((m) => (m.id === entryId ? { ...m, feedback: rating } : m)));
+    void submitAiFeedback({
+      data: {
+        feature: "shopping_assistant",
+        surface: "storefront",
+        rating,
+        referenceId: replyId ?? entryId,
+        metadata: { pathname, locale },
+      },
+    });
   }
 
   return (
@@ -176,7 +380,7 @@ export function ShoppingAssistant() {
         <div
           role="dialog"
           aria-label={tr("Assistant Shopping IA", "مساعد التسوق الذكي")}
-          className="flex h-[min(560px,calc(100vh-6rem))] w-[min(400px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border bg-card shadow-2xl"
+          className="flex h-[min(580px,calc(100vh-6rem))] w-[min(410px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border bg-card shadow-2xl"
         >
           <div className="flex items-center justify-between gap-2 bg-primary px-4 py-3 text-primary-foreground">
             <div className="flex items-center gap-2.5">
@@ -188,7 +392,10 @@ export function ShoppingAssistant() {
                   {tr("Assistant Maison Noura", "مساعد دار نورة")}
                 </p>
                 <p className="text-[11px] opacity-85">
-                  {tr("Catalogue en direct & suivi COD", "الكتالوج المباشر وتتبع الطلبات")}
+                  {tr(
+                    "FR · AR · Derja · Catalogue & suivi en direct",
+                    "الكتالوج المباشر والتوصيل والتتبع",
+                  )}
                 </p>
               </div>
             </div>
@@ -215,7 +422,7 @@ export function ShoppingAssistant() {
           </div>
 
           <div ref={scrollRef} className="flex-1 space-y-3 overflow-y-auto p-3.5 text-sm">
-            {/* Initial greeting */}
+            {/* Initial contextual greeting */}
             <div className="flex items-start gap-2">
               <div className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-primary-soft text-primary">
                 <Sparkles className="h-3.5 w-3.5" />
@@ -258,85 +465,18 @@ export function ShoppingAssistant() {
                   {msg.content}
                 </div>
 
-                {/* Live Product Cards */}
+                {/* Live Product Cards with Real Variant Selectors */}
                 {msg.products && msg.products.length > 0 && (
                   <div className="w-full space-y-2">
-                    {msg.products.map((p) => {
-                      const title = pickLocale(p, "name", locale);
-                      const hasPromo = p.promo_price != null && p.promo_price < p.price;
-                      return (
-                        <div
-                          key={p.id}
-                          className="flex items-center gap-2.5 rounded-xl border bg-background p-2 shadow-xs"
-                        >
-                          <Link
-                            to="/product/$slug"
-                            params={{ slug: p.slug }}
-                            onClick={() => setOpen(false)}
-                            className="h-14 w-14 shrink-0 overflow-hidden rounded-lg bg-muted"
-                          >
-                            {p.image ? (
-                              <img
-                                src={p.image}
-                                alt={title}
-                                className="h-full w-full object-cover"
-                              />
-                            ) : (
-                              <div className="grid h-full w-full place-items-center text-muted-foreground">
-                                <ShoppingBag className="h-5 w-5" />
-                              </div>
-                            )}
-                          </Link>
-                          <div className="min-w-0 flex-1">
-                            <Link
-                              to="/product/$slug"
-                              params={{ slug: p.slug }}
-                              onClick={() => setOpen(false)}
-                              className="line-clamp-1 text-xs font-semibold hover:text-primary"
-                            >
-                              {title}
-                            </Link>
-                            <div className="mt-0.5 flex items-baseline gap-1.5">
-                              <span className="text-xs font-bold text-primary">
-                                {formatTND(hasPromo ? p.promo_price! : p.price)}
-                              </span>
-                              {hasPromo && (
-                                <span className="text-[11px] text-muted-foreground line-through">
-                                  {formatTND(p.price)}
-                                </span>
-                              )}
-                            </div>
-                            <div className="mt-1.5 flex items-center gap-1.5">
-                              <Button
-                                type="button"
-                                size="sm"
-                                className="h-6 px-2 text-[11px]"
-                                disabled={!p.in_stock || !p.defaultVariantId}
-                                onClick={() => handleAddToCart(p)}
-                              >
-                                <ShoppingBag className="h-3 w-3" />
-                                {p.in_stock ? tr("+ Panier", "+ للسلة") : tr("Épuisé", "نفد")}
-                              </Button>
-                              <Button
-                                asChild
-                                size="sm"
-                                variant="ghost"
-                                className="h-6 px-2 text-[11px]"
-                              >
-                                <Link
-                                  to="/product/$slug"
-                                  params={{ slug: p.slug }}
-                                  onClick={() => setOpen(false)}
-                                >
-                                  {tr("Voir", "عرض")}
-                                  <ExternalLink className="h-3 w-3" />
-                                </Link>
-                              </Button>
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })}
+                    {msg.products.map((p) => (
+                      <AssistantProductRow
+                        key={p.id}
+                        product={p}
+                        locale={locale}
+                        onNavigate={() => setOpen(false)}
+                        onAdd={handleAddToCart}
+                      />
+                    ))}
                   </div>
                 )}
 
@@ -378,20 +518,50 @@ export function ShoppingAssistant() {
                   </div>
                 )}
 
-                {/* Follow-up suggestions */}
-                {msg.quickReplies && msg.quickReplies.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5">
-                    {msg.quickReplies.map((qr) => (
-                      <button
-                        key={qr}
-                        type="button"
-                        disabled={sending}
-                        onClick={() => sendText(qr)}
-                        className="rounded-full border bg-background px-2.5 py-1 text-[11px] font-medium text-muted-foreground transition hover:border-primary hover:text-primary"
-                      >
-                        {qr}
-                      </button>
-                    ))}
+                {/* Quiet micro-feedback + follow-up suggestions */}
+                {msg.role === "assistant" && (
+                  <div className="flex w-full flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap gap-1.5">
+                      {(msg.quickReplies ?? []).map((qr) => (
+                        <button
+                          key={qr}
+                          type="button"
+                          disabled={sending}
+                          onClick={() => sendText(qr)}
+                          className="rounded-full border bg-background px-2.5 py-1 text-[11px] font-medium text-muted-foreground transition hover:border-primary hover:text-primary"
+                        >
+                          {qr}
+                        </button>
+                      ))}
+                    </div>
+                    {msg.replyId && (
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          disabled={!!msg.feedback}
+                          onClick={() => handleFeedback(msg.id, msg.replyId, "up")}
+                          aria-label={tr("Réponse utile", "إجابة مفيدة")}
+                          className={cn(
+                            "rounded p-1 text-muted-foreground/60 transition hover:text-emerald-600",
+                            msg.feedback === "up" && "text-emerald-600",
+                          )}
+                        >
+                          <ThumbsUp className="h-3 w-3" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!!msg.feedback}
+                          onClick={() => handleFeedback(msg.id, msg.replyId, "down")}
+                          aria-label={tr("Réponse à améliorer", "إجابة غير مفيدة")}
+                          className={cn(
+                            "rounded p-1 text-muted-foreground/60 transition hover:text-rose-600",
+                            msg.feedback === "down" && "text-rose-600",
+                          )}
+                        >
+                          <ThumbsDown className="h-3 w-3" />
+                        </button>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -400,7 +570,10 @@ export function ShoppingAssistant() {
             {sending && (
               <div className="flex items-center gap-2 text-xs text-muted-foreground">
                 <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
-                {tr("L'assistant consulte le catalogue…", "المساعد يبحث في الكتالوج…")}
+                {tr(
+                  "L'assistant vérifie le catalogue en direct…",
+                  "المساعد يتحقق من الكتالوج مباشرة…",
+                )}
               </div>
             )}
           </div>
@@ -414,7 +587,7 @@ export function ShoppingAssistant() {
               onChange={(e) => setInput(e.target.value)}
               disabled={sending}
               maxLength={600}
-              placeholder={tr("Posez votre question (FR / AR)…", "اطرح سؤالك هنا…")}
+              placeholder={tr("Posez votre question (FR / AR / Derja)…", "اطرح سؤالك هنا…")}
               className="h-9 text-sm"
             />
             <Button
