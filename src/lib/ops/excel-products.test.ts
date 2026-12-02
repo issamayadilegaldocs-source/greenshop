@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseProductsMatrix } from "./excel-products";
+import { parseProductsMatrix, validateCatalogImport } from "./excel-products";
 
 describe("excel-products", () => {
   it("parses Excel 2D rows with header, commas, and Arabic names into TND product rows", () => {
@@ -22,5 +22,31 @@ describe("excel-products", () => {
     expect(parsed[1]?.name_ar).toBe("Lampe Céramique");
     expect(parsed[1]?.sku).toMatch(/^SKU-LAMPE/);
     expect(parsed[1]?.price_tnd).toBe(75);
+  });
+
+  it("validates dry-run catalog import: catches duplicate SKUs, negative margins & missing AR", () => {
+    const validation = validateCatalogImport([
+      {
+        name_fr: "Tapis A",
+        name_ar: "زربية أ",
+        sku: "MN-01",
+        price_tnd: 120,
+        cost_tnd: 60,
+        stock: 10,
+      },
+      {
+        name_fr: "Tapis B",
+        name_ar: "Tapis B",
+        sku: "mn-01",
+        price_tnd: 80,
+        cost_tnd: 95,
+        stock: 0,
+      },
+    ]);
+
+    expect(validation.validCount).toBe(1);
+    expect(validation.errors).toHaveLength(1);
+    expect(validation.errors[0]?.message).toContain("doublon");
+    expect(validation.warnings.length).toBeGreaterThanOrEqual(3);
   });
 });
