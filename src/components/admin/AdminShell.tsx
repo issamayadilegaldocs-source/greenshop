@@ -17,6 +17,7 @@ import {
   FolderTree,
   Instagram,
   LayoutDashboard,
+  Headset,
   Loader2,
   LogOut,
   Megaphone,
@@ -81,6 +82,7 @@ type AdminPath =
   | "/admin/orders"
   | "/admin/delivery"
   | "/admin/customers"
+  | "/admin/support"
   | "/admin/returns"
   | "/admin/reviews"
   | "/admin/finances"
@@ -161,6 +163,7 @@ const NAV: NavSection[] = [
     defaultOpen: false,
     items: [
       { to: "/admin/customers", icon: Users, fr: "Clients & CRM", ar: "الحرفاء وCRM" },
+      { to: "/admin/support", icon: Headset, fr: "Service client", ar: "خدمة الحرفاء" },
       {
         to: "/admin/reviews",
         icon: MessageSquareText,

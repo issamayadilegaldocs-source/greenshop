@@ -47,6 +47,7 @@ const ROUTE_PERMISSION_RULES: ReadonlyArray<{
   { prefix: "/admin/pos", anyOf: ["orders.manage"] },
   { prefix: "/admin/delivery", anyOf: ["delivery.manage"] },
   { prefix: "/admin/customers", anyOf: ["customers.view", "customers.manage"] },
+  { prefix: "/admin/support", anyOf: ["customers.view", "customers.manage"] },
   { prefix: "/admin/returns", anyOf: ["returns.manage"] },
   { prefix: "/admin/reviews", anyOf: ["returns.manage"] },
   { prefix: "/admin/finances", anyOf: ["finances.view", "finances.manage"] },

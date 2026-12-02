@@ -5610,6 +5610,163 @@ export type Database = {
         }
         Relationships: []
       }
+      support_reply_templates: {
+        Row: {
+          body_ar: string
+          body_fr: string
+          code: string
+          display_order: number
+          is_active: boolean
+          title_ar: string
+          title_fr: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          body_ar: string
+          body_fr: string
+          code: string
+          display_order?: number
+          is_active?: boolean
+          title_ar: string
+          title_fr: string
+          updated_at?: string
+        }
+        Update: {
+          body_ar?: string
+          body_fr?: string
+          code?: string
+          display_order?: number
+          is_active?: boolean
+          title_ar?: string
+          title_fr?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      support_ticket_messages: {
+        Row: {
+          author_email: string | null
+          author_id: string | null
+          author_type: string
+          body: string
+          channel: string
+          created_at: string
+          id: string
+          ticket_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          author_email?: string | null
+          author_id?: string | null
+          author_type: string
+          body: string
+          channel?: string
+          created_at?: string
+          id?: string
+          ticket_id: string
+        }
+        Update: {
+          author_email?: string | null
+          author_id?: string | null
+          author_type?: string
+          body?: string
+          channel?: string
+          created_at?: string
+          id?: string
+          ticket_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "support_ticket_messages_ticket_id_fkey"
+            columns: ["ticket_id"]
+            isOneToOne: false
+            referencedRelation: "support_tickets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      support_tickets: {
+        Row: {
+          assigned_to: string | null
+          channel: string
+          created_at: string
+          created_by: string | null
+          customer_key: string | null
+          due_at: string
+          email: string | null
+          first_response_at: string | null
+          full_name: string
+          id: string
+          last_customer_message_at: string
+          last_staff_reply_at: string | null
+          order_id: string | null
+          order_ref: string | null
+          phone: string | null
+          priority: string
+          reference: string
+          resolved_at: string | null
+          status: string
+          subject: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          assigned_to?: string | null
+          channel?: string
+          created_at?: string
+          created_by?: string | null
+          customer_key?: string | null
+          due_at?: string
+          email?: string | null
+          first_response_at?: string | null
+          full_name: string
+          id?: string
+          last_customer_message_at?: string
+          last_staff_reply_at?: string | null
+          order_id?: string | null
+          order_ref?: string | null
+          phone?: string | null
+          priority?: string
+          reference: string
+          resolved_at?: string | null
+          status?: string
+          subject: string
+          updated_at?: string
+        }
+        Update: {
+          assigned_to?: string | null
+          channel?: string
+          created_at?: string
+          created_by?: string | null
+          customer_key?: string | null
+          due_at?: string
+          email?: string | null
+          first_response_at?: string | null
+          full_name?: string
+          id?: string
+          last_customer_message_at?: string
+          last_staff_reply_at?: string | null
+          order_id?: string | null
+          order_ref?: string | null
+          phone?: string | null
+          priority?: string
+          reference?: string
+          resolved_at?: string | null
+          status?: string
+          subject?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "support_tickets_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       tax_settings: {
         Row: {
           fiscal_id: string
@@ -6284,6 +6441,46 @@ export type Database = {
         Returns: boolean
       }
       _sod_enforced: { Args: Record<PropertyKey, never>; Returns: boolean }
+      _support_open_ticket: {
+        Args: {
+          _channel: string
+          _email: string
+          _full_name: string
+          _message: string
+          _order_ref: string
+          _phone: string
+          _subject: string
+        }
+        Returns: {
+          assigned_to: string | null
+          channel: string
+          created_at: string
+          created_by: string | null
+          customer_key: string | null
+          due_at: string
+          email: string | null
+          first_response_at: string | null
+          full_name: string
+          id: string
+          last_customer_message_at: string
+          last_staff_reply_at: string | null
+          order_id: string | null
+          order_ref: string | null
+          phone: string | null
+          priority: string
+          reference: string
+          resolved_at: string | null
+          status: string
+          subject: string
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "support_tickets"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       _sync_loyalty_for_order: {
         Args: { _order_id: string }
         Returns: undefined
@@ -7139,6 +7336,36 @@ export type Database = {
       subscribe_newsletter: {
         Args: { _email: string; _locale?: string }
         Returns: boolean
+      }
+      support_log_customer_message: {
+        Args: { _body: string; _ticket_id: string }
+        Returns: undefined
+      }
+      support_open_ticket: {
+        Args: {
+          _channel: string
+          _email: string
+          _full_name: string
+          _message: string
+          _order_ref: string
+          _phone: string
+          _subject: string
+        }
+        Returns: string
+      }
+      support_reply: {
+        Args: { _body: string; _internal?: boolean; _ticket_id: string }
+        Returns: undefined
+      }
+      support_update_ticket: {
+        Args: {
+          _assigned_to?: string
+          _priority?: string
+          _status?: string
+          _ticket_id: string
+          _unassign?: boolean
+        }
+        Returns: undefined
       }
       track_order: {
         Args: { _phone: string; _reference: string }

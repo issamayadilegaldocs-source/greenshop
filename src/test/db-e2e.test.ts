@@ -531,7 +531,7 @@ describe("R5 fixes: POS, returns, loyalty, contact, click & collect", () => {
     expect(afterReturn.points_balance).toBe(50);
   });
 
-  it("submit_contact_inquiry persists to crm_contacts for anon visitors", async () => {
+  it("submit_contact_inquiry opens a support ticket for anon visitors", async () => {
     const res = await as(null, () =>
       one<{ r: { ok: boolean; reference: string; persisted: boolean } }>(
         `select public.submit_contact_inquiry('Amira Ben Ali','+21622333444','amira@test.tn','Suivi','WS2611-000001','Bonjour test contact') as r`,
@@ -539,13 +539,13 @@ describe("R5 fixes: POS, returns, loyalty, contact, click & collect", () => {
     );
     expect(res.r.ok).toBe(true);
     expect(res.r.persisted).toBe(true);
-    expect(res.r.reference).toMatch(/^MSG-/);
+    expect(res.r.reference).toMatch(/^TKT-/);
 
-    const row = await one<{ full_name: string; customer_key: string }>(
-      "select full_name, customer_key from crm_contacts where customer_key=$1",
-      [`contact:${res.r.reference}`],
+    const row = await one<{ full_name: string; order_ref: string }>(
+      "select full_name, order_ref from support_tickets where reference=$1",
+      [res.r.reference],
     );
-    expect(row.full_name).toBe("Amira Ben Ali");
+    expect(row).toEqual({ full_name: "Amira Ben Ali", order_ref: "WS2611-000001" });
   });
 
   it("create_order with _pickup_warehouse_id sets delivery_fee to 0 and returns items", async () => {
@@ -2068,5 +2068,65 @@ describe("0072: abandoned-cart reminders need explicit consent", () => {
       update abandoned_carts set updated_at = now() - interval '2 days' where session_key like 'ac-%';
     `);
     expect(await due()).toEqual(["ac-yes"]);
+  });
+});
+
+describe("0073: support tickets", () => {
+  it("contact form opens a ticket; staff reply, SLA audit and permissions", async () => {
+    const res = await as(null, () =>
+      one<{ r: { reference: string; persisted: boolean } }>(
+        `select public.submit_contact_inquiry('Amel Test','+21620111222','amel@test.tn','Livraison',null,'Où est mon colis ?') as r`,
+      ),
+    );
+    expect(res.r.reference).toMatch(/^TKT-/);
+    const t = await one<{ id: string; status: string }>(
+      `select id, status from support_tickets where reference = $1`,
+      [res.r.reference],
+    );
+    expect(t.status).toBe("open");
+
+    await fails(
+      as("client", () => db.query(`select public.support_reply($1,'hello')`, [t.id])),
+      /forbidden/,
+    );
+
+    await db.query(`update support_tickets set due_at = now() - interval '1 hour' where id = $1`, [
+      t.id,
+    ]);
+    const run1 = await as("admin", () =>
+      one<{ id: string }>(`select public.run_audit_total('domain:CRM & service','test') as id`),
+    );
+    const f1 = await one<{ status: string; evidence: { entities: { label: string }[] } }>(
+      `select status, evidence from audit_findings where run_id = $1 and check_key = 'support_tickets_overdue'`,
+      [run1.id],
+    );
+    expect(f1.status).toBe("A_SURVEILLER");
+    expect(f1.evidence.entities.map((e) => e.label)).toContain(res.r.reference);
+
+    await as("admin", () =>
+      db.query(`select public.support_reply($1,'Bonjour, votre colis arrive demain.')`, [t.id]),
+    );
+    const after = await one<{ status: string; first_response_at: string | null }>(
+      `select status, first_response_at from support_tickets where id = $1`,
+      [t.id],
+    );
+    expect(after.status).toBe("pending_customer");
+    expect(after.first_response_at).not.toBeNull();
+
+    await as("admin", () =>
+      db.query(`select public.support_log_customer_message($1,'Merci, et pour le retour ?')`, [
+        t.id,
+      ]),
+    );
+    expect(
+      (await one<{ status: string }>(`select status from support_tickets where id = $1`, [t.id]))
+        .status,
+    ).toBe("open");
+    await as("admin", () => db.query(`select public.support_update_ticket($1,'resolved')`, [t.id]));
+    const msgs = await one<{ n: number }>(
+      `select count(*)::int n from support_ticket_messages where ticket_id = $1`,
+      [t.id],
+    );
+    expect(msgs.n).toBe(3);
   });
 });
