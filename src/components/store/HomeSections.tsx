@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { shopQuery } from "@/lib/shop.functions";
 import { useI18n } from "@/lib/i18n";
@@ -23,14 +24,30 @@ export function CategoryRow({
 }) {
   const { tr } = useI18n();
   const input = { ...(slug ? { c: slug } : {}), sort, ...(sale ? { sale: true } : {}) };
-  const { data, isPending } = useQuery(shopQuery(input));
+  // Fetch a row only when it nears the viewport: the home page used to fire every row at once.
+  const ref = useRef<HTMLElement>(null);
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || near) return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) setNear(true);
+      },
+      { rootMargin: "600px 0px" },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [near]);
+  const { data, isPending } = useQuery({ ...shopQuery(input), enabled: near });
   const items = data?.items ?? [];
-  if (!isPending && items.length === 0) return null;
+  if (near && !isPending && items.length === 0) return null;
   const search: Record<string, unknown> = { sort };
   if (slug) search["c"] = slug;
   if (sale) search["sale"] = true;
   return (
     <section
+      ref={ref}
       className={`${WRAP} overflow-x-clip [contain-intrinsic-size:auto_520px] [content-visibility:auto]`}
     >
       <div className="mb-5 flex items-end justify-between gap-4">

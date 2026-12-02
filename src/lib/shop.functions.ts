@@ -1,5 +1,5 @@
 import { createServerFn, createServerOnlyFn } from "@tanstack/react-start";
-import { getRequest } from "@tanstack/react-start/server";
+import { getRequest, setResponseHeader } from "@tanstack/react-start/server";
 import { queryOptions } from "@tanstack/react-query";
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
@@ -638,8 +638,15 @@ function canonicalShopCacheKey(data: ShopInput): string {
 
 export const listShopProducts = createServerFn({ method: "GET" })
   .inputValidator((input: ShopInput) => shopInput.parse(input))
-  .handler(async ({ data }) =>
-    withServerCache(
+  .handler(async ({ data }) => {
+    // Public catalog read with the publishable key: same answer for every visitor, so the
+    // Vercel CDN can share it (the per-instance memory cache misses on cold instances).
+    setResponseHeader("CDN-Cache-Control", "public, s-maxage=60, stale-while-revalidate=600");
+    setResponseHeader(
+      "Vercel-CDN-Cache-Control",
+      "public, s-maxage=60, stale-while-revalidate=600",
+    );
+    return withServerCache(
       canonicalShopCacheKey(data),
       { ttlSeconds: 60, swrSeconds: 300, tags: ["catalog", "shop"] },
       async () => {
@@ -898,8 +905,8 @@ export const listShopProducts = createServerFn({ method: "GET" })
           smartRecovery,
         };
       },
-    ),
-  );
+    );
+  });
 
 export const shopQuery = (input: ShopInput) =>
   queryOptions({

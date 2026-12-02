@@ -16,7 +16,21 @@ if (!base) {
 }
 
 const root = base.replace(/\/$/, "");
-const sitemap = await fetch(`${root}/sitemap.xml`)
+// Vercel Deployment Protection: pass the "Protection Bypass for Automation" secret, otherwise
+// every request is a redirect to the Vercel login page and the numbers mean nothing.
+const headers = { "user-agent": "maison-noura-loadtest" };
+if (process.env.VERCEL_AUTOMATION_BYPASS_SECRET) {
+  headers["x-vercel-protection-bypass"] = process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
+}
+const probe = await fetch(`${root}/`, { headers, redirect: "manual" });
+if (probe.status >= 300 && probe.status < 400) {
+  console.error(
+    `${root}/ answers ${probe.status} -> ${probe.headers.get("location")}: the site is protected. ` +
+      "Set VERCEL_AUTOMATION_BYPASS_SECRET or test a public URL.",
+  );
+  process.exit(2);
+}
+const sitemap = await fetch(`${root}/sitemap.xml`, { headers })
   .then((r) => r.text())
   .catch(() => "");
 const product = sitemap.match(/<loc>([^<]*\/product\/[^<]+)<\/loc>/)?.[1];
@@ -37,7 +51,7 @@ async function visitor(i) {
     const url = paths[k % paths.length];
     const t0 = performance.now();
     try {
-      const res = await fetch(url, { headers: { "user-agent": "maison-noura-loadtest" } });
+      const res = await fetch(url, { headers, redirect: "manual" });
       await res.arrayBuffer();
       if (!res.ok) errors++;
     } catch {
