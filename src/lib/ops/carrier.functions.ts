@@ -412,6 +412,7 @@ export const syncCarrierTracking = createServerFn({ method: "POST" })
               pending: ["confirmed", "preparing", "shipped"],
               confirmed: ["preparing", "shipped"],
               preparing: ["shipped"],
+              ready_to_ship: ["shipped"],
             };
             for (const step of chain[currentOrderStatus] ?? []) {
               await sb.rpc("update_order_status", {
@@ -425,13 +426,28 @@ export const syncCarrierTracking = createServerFn({ method: "POST" })
               pending: ["confirmed", "preparing", "shipped", "delivered"],
               confirmed: ["preparing", "shipped", "delivered"],
               preparing: ["shipped", "delivered"],
+              ready_to_ship: ["shipped", "delivered"],
               shipped: ["delivered"],
+              out_for_delivery: ["delivered"],
             };
             for (const step of chain[currentOrderStatus] ?? []) {
               await sb.rpc("update_order_status", {
                 _order_id: orderId,
                 _status: step,
                 _note: `Livré confirmé par ${prov.name} (${tracking})`,
+              });
+            }
+          } else if (targetOrderStatus === "return_in_progress") {
+            const chain: Record<string, string[]> = {
+              shipped: ["refused", "return_in_progress"],
+              out_for_delivery: ["refused", "return_in_progress"],
+              refused: ["return_in_progress"],
+            };
+            for (const step of chain[currentOrderStatus] ?? []) {
+              await sb.rpc("update_order_status", {
+                _order_id: orderId,
+                _status: step,
+                _note: `Retour expéditeur signalé par ${prov.name} (${tracking})`,
               });
             }
           }

@@ -62,14 +62,31 @@ export const Route = createFileRoute("/track-order")({
   component: TrackOrderPage,
 });
 
-const STATUS_CLIENT_MESSAGE: Record<
-  OrderStatus,
-  { fr: string; ar: string; tone: string }
-> = {
+const STATUS_CLIENT_MESSAGE: Record<OrderStatus, { fr: string; ar: string; tone: string }> = {
   pending: {
     fr: "Commande bien reçue ! Un conseiller va vous appeler très prochainement pour confirmer l'adresse.",
     ar: "تم استلام طلبك بنجاح! سيتصل بك فريقنا قريباً لتأكيد العنوان.",
     tone: "border-amber-200 bg-amber-50/70 text-amber-950",
+  },
+  unreachable: {
+    fr: "Nous n'avons pas réussi à vous joindre pour confirmer votre commande. Gardez votre téléphone à portée de main ou contactez-nous.",
+    ar: "لم نتمكن من الاتصال بك لتأكيد طلبك. يرجى إبقاء هاتفك متاحاً أو التواصل معنا.",
+    tone: "border-red-200 bg-red-50/70 text-red-950",
+  },
+  ready_to_ship: {
+    fr: "Votre colis est prêt et sera remis au transporteur très prochainement.",
+    ar: "طردك جاهز وسيُسلَّم لشركة التوصيل قريباً.",
+    tone: "border-purple-200 bg-purple-50/70 text-purple-950",
+  },
+  refused: {
+    fr: "La livraison n'a pas pu aboutir. Contactez-nous si vous souhaitez recevoir votre commande.",
+    ar: "لم يتم التسليم. تواصل معنا إذا أردت استلام طلبك.",
+    tone: "border-red-200 bg-red-50/70 text-red-950",
+  },
+  return_in_progress: {
+    fr: "Le colis est en cours de retour vers notre entrepôt.",
+    ar: "الطرد في طريق العودة إلى مستودعنا.",
+    tone: "border-orange-200 bg-orange-50/70 text-orange-950",
   },
   confirmed: {
     fr: "Votre commande est confirmée et transmise à notre équipe de préparation.",
@@ -198,10 +215,7 @@ function TrackOrderPage() {
         </div>
 
         {/* Lookup Form */}
-        <form
-          onSubmit={onSubmit}
-          className="rounded-xl border bg-white p-5 shadow-card sm:p-6"
-        >
+        <form onSubmit={onSubmit} className="rounded-xl border bg-white p-5 shadow-card sm:p-6">
           {error && (
             <p className="mb-4 rounded-lg border border-destructive/30 bg-destructive/5 px-3.5 py-2.5 text-sm text-destructive">
               {error}
@@ -285,7 +299,9 @@ function TrackOrderPage() {
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-xl font-bold text-black">{order.reference}</span>
+                    <span className="font-mono text-xl font-bold text-black">
+                      {order.reference}
+                    </span>
                     <OrderStatusBadge status={order.status as OrderStatus} />
                     <PaymentStatusBadge status={order.payment_status as PaymentStatus} />
                   </div>
@@ -425,14 +441,20 @@ function TrackOrderPage() {
               <div className="mt-4 ms-auto max-w-xs space-y-1.5 text-sm">
                 <Row k={tr("Sous-total", "المجموع الفرعي")} v={formatTND(order.subtotal, locale)} />
                 {order.discount_total > 0 && (
-                  <Row k={tr("Remise", "الخصم")} v={`−${formatTND(order.discount_total, locale)}`} />
+                  <Row
+                    k={tr("Remise", "الخصم")}
+                    v={`−${formatTND(order.discount_total, locale)}`}
+                  />
                 )}
                 <Row k={tr("Livraison", "التوصيل")} v={formatTND(order.delivery_fee, locale)} />
                 <Row k={tr("Total TTC", "المجموع")} v={formatTND(order.total, locale)} bold />
               </div>
 
               <div className="mt-5 flex flex-wrap justify-between gap-2 border-t pt-4 text-xs">
-                <Link to="/livraison-retours" className="text-muted-foreground underline hover:text-black">
+                <Link
+                  to="/livraison-retours"
+                  className="text-muted-foreground underline hover:text-black"
+                >
                   {tr("Politique de livraison & retours", "سياسة التوصيل والإرجاع")}
                 </Link>
                 <Link to="/shop" className="font-semibold text-[#154734] hover:underline">

@@ -409,7 +409,9 @@ export async function fetchBiAnalyticsSnapshot(
     return true;
   });
 
-  const validOrders = orders.filter((o) => o.status !== "cancelled" && o.status !== "returned");
+  // Refused parcels and returns on their way back are not sales.
+  const NOT_SALES = ["cancelled", "returned", "refused", "return_in_progress"];
+  const validOrders = orders.filter((o) => !NOT_SALES.includes(o.status));
   const delivered = orders.filter((o) => o.status === "delivered");
   const cancelled = orders.filter((o) => o.status === "cancelled");
   const returned = orders.filter((o) => o.status === "returned");
@@ -446,7 +448,7 @@ export async function fetchBiAnalyticsSnapshot(
   let itemsCostForMargin = 0;
   for (const raw of itemsRes.data ?? []) {
     const ord = Array.isArray(raw.orders) ? raw.orders[0] : raw.orders;
-    if (!ord || ord.status === "cancelled" || ord.status === "returned") continue;
+    if (!ord || NOT_SALES.includes(ord.status)) continue;
     if (
       filters.channel &&
       filters.channel !== "all" &&

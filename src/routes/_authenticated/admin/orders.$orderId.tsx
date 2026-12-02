@@ -1,3 +1,4 @@
+import type { Database } from "@/integrations/supabase/types";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
@@ -190,6 +191,37 @@ const NEXT_STEP_GUIDANCE: Record<
     hintAr:
       "اتصل بالحريف أو أرسل له واتساب، تحقق من موثوقية COD ثم أكّد الطلب. يبقى المخزون محجوزاً حتى الشحن.",
     tone: "border-amber-200 bg-amber-50/70 text-amber-950",
+  },
+  unreachable: {
+    titleFr: "Client injoignable : relancer",
+    titleAr: "الحريف غير متاح: أعد الاتصال",
+    hintFr:
+      "Notez chaque tentative d'appel. Confirmez dès que le client répond, ou annulez pour libérer le stock réservé.",
+    hintAr: "سجّل كل محاولة اتصال. أكّد عند الرد أو ألغِ لتحرير المخزون المحجوز.",
+    tone: "border-red-200 bg-red-50/70 text-red-950",
+  },
+  ready_to_ship: {
+    titleFr: "Colis prêt, en attente du transporteur",
+    titleAr: "الطرد جاهز في انتظار شركة التوصيل",
+    hintFr:
+      "Remettez le colis au transporteur puis marquez Expédiée : le stock réservé sera consommé.",
+    hintAr: "سلّم الطرد لشركة التوصيل ثم علّمه كمشحون لاستهلاك المخزون المحجوز.",
+    tone: "border-purple-200 bg-purple-50/70 text-purple-950",
+  },
+  refused: {
+    titleFr: "Colis refusé par le client",
+    titleAr: "رفض الحريف الطرد",
+    hintFr:
+      "Aucune vente n'est comptabilisée. Passez en Retour en cours quand le transporteur renvoie le colis.",
+    hintAr: "لا تُسجّل أي عملية بيع. حوّل إلى الإرجاع جارٍ عندما تعيد شركة التوصيل الطرد.",
+    tone: "border-red-200 bg-red-50/70 text-red-950",
+  },
+  return_in_progress: {
+    titleFr: "Retour en cours vers l'entrepôt",
+    titleAr: "الإرجاع جارٍ نحو المستودع",
+    hintFr: "À réception, contrôlez le colis puis marquez Retournée : le stock est remis en vente.",
+    hintAr: "عند الاستلام، افحص الطرد ثم علّمه كمرتجع لإعادة المخزون للبيع.",
+    tone: "border-orange-200 bg-orange-50/70 text-orange-950",
   },
   confirmed: {
     titleFr: "Prête à préparer",
@@ -488,9 +520,10 @@ function AdminOrderDetailPage() {
     mutationFn: async () => {
       if (!target) return;
       const trimmed = note.trim();
+      // Cast until `npm run db:types` adds the 0068 statuses to the generated enum.
       const { error } = await supabase.rpc("update_order_status", {
         _order_id: orderId,
-        _status: target,
+        _status: target as Database["public"]["Enums"]["order_status"],
         ...(trimmed ? { _note: trimmed } : {}),
       });
       if (error) throw error;

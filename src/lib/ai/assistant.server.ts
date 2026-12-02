@@ -74,7 +74,11 @@ const llmOutputSchema = z.object({
 
 const STATUS_FR: Record<string, string> = {
   pending: "En attente de confirmation",
+  unreachable: "Client injoignable",
   confirmed: "Confirmée",
+  ready_to_ship: "Prête à expédier",
+  refused: "Refusée à la livraison",
+  return_in_progress: "Retour en cours",
   preparing: "En préparation",
   shipped: "Expédiée",
   out_for_delivery: "En cours de livraison",
@@ -85,7 +89,11 @@ const STATUS_FR: Record<string, string> = {
 
 const STATUS_AR: Record<string, string> = {
   pending: "في انتظار التأكيد",
+  unreachable: "الحريف غير متاح",
   confirmed: "مؤكدة",
+  ready_to_ship: "جاهزة للشحن",
+  refused: "مرفوضة عند التسليم",
+  return_in_progress: "الإرجاع جارٍ",
   preparing: "قيد التحضير",
   shipped: "تم الشحن",
   out_for_delivery: "في طريق التوصيل",

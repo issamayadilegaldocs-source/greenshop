@@ -257,12 +257,13 @@ function AdminOrdersPage() {
         issues: 0,
       };
       for (const r of rows) {
-        if (r.status === "pending") map.pending++;
-        else if (r.status === "confirmed") map.confirmed++;
-        else if (r.status === "preparing") map.preparing++;
-        else if (r.status === "shipped" || r.status === "out_for_delivery") map.in_transit++;
-        else if (r.status === "delivered") map.delivered++;
-        else if (r.status === "cancelled" || r.status === "returned") map.issues++;
+        const st = r.status as OrderStatus;
+        if (st === "pending" || st === "unreachable") map.pending++;
+        else if (st === "confirmed") map.confirmed++;
+        else if (st === "preparing" || st === "ready_to_ship") map.preparing++;
+        else if (st === "shipped" || st === "out_for_delivery") map.in_transit++;
+        else if (st === "delivered") map.delivered++;
+        else map.issues++; // cancelled, refused, return_in_progress, returned
       }
       return map;
     },
@@ -308,7 +309,7 @@ function AdminOrdersPage() {
       if (status === IN_TRANSIT_GROUP) {
         query = query.in("status", ["shipped", "out_for_delivery"]);
       } else if (status === CLOSED_ISSUES_GROUP) {
-        query = query.in("status", ["cancelled", "returned"]);
+        query = query.in("status", ["cancelled", "refused", "return_in_progress", "returned"]);
       } else if (status !== ALL) {
         query = query.eq("status", status as OrderStatus);
       }
@@ -652,7 +653,7 @@ function AdminOrdersPage() {
               {tr("Expédiées & En livraison", "تم الشحن وقيد التوصيل")}
             </SelectItem>
             <SelectItem value={CLOSED_ISSUES_GROUP}>
-              {tr("Annulées & Retournées", "الملغاة والمرتجعة")}
+              {tr("Annulées, refusées & retours", "الملغاة والمرفوضة والمرتجعة")}
             </SelectItem>
             {(Object.keys(ORDER_STATUS_LABELS) as OrderStatus[]).map((s) => (
               <SelectItem key={s} value={s}>

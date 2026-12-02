@@ -3,6 +3,7 @@ import {
   Clock,
   Navigation,
   PackageCheck,
+  PhoneOff,
   PackageOpen,
   RotateCcw,
   Truck,
@@ -82,7 +83,11 @@ export function PaymentStatusBadge({
 
 const STEP_ICONS: Record<OrderStatus, typeof Clock> = {
   pending: Clock,
+  unreachable: PhoneOff,
   confirmed: Check,
+  ready_to_ship: PackageCheck,
+  refused: XCircle,
+  return_in_progress: RotateCcw,
   preparing: PackageOpen,
   shipped: Truck,
   out_for_delivery: Navigation,

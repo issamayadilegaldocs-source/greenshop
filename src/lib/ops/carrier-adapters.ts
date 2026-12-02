@@ -229,7 +229,7 @@ export function buildCarrierTrackingUrl(input: {
 
 export function mapShipmentStatusToOrderTarget(
   shipmentStatus: ShipmentStatus,
-): "shipped" | "delivered" | null {
+): "shipped" | "delivered" | "return_in_progress" | null {
   if (
     shipmentStatus === "picked_up" ||
     shipmentStatus === "in_transit" ||
@@ -239,6 +239,11 @@ export function mapShipmentStatusToOrderTarget(
   }
   if (shipmentStatus === "delivered") {
     return "delivered";
+  }
+  // Parcel sent back to the shipper: "retour en cours" until staff checks it in (returned).
+  // A single failed attempt (failed_delivery) leaves the order as is: the carrier may retry.
+  if (shipmentStatus === "returned_to_origin") {
+    return "return_in_progress";
   }
   return null;
 }

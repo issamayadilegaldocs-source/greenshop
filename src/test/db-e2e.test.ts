@@ -1752,3 +1752,98 @@ describe("0067: MFA in the database, financial deletion trail, lot/origin integr
     expect(await gap()).toEqual({ expected_qty: 6, lot_qty: 6 });
   });
 });
+
+describe("0068/0069: order lifecycle outcomes (injoignable, prête, refusée, retour en cours)", () => {
+  const status = async (id: string) =>
+    (await one<{ status: string }>(`select status from orders where id = $1`, [id])).status;
+  const lotGap = () =>
+    one<{ expected_qty: number; lot_qty: number }>(
+      `select expected_qty, lot_qty from public._variant_lot_gaps() where variant_id = $1`,
+      [variantId],
+    );
+
+  it("unreachable then confirmed; invalid jumps refused", async () => {
+    const o = await placeOrder(null, 1);
+    await setStatus(o.order_id, "unreachable");
+    await fails(setStatus(o.order_id, "shipped"), /invalid_transition/);
+    await setStatus(o.order_id, "confirmed");
+    expect(await status(o.order_id)).toBe("confirmed");
+    await cancel2(o.order_id);
+  });
+
+  it("refused parcel comes back: stock and lots restored, nothing booked", async () => {
+    const before = await stock();
+    const gapBefore = await lotGap();
+    const o = await placeOrder(null, 2);
+    for (const s of ["confirmed", "preparing", "ready_to_ship", "shipped", "refused"]) {
+      await setStatus(o.order_id, s);
+    }
+    expect(await stock()).toMatchObject({
+      available: before.available - 2,
+      reserved: before.reserved,
+    });
+    await fails(setStatus(o.order_id, "delivered"), /invalid_transition/);
+    await fails(setStatus(o.order_id, "cancelled"), /invalid_transition/);
+
+    await setStatus(o.order_id, "return_in_progress");
+    await setStatus(o.order_id, "returned");
+
+    expect(await status(o.order_id)).toBe("returned");
+    expect(await stock()).toMatchObject({ available: before.available, reserved: before.reserved });
+    expect(await lotGap()).toEqual(gapBefore);
+    const open = await one<{ n: number }>(
+      `select count(*)::int as n from order_batch_allocations where order_id = $1 and released_at is null`,
+      [o.order_id],
+    );
+    expect(open.n).toBe(0);
+    const booked = await one<{ n: number }>(
+      `select count(*)::int as n from finance_entries where order_id = $1 and entry_type = 'revenue'`,
+      [o.order_id],
+    );
+    expect(booked.n).toBe(0);
+    const history = (
+      await db.query<{ to_status: string }>(
+        `select to_status from order_status_history where order_id = $1 order by created_at`,
+        [o.order_id],
+      )
+    ).rows.map((r) => r.to_status);
+    expect(history).toEqual(
+      expect.arrayContaining(["ready_to_ship", "refused", "return_in_progress", "returned"]),
+    );
+  });
+
+  it("carrier return-to-origin moves a shipped order to return_in_progress", async () => {
+    const o = await placeOrder(null, 1);
+    for (const s of ["confirmed", "preparing", "shipped"]) await setStatus(o.order_id, s);
+    const ok = await one<{ ok: boolean }>(
+      `select public.carrier_apply_order_status($1, 'return_in_progress') as ok`,
+      [o.order_id],
+    );
+    expect(ok.ok).toBe(true);
+    expect(await status(o.order_id)).toBe("return_in_progress");
+    await setStatus(o.order_id, "returned");
+  });
+
+  it("AUDIT TOTAL flags orders stuck as unreachable", async () => {
+    const o = await placeOrder(null, 1);
+    await setStatus(o.order_id, "unreachable");
+    await db.exec(`set session_replication_role = replica`);
+    try {
+      await db.query(`update orders set updated_at = now() - interval '4 days' where id = $1`, [
+        o.order_id,
+      ]);
+    } finally {
+      await db.exec(`set session_replication_role = origin`);
+    }
+    const run = await as("admin", () =>
+      one<{ id: string }>(`select public.run_audit_total('domain:Commandes', 'test') as id`),
+    );
+    const f = await one<{ status: string; evidence: { entities: { label: string }[] } }>(
+      `select status, evidence from audit_findings where run_id = $1 and check_key = 'orders_outcome_stuck'`,
+      [run.id],
+    );
+    expect(f.status).toBe("A_SURVEILLER");
+    expect(f.evidence.entities.map((e) => e.label)).toContain(o.reference);
+    await cancel2(o.order_id);
+  });
+});

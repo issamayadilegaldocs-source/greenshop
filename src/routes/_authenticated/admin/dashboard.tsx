@@ -129,12 +129,15 @@ function DashboardPage() {
   if (q.error) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
 
   const d = q.data;
-  const live = d?.orders.filter((o) => o.status !== "cancelled" && o.status !== "returned") ?? [];
+  // Refused parcels and returns on their way back are not live sales.
+  const closed = ["cancelled", "returned", "refused", "return_in_progress"];
+  const live = d?.orders.filter((o) => !closed.includes(o.status)) ?? [];
   const delivered = live.filter((o) => o.status === "delivered");
   const inProgress = live.filter(
     (o) =>
       o.status === "confirmed" ||
       o.status === "preparing" ||
+      (o.status as string) === "ready_to_ship" ||
       o.status === "shipped" ||
       o.status === "out_for_delivery",
   );

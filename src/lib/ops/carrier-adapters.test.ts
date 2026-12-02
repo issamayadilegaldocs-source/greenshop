@@ -38,6 +38,8 @@ describe("Tunisian carrier API adapters helpers", () => {
     expect(mapShipmentStatusToOrderTarget("in_transit")).toBe("shipped");
     expect(mapShipmentStatusToOrderTarget("delivered")).toBe("delivered");
     expect(mapShipmentStatusToOrderTarget("created")).toBeNull();
+    expect(mapShipmentStatusToOrderTarget("returned_to_origin")).toBe("return_in_progress");
+    expect(mapShipmentStatusToOrderTarget("failed_delivery")).toBeNull();
     expect(generateSandboxBarcode("first_delivery")).toMatch(/^FD-\d{9}$/);
   });
 });
