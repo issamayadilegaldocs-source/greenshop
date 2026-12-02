@@ -706,7 +706,7 @@ function MyOrdersPage() {
                         <div className="text-end">
                           <p className="font-bold tabular-nums">{formatTND(o.total, locale)}</p>
                           <div className="mt-2 flex flex-wrap justify-end gap-1.5">
-                            {o.status === "pending" && (
+                            {(o.status === "pending" || (o.status as string) === "unreachable") && (
                               <Button
                                 size="sm"
                                 variant="outline"

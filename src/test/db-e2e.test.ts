@@ -1824,6 +1824,36 @@ describe("0068/0069: order lifecycle outcomes (injoignable, prête, refusée, re
     await setStatus(o.order_id, "returned");
   });
 
+  it("returning a refused parcel keeps a sibling seller sale delivered", async () => {
+    const o = await placeOrder(null, 1);
+    for (const s of ["confirmed", "preparing", "shipped"]) await setStatus(o.order_id, s);
+    // A seller group of the same order, already delivered by its seller.
+    const seller = await one<{ id: string }>(
+      `insert into seller_profiles (user_id, shop_name, shop_slug, phone, city, status)
+       values ($1, 'Boutique test', 'boutique-test', '20000000', 'Tunis', 'approved')
+       on conflict (user_id) do update set shop_name = excluded.shop_name returning id`,
+      [ids.other],
+    );
+    await db.query(
+      `insert into seller_order_groups (order_id, seller_id, status, stock_state)
+       values ($1, $2, 'delivered', 'consumed')`,
+      [o.order_id, seller.id],
+    );
+    await setStatus(o.order_id, "refused");
+    expect(await status(o.order_id)).toBe("refused");
+    await setStatus(o.order_id, "returned");
+
+    const groups = (
+      await db.query<{ seller_id: string | null; status: string }>(
+        `select seller_id, status from seller_order_groups where order_id = $1`,
+        [o.order_id],
+      )
+    ).rows;
+    expect(groups.find((g) => g.seller_id === seller.id)?.status).toBe("delivered");
+    expect(groups.find((g) => g.seller_id === null)?.status).toBe("returned");
+    expect(await status(o.order_id)).toBe("delivered");
+  });
+
   it("AUDIT TOTAL flags orders stuck as unreachable", async () => {
     const o = await placeOrder(null, 1);
     await setStatus(o.order_id, "unreachable");

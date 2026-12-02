@@ -312,6 +312,11 @@ begin
   if v_has_groups then
     if _status = 'returned' then
       for v_group in select * from public.seller_order_groups where order_id = _order_id loop
+        -- Order refused / returning: only refused parcels come back. A sibling group a seller
+        -- already delivered stays a sale (the order then settles on delivered).
+        if v_group.status = 'delivered' and v_order.status <> 'delivered' then
+          continue;
+        end if;
         if v_group.status in ('delivered', 'refused', 'return_in_progress') then
           perform public._apply_group_status(v_group.id, 'returned', _note, _actor);
         elsif v_group.status not in ('returned', 'cancelled') then
@@ -492,6 +497,20 @@ end;
 $$;
 revoke all on function public.carrier_apply_order_status(uuid, public.order_status) from public, anon, authenticated;
 grant execute on function public.carrier_apply_order_status(uuid, public.order_status) to service_role;
+
+-- Customers may cancel while the shop still cannot reach them (stock is only reserved).
+create or replace function public.cancel_my_order(_order_id uuid, _reason text default null)
+returns void language plpgsql security definer set search_path = public as $$
+declare v public.orders;
+begin
+  if auth.uid() is null then raise exception 'not_authenticated'; end if;
+  select * into v from public.orders where id = _order_id;
+  if not found or v.user_id is distinct from auth.uid() then raise exception 'order_not_found'; end if;
+  if v.status not in ('pending', 'unreachable') then raise exception 'cannot_cancel'; end if;
+  perform public._apply_order_status(_order_id, 'cancelled', coalesce('Annulée par le client. ' || _reason, 'Annulée par le client'), auth.uid());
+end $$;
+revoke execute on function public.cancel_my_order(uuid, text) from public, anon;
+grant execute on function public.cancel_my_order(uuid, text) to authenticated;
 
 -- ---------------------------------------------------------------------
 -- Lot allocation triggers: allocate from confirmation on, whatever the next step
