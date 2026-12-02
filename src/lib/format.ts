@@ -78,6 +78,19 @@ export function dbErrorMessage(error: unknown): string {
     invalid_origin_type: "Origine invalide (IMPORT ou LOCAL).",
     invalid_unit_cost: "Coût unitaire invalide.",
     batch_origin_already_set: "L'origine de ce lot est déjà définie.",
+    po_approval_required:
+      "Ce bon de commande dépasse le plafond : il doit être validé par une 2e personne avant envoi, réception ou paiement.",
+    approval_fields_locked:
+      "La validation se fait uniquement avec le bouton « Valider (2e niveau) ».",
+    sod_self_approval: "Vous avez créé ce bon de commande : une autre personne doit le valider.",
+    already_approved: "Ce bon de commande est déjà validé.",
+    po_not_found: "Bon de commande introuvable.",
+    sod_creator_cannot_pay:
+      "Séparation des tâches : la personne qui a créé ce bon de commande ne peut pas le payer.",
+    sod_creator_cannot_receive:
+      "Séparation des tâches : la personne qui a créé ce bon de commande ne peut pas le réceptionner.",
+    sod_counter_cannot_validate:
+      "Séparation des tâches : la personne qui a ouvert l'inventaire ne peut pas le valider.",
     batch_not_found: "Lot introuvable.",
     invalid_action: "Opération inconnue.",
     product_variants_sku_key: "Une référence de variante est déjà utilisée par un autre produit.",

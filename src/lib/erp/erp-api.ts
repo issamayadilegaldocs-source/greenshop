@@ -144,6 +144,10 @@ export type PurchaseOrderRow = {
   expected_at: string | null;
   notes: string | null;
   created_at: string;
+  created_by?: string | null;
+  approved_by?: string | null;
+  approved_at?: string | null;
+  approval_note?: string | null;
   suppliers?: { name: string; country: string } | null;
   purchase_order_items?: PurchaseOrderItemRow[];
 };
@@ -464,6 +468,16 @@ export async function updatePurchaseOrderStatus(poId: string, status: PurchaseOr
     .from("purchase_orders")
     .update({ status, updated_at: new Date().toISOString() })
     .eq("id", poId);
+  if (error) throw error;
+}
+
+/** Second-level approval (migration 0070): the approver must differ from the creator. */
+export async function approvePurchaseOrder(poId: string, note?: string) {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- RPC added in 0070, types not regenerated yet
+  const { error } = await (sb() as any).rpc("approve_purchase_order", {
+    _po_id: poId,
+    _note: note?.trim() || null,
+  });
   if (error) throw error;
 }
 

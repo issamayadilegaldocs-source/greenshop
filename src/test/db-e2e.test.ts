@@ -1877,3 +1877,100 @@ describe("0068/0069: order lifecycle outcomes (injoignable, prête, refusée, re
     await cancel2(o.order_id);
   });
 });
+
+describe("0070: two-level PO validation and segregation of duties", () => {
+  let supplierId = "";
+  const settings = (threshold: number | null, sod: boolean) =>
+    db.query(
+      `update store_settings set purchase_approval_threshold_tnd = $1, enforce_segregation_of_duties = $2`,
+      [threshold, sod],
+    );
+  const newPo = (actor: Actor, ref: string, total: number) =>
+    as(actor, () =>
+      one<{ id: string }>(
+        `insert into purchase_orders (po_number, supplier_id, status, currency, exchange_rate, subtotal_foreign, total_foreign, total_tnd, origin_type)
+         values ($1, $2, 'DRAFT', 'TND', 1, $3, $3, $3, 'LOCAL') returning id`,
+        [ref, supplierId, total],
+      ),
+    );
+  const send = (actor: Actor, id: string) =>
+    as(actor, () => db.query(`update purchase_orders set status = 'SENT' where id = $1`, [id]));
+  const pay = (actor: Actor, poId: string) =>
+    as(actor, () =>
+      db.query(
+        `insert into supplier_payments (supplier_id, purchase_order_id, amount_foreign, currency, exchange_rate, amount_tnd)
+         values ($1, $2, 10, 'TND', 1, 10)`,
+        [supplierId, poId],
+      ),
+    );
+
+  beforeAll(async () => {
+    await db.exec(`
+      insert into user_rbac_roles(user_id, role_code) values ('${ids.staff}', 'purchasing_manager') on conflict do nothing;
+      insert into rbac_role_permissions(role_code, permission_code) values ('purchasing_manager', 'finances.manage') on conflict do nothing;
+    `);
+    supplierId = (
+      await one<{ id: string }>(
+        `insert into suppliers (name, country, origin_type, currency) values ('Fournisseur 0070', 'Tunisie', 'LOCAL', 'TND') returning id`,
+      )
+    ).id;
+  });
+  afterAll(async () => {
+    await settings(null, false);
+    await db.exec(`delete from user_rbac_roles where user_id = '${ids.staff}'`);
+  });
+
+  it("without a threshold nothing changes", async () => {
+    await settings(null, false);
+    const po = await newPo("staff", "PO-0070-A", 5000);
+    await send("staff", po.id);
+    const row = await one<{ created_by: string }>(
+      `select created_by from purchase_orders where id = $1`,
+      [po.id],
+    );
+    expect(row.created_by).toBe(ids.staff);
+  });
+
+  it("above the threshold a second person must approve before sending", async () => {
+    await settings(100, false);
+    const po = await newPo("staff", "PO-0070-B", 500);
+    await fails(send("staff", po.id), /po_approval_required/);
+    await fails(
+      as("staff", () =>
+        db.query(`update purchase_orders set approved_by = $2, approved_at = now() where id = $1`, [
+          po.id,
+          ids.staff,
+        ]),
+      ),
+      /approval_fields_locked/,
+    );
+    await fails(
+      as("staff", () => db.query(`select public.approve_purchase_order($1)`, [po.id])),
+      /forbidden/,
+    );
+    await fails(pay("staff", po.id), /po_approval_required/);
+
+    await as("admin", () => db.query(`select public.approve_purchase_order($1, 'ok')`, [po.id]));
+    await send("staff", po.id);
+
+    const small = await newPo("staff", "PO-0070-C", 50);
+    await send("staff", small.id);
+  });
+
+  it("the creator can never approve their own order, admins included", async () => {
+    await settings(100, false);
+    const po = await newPo("admin", "PO-0070-D", 500);
+    await fails(
+      as("admin", () => db.query(`select public.approve_purchase_order($1)`, [po.id])),
+      /sod_self_approval/,
+    );
+  });
+
+  it("with segregation of duties the creator cannot pay their own order", async () => {
+    await settings(null, true);
+    const po = await newPo("staff", "PO-0070-E", 300);
+    await send("staff", po.id);
+    await fails(pay("staff", po.id), /sod_creator_cannot_pay/);
+    await pay("admin", po.id);
+  });
+});

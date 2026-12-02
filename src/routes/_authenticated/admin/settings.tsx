@@ -1173,6 +1173,8 @@ function MfaSecurityPanel() {
   const [valuation, setValuation] = useState<"FIFO" | "CMP">("FIFO");
   const [codDays, setCodDays] = useState("7");
   const [enforceMfa, setEnforceMfa] = useState(false);
+  const [poThreshold, setPoThreshold] = useState("");
+  const [enforceSod, setEnforceSod] = useState(false);
 
   const factorsQ = useQuery({
     queryKey: ["admin", "mfa", "factors"],
@@ -1196,13 +1198,17 @@ function MfaSecurityPanel() {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const { data } = await (supabase as any)
         .from("store_settings")
-        .select("stock_valuation_method, cod_reconcile_alert_days, enforce_staff_mfa")
+        .select(
+          "stock_valuation_method, cod_reconcile_alert_days, enforce_staff_mfa, purchase_approval_threshold_tnd, enforce_segregation_of_duties",
+        )
         .limit(1)
         .maybeSingle();
       return data as {
         stock_valuation_method?: "FIFO" | "CMP";
         cod_reconcile_alert_days?: number;
         enforce_staff_mfa?: boolean;
+        purchase_approval_threshold_tnd?: number | null;
+        enforce_segregation_of_duties?: boolean;
       } | null;
     },
   });
@@ -1211,6 +1217,9 @@ function MfaSecurityPanel() {
     if (govQ.data?.stock_valuation_method) setValuation(govQ.data.stock_valuation_method);
     if (govQ.data?.cod_reconcile_alert_days) setCodDays(String(govQ.data.cod_reconcile_alert_days));
     setEnforceMfa(Boolean(govQ.data?.enforce_staff_mfa));
+    const th = govQ.data?.purchase_approval_threshold_tnd;
+    setPoThreshold(th == null ? "" : String(th));
+    setEnforceSod(Boolean(govQ.data?.enforce_segregation_of_duties));
   }, [govQ.data]);
 
   const enrollM = useMutation({
@@ -1291,6 +1300,9 @@ function MfaSecurityPanel() {
           stock_valuation_method: valuation,
           cod_reconcile_alert_days: Math.max(1, Number(codDays) || 7),
           enforce_staff_mfa: enforceMfa,
+          purchase_approval_threshold_tnd:
+            poThreshold.trim() === "" ? null : Math.max(0, Number(poThreshold) || 0),
+          enforce_segregation_of_duties: enforceSod,
         })
         .not("id", "is", null);
       if (error) throw new Error(error.message);
@@ -1467,6 +1479,38 @@ function MfaSecurityPanel() {
             </p>
           </div>
           <Switch id="enforce-mfa" checked={enforceMfa} onCheckedChange={setEnforceMfa} />
+        </div>
+        <div className="space-y-1 rounded-xl border p-4">
+          <Label htmlFor="po-threshold">
+            {tr("Plafond de validation des achats (DT)", "سقف المصادقة على المشتريات (د.ت)")}
+          </Label>
+          <Input
+            id="po-threshold"
+            type="number"
+            min={0}
+            step="0.001"
+            placeholder={tr("Vide = désactivé", "فارغ = معطّل")}
+            value={poThreshold}
+            onChange={(e) => setPoThreshold(e.target.value)}
+          />
+          <p className="text-xs text-muted-foreground">
+            {tr(
+              "À partir de ce montant, un bon de commande doit être validé par une 2e personne (permission « Valider les bons de commande ») avant envoi, réception ou paiement. Le créateur ne peut jamais valider son propre bon, administrateur compris.",
+              "ابتداءً من هذا المبلغ، يجب أن يصادق شخص ثانٍ على أمر الشراء قبل إرساله أو استلامه أو دفعه.",
+            )}
+          </p>
+        </div>
+        <div className="flex items-start justify-between gap-4 rounded-xl border p-4">
+          <div className="space-y-1">
+            <Label htmlFor="enforce-sod">{tr("Séparation des tâches", "فصل المهام")}</Label>
+            <p className="text-xs text-muted-foreground">
+              {tr(
+                "Pour le personnel non administrateur : le créateur d'un bon de commande ne peut ni le réceptionner ni le payer, et la personne qui ouvre un inventaire ne peut pas le valider. Prévoyez au moins deux personnes habilitées avant d'activer.",
+                "للموظفين غير المسؤولين: منشئ أمر الشراء لا يمكنه استلامه أو دفعه، ومن يفتح الجرد لا يمكنه المصادقة عليه.",
+              )}
+            </p>
+          </div>
+          <Switch id="enforce-sod" checked={enforceSod} onCheckedChange={setEnforceSod} />
         </div>
         <Button type="submit" disabled={saveGovM.isPending}>
           {tr("Enregistrer", "حفظ")}

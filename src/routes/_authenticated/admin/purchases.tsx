@@ -60,6 +60,7 @@ import {
   latestRateMap,
   receivePoItem,
   updatePurchaseOrderStatus,
+  approvePurchaseOrder,
   type CurrencyCode,
   type PurchaseOrderRow,
   type ReplenishmentSuggestionRow,
@@ -254,6 +255,15 @@ function PurchasesPage() {
       updatePurchaseOrderStatus(id, st),
     onSuccess: () => {
       toast.success(tr("Statut mis à jour", "تم تحديث الحالة"));
+      qc.invalidateQueries({ queryKey: ["erp", "purchase-orders"] });
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
+  });
+
+  const approveMut = useMutation({
+    mutationFn: (id: string) => approvePurchaseOrder(id),
+    onSuccess: () => {
+      toast.success(tr("Bon de commande validé", "تمت المصادقة على أمر الشراء"));
       qc.invalidateQueries({ queryKey: ["erp", "purchase-orders"] });
     },
     onError: (e) => toast.error(dbErrorMessage(e)),
@@ -832,6 +842,32 @@ function PurchasesPage() {
                     {tr(PO_STATUS_LABELS[st][0], PO_STATUS_LABELS[st][1])}
                   </Button>
                 ))}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 text-sm">
+                {activePo.approved_by ? (
+                  <Badge className="border border-emerald-200 bg-emerald-50 text-emerald-900 hover:bg-emerald-50">
+                    {tr("Validé (2e niveau)", "مُصادق عليه (المستوى الثاني)")}
+                    {activePo.approved_at
+                      ? ` · ${new Date(activePo.approved_at).toLocaleDateString(locale)}`
+                      : ""}
+                  </Badge>
+                ) : activePo.status !== "CANCELLED" && activePo.status !== "CLOSED" ? (
+                  <>
+                    <Badge className="border border-amber-200 bg-amber-50 text-amber-900 hover:bg-amber-50">
+                      {tr("Non validé", "غير مُصادق عليه")}
+                    </Badge>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={approveMut.isPending}
+                      onClick={() => approveMut.mutate(activePo.id)}
+                    >
+                      {approveMut.isPending && <Loader2 className="animate-spin" />}
+                      {tr("Valider (2e niveau)", "مصادقة (المستوى الثاني)")}
+                    </Button>
+                  </>
+                ) : null}
               </div>
 
               <div className="space-y-3">
