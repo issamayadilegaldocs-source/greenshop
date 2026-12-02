@@ -2035,3 +2035,38 @@ describe("0071: AUDIT TOTAL score, backups and coverage", () => {
     await cancel2(b.order_id);
   });
 });
+
+describe("0072: abandoned-cart reminders need explicit consent", () => {
+  const due = async () =>
+    (
+      await db.query<{ session_key: string }>(
+        `select session_key from public.abandoned_carts_due_for_reminder(50)`,
+      )
+    ).rows.map((r) => r.session_key);
+  const cart = (key: string, phone: string, consent?: boolean) =>
+    as(null, () =>
+      consent === undefined
+        ? db.query(`select public.upsert_abandoned_cart($1,'Cl',$2,'cl@test.tn','[]'::jsonb,50)`, [
+            key,
+            phone,
+          ])
+        : db.query(
+            `select public.upsert_abandoned_cart($1,'Cl',$2,'cl@test.tn','[]'::jsonb,50,$3)`,
+            [key, phone, consent],
+          ),
+    );
+
+  it("only consenting carts without a CRM opt-out are reminded", async () => {
+    await cart("ac-legacy", "+21620000001");
+    await cart("ac-no", "+21620000002", false);
+    await cart("ac-yes", "+21620000003", true);
+    await cart("ac-optout", "+21620000004", true);
+    await cart("ac-withdrawn", "+21620000005", true);
+    await cart("ac-withdrawn", "+21620000005", false);
+    await db.exec(`
+      insert into customer_consents(customer_key, email_opt_in) values ('phone:21620000004', false);
+      update abandoned_carts set updated_at = now() - interval '2 days' where session_key like 'ac-%';
+    `);
+    expect(await due()).toEqual(["ac-yes"]);
+  });
+});

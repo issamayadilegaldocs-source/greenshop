@@ -41,6 +41,7 @@ export type Database = {
     Tables: {
       abandoned_carts: {
         Row: {
+          consent_at: string | null
           created_at: string
           customer_email: string | null
           customer_name: string | null
@@ -48,6 +49,7 @@ export type Database = {
           id: string
           items: NonNullable<Json>
           last_reminded_at: string | null
+          marketing_consent: boolean
           reminder_count: number
           session_key: string
           status: string
@@ -57,6 +59,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          consent_at?: string | null
           created_at?: string
           customer_email?: string | null
           customer_name?: string | null
@@ -64,6 +67,7 @@ export type Database = {
           id?: string
           items?: NonNullable<Json>
           last_reminded_at?: string | null
+          marketing_consent?: boolean
           reminder_count?: number
           session_key: string
           status?: string
@@ -72,6 +76,7 @@ export type Database = {
           user_id?: string | null
         }
         Update: {
+          consent_at?: string | null
           created_at?: string
           customer_email?: string | null
           customer_name?: string | null
@@ -79,6 +84,7 @@ export type Database = {
           id?: string
           items?: NonNullable<Json>
           last_reminded_at?: string | null
+          marketing_consent?: boolean
           reminder_count?: number
           session_key?: string
           status?: string
@@ -6294,6 +6300,32 @@ export type Database = {
           variant_id: string
         }[]
       }
+      abandoned_carts_due_for_reminder: {
+        Args: { _limit?: number }
+        Returns: {
+          consent_at: string | null
+          created_at: string
+          customer_email: string | null
+          customer_name: string | null
+          customer_phone: string | null
+          id: string
+          items: NonNullable<Json>
+          last_reminded_at: string | null
+          marketing_consent: boolean
+          reminder_count: number
+          session_key: string
+          status: string
+          subtotal_tnd: number
+          updated_at: string
+          user_id: string | null
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "abandoned_carts"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
       adjust_inventory:
         | {
             Args: {
@@ -7137,17 +7169,30 @@ export type Database = {
         Returns: undefined
       }
       update_seller_profile: { Args: { _payload: Json }; Returns: undefined }
-      upsert_abandoned_cart: {
-        Args: {
-          _customer_email: string
-          _customer_name: string
-          _customer_phone: string
-          _items: Json
-          _session_key: string
-          _subtotal_tnd: number
-        }
-        Returns: undefined
-      }
+      upsert_abandoned_cart:
+        | {
+            Args: {
+              _customer_email: string
+              _customer_name: string
+              _customer_phone: string
+              _items: Json
+              _session_key: string
+              _subtotal_tnd: number
+            }
+            Returns: undefined
+          }
+        | {
+            Args: {
+              _customer_email: string
+              _customer_name: string
+              _customer_phone: string
+              _items: Json
+              _marketing_consent: boolean
+              _session_key: string
+              _subtotal_tnd: number
+            }
+            Returns: undefined
+          }
       validate_inventory_count: { Args: { _count_id: string }; Returns: number }
     }
     Enums: {

@@ -45,7 +45,6 @@ async function handleDailyOps({ request }: { request: Request }) {
 
   const admin = createClient<Database>(url, serviceKey, { auth: { persistSession: false } });
   const nowIso = new Date().toISOString();
-  const cutoff24hIso = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
 
   const [expiredSalesRes, abandonedRes, lowStockRes] = await Promise.all([
     admin
@@ -54,14 +53,8 @@ async function handleDailyOps({ request }: { request: Request }) {
       .eq("is_active", true)
       .lt("ends_at", nowIso)
       .select("id"),
-    admin
-      .from("abandoned_carts")
-      .select("id, customer_email, customer_name, subtotal_tnd, items", {
-        count: "exact",
-      })
-      .eq("status", "abandoned")
-      .lt("updated_at", cutoff24hIso)
-      .limit(20),
+    // Only carts with explicit marketing consent and no customer opt-out (migration 0072).
+    admin.rpc("abandoned_carts_due_for_reminder", { _limit: 20 }),
     admin
       .from("inventory")
       .select("variant_id", { count: "exact", head: true })
@@ -132,7 +125,7 @@ async function handleDailyOps({ request }: { request: Request }) {
       notification_outbox: outbox,
       ai_insights: aiInsights,
       deactivated_flash_sales: deactivatedFlashSales,
-      pending_abandoned_carts_24h: abandonedRes.count ?? 0,
+      pending_abandoned_carts_24h: abandonedRes.data?.length ?? 0,
       recovery_emails_sent: recoveryEmailsSent,
       low_stock_variants: lowStockRes.count ?? 0,
     }),
