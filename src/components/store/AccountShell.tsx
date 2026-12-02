@@ -1,5 +1,13 @@
 import { Link } from "@tanstack/react-router";
-import { ChevronRight, ExternalLink } from "lucide-react";
+import {
+  ChevronRight,
+  Heart,
+  LogOut,
+  MapPin,
+  Package,
+  RotateCcw,
+  User,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { useI18n } from "@/lib/i18n";
@@ -9,7 +17,7 @@ import { useSignOut } from "./AccountMenu";
 
 export type AccountSection = "orders" | "returns" | "addresses" | "profile" | "wishlist";
 
-/** Customer-area frame: grey backdrop, profile card, menu with chevrons and a content panel. */
+/** Customer-area frame: responsive mobile tab bar + desktop sidebar with icons. */
 export function AccountShell({
   active,
   children,
@@ -30,64 +38,131 @@ export function AccountShell({
     .join("");
 
   const items = [
-    { key: "orders", to: "/my-orders", label: tr("Mes commandes", "طلباتي") },
-    { key: "returns", to: "/my-returns", label: tr("Mes retours", "مرتجعاتي") },
-    { key: "addresses", to: "/my-account", label: tr("Adresses de livraison", "عناوين التوصيل") },
-    { key: "profile", to: "/my-account", label: tr("Profil utilisateur", "الملف الشخصي") },
-    { key: "wishlist", to: "/wishlist", label: tr("Mes favoris", "المفضلة") },
-  ] as const;
+    {
+      key: "orders" as const,
+      to: "/my-orders" as const,
+      search: undefined,
+      icon: Package,
+      label: tr("Mes commandes", "طلباتي"),
+    },
+    {
+      key: "returns" as const,
+      to: "/my-returns" as const,
+      search: undefined,
+      icon: RotateCcw,
+      label: tr("Mes retours", "مرتجعاتي"),
+    },
+    {
+      key: "profile" as const,
+      to: "/my-account" as const,
+      search: { tab: "profile" as const },
+      icon: User,
+      label: tr("Mon profil", "ملفي الشخصي"),
+    },
+    {
+      key: "addresses" as const,
+      to: "/my-account" as const,
+      search: { tab: "addresses" as const },
+      icon: MapPin,
+      label: tr("Mes adresses", "عناويني"),
+    },
+    {
+      key: "wishlist" as const,
+      to: "/wishlist" as const,
+      search: undefined,
+      icon: Heart,
+      label: tr("Mes favoris", "المفضلة"),
+    },
+  ];
 
   const row =
-    "flex items-center justify-between px-5 py-3.5 text-[13px] transition hover:bg-muted/60";
+    "flex items-center justify-between gap-2.5 px-4 py-3.5 text-[13px] transition hover:bg-muted/60";
 
   return (
     <StoreLayout>
-      <div className="-mb-16 bg-[#f5f5f5] pb-20 pt-8">
-        <div className="mx-auto grid w-full gap-4 px-4 lg:w-[96%] lg:grid-cols-[354px_minmax(0,1fr)]">
-          <aside className="space-y-3 lg:self-start">
-            <div className="flex items-center gap-4 rounded-2xl bg-white p-5">
-              <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-black text-sm font-semibold text-white">
-                {initials || "?"}
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold">{name}</p>
-                <p className="truncate text-xs text-muted-foreground">{user?.email}</p>
-                <p className="text-[11px] italic text-muted-foreground">
-                  {tr("Complétez pour une expérience personnalisée", "أكمل بياناتك لتجربة مخصصة")}
-                </p>
-              </div>
-              <Link
-                to="/my-account"
-                aria-label={tr("Profil", "الملف")}
-                className="text-muted-foreground"
-              >
-                <ExternalLink className="h-3.5 w-3.5" />
-              </Link>
-            </div>
-            <nav className="divide-y overflow-hidden rounded-2xl bg-white">
-              {items.map((it) => (
+      <div className="-mb-16 bg-[#f5f6f5] pb-20 pt-6 md:pt-8">
+        <div className="mx-auto max-w-6xl px-4">
+          {/* Compact Mobile Navigation Strip (content stays immediately visible!) */}
+          <div className="mb-4 flex items-center gap-2 overflow-x-auto pb-1 lg:hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {items.map((it) => {
+              const Icon = it.icon;
+              const isActive = active === it.key;
+              return (
                 <Link
                   key={it.key}
                   to={it.to}
-                  className={cn(row, active === it.key && "bg-muted/60 font-semibold")}
+                  search={it.search as never}
+                  className={cn(
+                    "inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-semibold transition",
+                    isActive
+                      ? "border-[#154734] bg-[#154734] text-white"
+                      : "border-border bg-white text-foreground",
+                  )}
                 >
+                  <Icon className="h-3.5 w-3.5" />
                   {it.label}
-                  <ChevronRight className="h-4 w-4 text-muted-foreground rtl:rotate-180" />
                 </Link>
-              ))}
-            </nav>
-            <div className="overflow-hidden rounded-2xl bg-white">
-              <button
-                type="button"
-                onClick={() => void signOut()}
-                className={cn(row, "w-full text-start text-red-500")}
-              >
-                {tr("Déconnexion", "تسجيل الخروج")}
-                <ChevronRight className="h-4 w-4 rtl:rotate-180" />
-              </button>
+              );
+            })}
+          </div>
+
+          <div className="grid gap-5 lg:grid-cols-[290px_minmax(0,1fr)]">
+            <aside className="hidden space-y-3 lg:block lg:self-start">
+              <div className="flex items-center gap-3.5 rounded-xl border bg-white p-4 shadow-xs">
+                <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-[#154734] text-sm font-bold text-white">
+                  {initials || "?"}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-semibold text-black">{name}</p>
+                  <p className="truncate text-xs text-muted-foreground">{user?.email}</p>
+                </div>
+              </div>
+              <nav className="divide-y overflow-hidden rounded-xl border bg-white shadow-xs">
+                {items.map((it) => {
+                  const Icon = it.icon;
+                  const isActive = active === it.key;
+                  return (
+                    <Link
+                      key={it.key}
+                      to={it.to}
+                      search={it.search as never}
+                      className={cn(
+                        row,
+                        isActive && "bg-[#e8f3ee]/70 font-semibold text-[#154734]",
+                      )}
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <Icon
+                          className={cn(
+                            "h-4 w-4",
+                            isActive ? "text-[#154734]" : "text-muted-foreground",
+                          )}
+                        />
+                        {it.label}
+                      </span>
+                      <ChevronRight className="h-4 w-4 text-muted-foreground rtl:rotate-180" />
+                    </Link>
+                  );
+                })}
+              </nav>
+              <div className="overflow-hidden rounded-xl border bg-white shadow-xs">
+                <button
+                  type="button"
+                  onClick={() => void signOut()}
+                  className={cn(row, "w-full text-start font-medium text-rose-600 hover:bg-rose-50/70")}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <LogOut className="h-4 w-4" />
+                    {tr("Déconnexion", "تسجيل الخروج")}
+                  </span>
+                  <ChevronRight className="h-4 w-4 rtl:rotate-180" />
+                </button>
+              </div>
+            </aside>
+            <div className="min-h-[60vh] min-w-0 rounded-xl border bg-white p-5 shadow-xs sm:p-6">
+              {children}
             </div>
-          </aside>
-          <div className="min-h-[60vh] min-w-0 rounded-2xl bg-white p-6">{children}</div>
+          </div>
         </div>
       </div>
     </StoreLayout>

@@ -30,6 +30,9 @@ type CartCtx = {
   ready: boolean;
   count: number;
   subtotal: number;
+  drawerOpen: boolean;
+  setDrawerOpen: (open: boolean) => void;
+  openDrawer: () => void;
   add: (item: Omit<CartItem, "qty">, qty: number) => void;
   setQty: (variantId: string, qty: number) => void;
   remove: (variantId: string) => void;
@@ -60,6 +63,8 @@ export function mergeCartItem(
 export function CartProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<CartItem[]>([]);
   const [ready, setReady] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const openDrawer = useCallback(() => setDrawerOpen(true), []);
 
   useEffect(() => {
     try {
@@ -119,12 +124,15 @@ export function CartProvider({ children }: { children: ReactNode }) {
       ready,
       count: items.reduce((n, i) => n + i.qty, 0),
       subtotal: items.reduce((n, i) => n + i.qty * i.unitPrice, 0),
+      drawerOpen,
+      setDrawerOpen,
+      openDrawer,
       add,
       setQty,
       remove,
       clear,
     }),
-    [items, ready, add, setQty, remove, clear],
+    [items, ready, drawerOpen, openDrawer, add, setQty, remove, clear],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -204,6 +204,65 @@ function Index() {
               },
             ]}
           />
+          {/* 4-Pillar COD & Delivery Reassurance Strip */}
+          <section className="border-b border-[#e5e5e5] bg-[#f8faf9]">
+            <div className="mx-auto grid max-w-[1400px] grid-cols-2 gap-3 px-4 py-4 md:grid-cols-4 md:gap-6 md:px-6">
+              <div className="flex items-center gap-2.5 text-xs">
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#e8f3ee] text-[#154734]">
+                  <Banknote className="h-4 w-4" />
+                </span>
+                <div>
+                  <p className="font-semibold text-black">
+                    {tr("Paiement à la livraison", "الدفع عند الاستلام")}
+                  </p>
+                  <p className="text-[11px] text-[#52606d]">
+                    {tr("Espèces au livreur (COD)", "نقداً عند استلام الطرد")}
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2.5 text-xs">
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#e8f3ee] text-[#154734]">
+                  <Truck className="h-4 w-4" />
+                </span>
+                <div>
+                  <p className="font-semibold text-black">
+                    {tr("Livraison 24–72h", "توصيل 24–72 ساعة")}
+                  </p>
+                  <p className="text-[11px] text-[#52606d]">
+                    {tr("Partout sur les 24 gouvernorats", "لكامل الـ 24 ولاية")}
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2.5 text-xs">
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#e8f3ee] text-[#154734]">
+                  <RotateCcw className="h-4 w-4" />
+                </span>
+                <div>
+                  <p className="font-semibold text-black">
+                    {tr("Échange & Retour faciles", "إرجاع واستبدال سهل")}
+                  </p>
+                  <p className="text-[11px] text-[#52606d]">
+                    {tr("Sous 14 jours sans stress", "خلال 14 يوماً بكل راحة")}
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2.5 text-xs">
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#e8f3ee] text-[#154734]">
+                  <PackageCheck className="h-4 w-4" />
+                </span>
+                <div>
+                  <p className="font-semibold text-black">
+                    {tr("Suivi colis en direct", "تتبع مباشر للطرد")}
+                  </p>
+                  <p className="text-[11px] text-[#52606d]">
+                    <Link to="/track-order" className="font-medium text-[#154734] underline">
+                      {tr("Suivre ma commande →", "تتبع طلبي ←")}
+                    </Link>
+                  </p>
+                </div>
+              </div>
+            </div>
+          </section>
         </>
       )}
 

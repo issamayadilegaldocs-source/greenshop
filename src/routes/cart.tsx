@@ -3,31 +3,35 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
+import { z } from "zod";
 import {
   AlertTriangle,
+  ArrowLeft,
+  Award,
   Banknote,
+  Check,
   CheckCircle2,
+  Copy,
+  Gift,
   Loader2,
+  MapPin,
+  MessageCircle,
   Minus,
+  PackageCheck,
   Plus,
+  ShieldCheck,
   ShoppingBag,
+  Store,
   Tag,
   Trash2,
   Truck,
+  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import {
   Select,
   SelectContent,
@@ -43,6 +47,10 @@ import {
   checkPromoCode,
   createStoreOrder,
   getCartLines,
+  getDeliveryQuote,
+  homeProductsQuery,
+  requestPhoneOtp,
+  verifyPhoneOtp,
   type CartLineInfo,
 } from "@/lib/shop.functions";
 import { storeSettingsQuery } from "@/lib/catalog.functions";
@@ -51,15 +59,15 @@ import { formatTND } from "@/lib/format";
 import { pickLocale, useI18n } from "@/lib/i18n";
 import { fetchMyLoyaltySummary, fetchPublicPaymentMethods } from "@/lib/commerce/conversion-api";
 import { fetchPublicPickupWarehouses } from "@/lib/ops/warehouse-pos-api";
-import {
-  getDeliveryQuote,
-  homeProductsQuery,
-  requestPhoneOtp,
-  verifyPhoneOtp,
-} from "@/lib/shop.functions";
 import { computeCartTotals } from "@/lib/cart-totals";
+import { cn } from "@/lib/utils";
+
+const cartSearchSchema = z.object({
+  step: z.enum(["cart", "checkout"]).optional().catch(undefined),
+});
 
 export const Route = createFileRoute("/cart")({
+  validateSearch: (s) => cartSearchSchema.parse(s),
   head: () => ({
     meta: [
       { title: "Mon panier — Maison Noura" },
@@ -81,9 +89,131 @@ export const Route = createFileRoute("/cart")({
   component: CartPage,
 });
 
+const DEFAULT_CITIES = [
+  "Tunis",
+  "Ariana",
+  "Ben Arous",
+  "Manouba",
+  "Nabeul",
+  "Zaghouan",
+  "Bizerte",
+  "Béja",
+  "Jendouba",
+  "Le Kef",
+  "Siliana",
+  "Sousse",
+  "Monastir",
+  "Mahdia",
+  "Sfax",
+  "Kairouan",
+  "Kasserine",
+  "Sidi Bouzid",
+  "Gabès",
+  "Médenine",
+  "Tataouine",
+  "Gafsa",
+  "Tozeur",
+  "Kébili",
+];
+
+type SavedAddress = {
+  id: string;
+  label: string | null;
+  full_name: string;
+  phone: string;
+  city: string;
+  address_line: string;
+  instructions: string | null;
+  is_default: boolean;
+};
+
+const TRACK_HISTORY_KEY = "maison-noura.tracked-orders.v1";
+
+function rememberTrackedOrder(reference: string, phone: string) {
+  try {
+    const raw = window.localStorage.getItem(TRACK_HISTORY_KEY);
+    const existing = raw
+      ? (JSON.parse(raw) as { reference: string; phone: string; savedAt: string }[])
+      : [];
+    const next = [
+      { reference, phone, savedAt: new Date().toISOString() },
+      ...existing.filter((x) => x.reference !== reference),
+    ].slice(0, 4);
+    window.localStorage.setItem(TRACK_HISTORY_KEY, JSON.stringify(next));
+  } catch {
+    /* ignore */
+  }
+}
+
+function CheckoutSteps({
+  activeStep,
+  onSelectStep,
+}: {
+  activeStep: 1 | 2 | 3;
+  onSelectStep?: (step: 1 | 2) => void;
+}) {
+  const { tr } = useI18n();
+  const steps = [
+    { num: 1 as const, label: tr("Mon panier", "سلتي") },
+    { num: 2 as const, label: tr("Livraison & Paiement", "التوصيل والدفع") },
+    { num: 3 as const, label: tr("Confirmation", "التأكيد") },
+  ];
+  return (
+    <ol className="mb-8 flex items-center justify-center gap-2 sm:gap-4">
+      {steps.map((s, idx) => {
+        const done = activeStep > s.num;
+        const current = activeStep === s.num;
+        const clickable = activeStep === 2 && s.num === 1 && !!onSelectStep;
+        return (
+          <li key={s.num} className="flex items-center gap-2 sm:gap-4">
+            <button
+              type="button"
+              disabled={!clickable}
+              onClick={() => clickable && onSelectStep?.(1)}
+              className={cn(
+                "flex items-center gap-2 text-xs font-semibold transition sm:text-sm",
+                current
+                  ? "text-black"
+                  : done
+                    ? "text-[#154734]"
+                    : "text-muted-foreground",
+                clickable && "cursor-pointer hover:underline",
+                !clickable && "cursor-default",
+              )}
+            >
+              <span
+                className={cn(
+                  "grid h-7 w-7 shrink-0 place-items-center rounded-full text-xs font-bold transition",
+                  done
+                    ? "bg-[#154734] text-white"
+                    : current
+                      ? "bg-black text-white ring-4 ring-black/10"
+                      : "border border-border bg-white text-muted-foreground",
+                )}
+              >
+                {done ? <Check className="h-3.5 w-3.5" /> : s.num}
+              </span>
+              <span className="hidden sm:inline">{s.label}</span>
+            </button>
+            {idx < steps.length - 1 && (
+              <span
+                className={cn(
+                  "h-0.5 w-8 rounded-full sm:w-14",
+                  done ? "bg-[#154734]" : "bg-border",
+                )}
+              />
+            )}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 function CartPage() {
   const { tr, locale } = useI18n();
   const { user } = useAuth();
+  const search = Route.useSearch();
   const qc = useQueryClient();
   const cart = useCart();
   const fetchLines = useServerFn(getCartLines);
@@ -99,10 +229,13 @@ function CartPage() {
   const submitOrder = useServerFn(createStoreOrder);
   const info = new Map<string, CartLineInfo>((lines.data ?? []).map((l) => [l.variant_id, l]));
 
-  // Checkout modal state
-  const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
+  const [step, setStep] = useState<"cart" | "checkout">(
+    search.step === "checkout" ? "checkout" : "cart",
+  );
   const [orderRef, setOrderRef] = useState<string | null>(null);
   const [orderTotal, setOrderTotal] = useState<number | null>(null);
+  const [savedAddresses, setSavedAddresses] = useState<SavedAddress[]>([]);
+  const [selectedAddressId, setSelectedAddressId] = useState<string | null>(null);
   const [checkoutForm, setCheckoutForm] = useState({
     name: "",
     phone: "",
@@ -118,11 +251,10 @@ function CartPage() {
   } | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isCheckingPromo, setIsCheckingPromo] = useState(false);
-  const [paymentChoice, setPaymentChoice] = useState("cod");
+  const [paymentChoice] = useState("cod");
   const [pickupWarehouseId, setPickupWarehouseId] = useState("__delivery__");
   const [giftCode, setGiftCode] = useState("");
   const [loyaltyInput, setLoyaltyInput] = useState("");
-  // One key per checkout attempt: a retry after a network error returns the same order instead of a duplicate.
   const idempotencyKey = useRef<string>(crypto.randomUUID());
   const submitLock = useRef(false);
   const [otp, setOtp] = useState<{
@@ -132,6 +264,12 @@ function CartPage() {
     token: string | null;
     busy: boolean;
   }>({ phone: "", sent: false, code: "", token: null, busy: false });
+
+  useEffect(() => {
+    if (search.step === "checkout" && cart.items.length > 0) {
+      setStep("checkout");
+    }
+  }, [search.step, cart.items.length]);
 
   const onlineGatewaysQ = useQuery({
     queryKey: ["public", "payment-methods"],
@@ -145,7 +283,7 @@ function CartPage() {
   });
   const upsellQ = useQuery({ ...homeProductsQuery(), enabled: !!orderRef });
 
-  // Pre-fill checkout fields from the signed-in client's profile & default address
+  // Pre-fill checkout fields & load saved addresses for signed-in users
   useEffect(() => {
     if (!user) return;
     let active = true;
@@ -153,21 +291,23 @@ function CartPage() {
       supabase.from("profiles").select("full_name, phone").eq("id", user.id).maybeSingle(),
       supabase
         .from("addresses")
-        .select("full_name, phone, city, address_line, instructions")
+        .select("id, label, full_name, phone, city, address_line, instructions, is_default")
         .eq("user_id", user.id)
         .order("is_default", { ascending: false })
-        .limit(1)
-        .maybeSingle(),
+        .limit(6),
     ]).then(([profRes, addrRes]) => {
       if (!active) return;
       const prof = profRes.data;
-      const addr = addrRes.data;
+      const addrs = (addrRes.data ?? []) as SavedAddress[];
+      setSavedAddresses(addrs);
+      const primary = addrs[0];
+      if (primary) setSelectedAddressId(primary.id);
       setCheckoutForm((prev) => ({
-        name: prev.name || addr?.full_name || prof?.full_name || "",
-        phone: prev.phone || addr?.phone || prof?.phone || "",
-        city: addr?.city || prev.city,
-        address: prev.address || addr?.address_line || "",
-        notes: prev.notes || addr?.instructions || "",
+        name: prev.name || primary?.full_name || prof?.full_name || "",
+        phone: prev.phone || primary?.phone || prof?.phone || "",
+        city: primary?.city || prev.city,
+        address: prev.address || primary?.address_line || "",
+        notes: prev.notes || primary?.instructions || "",
       }));
     });
     return () => {
@@ -175,7 +315,6 @@ function CartPage() {
     };
   }, [user]);
 
-  // keep each line's quantity within what's in stock
   useEffect(() => {
     if (!lines.data) return;
     for (const item of cart.items) {
@@ -214,7 +353,6 @@ function CartPage() {
   const discountValue = appliedPromo?.discount ?? 0;
   const afterDiscount = Math.max(0, Math.round((totals.subtotal - discountValue) * 1000) / 1000);
 
-  // Loyalty points (100 pts = 10 DT), capped to the goods still to pay. The server re-checks everything.
   const loyaltyQ = useQuery({
     queryKey: ["my-loyalty-balance", user?.id],
     queryFn: fetchMyLoyaltySummary,
@@ -222,18 +360,17 @@ function CartPage() {
     staleTime: 60_000,
   });
   const loyaltyBalance = Number(loyaltyQ.data?.points_balance ?? 0);
+  const maxRedeemablePoints = Math.min(
+    Math.floor(loyaltyBalance / 100) * 100,
+    Math.floor(afterDiscount / 10) * 100,
+  );
   const loyaltyPoints = Math.max(
     0,
-    Math.min(
-      Math.floor((Number(loyaltyInput) || 0) / 100) * 100,
-      Math.floor(loyaltyBalance / 100) * 100,
-      Math.floor(afterDiscount / 10) * 100,
-    ),
+    Math.min(Math.floor((Number(loyaltyInput) || 0) / 100) * 100, maxRedeemablePoints),
   );
   const loyaltyDiscount = loyaltyPoints / 10;
   const goodsToPay = Math.max(0, Math.round((afterDiscount - loyaltyDiscount) * 1000) / 1000);
 
-  // Delivery comes from the server (zone fee, ETA, free threshold); the flat setting is only a fallback while loading.
   const city = checkoutForm.city;
   const quoteQ = useQuery({
     queryKey: ["delivery-quote", city, goodsToPay],
@@ -260,6 +397,11 @@ function CartPage() {
     !isPickup && freeThreshold != null && goodsToPay < freeThreshold
       ? Math.max(0, Math.round((freeThreshold - goodsToPay) * 1000) / 1000)
       : null;
+  const freePct =
+    freeThreshold && freeThreshold > 0
+      ? Math.min(100, (goodsToPay / freeThreshold) * 100)
+      : 0;
+  const totalSavings = Math.round((discountValue + loyaltyDiscount) * 1000) / 1000;
   const finalTotal = Math.max(0, Math.round((goodsToPay + effectiveDelivery) * 1000) / 1000);
   const isCod = paymentChoice === "cod";
   const requireOtp =
@@ -341,7 +483,7 @@ function CartPage() {
         }
       })
       .catch(() => {
-        // Keep current state on transient network error
+        /* keep current on transient network error */
       });
     return () => {
       cancelled = true;
@@ -435,7 +577,7 @@ function CartPage() {
       setOtp({ phone: "", sent: false, code: "", token: null, busy: false });
       setOrderRef(order.reference);
       setOrderTotal(order.total);
-      setIsCheckoutOpen(false);
+      rememberTrackedOrder(order.reference, checkoutForm.phone);
       cart.clear();
       void qc.invalidateQueries({ queryKey: ["my-orders"] });
       toast.success(
@@ -444,6 +586,7 @@ function CartPage() {
           `تم تسجيل طلبكم ${order.reference} بنجاح !`,
         ),
       );
+      window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (error) {
       const message = error instanceof Error ? error.message : "";
       if (message.includes("insufficient_stock")) void lines.refetch();
@@ -493,687 +636,1105 @@ function CartPage() {
     }
   }
 
+  function applySavedAddress(addr: SavedAddress) {
+    setSelectedAddressId(addr.id);
+    setPickupWarehouseId("__delivery__");
+    setCheckoutForm({
+      name: addr.full_name,
+      phone: addr.phone,
+      city: addr.city,
+      address: addr.address_line,
+      notes: addr.instructions ?? "",
+    });
+  }
+
   if (!cart.ready) {
     return (
       <StoreLayout>
         <div className="mx-auto max-w-5xl px-4 py-10">
-          <Skeleton className="h-64 rounded-2xl" />
+          <Skeleton className="h-64 rounded-xl" />
         </div>
       </StoreLayout>
     );
   }
 
+  // STEP 3: PREMIUM CONFIRMATION SCREEN
   if (orderRef) {
+    const waSupport = settings.data?.support_phone
+      ? `https://wa.me/216${settings.data.support_phone.replace(/\D/g, "").replace(/^216/, "")}?text=${encodeURIComponent(
+          `Bonjour, je viens de passer la commande ${orderRef} (${checkoutForm.name} - ${checkoutForm.city}).`,
+        )}`
+      : null;
+
     return (
       <StoreLayout>
-        <div className="mx-auto flex max-w-md flex-col items-center gap-4 px-4 py-16 text-center">
-          <div className="flex h-16 w-16 items-center justify-center rounded-full bg-success/15 text-success">
-            <CheckCircle2 className="h-9 w-9" />
+        <div className="mx-auto max-w-xl px-4 py-10">
+          <CheckoutSteps activeStep={3} />
+          <div className="rounded-xl border bg-white p-6 text-center shadow-card sm:p-8">
+            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-[#e8f3ee] text-[#154734]">
+              <CheckCircle2 className="h-9 w-9" />
+            </div>
+            <h1 className="mt-4 text-2xl font-bold text-black">
+              {tr("Merci ! Votre commande est enregistrée", "شكراً لك! تم تسجيل طلبك بنجاح")}
+            </h1>
+            <p className="mt-2 text-sm text-muted-foreground">
+              {tr(
+                "Notre équipe va vous contacter rapidement par téléphone pour confirmer l'expédition.",
+                "سيتصل بك فريقنا قريباً لتأكيد التوصيل.",
+              )}
+            </p>
+
+            {/* Copyable Reference Pill */}
+            <div className="mt-5 inline-flex items-center gap-3 rounded-full border border-[#154734]/25 bg-[#e8f3ee]/60 px-4 py-2">
+              <span className="text-xs text-muted-foreground">{tr("Référence :", "المرجع:")}</span>
+              <span className="font-mono text-base font-bold text-[#154734]">{orderRef}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  void navigator.clipboard.writeText(orderRef);
+                  toast.success(tr("Référence copiée", "تم نسخ المرجع"));
+                }}
+                className="text-[#154734] hover:opacity-75"
+                aria-label={tr("Copier la référence", "نسخ المرجع")}
+              >
+                <Copy className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mt-6 space-y-2.5 rounded-xl border bg-[#f8faf9] p-5 text-start text-sm">
+              <div className="flex justify-between gap-2">
+                <span className="text-muted-foreground">{tr("Destinataire", "المستلم")}</span>
+                <span className="font-semibold">{checkoutForm.name}</span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-muted-foreground">{tr("Téléphone", "الهاتف")}</span>
+                <span className="font-mono font-medium" dir="ltr">
+                  {checkoutForm.phone}
+                </span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-muted-foreground">{tr("Livraison", "التوصيل")}</span>
+                <span className="text-end font-medium">
+                  {isPickup
+                    ? tr("Click & Collect (Gratuit)", "سحب من المتجر (مجاني)")
+                    : `${checkoutForm.city} — ${checkoutForm.address}`}
+                </span>
+              </div>
+              {quote?.eta_min_days != null && !isPickup && (
+                <div className="flex justify-between gap-2">
+                  <span className="text-muted-foreground">{tr("Délai estimé", "المدة التقديرية")}</span>
+                  <span className="font-medium text-[#154734]">
+                    {quote.eta_min_days}
+                    {quote.eta_max_days && quote.eta_max_days !== quote.eta_min_days
+                      ? `–${quote.eta_max_days}`
+                      : ""}{" "}
+                    {tr("jours ouvrés", "أيام عمل")}
+                  </span>
+                </div>
+              )}
+              <div className="flex justify-between gap-2 border-t pt-2.5 text-base font-bold">
+                <span>
+                  {isCod
+                    ? tr("Montant à payer au livreur", "المبلغ عند الاستلام")
+                    : tr("Montant total", "المجموع")}
+                </span>
+                <span className="text-[#154734] tabular-nums">
+                  {formatTND(orderTotal ?? finalTotal, locale)}
+                </span>
+              </div>
+            </div>
+
+            <div className="mt-6 grid gap-2.5 sm:grid-cols-2">
+              <Button asChild size="lg" className="w-full rounded-lg bg-[#154734] text-white hover:bg-[#103829]">
+                <Link to="/track-order" search={{ ref: orderRef, phone: checkoutForm.phone }}>
+                  <PackageCheck className="h-4 w-4" />
+                  {tr("Suivre ma commande", "تتبع طلبي")}
+                </Link>
+              </Button>
+              {waSupport ? (
+                <Button asChild size="lg" variant="outline" className="w-full rounded-lg border-emerald-600/30 text-emerald-700 hover:bg-emerald-50">
+                  <a href={waSupport} target="_blank" rel="noreferrer">
+                    <MessageCircle className="h-4 w-4" />
+                    {tr("Confirmer sur WhatsApp", "تأكيد عبر واتساب")}
+                  </a>
+                </Button>
+              ) : user ? (
+                <Button asChild size="lg" variant="outline" className="w-full rounded-lg">
+                  <Link to="/my-orders">{tr("Mes commandes", "طلباتي")}</Link>
+                </Button>
+              ) : null}
+            </div>
+
+            <div className="mt-4 flex flex-wrap justify-center gap-4 text-xs">
+              {user && (
+                <Link to="/my-orders" className="font-medium text-black underline underline-offset-4">
+                  {tr("Voir mon historique de commandes", "عرض سجل طلباتي")}
+                </Link>
+              )}
+              <Link
+                to="/shop"
+                onClick={() => {
+                  setOrderRef(null);
+                  setOrderTotal(null);
+                }}
+                className="font-medium text-muted-foreground hover:text-black"
+              >
+                {tr("Continuer mes achats →", "متابعة التسوق ←")}
+              </Link>
+            </div>
           </div>
-          <h1 className="text-2xl font-bold">
-            {tr("Commande confirmée !", "تم تأكيد طلبك بنجاح !")}
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            {tr(
-              "Merci pour votre confiance. Conservez votre référence pour suivre la livraison.",
-              "شكراً لثقتكم. احتفظوا بالمرجع لمتابعة التوصيل.",
-            )}
-          </p>
-          <div className="w-full space-y-2 rounded-2xl border bg-card p-5 text-start text-sm shadow-card">
-            <div className="flex justify-between border-b pb-2 font-mono">
-              <span className="text-muted-foreground">{tr("Référence", "المرجع")}</span>
-              <span className="font-bold text-primary">{orderRef}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">{tr("Destinataire", "المستلم")}</span>
-              <span className="font-medium">{checkoutForm.name}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">{tr("Téléphone", "الهاتف")}</span>
-              <span className="font-medium">{checkoutForm.phone}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">{tr("Ville", "المدينة")}</span>
-              <span className="font-medium">{checkoutForm.city}</span>
-            </div>
-            <div className="flex justify-between border-t pt-2 font-semibold">
-              <span>{tr("Montant à payer au livreur", "المبلغ المستحق للدفع")}</span>
-              <span className="font-bold text-primary">
-                {formatTND(orderTotal ?? finalTotal, locale)}
-              </span>
-            </div>
-          </div>
+
           {(upsellQ.data?.best.items ?? []).length > 0 && (
-            <div className="w-full rounded-2xl border border-primary/25 bg-primary-soft/30 p-4 text-start space-y-2.5">
-              <p className="text-xs font-bold uppercase tracking-wide text-primary">
-                🎁 {tr("Offre spéciale post-commande", "عرض خاص بعد الطلب")}
+            <div className="mt-6 space-y-3 rounded-xl border bg-white p-5 text-start shadow-card">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#154734]">
+                {tr("Souvent commandés ensemble", "غالباً ما يُطلب معها")}
               </p>
-              <div className="space-y-2">
+              <div className="grid gap-2.5 sm:grid-cols-2">
                 {(upsellQ.data?.best.items ?? []).slice(0, 2).map((p) => (
-                  <div
+                  <Link
                     key={p.id}
-                    className="flex items-center justify-between gap-2 rounded-xl border bg-background p-2.5 text-xs"
+                    to="/product/$slug"
+                    params={{ slug: p.slug }}
+                    className="flex items-center gap-3 rounded-lg border p-2.5 text-xs transition hover:border-black"
                   >
-                    <div className="min-w-0">
-                      <p className="truncate font-semibold">{p.name_fr}</p>
-                      <p className="font-bold text-primary">
+                    {p.image && (
+                      <img src={p.image} alt="" className="h-12 w-12 shrink-0 rounded object-cover" />
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-semibold text-black">
+                        {pickLocale(p, "name", locale)}
+                      </p>
+                      <p className="mt-0.5 font-bold text-[#154734] tabular-nums">
                         {formatTND(p.promo_price ?? p.price, locale)}
                       </p>
                     </div>
-                    <Button asChild size="sm" variant="outline">
-                      <Link to="/product/$slug" params={{ slug: p.slug }}>
-                        {tr("Voir", "عرض")}
-                      </Link>
-                    </Button>
-                  </div>
+                  </Link>
                 ))}
               </div>
             </div>
           )}
-          <div className="flex w-full flex-col gap-2 pt-2">
-            {user && (
-              <Button asChild size="lg" className="w-full">
-                <Link to="/my-orders">{tr("Voir mes commandes", "عرض طلباتي")}</Link>
-              </Button>
-            )}
-            <Button asChild size="lg" variant={user ? "outline" : "default"} className="w-full">
-              <Link to="/track-order" search={{ ref: orderRef, phone: checkoutForm.phone }}>
-                {tr("Suivre cette commande", "تتبع هذا الطلب")}
-              </Link>
-            </Button>
-            <Button
-              size="lg"
-              variant="ghost"
-              className="w-full"
-              asChild
-              onClick={() => {
-                setOrderRef(null);
-                setOrderTotal(null);
-              }}
-            >
-              <Link to="/shop">{tr("Continuer mes achats", "مواصلة التسوق")}</Link>
-            </Button>
-          </div>
         </div>
       </StoreLayout>
     );
   }
 
+  // EMPTY CART
   if (cart.items.length === 0) {
     return (
       <StoreLayout>
-        <div className="mx-auto flex max-w-md flex-col items-center gap-3 px-4 py-24 text-center">
-          <span className="grid h-14 w-14 place-items-center rounded-full bg-primary-soft text-primary">
-            <ShoppingBag className="h-6 w-6" />
+        <div className="mx-auto flex max-w-md flex-col items-center gap-3 px-4 py-20 text-center">
+          <span className="grid h-16 w-16 place-items-center rounded-full bg-muted text-black">
+            <ShoppingBag className="h-7 w-7" />
           </span>
           <h1 className="text-2xl font-semibold">{tr("Votre panier est vide", "سلتك فارغة")}</h1>
-          <p className="text-muted-foreground">
+          <p className="text-sm text-muted-foreground">
             {tr(
-              "Parcourez la boutique et ajoutez vos coups de cœur.",
-              "تصفح المتجر وأضف ما يعجبك.",
+              "Parcourez nos collections et ajoutez vos coups de cœur.",
+              "تصفح تشكيلاتنا وأضف ما يعجبك.",
             )}
           </p>
-          <Button asChild>
+          <Button asChild size="lg" className="mt-2 rounded-none px-8 text-xs font-semibold uppercase tracking-wider">
             <Link to="/shop">{tr("Découvrir la boutique", "اكتشف المتجر")}</Link>
           </Button>
         </div>
+        <CategoryRow title={tr("Meilleures ventes", "الأكثر مبيعاً")} slug="femme" sort="popular" />
       </StoreLayout>
     );
   }
 
+  const cities = settings.data?.delivery_cities?.length
+    ? settings.data.delivery_cities
+    : DEFAULT_CITIES;
+
   return (
     <StoreLayout>
-      <div className="mx-auto w-full px-4 py-10 lg:w-5/6">
-        <h1 className="text-4xl font-light">{tr("Mon panier", "سلتي")}</h1>
-        {(() => {
-          const threshold = settings.data?.free_delivery_threshold ?? 0;
-          if (!threshold) return null;
-          const left = Math.max(0, threshold - totals.subtotal);
-          const pct = Math.min(100, (totals.subtotal / threshold) * 100);
-          return (
-            <div className="mt-4 border bg-muted/30 p-4">
-              <p className="text-sm font-medium">
-                {left > 0
-                  ? tr(
-                      `Plus que ${formatTND(left, locale)} pour la livraison offerte !`,
-                      `باقي ${formatTND(left, locale)} للحصول على توصيل مجاني!`,
-                    )
-                  : tr("Bravo, la livraison est offerte !", "مبروك، التوصيل مجاني!")}
+      <div className="mx-auto max-w-6xl px-4 py-8 md:py-10">
+        <CheckoutSteps
+          activeStep={step === "checkout" ? 2 : 1}
+          onSelectStep={(s) => setStep(s === 1 ? "cart" : "checkout")}
+        />
+
+        {/* Free Delivery Progress Bar (Zone-aware!) */}
+        {!isPickup && freeThreshold != null && freeThreshold > 0 && (
+          <div className="mb-6 rounded-xl border border-[#154734]/20 bg-[#f6f9f7] px-5 py-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+              <p className="flex items-center gap-2 font-medium text-black">
+                {effectiveRemainingForFree && effectiveRemainingForFree > 0 ? (
+                  <>
+                    <Truck className="h-4 w-4 text-[#154734]" />
+                    <span>
+                      {tr(
+                        `Plus que ${formatTND(effectiveRemainingForFree, locale)} pour la livraison offerte !`,
+                        `أضف ${formatTND(effectiveRemainingForFree, locale)} للحصول على توصيل مجاني!`,
+                      )}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <CheckCircle2 className="h-4 w-4 text-[#154734]" />
+                    <span className="font-semibold text-[#154734]">
+                      {tr("Félicitations ! Votre livraison est offerte.", "مبروك! التوصيل مجاني لطلبك.")}
+                    </span>
+                  </>
+                )}
               </p>
-              <div className="mt-2 h-1.5 w-full overflow-hidden bg-border">
-                <div
-                  className="h-full bg-highlight transition-all duration-700"
-                  style={{ width: `${pct}%` }}
-                />
-              </div>
+              <span className="text-xs font-semibold text-[#154734] tabular-nums">
+                {Math.round(freePct)}%
+              </span>
             </div>
-          );
-        })()}
-        <div className="mt-6 grid gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
-          <ul className="divide-y rounded-none border bg-card">
-            {priced.map(({ item, line, unit, missing, soldOut }) => {
-              const name =
-                (locale === "ar" && (line?.name_ar ?? item.name_ar)) ||
-                line?.name_fr ||
-                item.name_fr;
-              const label =
-                locale === "ar"
-                  ? (line?.label_ar ?? item.label_ar)
-                  : (line?.label_fr ?? item.label_fr);
-              const max = Math.min(line?.available ?? MAX_LINE_QTY, MAX_LINE_QTY);
-              const priceChanged = line && Math.abs(unit - item.unitPrice) > 0.0005;
-              return (
-                <li key={item.variantId} className="flex gap-4 p-4">
-                  <Link
-                    to="/product/$slug"
-                    params={{ slug: line?.slug ?? item.slug }}
-                    className="h-24 w-24 shrink-0 overflow-hidden rounded-none bg-primary-soft"
-                  >
-                    {(line?.image ?? item.image) && (
-                      <img
-                        src={line?.image ?? item.image ?? ""}
-                        alt={name}
-                        width={96}
-                        height={96}
-                        loading="lazy"
-                        className="h-full w-full object-cover"
-                      />
-                    )}
-                  </Link>
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <Link
-                      to="/product/$slug"
-                      params={{ slug: line?.slug ?? item.slug }}
-                      className="line-clamp-2 font-medium hover:text-primary"
-                    >
-                      {name}
-                    </Link>
-                    {label && <p className="text-sm text-muted-foreground">{label}</p>}
-                    {missing && (
-                      <p className="flex items-center gap-1 text-sm text-destructive">
-                        <AlertTriangle className="h-4 w-4" />{" "}
-                        {tr("Ce produit n'est plus disponible.", "هذا المنتج لم يعد متوفراً.")}
-                      </p>
-                    )}
-                    {soldOut && (
-                      <p className="flex items-center gap-1 text-sm text-destructive">
-                        <AlertTriangle className="h-4 w-4" />{" "}
-                        {tr("Épuisé pour le moment.", "نفد المخزون حالياً.")}
-                      </p>
-                    )}
-                    {priceChanged && !missing && (
-                      <p className="text-xs text-highlight">
-                        {tr("Le prix a été mis à jour.", "تم تحديث السعر.")}
-                      </p>
-                    )}
-                    <div className="flex flex-wrap items-center gap-3 pt-1">
-                      <div className="flex items-center rounded-lg border">
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-8 w-8"
-                          disabled={item.qty <= 1 || missing || soldOut}
-                          onClick={() => cart.setQty(item.variantId, item.qty - 1)}
-                          aria-label={tr("Diminuer", "إنقاص")}
-                        >
-                          <Minus />
-                        </Button>
-                        <span className="w-8 text-center text-sm font-medium tabular-nums">
-                          {item.qty}
-                        </span>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-8 w-8"
-                          disabled={item.qty >= max || missing || soldOut}
-                          onClick={() => cart.setQty(item.variantId, item.qty + 1)}
-                          aria-label={tr("Augmenter", "زيادة")}
-                        >
-                          <Plus />
-                        </Button>
-                      </div>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="text-muted-foreground"
-                        onClick={() => cart.remove(item.variantId)}
-                      >
-                        <Trash2 /> {tr("Retirer", "إزالة")}
-                      </Button>
-                    </div>
-                  </div>
-                  <p className="shrink-0 text-end font-display font-semibold">
-                    {formatTND(unit * item.qty, locale)}
-                  </p>
-                </li>
-              );
-            })}
-          </ul>
-
-          <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
-            <div className="space-y-3 rounded-none border bg-card p-5">
-              <p className="font-semibold">{tr("Récapitulatif", "الملخص")}</p>
-              <Row k={tr("Sous-total", "المجموع الفرعي")} v={formatTND(totals.subtotal, locale)} />
-              <Row
-                k={tr("Livraison", "التوصيل")}
-                v={
-                  isPickup
-                    ? tr("Retrait gratuit", "سحب مجاني")
-                    : effectiveDelivery === 0
-                      ? tr("Offerte", "مجاني")
-                      : formatTND(effectiveDelivery, locale)
-                }
+            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#dce7e1]">
+              <div
+                className="h-full rounded-full bg-[#154734] transition-all duration-500"
+                style={{ width: `${freePct}%` }}
               />
-              {effectiveRemainingForFree != null && effectiveRemainingForFree > 0 && (
-                <p className="rounded-lg bg-primary-soft px-3 py-2 text-xs text-primary">
-                  <Truck className="me-1 inline h-3.5 w-3.5" />
-                  {tr(
-                    `Plus que ${formatTND(effectiveRemainingForFree, "fr")} pour la livraison offerte.`,
-                    `أضف ${formatTND(effectiveRemainingForFree, "ar")} للحصول على توصيل مجاني.`,
-                  )}
-                </p>
-              )}
-              {appliedPromo && discountValue > 0 && (
-                <div className="flex items-center justify-between text-sm text-success">
-                  <span>{tr(`Code ${appliedPromo.code}`, `الرمز ${appliedPromo.code}`)}</span>
-                  <span className="font-medium">-{formatTND(discountValue, locale)}</span>
-                </div>
-              )}
-              {loyaltyDiscount > 0 && (
-                <div className="flex items-center justify-between text-sm text-success">
-                  <span>{tr("Points fidélité", "نقاط الولاء")}</span>
-                  <span className="font-medium">-{formatTND(loyaltyDiscount, locale)}</span>
-                </div>
-              )}
-              {quote?.eta_min_days != null && !isPickup && (
-                <p className="text-xs text-muted-foreground">
-                  {tr("Délai estimé", "المدة التقديرية")} : {quote.eta_min_days}
-                  {quote.eta_max_days != null && quote.eta_max_days !== quote.eta_min_days
-                    ? `–${quote.eta_max_days}`
-                    : ""}{" "}
-                  {tr("jours", "أيام")}
-                </p>
-              )}
-              <div className="flex items-center justify-between border-t pt-3">
-                <span className="font-semibold">
-                  {isCod
-                    ? tr("Total à payer à la livraison", "المبلغ عند الاستلام")
-                    : tr("Total à payer en ligne", "المبلغ المطلوب دفعه إلكترونياً")}
-                </span>
-                <span className="font-display text-xl font-bold text-primary">
-                  {formatTND(finalTotal, locale)}
-                </span>
-              </div>
+            </div>
+          </div>
+        )}
 
-              {/* Promo code box */}
-              <div className="pt-2">
-                <div className="flex items-center gap-2">
-                  <div className="relative flex-1">
-                    <Tag className="pointer-events-none absolute start-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-                    <Input
-                      type="text"
-                      placeholder={tr("Code promo", "رمز الخصم")}
-                      value={promoCode}
-                      onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
-                      className="h-9 ps-8 text-xs font-mono uppercase"
-                    />
-                  </div>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => void applyPromo()}
-                    disabled={isCheckingPromo || !promoCode.trim()}
-                  >
-                    {isCheckingPromo ? (
-                      <Loader2 className="animate-spin" />
-                    ) : (
-                      tr("Appliquer", "تطبيق")
-                    )}
-                  </Button>
-                </div>
-                <p className="mt-1 text-[11px] text-muted-foreground">
-                  {tr(
-                    "Les codes valides sont appliqués au récapitulatif.",
-                    "تُطبّق الرموز الصالحة على ملخص الطلب.",
-                  )}
-                </p>
+        {/* STEP 1: CART REVIEW */}
+        {step === "cart" ? (
+          <>
+            <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <h1 className="text-3xl font-light text-black">
+                  {tr("Mon panier", "سلتي")}{" "}
+                  <span className="text-lg text-muted-foreground">({cart.count})</span>
+                </h1>
               </div>
-
-              <Button
-                size="lg"
-                className="w-full rounded-none text-xs font-semibold uppercase tracking-wide"
-                disabled={sellable.length === 0 || !lines.isSuccess || lines.isFetching}
-                onClick={() => setIsCheckoutOpen(true)}
+              <Link
+                to="/shop"
+                className="text-xs font-medium text-muted-foreground underline underline-offset-4 hover:text-black"
               >
-                {lines.isFetching && <Loader2 className="animate-spin me-2" />}
-                {tr("Commander maintenant", "إتمام الطلب الآن")} →
-              </Button>
+                {tr("Continuer mes achats", "متابعة التسوق")}
+              </Link>
             </div>
-            <p className="flex items-center gap-2 rounded-none border bg-muted/40 p-4 text-sm">
-              <Banknote className="h-4 w-4 shrink-0 text-primary" />{" "}
-              {tr(
-                "Vous payez en espèces au livreur, à la réception.",
-                "تدفع نقداً لعامل التوصيل عند الاستلام.",
-              )}
-            </p>
-          </aside>
-        </div>
-      </div>
-      <CategoryRow title={tr("Vous aimerez aussi", "قد يعجبك أيضاً")} slug="femme" sort="popular" />
 
-      {/* Modal Commander */}
-      <Dialog open={isCheckoutOpen} onOpenChange={setIsCheckoutOpen}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>
-              {isCod
-                ? tr(
-                    "Validation de commande (paiement à la livraison)",
-                    "تأكيد الطلب (الدفع عند الاستلام)",
-                  )
-                : tr("Validation de commande (paiement en ligne)", "تأكيد الطلب (دفع إلكتروني)")}
-            </DialogTitle>
-            <DialogDescription>
-              {isCod
-                ? tr(
-                    "Renseignez votre adresse de livraison. Le paiement se fait en espèces au livreur.",
-                    "أدخل عنوان التوصيل. الدفع نقداً عند استلام الطرد.",
-                  )
-                : tr(
-                    "Renseignez votre adresse de livraison. Vous serez redirigé vers le paiement sécurisé.",
-                    "أدخل عنوان التوصيل. سيتم تحويلك إلى صفحة الدفع الآمن.",
+            <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_360px]">
+              <ul className="divide-y rounded-xl border bg-white shadow-xs">
+                {priced.map(({ item, line, unit, missing, soldOut }) => {
+                  const name =
+                    (locale === "ar" && (line?.name_ar ?? item.name_ar)) ||
+                    line?.name_fr ||
+                    item.name_fr;
+                  const label =
+                    locale === "ar"
+                      ? (line?.label_ar ?? item.label_ar)
+                      : (line?.label_fr ?? item.label_fr);
+                  const max = Math.min(line?.available ?? MAX_LINE_QTY, MAX_LINE_QTY);
+                  const priceChanged = line && Math.abs(unit - item.unitPrice) > 0.0005;
+                  return (
+                    <li key={item.variantId} className="flex gap-4 p-4 sm:p-5">
+                      <Link
+                        to="/product/$slug"
+                        params={{ slug: line?.slug ?? item.slug }}
+                        className="h-24 w-20 shrink-0 overflow-hidden rounded-lg bg-muted sm:h-28 sm:w-24"
+                      >
+                        {(line?.image ?? item.image) && (
+                          <img
+                            src={line?.image ?? item.image ?? ""}
+                            alt={name}
+                            width={96}
+                            height={112}
+                            loading="lazy"
+                            className="h-full w-full object-cover"
+                          />
+                        )}
+                      </Link>
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <Link
+                          to="/product/$slug"
+                          params={{ slug: line?.slug ?? item.slug }}
+                          className="line-clamp-2 text-sm font-semibold text-black hover:underline sm:text-base"
+                        >
+                          {name}
+                        </Link>
+                        {label && <p className="text-xs text-muted-foreground">{label}</p>}
+                        {missing && (
+                          <p className="flex items-center gap-1 text-xs font-medium text-destructive">
+                            <AlertTriangle className="h-3.5 w-3.5" />
+                            {tr("Ce produit n'est plus disponible.", "هذا المنتج لم يعد متوفراً.")}
+                          </p>
+                        )}
+                        {soldOut && (
+                          <p className="flex items-center gap-1 text-xs font-medium text-destructive">
+                            <AlertTriangle className="h-3.5 w-3.5" />
+                            {tr("Épuisé pour le moment.", "نفد المخزون حالياً.")}
+                          </p>
+                        )}
+                        {priceChanged && !missing && (
+                          <p className="text-xs text-highlight">
+                            {tr("Le prix a été mis à jour.", "تم تحديث السعر.")}
+                          </p>
+                        )}
+                        <div className="flex flex-wrap items-center gap-3 pt-2">
+                          <div className="flex items-center rounded-full border">
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8 rounded-full"
+                              disabled={item.qty <= 1 || missing || soldOut}
+                              onClick={() => cart.setQty(item.variantId, item.qty - 1)}
+                              aria-label={tr("Diminuer", "إنقاص")}
+                            >
+                              <Minus className="h-3.5 w-3.5" />
+                            </Button>
+                            <span className="w-8 text-center text-sm font-medium tabular-nums">
+                              {item.qty}
+                            </span>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8 rounded-full"
+                              disabled={item.qty >= max || missing || soldOut}
+                              onClick={() => cart.setQty(item.variantId, item.qty + 1)}
+                              aria-label={tr("Augmenter", "زيادة")}
+                            >
+                              <Plus className="h-3.5 w-3.5" />
+                            </Button>
+                          </div>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-8 px-2 text-xs text-muted-foreground hover:text-destructive"
+                            onClick={() => cart.remove(item.variantId)}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            {tr("Retirer", "إزالة")}
+                          </Button>
+                        </div>
+                      </div>
+                      <div className="shrink-0 text-end">
+                        <p className="font-display text-sm font-bold text-black tabular-nums sm:text-base">
+                          {formatTND(unit * item.qty, locale)}
+                        </p>
+                        {item.qty > 1 && (
+                          <p className="text-[11px] text-muted-foreground tabular-nums">
+                            {formatTND(unit, locale)} / u
+                          </p>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+
+              <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
+                <div className="space-y-3.5 rounded-xl border bg-white p-5 shadow-xs">
+                  <p className="text-base font-semibold text-black">
+                    {tr("Récapitulatif", "الملخص")}
+                  </p>
+                  <Row k={tr("Sous-total", "المجموع الفرعي")} v={formatTND(totals.subtotal, locale)} />
+                  <Row
+                    k={tr("Livraison estimée", "التوصيل التقديري")}
+                    v={
+                      isPickup
+                        ? tr("Retrait gratuit", "سحب مجاني")
+                        : effectiveDelivery === 0
+                          ? tr("Offerte", "مجاني")
+                          : formatTND(effectiveDelivery, locale)
+                    }
+                    accent={effectiveDelivery === 0 || isPickup ? "text-[#154734] font-semibold" : undefined}
+                  />
+                  {appliedPromo && discountValue > 0 && (
+                    <div className="flex items-center justify-between text-sm text-[#154734]">
+                      <span className="inline-flex items-center gap-1.5 font-medium">
+                        {tr(`Code ${appliedPromo.code}`, `الرمز ${appliedPromo.code}`)}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAppliedPromo(null);
+                            setPromoCode("");
+                          }}
+                          className="rounded-full p-0.5 hover:bg-muted"
+                          aria-label={tr("Retirer le code", "إزالة الرمز")}
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      </span>
+                      <span className="font-semibold tabular-nums">
+                        −{formatTND(discountValue, locale)}
+                      </span>
+                    </div>
                   )}
-            </DialogDescription>
-          </DialogHeader>
-          <form onSubmit={handleOrderSubmit} className="space-y-4 py-2">
-            <div className="space-y-1.5">
-              <Label htmlFor="checkout-name">{tr("Nom & Prénom *", "الاسم واللقب *")}</Label>
-              <Input
-                id="checkout-name"
-                required
-                value={checkoutForm.name}
-                onChange={(e) => setCheckoutForm((f) => ({ ...f, name: e.target.value }))}
-                placeholder="ex: Yassine Trabelsi"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="checkout-phone">{tr("Numéro de téléphone *", "رقم الهاتف *")}</Label>
-              <Input
-                id="checkout-phone"
-                required
-                type="tel"
-                value={checkoutForm.phone}
-                onChange={(e) => setCheckoutForm((f) => ({ ...f, phone: e.target.value }))}
-                placeholder="+216 98 123 456"
-              />
-              {requireOtp && (
-                <div className="space-y-2 pt-1">
-                  {otpVerified ? (
-                    <p className="text-xs text-success">
-                      ✓ {tr("Numéro vérifié", "تم التحقق من الرقم")}
-                    </p>
-                  ) : (
-                    <>
+
+                  {/* Promo Input */}
+                  {!appliedPromo && (
+                    <div className="flex items-center gap-2 pt-1">
+                      <div className="relative flex-1">
+                        <Tag className="pointer-events-none absolute start-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                        <Input
+                          type="text"
+                          placeholder={tr("Code promo", "رمز الخصم")}
+                          value={promoCode}
+                          onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
+                          className="h-9 rounded-lg ps-8 font-mono text-xs uppercase"
+                        />
+                      </div>
                       <Button
                         type="button"
                         variant="outline"
                         size="sm"
-                        disabled={otp.busy || checkoutForm.phone.trim().length < 8}
-                        onClick={() => void sendOtp()}
+                        className="h-9 rounded-lg"
+                        onClick={() => void applyPromo()}
+                        disabled={isCheckingPromo || !promoCode.trim()}
                       >
-                        {otp.sent
-                          ? tr("Renvoyer le code", "إعادة إرسال الرمز")
-                          : tr("Recevoir un code par SMS", "استلام رمز عبر SMS")}
+                        {isCheckingPromo ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          tr("Appliquer", "تطبيق")
+                        )}
                       </Button>
-                      {otp.sent && otp.phone === checkoutForm.phone && (
-                        <div className="flex gap-2">
-                          <Input
-                            aria-label={tr("Code reçu par SMS", "الرمز المستلم")}
-                            inputMode="numeric"
-                            autoComplete="one-time-code"
-                            maxLength={6}
-                            dir="ltr"
-                            value={otp.code}
-                            onChange={(e) =>
-                              setOtp((o) => ({ ...o, code: e.target.value.replace(/\D/g, "") }))
+                    </div>
+                  )}
+
+                  <div className="flex items-center justify-between border-t pt-3">
+                    <span className="font-semibold text-black">{tr("Total TTC", "المجموع النهائي")}</span>
+                    <span className="font-display text-xl font-bold text-black tabular-nums">
+                      {formatTND(finalTotal, locale)}
+                    </span>
+                  </div>
+
+                  <Button
+                    size="lg"
+                    className="w-full rounded-lg bg-black text-xs font-semibold uppercase tracking-wider text-white hover:bg-[#1a1a1a]"
+                    disabled={sellable.length === 0 || !lines.isSuccess || lines.isFetching}
+                    onClick={() => {
+                      setStep("checkout");
+                      window.scrollTo({ top: 0, behavior: "smooth" });
+                    }}
+                  >
+                    {lines.isFetching && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
+                    {tr("Passer à la livraison", "المتابعة إلى التوصيل")} →
+                  </Button>
+                </div>
+
+                {/* COD Trust Box */}
+                <div className="space-y-2.5 rounded-xl border bg-[#f8faf9] p-4 text-xs text-muted-foreground">
+                  <p className="flex items-center gap-2 font-medium text-black">
+                    <Banknote className="h-4 w-4 shrink-0 text-[#154734]" />
+                    {tr("Paiement en espèces à la réception (COD)", "الدفع نقداً عند الاستلام")}
+                  </p>
+                  <p className="flex items-center gap-2">
+                    <Truck className="h-4 w-4 shrink-0 text-[#154734]" />
+                    {tr("Livraison rapide 24–72h dans les 24 gouvernorats", "توصيل سريع 24–72 ساعة لـ 24 ولاية")}
+                  </p>
+                  <p className="flex items-center gap-2">
+                    <ShieldCheck className="h-4 w-4 shrink-0 text-[#154734]" />
+                    {tr("Échange & retour simplifiés", "إرجاع واستبدال بكل سهولة")}
+                  </p>
+                </div>
+              </aside>
+            </div>
+          </>
+        ) : (
+          /* STEP 2: INTEGRATED 2-COLUMN CHECKOUT (NO CRAMPED MODAL!) */
+          <form onSubmit={handleOrderSubmit} className="space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <button
+                  type="button"
+                  onClick={() => setStep("cart")}
+                  className="mb-1.5 inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-black"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5 rtl:rotate-180" />
+                  {tr("Retour au panier", "العودة إلى السلة")}
+                </button>
+                <h1 className="text-2xl font-semibold text-black sm:text-3xl">
+                  {tr("Finaliser ma commande", "إتمام الطلب")}
+                </h1>
+              </div>
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#154734]/20 bg-[#e8f3ee] px-3 py-1 text-xs font-semibold text-[#154734]">
+                <ShieldCheck className="h-3.5 w-3.5" />
+                {tr("Commande sécurisée · Sans carte bancaire", "طلب آمن · بدون بطاقة بنكية")}
+              </span>
+            </div>
+
+            <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_380px]">
+              {/* Left: 3 Numbered Blocks */}
+              <div className="space-y-6">
+                {/* Block 1: Contact & Saved Addresses */}
+                <section className="rounded-xl border bg-white p-5 shadow-xs sm:p-6">
+                  <div className="mb-4 flex items-center gap-2.5">
+                    <span className="grid h-7 w-7 place-items-center rounded-full bg-black text-xs font-bold text-white">
+                      1
+                    </span>
+                    <h2 className="text-base font-semibold text-black">
+                      {tr("Vos coordonnées", "معلوماتك الشخصية")}
+                    </h2>
+                  </div>
+
+                  {savedAddresses.length > 0 && (
+                    <div className="mb-4">
+                      <p className="mb-2 text-xs font-medium text-muted-foreground">
+                        {tr("Choisir une adresse enregistrée :", "اختر عنواناً محفوظاً:")}
+                      </p>
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        {savedAddresses.map((addr) => {
+                          const active = selectedAddressId === addr.id && !isPickup;
+                          return (
+                            <button
+                              key={addr.id}
+                              type="button"
+                              onClick={() => applySavedAddress(addr)}
+                              className={cn(
+                                "rounded-lg border p-3 text-start text-xs transition",
+                                active
+                                  ? "border-[#154734] bg-[#e8f3ee]/50 ring-1 ring-[#154734]"
+                                  : "hover:border-black/40",
+                              )}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-semibold text-black">
+                                  {addr.label || addr.city}
+                                </span>
+                                {addr.is_default && (
+                                  <span className="rounded bg-[#154734]/10 px-1.5 py-0.5 text-[10px] font-semibold text-[#154734]">
+                                    {tr("Défaut", "افتراضي")}
+                                  </span>
+                                )}
+                              </div>
+                              <p className="mt-1 truncate text-muted-foreground">
+                                {addr.address_line}, {addr.city}
+                              </p>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="checkout-name">{tr("Nom & Prénom *", "الاسم واللقب *")}</Label>
+                      <Input
+                        id="checkout-name"
+                        required
+                        className="rounded-lg"
+                        value={checkoutForm.name}
+                        onChange={(e) => setCheckoutForm((f) => ({ ...f, name: e.target.value }))}
+                        placeholder="ex: Yassine Trabelsi"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="checkout-phone">{tr("Numéro de téléphone *", "رقم الهاتف *")}</Label>
+                      <Input
+                        id="checkout-phone"
+                        required
+                        type="tel"
+                        dir="ltr"
+                        className="rounded-lg"
+                        value={checkoutForm.phone}
+                        onChange={(e) => setCheckoutForm((f) => ({ ...f, phone: e.target.value }))}
+                        placeholder="+216 98 123 456"
+                      />
+                    </div>
+                  </div>
+
+                  {requireOtp && (
+                    <div className="mt-4 rounded-lg border bg-muted/30 p-3.5">
+                      {otpVerified ? (
+                        <p className="flex items-center gap-1.5 text-xs font-semibold text-[#154734]">
+                          <CheckCircle2 className="h-4 w-4" />
+                          {tr("Numéro vérifié par SMS", "تم التحقق من الرقم عبر SMS")}
+                        </p>
+                      ) : (
+                        <div className="space-y-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="text-xs text-muted-foreground">
+                              {tr(
+                                "Vérification rapide par SMS requise avant confirmation.",
+                                "مطلوب تحقق سريع عبر SMS قبل تأكيد الطلب.",
+                              )}
+                            </p>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={otp.busy || checkoutForm.phone.trim().length < 8}
+                              onClick={() => void sendOtp()}
+                            >
+                              {otp.sent
+                                ? tr("Renvoyer le code", "إعادة إرسال الرمز")
+                                : tr("Recevoir un code SMS", "استلام رمز SMS")}
+                            </Button>
+                          </div>
+                          {otp.sent && otp.phone === checkoutForm.phone && (
+                            <div className="flex max-w-xs gap-2">
+                              <Input
+                                aria-label={tr("Code reçu par SMS", "الرمز المستلم")}
+                                inputMode="numeric"
+                                autoComplete="one-time-code"
+                                maxLength={6}
+                                dir="ltr"
+                                value={otp.code}
+                                onChange={(e) =>
+                                  setOtp((o) => ({ ...o, code: e.target.value.replace(/\D/g, "") }))
+                                }
+                                placeholder="123456"
+                              />
+                              <Button
+                                type="button"
+                                disabled={otp.busy || otp.code.length !== 6}
+                                onClick={() => void checkOtp()}
+                              >
+                                {tr("Vérifier", "تحقق")}
+                              </Button>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </section>
+
+                {/* Block 2: Delivery vs Click & Collect */}
+                <section className="rounded-xl border bg-white p-5 shadow-xs sm:p-6">
+                  <div className="mb-4 flex items-center gap-2.5">
+                    <span className="grid h-7 w-7 place-items-center rounded-full bg-black text-xs font-bold text-white">
+                      2
+                    </span>
+                    <h2 className="text-base font-semibold text-black">
+                      {tr("Mode de réception & Adresse", "طريقة الاستلام والعنوان")}
+                    </h2>
+                  </div>
+
+                  {/* Clickable Delivery vs Pickup cards */}
+                  <div className="mb-4 grid gap-3 sm:grid-cols-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPickupWarehouseId("__delivery__");
+                        setCheckoutForm((f) => ({
+                          ...f,
+                          address: f.address.startsWith("Click & Collect — ") ? "" : f.address,
+                        }));
+                      }}
+                      className={cn(
+                        "flex items-start gap-3 rounded-xl border p-3.5 text-start transition",
+                        !isPickup
+                          ? "border-[#154734] bg-[#e8f3ee]/45 ring-1 ring-[#154734]"
+                          : "hover:border-black/40",
+                      )}
+                    >
+                      <Truck className="mt-0.5 h-5 w-5 shrink-0 text-[#154734]" />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-semibold text-black">
+                          {tr("Livraison à domicile", "التوصيل إلى المنزل")}
+                        </p>
+                        <p className="mt-0.5 text-xs text-muted-foreground">
+                          {quote?.eta_min_days
+                            ? tr(
+                                `${quote.eta_min_days}${quote.eta_max_days && quote.eta_max_days !== quote.eta_min_days ? `–${quote.eta_max_days}` : ""} jours · ${effectiveDelivery === 0 ? "Offerte" : formatTND(effectiveDelivery, locale)}`,
+                                `${quote.eta_min_days} أيام · ${effectiveDelivery === 0 ? "مجاني" : formatTND(effectiveDelivery, locale)}`,
+                              )
+                            : tr("Partout en Tunisie (24 gouvernorats)", "كامل تراب الجمهورية")}
+                        </p>
+                      </div>
+                    </button>
+
+                    {(pickupQ.data ?? []).length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const firstWh = pickupQ.data![0]!;
+                          setPickupWarehouseId(firstWh.id);
+                          setCheckoutForm((f) => ({
+                            ...f,
+                            city: firstWh.city,
+                            address: `Click & Collect — ${pickLocale(firstWh, "name", locale)} (${firstWh.address})`,
+                          }));
+                        }}
+                        className={cn(
+                          "flex items-start gap-3 rounded-xl border p-3.5 text-start transition",
+                          isPickup
+                            ? "border-[#154734] bg-[#e8f3ee]/45 ring-1 ring-[#154734]"
+                            : "hover:border-black/40",
+                        )}
+                      >
+                        <Store className="mt-0.5 h-5 w-5 shrink-0 text-[#154734]" />
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-semibold text-black">
+                            {tr("Click & Collect", "السحب من المتجر")}
+                          </p>
+                          <p className="mt-0.5 text-xs font-medium text-[#154734]">
+                            {tr("Gratuit · Retrait en showroom", "مجاني · سحب مباشر")}
+                          </p>
+                        </div>
+                      </button>
+                    )}
+                  </div>
+
+                  {isPickup ? (
+                    <div className="space-y-2">
+                      <Label>{tr("Point de retrait", "نقطة السحب")}</Label>
+                      <Select
+                        value={pickupWarehouseId}
+                        onValueChange={(val) => {
+                          setPickupWarehouseId(val);
+                          const wh = (pickupQ.data ?? []).find((w) => w.id === val);
+                          if (wh) {
+                            setCheckoutForm((f) => ({
+                              ...f,
+                              city: wh.city,
+                              address: `Click & Collect — ${pickLocale(wh, "name", locale)} (${wh.address})`,
+                            }));
+                          }
+                        }}
+                      >
+                        <SelectTrigger className="rounded-lg">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {(pickupQ.data ?? []).map((w) => (
+                            <SelectItem key={w.id} value={w.id}>
+                              {pickLocale(w, "name", locale)} — {w.city} ({w.address})
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  ) : (
+                    <div className="space-y-4">
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        <div className="space-y-1.5">
+                          <Label htmlFor="checkout-city">
+                            {tr("Gouvernorat / Ville *", "الولاية / المدينة *")}
+                          </Label>
+                          <Select
+                            value={checkoutForm.city}
+                            onValueChange={(val) =>
+                              setCheckoutForm((f) => ({ ...f, city: val }))
                             }
-                            placeholder="123456"
+                          >
+                            <SelectTrigger id="checkout-city" className="rounded-lg">
+                              <SelectValue placeholder={tr("Sélectionnez votre ville", "اختر المدينة")} />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {cities.map((c) => (
+                                <SelectItem key={c} value={c}>
+                                  {c}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div className="space-y-1.5">
+                          <Label htmlFor="checkout-address">
+                            {tr("Adresse complète *", "العنوان بالتفصيل *")}
+                          </Label>
+                          <Input
+                            id="checkout-address"
+                            required
+                            className="rounded-lg"
+                            value={checkoutForm.address}
+                            onChange={(e) =>
+                              setCheckoutForm((f) => ({ ...f, address: e.target.value }))
+                            }
+                            placeholder="ex: 12 Rue Ibn Khaldoun, Apt 4"
+                          />
+                        </div>
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label htmlFor="checkout-notes">
+                          {tr("Instructions de livraison (facultatif)", "ملاحظات التوصيل (اختياري)")}
+                        </Label>
+                        <Textarea
+                          id="checkout-notes"
+                          rows={2}
+                          maxLength={500}
+                          className="rounded-lg"
+                          value={checkoutForm.notes}
+                          onChange={(e) =>
+                            setCheckoutForm((f) => ({ ...f, notes: e.target.value }))
+                          }
+                          placeholder={tr(
+                            "Ex: Appeler 15 min avant, livrer le matin…",
+                            "مثال: الاتصال قبل التوصيل بـ 15 دقيقة…",
+                          )}
+                        />
+                      </div>
+                    </div>
+                  )}
+                </section>
+
+                {/* Block 3: Payment & Discounts */}
+                <section className="rounded-xl border bg-white p-5 shadow-xs sm:p-6">
+                  <div className="mb-4 flex items-center gap-2.5">
+                    <span className="grid h-7 w-7 place-items-center rounded-full bg-black text-xs font-bold text-white">
+                      3
+                    </span>
+                    <h2 className="text-base font-semibold text-black">
+                      {tr("Paiement & Avantages", "الدفع والخصومات")}
+                    </h2>
+                  </div>
+
+                  {/* Payment Option Card */}
+                  <div className="mb-4 rounded-xl border border-[#154734] bg-[#e8f3ee]/40 p-3.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2.5">
+                        <Banknote className="h-5 w-5 text-[#154734]" />
+                        <div>
+                          <p className="text-sm font-semibold text-black">
+                            {tr("Paiement à la livraison (COD — Espèces)", "الدفع عند الاستلام (نقداً)")}
+                          </p>
+                          <p className="text-xs text-muted-foreground">
+                            {tr(
+                              "Réglez directement en espèces au livreur lors de la réception.",
+                              "ادفع نقداً مباشرة لعامل التوصيل عند استلام طلبك.",
+                            )}
+                          </p>
+                        </div>
+                      </div>
+                      <CheckCircle2 className="h-5 w-5 shrink-0 text-[#154734]" />
+                    </div>
+                    {(onlineGatewaysQ.data ?? []).length > 0 && (
+                      <p className="mt-2 border-t border-[#154734]/15 pt-2 text-[11px] text-muted-foreground">
+                        {tr("Paiement en ligne :", "الدفع الإلكتروني:")}{" "}
+                        {(onlineGatewaysQ.data ?? [])
+                          .map((g) => `${g.display_name} (${tr("bientôt", "قريباً")})`)
+                          .join(" · ")}
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Promo, Gift Card & Loyalty Points */}
+                  <div className="grid gap-3.5 sm:grid-cols-2">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="checkout-promo" className="flex items-center gap-1.5 text-xs">
+                        <Tag className="h-3.5 w-3.5 text-muted-foreground" />
+                        {tr("Code promo", "رمز الخصم")}
+                      </Label>
+                      {appliedPromo ? (
+                        <div className="flex h-9 items-center justify-between rounded-lg border border-[#154734]/30 bg-[#e8f3ee]/50 px-3 text-xs font-semibold text-[#154734]">
+                          <span className="font-mono">{appliedPromo.code} (−{formatTND(appliedPromo.discount, locale)})</span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAppliedPromo(null);
+                              setPromoCode("");
+                            }}
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="flex gap-1.5">
+                          <Input
+                            id="checkout-promo"
+                            value={promoCode}
+                            onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
+                            placeholder="PROMO10"
+                            className="h-9 rounded-lg font-mono text-xs uppercase"
                           />
                           <Button
                             type="button"
-                            disabled={otp.busy || otp.code.length !== 6}
-                            onClick={() => void checkOtp()}
+                            size="sm"
+                            variant="outline"
+                            className="h-9 rounded-lg"
+                            disabled={isCheckingPromo || !promoCode.trim()}
+                            onClick={() => void applyPromo()}
                           >
-                            {tr("Vérifier", "تحقق")}
+                            {isCheckingPromo ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              tr("OK", "تطبيق")
+                            )}
                           </Button>
                         </div>
                       )}
-                    </>
-                  )}
-                </div>
-              )}
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="checkout-city">
-                {tr("Gouvernorat / Ville *", "الولاية / المدينة *")}
-              </Label>
-              <Select
-                value={checkoutForm.city}
-                onValueChange={(val) => setCheckoutForm((f) => ({ ...f, city: val }))}
-              >
-                <SelectTrigger id="checkout-city">
-                  <SelectValue placeholder="Sélectionnez votre ville" />
-                </SelectTrigger>
-                <SelectContent>
-                  {(settings.data?.delivery_cities?.length
-                    ? settings.data.delivery_cities
-                    : [
-                        "Tunis",
-                        "Ariana",
-                        "Ben Arous",
-                        "Manouba",
-                        "Nabeul",
-                        "Zaghouan",
-                        "Bizerte",
-                        "Béja",
-                        "Jendouba",
-                        "Le Kef",
-                        "Siliana",
-                        "Sousse",
-                        "Monastir",
-                        "Mahdia",
-                        "Sfax",
-                        "Kairouan",
-                        "Kasserine",
-                        "Sidi Bouzid",
-                        "Gabès",
-                        "Médenine",
-                        "Tataouine",
-                        "Gafsa",
-                        "Tozeur",
-                        "Kébili",
-                      ]
-                  ).map((city) => (
-                    <SelectItem key={city} value={city}>
-                      {city}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="checkout-address">
-                {tr("Adresse complète *", "العنوان بالتفصيل *")}
-              </Label>
-              <Input
-                id="checkout-address"
-                required
-                value={checkoutForm.address}
-                onChange={(e) => setCheckoutForm((f) => ({ ...f, address: e.target.value }))}
-                placeholder="ex: 12 Rue Ibn Khaldoun, Étage 2, Apt 4"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="checkout-notes">
-                {tr("Notes / Instructions (facultatif)", "ملاحظات التوصيل (اختياري)")}
-              </Label>
-              <Textarea
-                id="checkout-notes"
-                rows={2}
-                maxLength={500}
-                value={checkoutForm.notes}
-                onChange={(e) => setCheckoutForm((f) => ({ ...f, notes: e.target.value }))}
-                placeholder={tr("Ex. Appeler avant la livraison…", "مثال: الاتصال قبل التوصيل…")}
-              />
-            </div>
-            <div className="rounded-xl border bg-muted/40 p-3 text-xs space-y-2">
-              <div className="flex justify-between text-muted-foreground">
-                <span>{tr("Livraison", "التوصيل")}</span>
-                <span>
-                  {isPickup
-                    ? `${tr("Retrait gratuit", "سحب مجاني")} (${formatTND(0, locale)})`
-                    : effectiveDelivery === 0
-                      ? tr("Offerte", "مجاني")
-                      : formatTND(effectiveDelivery, locale)}
-                </span>
-              </div>
-              <div className="flex justify-between font-medium">
-                <span>{tr("Total de la commande", "إجمالي الطلب")}</span>
-                <span className="font-bold text-primary">{formatTND(finalTotal, locale)}</span>
-              </div>
-              <div className="space-y-1.5 pt-1">
-                <Label className="text-xs">
-                  {tr("Réception / Click & Collect", "طريقة الاستلام")}
-                </Label>
-                <Select
-                  value={pickupWarehouseId}
-                  onValueChange={(val) => {
-                    setPickupWarehouseId(val);
-                    if (val === "__delivery__") {
-                      setCheckoutForm((f) => ({
-                        ...f,
-                        address: f.address.startsWith("Click & Collect — ") ? "" : f.address,
-                      }));
-                      return;
-                    }
-                    const wh = (pickupQ.data ?? []).find((w) => w.id === val);
-                    if (wh) {
-                      setCheckoutForm((f) => ({
-                        ...f,
-                        city: wh.city,
-                        address: `Click & Collect — ${pickLocale(wh, "name", locale)} (${wh.address})`,
-                      }));
-                    }
-                  }}
-                >
-                  <SelectTrigger className="h-8 bg-background text-xs">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="__delivery__">
-                      🚚 {tr("Livraison à domicile (partout en Tunisie)", "توصيل للمنزل")}
-                    </SelectItem>
-                    {(pickupQ.data ?? []).map((w) => (
-                      <SelectItem key={w.id} value={w.id}>
-                        🏪 {tr("Retrait gratuit :", "سحب مجاني:")} {pickLocale(w, "name", locale)} (
-                        {w.city})
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-1.5 pt-1">
-                <Label htmlFor="checkout-gift" className="text-xs">
-                  {tr("Carte cadeau (facultatif)", "بطاقة هدية (اختياري)")}
-                </Label>
-                <Input
-                  id="checkout-gift"
-                  dir="ltr"
-                  maxLength={60}
-                  value={giftCode}
-                  onChange={(e) => setGiftCode(e.target.value)}
-                  className="h-8 bg-background text-xs"
-                  placeholder="GC-XXXX"
-                />
-              </div>
-              {user && loyaltyBalance >= 100 && (
-                <div className="space-y-1.5 pt-1">
-                  <Label htmlFor="checkout-points" className="text-xs">
-                    {tr(
-                      `Points fidélité (solde ${loyaltyBalance}, 100 pts = 10 DT)`,
-                      `نقاط الولاء (الرصيد ${loyaltyBalance}، 100 نقطة = 10 د.ت)`,
-                    )}
-                  </Label>
-                  <Input
-                    id="checkout-points"
-                    type="number"
-                    inputMode="numeric"
-                    min={0}
-                    step={100}
-                    max={loyaltyBalance}
-                    value={loyaltyInput}
-                    onChange={(e) => setLoyaltyInput(e.target.value)}
-                    className="h-8 bg-background text-xs"
-                    placeholder="0"
-                  />
-                </div>
-              )}
-              <div className="space-y-1.5 pt-1">
-                <Label className="text-xs">{tr("Mode de paiement (TND)", "طريقة الدفع")}</Label>
-                <Select value={paymentChoice} onValueChange={setPaymentChoice}>
-                  <SelectTrigger className="h-8 bg-background text-xs">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="cod">
-                      💵{" "}
-                      {tr("Paiement à la livraison (COD — Espèces)", "الدفع عند الاستلام (نقداً)")}
-                    </SelectItem>
-                    {(onlineGatewaysQ.data ?? []).map((g) => (
-                      <SelectItem key={g.provider_code} value={g.provider_code} disabled>
-                        💳 {g.display_name} ({tr("Bientôt disponible", "قريباً")})
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <p className="text-muted-foreground">
-                {paymentChoice === "cod"
-                  ? `✓ ${tr("Paiement à la réception en espèces", "الدفع عند الاستلام نقداً")}`
-                  : tr(
-                      "Paiement électronique en attente de validation prestataire.",
-                      "الدفع الإلكتروني قيد التفعيل.",
-                    )}
-              </p>
-            </div>
-            <DialogFooter className="gap-2 sm:gap-0">
-              <Button type="button" variant="outline" onClick={() => setIsCheckoutOpen(false)}>
-                {tr("Annuler", "إلغاء")}
-              </Button>
-              <Button type="submit" disabled={isSubmitting} className="font-semibold">
-                {isSubmitting ? (
-                  <Loader2 className="animate-spin me-2" />
-                ) : (
-                  <CheckCircle2 className="me-2 h-4 w-4" />
-                )}
-                {tr("Confirmer la commande", "تأكيد الطلب")}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+                    </div>
 
-      {/* Modal Succès Commande (fallback si panier non vidé) */}
+                    <div className="space-y-1.5">
+                      <Label htmlFor="checkout-gift" className="flex items-center gap-1.5 text-xs">
+                        <Gift className="h-3.5 w-3.5 text-muted-foreground" />
+                        {tr("Carte cadeau (facultatif)", "بطاقة هدية (اختياري)")}
+                      </Label>
+                      <Input
+                        id="checkout-gift"
+                        dir="ltr"
+                        maxLength={60}
+                        value={giftCode}
+                        onChange={(e) => setGiftCode(e.target.value)}
+                        className="h-9 rounded-lg font-mono text-xs"
+                        placeholder="GC-XXXX"
+                      />
+                    </div>
+                  </div>
+
+                  {user && loyaltyBalance >= 100 && (
+                    <div className="mt-3.5 rounded-lg border bg-muted/25 p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <Label htmlFor="checkout-points" className="flex items-center gap-1.5 text-xs font-semibold">
+                          <Award className="h-3.5 w-3.5 text-[#154734]" />
+                          {tr(
+                            `Points fidélité (solde : ${loyaltyBalance} pts · 100 pts = 10 DT)`,
+                            `نقاط الولاء (الرصيد: ${loyaltyBalance} نقطة)`,
+                          )}
+                        </Label>
+                        {maxRedeemablePoints >= 100 && (
+                          <button
+                            type="button"
+                            onClick={() => setLoyaltyInput(String(maxRedeemablePoints))}
+                            className="text-xs font-semibold text-[#154734] underline"
+                          >
+                            {tr(`Utiliser max (${maxRedeemablePoints} pts)`, `استخدام الكل (${maxRedeemablePoints})`)}
+                          </button>
+                        )}
+                      </div>
+                      <Input
+                        id="checkout-points"
+                        type="number"
+                        inputMode="numeric"
+                        min={0}
+                        step={100}
+                        max={maxRedeemablePoints}
+                        value={loyaltyInput}
+                        onChange={(e) => setLoyaltyInput(e.target.value)}
+                        className="mt-2 h-8 max-w-[180px] rounded-lg bg-white text-xs"
+                        placeholder="0"
+                      />
+                    </div>
+                  )}
+                </section>
+              </div>
+
+              {/* Right: Sticky Summary & Submit */}
+              <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
+                <div className="rounded-xl border bg-white p-5 shadow-xs">
+                  <div className="mb-3 flex items-center justify-between">
+                    <p className="text-base font-semibold text-black">
+                      {tr("Votre commande", "طلبك")} ({cart.count})
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setStep("cart")}
+                      className="text-xs font-medium text-muted-foreground underline hover:text-black"
+                    >
+                      {tr("Modifier", "تعديل")}
+                    </button>
+                  </div>
+
+                  <ul className="max-h-56 divide-y overflow-y-auto border-y">
+                    {sellable.map(({ item, line, unit }) => (
+                      <li key={item.variantId} className="flex items-center gap-3 py-2.5 text-xs">
+                        {(line?.image ?? item.image) ? (
+                          <img
+                            src={line?.image ?? item.image ?? ""}
+                            alt=""
+                            className="h-11 w-10 shrink-0 rounded object-cover"
+                          />
+                        ) : (
+                          <span className="h-11 w-10 shrink-0 rounded bg-muted" />
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate font-semibold text-black">
+                            {(locale === "ar" && (line?.name_ar ?? item.name_ar)) ||
+                              line?.name_fr ||
+                              item.name_fr}
+                          </p>
+                          <p className="text-muted-foreground">
+                            ×{item.qty}
+                            {(locale === "ar" ? line?.label_ar : line?.label_fr)
+                              ? ` · ${locale === "ar" ? line?.label_ar : line?.label_fr}`
+                              : ""}
+                          </p>
+                        </div>
+                        <span className="shrink-0 font-semibold tabular-nums">
+                          {formatTND(unit * item.qty, locale)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+
+                  <div className="mt-3.5 space-y-2 text-sm">
+                    <Row k={tr("Sous-total", "المجموع الفرعي")} v={formatTND(totals.subtotal, locale)} />
+                    {appliedPromo && discountValue > 0 && (
+                      <Row
+                        k={tr(`Code ${appliedPromo.code}`, `خصم ${appliedPromo.code}`)}
+                        v={`−${formatTND(discountValue, locale)}`}
+                        accent="text-[#154734] font-semibold"
+                      />
+                    )}
+                    {loyaltyDiscount > 0 && (
+                      <Row
+                        k={tr(`Fidélité (${loyaltyPoints} pts)`, `نقاط الولاء (${loyaltyPoints})`)}
+                        v={`−${formatTND(loyaltyDiscount, locale)}`}
+                        accent="text-[#154734] font-semibold"
+                      />
+                    )}
+                    <Row
+                      k={
+                        isPickup
+                          ? tr("Retrait magasin", "سحب من المتجر")
+                          : `${tr("Livraison", "التوصيل")} (${checkoutForm.city})`
+                      }
+                      v={
+                        isPickup || effectiveDelivery === 0
+                          ? tr("Offerte", "مجاني")
+                          : formatTND(effectiveDelivery, locale)
+                      }
+                      accent={isPickup || effectiveDelivery === 0 ? "text-[#154734] font-semibold" : undefined}
+                    />
+                    {totalSavings > 0 && (
+                      <div className="rounded-lg bg-[#e8f3ee] px-3 py-1.5 text-center text-xs font-semibold text-[#154734]">
+                        {tr(
+                          `Vous économisez ${formatTND(totalSavings, locale)} sur cette commande`,
+                          `وفّرت ${formatTND(totalSavings, locale)} على هذا الطلب`,
+                        )}
+                      </div>
+                    )}
+                    <div className="flex items-center justify-between border-t pt-3">
+                      <span className="font-semibold text-black">
+                        {isCod
+                          ? tr("Total à la livraison", "المجموع عند الاستلام")
+                          : tr("Total TTC", "المجموع النهائي")}
+                      </span>
+                      <span className="font-display text-xl font-bold text-[#154734] tabular-nums">
+                        {formatTND(finalTotal, locale)}
+                      </span>
+                    </div>
+                  </div>
+
+                  <Button
+                    type="submit"
+                    size="lg"
+                    disabled={isSubmitting || sellable.length === 0 || !lines.isSuccess}
+                    className="mt-4 w-full rounded-lg bg-[#154734] text-xs font-bold uppercase tracking-wider text-white hover:bg-[#103829]"
+                  >
+                    {isSubmitting ? (
+                      <Loader2 className="me-2 h-4 w-4 animate-spin" />
+                    ) : (
+                      <CheckCircle2 className="me-2 h-4 w-4" />
+                    )}
+                    {tr("Confirmer ma commande", "تأكيد الطلب الآن")}
+                  </Button>
+
+                  <p className="mt-2.5 flex items-center justify-center gap-1.5 text-center text-[11px] text-muted-foreground">
+                    <MapPin className="h-3.5 w-3.5 shrink-0 text-[#154734]" />
+                    {tr(
+                      "Aucun paiement en ligne requis — paiement espèces au livreur",
+                      "لا حاجة لبطاقة بنكية — الدفع نقداً عند الاستلام",
+                    )}
+                  </p>
+                </div>
+              </aside>
+            </div>
+          </form>
+        )}
+      </div>
+
+      {step === "cart" && (
+        <CategoryRow title={tr("Vous aimerez aussi", "قد يعجبك أيضاً")} slug="femme" sort="popular" />
+      )}
     </StoreLayout>
   );
 }
 
-function Row({ k, v }: { k: string; v: string }) {
+function Row({ k, v, accent }: { k: string; v: string; accent?: string | undefined }) {
   return (
-    <div className="flex items-center justify-between text-sm">
+    <div className="flex items-center justify-between gap-2 text-sm">
       <span className="text-muted-foreground">{k}</span>
-      <span className="font-medium">{v}</span>
+      <span className={cn("font-medium tabular-nums", accent)}>{v}</span>
     </div>
   );
 }

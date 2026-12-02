@@ -2,7 +2,9 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
-import { MapPin, Plus, Star, Trash2 } from "lucide-react";
+import { z } from "zod";
+import { MapPin, Plus, Star, Trash2, User } from "lucide-react";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -29,7 +31,12 @@ import { useI18n, type Locale } from "@/lib/i18n";
 import { storeSettingsQuery } from "@/lib/catalog.functions";
 import { dbErrorMessage } from "@/lib/format";
 
+const accountSearchSchema = z.object({
+  tab: z.enum(["profile", "addresses"]).optional().catch(undefined),
+});
+
 export const Route = createFileRoute("/_authenticated/my-account")({
+  validateSearch: (s) => accountSearchSchema.parse(s),
   head: () => ({
     meta: [
       { title: "Mon compte — Maison Noura" },
@@ -49,8 +56,15 @@ export const Route = createFileRoute("/_authenticated/my-account")({
 
 function MyAccountPage() {
   const { t, tr } = useI18n();
+  const search = Route.useSearch();
+  const [tab, setTab] = useState<"profile" | "addresses">(search.tab ?? "profile");
+
+  useEffect(() => {
+    if (search.tab) setTab(search.tab);
+  }, [search.tab]);
+
   return (
-    <AccountShell active="profile">
+    <AccountShell active={tab === "addresses" ? "addresses" : "profile"}>
       <div className="space-y-6">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <h1 className="text-lg font-semibold">{t("account.title")}</h1>
@@ -63,8 +77,24 @@ function MyAccountPage() {
             </Button>
           </div>
         </div>
-        <ProfileCard />
-        <AddressesCard />
+        <Tabs value={tab} onValueChange={(v) => setTab(v as "profile" | "addresses")} className="space-y-5">
+          <TabsList className="grid w-full max-w-md grid-cols-2">
+            <TabsTrigger value="profile" className="gap-1.5 text-xs">
+              <User className="h-3.5 w-3.5" />
+              {tr("Mon profil", "ملفي الشخصي")}
+            </TabsTrigger>
+            <TabsTrigger value="addresses" className="gap-1.5 text-xs">
+              <MapPin className="h-3.5 w-3.5" />
+              {tr("Mes adresses", "عناوين التوصيل")}
+            </TabsTrigger>
+          </TabsList>
+          <TabsContent value="profile" className="mt-0">
+            <ProfileCard />
+          </TabsContent>
+          <TabsContent value="addresses" className="mt-0">
+            <AddressesCard />
+          </TabsContent>
+        </Tabs>
       </div>
     </AccountShell>
   );

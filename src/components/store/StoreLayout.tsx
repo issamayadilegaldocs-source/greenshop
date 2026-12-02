@@ -2,6 +2,8 @@ import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
+  Banknote,
+  CheckCircle2,
   Grid2x2,
   Heart,
   Home,
@@ -10,9 +12,12 @@ import {
   MapPin,
   Menu,
   MessageCircle,
+  PackageSearch,
   Phone,
   Search,
   ShoppingCart,
+  Trash2,
+  Truck,
   User,
 } from "lucide-react";
 import {
@@ -319,13 +324,18 @@ function WishlistButton() {
 }
 
 function CartButton() {
-  const { items, count, ready, setQty, remove } = useCart();
+  const { items, count, ready, setQty, remove, drawerOpen, setDrawerOpen } = useCart();
   const { tr, locale } = useI18n();
-  const [open, setOpen] = useState(false);
+  const { data: settings } = useQuery(storeSettingsQuery());
   const subtotal = items.reduce((sum, i) => sum + i.unitPrice * i.qty, 0);
-  const close = () => setOpen(false);
+  const freeThreshold = settings?.free_delivery_threshold
+    ? Number(settings.free_delivery_threshold)
+    : 0;
+  const remainingFree = freeThreshold > 0 ? Math.max(0, freeThreshold - subtotal) : 0;
+  const freePct = freeThreshold > 0 ? Math.min(100, (subtotal / freeThreshold) * 100) : 0;
+  const close = () => setDrawerOpen(false);
   return (
-    <Sheet open={open} onOpenChange={setOpen}>
+    <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
       <SheetTrigger asChild>
         <Button
           variant="ghost"
@@ -354,6 +364,36 @@ function CartButton() {
             <span className="font-normal text-muted-foreground">({count})</span>
           </SheetTitle>
         </SheetHeader>
+        {items.length > 0 && freeThreshold > 0 && (
+          <div className="border-b bg-[#f6f8f7] px-5 py-3">
+            <p className="flex items-center gap-1.5 text-xs font-medium text-[#111111]">
+              {remainingFree > 0 ? (
+                <>
+                  <Truck className="h-3.5 w-3.5 shrink-0 text-[#154734]" />
+                  <span>
+                    {tr(
+                      `Plus que ${formatTND(remainingFree, locale)} pour la livraison offerte !`,
+                      `أضف ${formatTND(remainingFree, locale)} للحصول على توصيل مجاني!`,
+                    )}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#154734]" />
+                  <span className="font-semibold text-[#154734]">
+                    {tr("Bravo ! Livraison offerte débloquée", "مبروك! التوصيل المجاني متاح لك")}
+                  </span>
+                </>
+              )}
+            </p>
+            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#e2e8e5]">
+              <div
+                className="h-full rounded-full bg-[#154734] transition-all duration-500"
+                style={{ width: `${freePct}%` }}
+              />
+            </div>
+          </div>
+        )}
         {items.length === 0 ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-3 px-8 text-center">
             <span className="grid h-20 w-20 place-items-center rounded-full bg-muted">
@@ -397,13 +437,28 @@ function CartButton() {
                     )}
                   </Link>
                   <div className="flex min-w-0 flex-1 flex-col">
-                    <p className="line-clamp-2 text-[13px] font-medium">
-                      {locale === "ar" && it.name_ar ? it.name_ar : it.name_fr}
-                    </p>
+                    <div className="flex items-start justify-between gap-2">
+                      <Link
+                        to="/product/$slug"
+                        params={{ slug: it.slug }}
+                        onClick={close}
+                        className="line-clamp-2 text-[13px] font-medium hover:underline"
+                      >
+                        {locale === "ar" && it.name_ar ? it.name_ar : it.name_fr}
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => remove(it.variantId)}
+                        aria-label={tr("Retirer", "إزالة")}
+                        className="shrink-0 p-1 text-muted-foreground transition hover:text-destructive"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                     <p className="text-xs text-muted-foreground">
                       {locale === "ar" ? it.label_ar : it.label_fr}
                     </p>
-                    <div className="mt-auto flex items-center justify-between">
+                    <div className="mt-auto flex items-center justify-between pt-2">
                       <div className="flex items-center rounded-full border text-sm">
                         <button
                           type="button"
@@ -425,7 +480,7 @@ function CartButton() {
                           +
                         </button>
                       </div>
-                      <span className="text-sm font-semibold">
+                      <span className="text-sm font-semibold tabular-nums">
                         {formatTND(it.unitPrice * it.qty, locale)}
                       </span>
                     </div>
@@ -433,25 +488,34 @@ function CartButton() {
                 </li>
               ))}
             </ul>
-            <div className="space-y-3 border-t p-5">
+            <div className="space-y-2.5 border-t bg-white p-5">
               <div className="flex items-center justify-between text-sm">
                 <span className="text-muted-foreground">{tr("Sous-total", "المجموع الفرعي")}</span>
-                <span className="font-semibold">{formatTND(subtotal, locale)}</span>
+                <span className="text-base font-bold tabular-nums">{formatTND(subtotal, locale)}</span>
               </div>
+              <p className="flex items-center gap-1.5 text-[11px] text-[#154734]">
+                <Banknote className="h-3.5 w-3.5 shrink-0" />
+                {tr(
+                  "Paiement espèces à la réception · Livraison 24–72h",
+                  "الدفع نقداً عند الاستلام · توصيل 24–72 ساعة",
+                )}
+              </p>
+              <Button
+                asChild
+                className="w-full rounded-none bg-black text-xs font-semibold uppercase tracking-wider text-white hover:bg-[#1a1a1a]"
+                onClick={close}
+              >
+                <Link to="/cart" search={{ step: "checkout" }}>
+                  {tr("Commander maintenant", "إتمام الطلب الآن")} →
+                </Link>
+              </Button>
               <Button
                 asChild
                 variant="outline"
                 className="w-full rounded-none text-xs font-semibold uppercase"
                 onClick={close}
               >
-                <Link to="/cart">{tr("Voir le panier", "عرض السلة")}</Link>
-              </Button>
-              <Button
-                asChild
-                className="w-full rounded-none text-xs font-semibold uppercase"
-                onClick={close}
-              >
-                <Link to="/cart">{tr("Commander", "إتمام الطلب")}</Link>
+                <Link to="/cart">{tr("Voir le panier complet", "عرض السلة الكاملة")}</Link>
               </Button>
             </div>
           </>
@@ -563,8 +627,16 @@ export function StoreLayout({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-screen flex-col bg-background">
       <div className="bg-[#222] text-ink-foreground">
-        <div className="grid grid-cols-[1fr_auto] items-center gap-2 px-[2%] py-2.5 text-[13px] font-medium md:grid-cols-[1fr_auto_1fr]">
-          <span className="hidden md:block" />
+        <div className="grid grid-cols-[1fr_auto] items-center gap-2 px-[2%] py-2 text-[12px] font-medium md:grid-cols-[1fr_auto_1fr] sm:text-[13px]">
+          <div className="hidden items-center gap-3 md:flex">
+            <Link
+              to="/track-order"
+              className="inline-flex items-center gap-1.5 text-xs text-white/80 transition hover:text-white"
+            >
+              <PackageSearch className="h-3.5 w-3.5 text-emerald-400" />
+              {t("nav.track")}
+            </Link>
+          </div>
           <span key={activeBanner} className="animate-fade-slide truncate text-center">
             {activeBanner}
           </span>
@@ -836,7 +908,10 @@ export function StoreLayout({ children }: { children: ReactNode }) {
           target="_blank"
           rel="noreferrer"
           aria-label={tr("Contacter sur WhatsApp", "التواصل عبر واتساب")}
-          className="fixed bottom-20 start-4 z-40 inline-flex h-11 items-center gap-2 rounded-full bg-emerald-600 px-3.5 text-xs font-semibold text-white shadow-lg transition hover:scale-[1.02] hover:bg-emerald-700 lg:bottom-5 lg:start-5"
+          className={cn(
+            "fixed bottom-20 start-4 z-40 inline-flex h-11 items-center gap-2 rounded-full bg-emerald-600 px-3.5 text-xs font-semibold text-white shadow-lg transition hover:scale-[1.02] hover:bg-emerald-700 lg:bottom-5 lg:start-5",
+            pathname.startsWith("/product/") && "hidden lg:inline-flex",
+          )}
         >
           <MessageCircle className="h-4 w-4" />
           <span className="hidden sm:inline">WhatsApp</span>

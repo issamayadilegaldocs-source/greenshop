@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { Heart, Plus } from "lucide-react";
+import { Heart, Plus, Star } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import type { ProductCardData } from "@/lib/shop.functions";
@@ -70,17 +70,17 @@ export function ProductCard({ product }: { product: ProductCardData }) {
           )}
           <div className="absolute start-2.5 top-2.5 flex flex-col items-start gap-1">
             {off > 0 && (
-              <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-bold text-[#c42020]">
+              <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-bold text-[#c42020] shadow-xs">
                 -{off}%
               </span>
             )}
             {product.is_new && (
-              <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-bold uppercase text-[#00ba00]">
+              <span className="rounded-full bg-[#154734] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white shadow-xs">
                 {tr("NOUVEAU", "جديد")}
               </span>
             )}
             {!product.in_stock && (
-              <span className="rounded-full bg-white/95 px-2.5 py-0.5 text-[11px] font-semibold text-[#666666]">
+              <span className="rounded-full bg-white/95 px-2.5 py-0.5 text-[11px] font-semibold text-[#666666] shadow-xs">
                 {tr("Épuisé", "نفد المخزون")}
               </span>
             )}
@@ -88,21 +88,27 @@ export function ProductCard({ product }: { product: ProductCardData }) {
           <button
             type="button"
             onClick={onQuickView}
+            title={tr("Aperçu rapide & ajout panier", "معاينة سريعة")}
             aria-label={tr("Aperçu rapide", "معاينة سريعة")}
-            className="absolute bottom-2.5 end-2.5 grid h-[34px] w-[34px] place-items-center rounded-full bg-white text-[#111111] shadow-sm transition hover:bg-black hover:text-white"
+            className="absolute bottom-2.5 end-2.5 grid h-9 w-9 place-items-center rounded-full bg-white/95 text-[#111111] shadow-sm transition hover:bg-black hover:text-white"
           >
             <Plus className="h-4 w-4" />
           </button>
           <button
             type="button"
             onClick={onToggleWish}
+            title={
+              saved
+                ? tr("Retirer des favoris", "إزالة من المفضلة")
+                : tr("Ajouter aux favoris", "إضافة إلى المفضلة")
+            }
             aria-label={
               saved
                 ? tr("Retirer des favoris", "إزالة من المفضلة")
                 : tr("Ajouter aux favoris", "إضافة إلى المفضلة")
             }
             className={cn(
-              "absolute end-2.5 top-2.5 grid h-[34px] w-[34px] place-items-center rounded-none bg-white transition",
+              "absolute end-2.5 top-2.5 grid h-9 w-9 place-items-center rounded-full bg-white/95 shadow-sm transition",
               saved ? "text-[#c42020]" : "text-[#222222] hover:bg-black hover:text-white",
               popping && "wl-heart-pop",
             )}
@@ -111,9 +117,16 @@ export function ProductCard({ product }: { product: ProductCardData }) {
           </button>
         </div>
         <div className="flex flex-1 flex-col gap-1 px-0.5 pb-1">
-          <p className="line-clamp-2 text-[13px] font-light leading-[1.35] text-[#111111]">
+          <p className="line-clamp-2 text-[13px] font-normal leading-[1.35] text-[#111111]">
             {displayTitle}
           </p>
+          {product.rating_count > 0 && (
+            <p className="inline-flex items-center gap-1 text-[11px] text-[#666666] tabular-nums">
+              <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
+              <span className="font-semibold text-[#222222]">{product.rating_avg.toFixed(1)}</span>
+              <span>({product.rating_count})</span>
+            </p>
+          )}
           <div className="mt-auto pt-0.5">
             <PriceTag price={product.price} promo={product.promo_price} />
           </div>
@@ -124,9 +137,20 @@ export function ProductCard({ product }: { product: ProductCardData }) {
   );
 }
 
-export function ProductGrid({ products }: { products: ProductCardData[] }) {
+export function ProductGrid({
+  products,
+  columns = 4,
+}: {
+  products: ProductCardData[];
+  columns?: 3 | 4;
+}) {
   return (
-    <div className="grid grid-cols-2 gap-x-[2px] gap-y-4 md:grid-cols-3 md:gap-x-[3px] lg:grid-cols-4 lg:gap-x-[3px] lg:gap-y-5">
+    <div
+      className={cn(
+        "grid grid-cols-2 gap-x-2 gap-y-5 md:grid-cols-3 md:gap-x-3",
+        columns === 4 ? "lg:grid-cols-4 lg:gap-x-3.5 lg:gap-y-6" : "lg:grid-cols-3 lg:gap-x-5 lg:gap-y-7",
+      )}
+    >
       {products.map((p) => (
         <ProductCard key={p.id} product={p} />
       ))}

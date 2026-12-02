@@ -6,9 +6,13 @@ import {
   Camera,
   ChevronLeft,
   ChevronRight,
+  Grid2x2,
+  Grid3x3,
   Loader2,
   SearchX,
   SlidersHorizontal,
+  Sparkles,
+  Tag,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -153,6 +157,7 @@ function ShopPage() {
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [queued, setQueued] = useState(false);
   const routing = useRouterState({ select: (st) => st.isLoading });
+  const [gridCols, setGridCols] = useState<3 | 4>(4);
   // keep the draft in sync with the URL (back button, chips) while the dialog is closed
   useEffect(() => {
     if (!filterOpen) setDraft(fromUrl());
@@ -322,32 +327,72 @@ function ShopPage() {
         )}
 
         <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               type="button"
-              size="icon"
               onClick={() => setFilterOpen(true)}
-              className="relative h-10 w-10 rounded-none bg-black text-white hover:bg-[#1a1a1a]"
+              className="relative h-9 gap-2 rounded-full bg-black px-4 text-xs font-semibold uppercase tracking-wide text-white hover:bg-[#1a1a1a]"
               aria-label={tr("Ouvrir les filtres", "فتح التصفية")}
             >
-              <SlidersHorizontal className="h-4 w-4" />
+              <SlidersHorizontal className="h-3.5 w-3.5" />
+              <span>{tr("Filtres", "تصفية")}</span>
               {activeCount > 0 && (
-                <span className="absolute -end-1.5 -top-1.5 grid h-5 min-w-5 place-items-center rounded-full bg-[#c42020] px-1 text-[10px] font-bold text-white">
+                <span className="grid h-4 min-w-4 place-items-center rounded-full bg-[#c42020] px-1 text-[10px] font-bold text-white">
                   {activeCount}
                 </span>
               )}
             </Button>
 
-            <div className="flex items-center gap-2">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-black">
-                {tr("Trier par :", "ترتيب حسب :")}
+            {/* 1-Click Quick Filter Chips */}
+            <button
+              type="button"
+              onClick={() => go({ sale: search.sale ? undefined : true })}
+              className={cn(
+                "inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold transition",
+                search.sale
+                  ? "border-[#c42020] bg-[#c42020] text-white"
+                  : "border-[#e5e5e5] bg-white text-[#222222] hover:border-black",
+              )}
+            >
+              <Tag className="h-3.5 w-3.5" />
+              {tr("En promo", "تخفيضات")}
+            </button>
+            <button
+              type="button"
+              onClick={() => go({ stock: search.stock ? undefined : true })}
+              className={cn(
+                "inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold transition",
+                search.stock
+                  ? "border-[#154734] bg-[#154734] text-white"
+                  : "border-[#e5e5e5] bg-white text-[#222222] hover:border-black",
+              )}
+            >
+              {tr("En stock", "متوفر")}
+            </button>
+            <button
+              type="button"
+              onClick={() => go({ sort: search.sort === "new" ? undefined : "new" })}
+              className={cn(
+                "hidden h-9 items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold transition sm:inline-flex",
+                search.sort === "new"
+                  ? "border-black bg-black text-white"
+                  : "border-[#e5e5e5] bg-white text-[#222222] hover:border-black",
+              )}
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              {tr("Nouveautés", "جديد")}
+            </button>
+
+            <div className="flex items-center gap-2 ps-1">
+              <span className="hidden text-[11px] font-bold uppercase tracking-wider text-black sm:inline">
+                {tr("Trier :", "ترتيب:")}
               </span>
               <Select
                 value={search.sort ?? "relevance"}
                 onValueChange={(v) => go({ sort: v === "relevance" ? undefined : (v as ShopSort) })}
               >
                 <SelectTrigger
-                  className="h-9 w-44 rounded-full border-[#cfcfcf] bg-white px-4 text-xs font-medium text-black sm:w-48"
+                  className="h-9 w-40 rounded-full border-[#cfcfcf] bg-white px-3.5 text-xs font-medium text-black sm:w-44"
                   aria-label={tr("Trier", "ترتيب")}
                 >
                   <SelectValue />
@@ -384,7 +429,34 @@ function ShopPage() {
             )}
           </div>
 
-          <label className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-[#e5e5e5] bg-white px-3.5 text-xs font-medium text-[#222222] transition hover:border-black">
+          <div className="flex items-center gap-2">
+            {/* Desktop Grid Density Toggle */}
+            <div className="hidden items-center rounded-full border border-[#e5e5e5] bg-white p-0.5 lg:flex">
+              <button
+                type="button"
+                onClick={() => setGridCols(3)}
+                aria-label={tr("Vue 3 colonnes", "عرض 3 أعمدة")}
+                className={cn(
+                  "grid h-7 w-7 place-items-center rounded-full transition",
+                  gridCols === 3 ? "bg-black text-white" : "text-[#666666] hover:text-black",
+                )}
+              >
+                <Grid2x2 className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setGridCols(4)}
+                aria-label={tr("Vue 4 colonnes", "عرض 4 أعمدة")}
+                className={cn(
+                  "grid h-7 w-7 place-items-center rounded-full transition",
+                  gridCols === 4 ? "bg-black text-white" : "text-[#666666] hover:text-black",
+                )}
+              >
+                <Grid3x3 className="h-3.5 w-3.5" />
+              </button>
+            </div>
+
+            <label className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-[#e5e5e5] bg-white px-3.5 text-xs font-medium text-[#222222] transition hover:border-black">
             {visualBusy ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
             ) : (
@@ -429,6 +501,7 @@ function ShopPage() {
               }}
             />
           </label>
+          </div>
         </div>
 
         <p className="mt-3 text-xs text-[#666666]">
@@ -588,7 +661,7 @@ function ShopPage() {
                 isFetching && "pointer-events-none opacity-60",
               )}
             >
-              <ProductGrid products={data.items} />
+              <ProductGrid products={data.items} columns={gridCols} />
             </div>
           )}
 

@@ -36,6 +36,7 @@ import {
   canonicalUrl,
 } from "@/lib/growth/seo";
 import {
+  getDeliveryQuote,
   homeProductsQuery,
   productQuery,
   type ProductDetail,
@@ -46,6 +47,13 @@ import {
   type Review,
   type ProductImage,
 } from "@/lib/shop.functions";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   publicCategoriesQuery,
   storeSettingsQuery,
@@ -273,7 +281,16 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
       : ("soldout" as const);
   }
 
-  function addToCart() {
+  const [estimateCity, setEstimateCity] = useState("Tunis");
+  const deliveryEstimateQ = useQuery({
+    queryKey: ["public", "product-delivery-quote", estimateCity, (promo ?? price) * qty],
+    queryFn: () =>
+      getDeliveryQuote({ data: { city: estimateCity, subtotal: (promo ?? price) * qty } }),
+    staleTime: 60_000,
+    placeholderData: (prev) => prev,
+  });
+
+  function addToCart(openMiniCart = true) {
     if (!variant) return;
     const n = Math.min(qty, maxQty);
     cart.add(
@@ -295,12 +312,13 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
         .filter(Boolean)
         .join(" — "),
     });
+    if (openMiniCart) cart.openDrawer();
   }
 
   function buyNow() {
     if (!variant || available <= 0) return;
-    addToCart();
-    navigate({ to: "/cart" });
+    addToCart(false);
+    navigate({ to: "/cart", search: { step: "checkout" } });
   }
 
   const productJsonLd = useMemo(
@@ -603,7 +621,7 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
                 variant="outline"
                 className="min-w-[200px] flex-1 rounded-none text-xs font-semibold uppercase"
                 disabled={!variant || available <= 0}
-                onClick={addToCart}
+                onClick={() => addToCart(true)}
               >
                 {!variant
                   ? tr("Combinaison indisponible", "هذا الاختيار غير متوفر")
@@ -697,13 +715,14 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
               <Button
                 asChild
                 variant="outline"
-                className="w-full border-emerald-600/40 text-emerald-700 hover:bg-emerald-50"
+                className="w-full rounded-lg border-emerald-600/40 text-emerald-700 hover:bg-emerald-50"
               >
                 <a
                   href={buildWhatsappExpressUrl({
                     supportPhone: settings?.support_phone || "22000000",
                     productName: name,
-                    variantLabel: variant.sku || null,
+                    variantLabel:
+                      (locale === "ar" ? variant.label_ar : variant.label_fr) || variant.sku || null,
                     qty,
                     unitPriceTnd: promo ?? price,
                     productUrl:
@@ -715,10 +734,67 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
                   target="_blank"
                   rel="noreferrer"
                 >
-                  💬 {tr("Commande Express WhatsApp (1 clic)", "طلب سريع عبر واتساب (ضغطة واحدة)")}
+                  💬 {tr("Commander par WhatsApp (1 clic)", "طلب سريع عبر واتساب (ضغطة واحدة)")}
                 </a>
               </Button>
             )}
+
+            {/* COD Reassurance & Live Delivery Estimator */}
+            <div className="space-y-3 rounded-xl border border-[#154734]/20 bg-[#f6f9f7] p-4 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#154734]/15 pb-3">
+                <span className="inline-flex items-center gap-1.5 font-semibold text-black">
+                  <Truck className="h-4 w-4 text-[#154734]" />
+                  {tr("Estimer la livraison :", "تقدير التوصيل:")}
+                </span>
+                <Select value={estimateCity} onValueChange={setEstimateCity}>
+                  <SelectTrigger className="h-7 w-36 rounded-md bg-white text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {(settings?.delivery_cities?.length
+                      ? settings.delivery_cities
+                      : ["Tunis", "Ariana", "Ben Arous", "Manouba", "Nabeul", "Sousse", "Monastir", "Sfax", "Bizerte", "Gabès"]
+                    ).map((c) => (
+                      <SelectItem key={c} value={c}>
+                        {c}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[#154734]">
+                <span className="font-semibold">
+                  {deliveryEstimateQ.data
+                    ? deliveryEstimateQ.data.fee === 0
+                      ? tr("Livraison OFFERTE pour cet article", "توصيل مجاني لهذا المنتج")
+                      : `${tr("Frais", "التكلفة")} : ${formatTND(deliveryEstimateQ.data.fee, locale)}`
+                    : tr("Calcul en cours…", "جاري الحساب…")}
+                </span>
+                {deliveryEstimateQ.data?.eta_min_days != null && (
+                  <span className="font-medium tabular-nums">
+                    {deliveryEstimateQ.data.eta_min_days}
+                    {deliveryEstimateQ.data.eta_max_days &&
+                    deliveryEstimateQ.data.eta_max_days !== deliveryEstimateQ.data.eta_min_days
+                      ? `–${deliveryEstimateQ.data.eta_max_days}`
+                      : ""}{" "}
+                    {tr("jours ouvrés", "أيام عمل")}
+                  </span>
+                )}
+              </div>
+              <div className="grid gap-1.5 pt-1 text-[#334155]">
+                <p className="flex items-center gap-2">
+                  <Banknote className="h-3.5 w-3.5 shrink-0 text-[#154734]" />
+                  {tr("Paiement espèces à la réception (COD)", "الدفع نقداً عند الاستلام")}
+                </p>
+                <p className="flex items-center gap-2">
+                  <RotateCcw className="h-3.5 w-3.5 shrink-0 text-[#154734]" />
+                  {tr(
+                    `Échange et retour sous ${settings?.return_window_days ?? 14} jours`,
+                    `إرجاع واستبدال خلال ${settings?.return_window_days ?? 14} يوماً`,
+                  )}
+                </p>
+              </div>
+            </div>
 
             <div className="space-y-5 border-t pt-5 text-[13px]">
               <div>

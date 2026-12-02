@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
@@ -13,10 +14,14 @@ import {
   Minus,
   Package,
   Plus,
+  RefreshCw,
   RotateCcw,
 } from "lucide-react";
 import { fetchMyLoyaltySummary, redeemMyLoyaltyPoints } from "@/lib/commerce/conversion-api";
 import { storeSettingsQuery } from "@/lib/catalog.functions";
+import { useCart } from "@/lib/cart";
+import { getCartLines } from "@/lib/shop.functions";
+import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -38,6 +43,7 @@ import { useI18n } from "@/lib/i18n";
 import { dbErrorMessage, formatDate, formatTND } from "@/lib/format";
 import {
   RETURN_STATUS_LABELS,
+  TIMELINE_STEPS,
   type OrderStatus,
   type PaymentStatus,
   type ReturnStatus,
@@ -62,6 +68,8 @@ export const Route = createFileRoute("/_authenticated/my-orders")({
 
 type OrderItemRow = {
   id: string;
+  variant_id: string | null;
+  product_id: string | null;
   product_name: string;
   variant_label: string | null;
   quantity: number;
@@ -103,6 +111,10 @@ function MyOrdersPage() {
   const { t, tr, locale } = useI18n();
   const { user } = useAuth();
   const qc = useQueryClient();
+  const cart = useCart();
+  const fetchCartLines = useServerFn(getCartLines);
+  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "delivered" | "closed">("all");
+  const [reorderingId, setReorderingId] = useState<string | null>(null);
   const [cancelId, setCancelId] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const [lastVoucher, setLastVoucher] = useState<{ code: string; value_tnd: number } | null>(null);
@@ -126,7 +138,7 @@ function MyOrdersPage() {
       const { data, error } = await (supabase as any)
         .from("orders")
         .select(
-          "id, reference, status, payment_status, total, created_at, delivered_at, city, phone, address, order_items(id, product_name, variant_label, quantity, unit_price, line_total, image_url), returns!returns_order_id_fkey(id, reference, status, return_items(order_item_id, quantity))",
+          "id, reference, status, payment_status, total, created_at, delivered_at, city, phone, address, order_items(id, variant_id, product_id, product_name, variant_label, quantity, unit_price, line_total, image_url), returns!returns_order_id_fkey(id, reference, status, return_items(order_item_id, quantity))",
         )
         .eq("user_id", user!.id)
         .is("archived_at", null)
@@ -250,6 +262,95 @@ function MyOrdersPage() {
     },
     onError: (e) => toast.error(dbErrorMessage(e)),
   });
+
+  async function handleReorder(o: OrderRow) {
+    const variantIds = (o.order_items ?? [])
+      .map((i) => i.variant_id)
+      .filter((v): v is string => Boolean(v));
+    if (variantIds.length === 0) {
+      toast.error(tr("Articles indisponibles à la recommande.", "تعذّر إعادة طلب هذه المنتجات."));
+      return;
+    }
+    setReorderingId(o.id);
+    try {
+      const liveLines = await fetchCartLines({ data: { variantIds } });
+      const liveMap = new Map(liveLines.map((l) => [l.variant_id, l]));
+      let added = 0;
+      for (const item of o.order_items ?? []) {
+        if (!item.variant_id) continue;
+        const live = liveMap.get(item.variant_id);
+        if (!live || live.available <= 0) continue;
+        cart.add(
+          {
+            variantId: live.variant_id,
+            productId: live.product_id,
+            slug: live.slug,
+            name_fr: live.name_fr,
+            name_ar: live.name_ar,
+            label_fr: live.label_fr,
+            label_ar: live.label_ar,
+            image: live.image,
+            unitPrice: live.promo_price ?? live.price,
+          },
+          Math.min(item.quantity, live.available),
+        );
+        added++;
+      }
+      if (added > 0) {
+        toast.success(
+          tr(
+            `${added} article(s) ajouté(s) au panier !`,
+            `تمت إضافة ${added} منتج إلى السلة!`,
+          ),
+        );
+        cart.openDrawer();
+      } else {
+        toast.info(
+          tr(
+            "Les articles de cette commande sont actuellement épuisés.",
+            "منتجات هذا الطلب غير متوفرة حالياً.",
+          ),
+        );
+      }
+    } catch {
+      toast.error(tr("Impossible de recommander pour le moment.", "تعذّرت إعادة الطلب حالياً."));
+    } finally {
+      setReorderingId(null);
+    }
+  }
+
+  const allOrders = orders.data ?? [];
+  const filteredOrders = useMemo(() => {
+    return allOrders.filter((o) => {
+      if (statusFilter === "active") {
+        return !["delivered", "cancelled", "returned"].includes(o.status);
+      }
+      if (statusFilter === "delivered") return o.status === "delivered";
+      if (statusFilter === "closed") {
+        return o.status === "cancelled" || o.status === "returned";
+      }
+      return true;
+    });
+  }, [allOrders, statusFilter]);
+
+  const filterTabs = [
+    { key: "all" as const, label: tr("Toutes", "الكل"), count: allOrders.length },
+    {
+      key: "active" as const,
+      label: tr("En cours", "قيد التنفيذ"),
+      count: allOrders.filter((o) => !["delivered", "cancelled", "returned"].includes(o.status)).length,
+    },
+    {
+      key: "delivered" as const,
+      label: tr("Livrées", "تم التسليم"),
+      count: allOrders.filter((o) => o.status === "delivered").length,
+    },
+    {
+      key: "closed" as const,
+      label: tr("Annulées / Retours", "ملغاة / مرتجعة"),
+      count: allOrders.filter((o) => o.status === "cancelled" || o.status === "returned").length,
+    },
+  ];
 
   function openReturnDialog(o: OrderRow) {
     const returnedByItem = new Map<string, number>();
@@ -451,8 +552,8 @@ function MyOrdersPage() {
           </div>
         ) : orders.isError ? (
           <p className="text-sm text-destructive">{dbErrorMessage(orders.error)}</p>
-        ) : !orders.data?.length ? (
-          <div className="flex flex-col items-center rounded-2xl border border-dashed bg-card px-6 py-14 text-center">
+        ) : !allOrders.length ? (
+          <div className="flex flex-col items-center rounded-xl border border-dashed bg-card px-6 py-14 text-center">
             <Package className="h-8 w-8 text-muted-foreground" />
             <p className="mt-3 font-medium">{t("account.orders.empty")}</p>
             <Button asChild className="mt-4">
@@ -460,114 +561,193 @@ function MyOrdersPage() {
             </Button>
           </div>
         ) : (
-          <ul className="space-y-3">
-            {orders.data.map((o) => {
-              const returnedByItem = new Map<string, number>();
-              for (const ret of o.returns ?? []) {
-                if (ret.status === "rejected") continue;
-                for (const ri of ret.return_items ?? []) {
-                  returnedByItem.set(
-                    ri.order_item_id,
-                    (returnedByItem.get(ri.order_item_id) ?? 0) + Number(ri.quantity || 0),
-                  );
-                }
-              }
-              const hasRemainingItems = (o.order_items ?? []).some(
-                (it) => it.quantity - (returnedByItem.get(it.id) ?? 0) > 0,
-              );
-              const withinWindow =
-                !o.delivered_at ||
-                Date.now() - +new Date(o.delivered_at) <= returnWindowDays * 86400_000;
-              const canRequestReturn =
-                o.status === "delivered" && withinWindow && hasRemainingItems;
-
-              return (
-                <li
-                  key={o.id}
-                  className="rounded-2xl border bg-card p-4 shadow-card transition-colors hover:border-primary/30"
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                      <p className="font-mono text-sm font-bold text-primary">{o.reference}</p>
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        {formatDate(o.created_at, locale, true)} · {o.city}
-                      </p>
-                      <div className="mt-2 flex flex-wrap gap-2">
-                        <OrderStatusBadge status={o.status} />
-                        <PaymentStatusBadge status={o.payment_status} />
-                        {(o.returns ?? []).map((ret) => (
-                          <Link key={ret.id} to="/my-returns">
-                            <Badge variant="outline" className="gap-1 text-xs hover:border-primary">
-                              <RotateCcw className="h-3 w-3" />
-                              {ret.reference} ·{" "}
-                              {tr(
-                                RETURN_STATUS_LABELS[ret.status][0],
-                                RETURN_STATUS_LABELS[ret.status][1],
-                              )}
-                            </Badge>
-                          </Link>
-                        ))}
-                      </div>
-                    </div>
-                    <div className="text-end">
-                      <p className="font-semibold">{formatTND(o.total, locale)}</p>
-                      <div className="mt-2 flex flex-wrap justify-end gap-2">
-                        {o.status === "pending" && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="text-destructive"
-                            onClick={() => setCancelId(o.id)}
-                          >
-                            {t("account.orders.cancel")}
-                          </Button>
-                        )}
-                        {canRequestReturn && (
-                          <Button size="sm" variant="outline" onClick={() => openReturnDialog(o)}>
-                            <RotateCcw className="h-3.5 w-3.5" />
-                            {tr("Retour / Échange", "إرجاع / استبدال")}
-                          </Button>
-                        )}
-                        <Button asChild size="sm" variant="ghost">
-                          <Link to="/track-order" search={{ ref: o.reference, phone: o.phone }}>
-                            {tr("Détails", "التفاصيل")} <ChevronRight className="h-4 w-4" />
-                          </Link>
-                        </Button>
-                      </div>
-                    </div>
-                  </div>
-                  {o.order_items?.length > 0 && (
-                    <ul className="mt-3 divide-y rounded-xl border bg-muted/20">
-                      {o.order_items.map((item) => (
-                        <li key={item.id} className="flex items-center gap-3 px-3 py-2 text-xs">
-                          {item.image_url ? (
-                            <img
-                              src={item.image_url}
-                              alt=""
-                              className="h-10 w-10 shrink-0 rounded-lg object-cover"
-                            />
-                          ) : (
-                            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
-                              —
-                            </span>
-                          )}
-                          <div className="min-w-0 flex-1">
-                            <p className="truncate font-medium">{item.product_name}</p>
-                            <p className="text-muted-foreground">
-                              {item.variant_label ? `${item.variant_label} · ` : ""}×{item.quantity}
-                            </p>
-                          </div>
-                          <span className="shrink-0 font-medium">
-                            {formatTND(item.line_total, locale)}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
+          <div className="space-y-4">
+            {/* Status Filter Pills */}
+            <div className="flex flex-wrap gap-2">
+              {filterTabs.map((tab) => (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => setStatusFilter(tab.key)}
+                  className={cn(
+                    "inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition",
+                    statusFilter === tab.key
+                      ? "border-[#154734] bg-[#154734] text-white"
+                      : "border-border bg-white text-muted-foreground hover:border-black hover:text-black",
                   )}
-                </li>
-              );
-            })}
-          </ul>
+                >
+                  <span>{tab.label}</span>
+                  <span
+                    className={cn(
+                      "rounded-full px-1.5 py-0.5 text-[10px] tabular-nums",
+                      statusFilter === tab.key
+                        ? "bg-white/20 text-white"
+                        : "bg-muted text-foreground",
+                    )}
+                  >
+                    {tab.count}
+                  </span>
+                </button>
+              ))}
+            </div>
+
+            {!filteredOrders.length ? (
+              <div className="rounded-xl border border-dashed py-10 text-center text-sm text-muted-foreground">
+                {tr("Aucune commande dans cette catégorie.", "لا توجد طلبات في هذا القسم.")}
+              </div>
+            ) : (
+              <ul className="space-y-3">
+                {filteredOrders.map((o) => {
+                  const returnedByItem = new Map<string, number>();
+                  for (const ret of o.returns ?? []) {
+                    if (ret.status === "rejected") continue;
+                    for (const ri of ret.return_items ?? []) {
+                      returnedByItem.set(
+                        ri.order_item_id,
+                        (returnedByItem.get(ri.order_item_id) ?? 0) + Number(ri.quantity || 0),
+                      );
+                    }
+                  }
+                  const hasRemainingItems = (o.order_items ?? []).some(
+                    (it) => it.quantity - (returnedByItem.get(it.id) ?? 0) > 0,
+                  );
+                  const withinWindow =
+                    !o.delivered_at ||
+                    Date.now() - +new Date(o.delivered_at) <= returnWindowDays * 86400_000;
+                  const canRequestReturn =
+                    o.status === "delivered" && withinWindow && hasRemainingItems;
+                  const stepIdx = TIMELINE_STEPS.indexOf(o.status);
+                  const showProgress = stepIdx >= 0 && o.status !== "delivered";
+                  const progressPct =
+                    showProgress ? Math.round(((stepIdx + 1) / TIMELINE_STEPS.length) * 100) : 0;
+
+                  return (
+                    <li
+                      key={o.id}
+                      className="rounded-xl border bg-white p-4 shadow-xs transition-colors hover:border-[#154734]/40"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                          <p className="font-mono text-sm font-bold text-[#154734]">{o.reference}</p>
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            {formatDate(o.created_at, locale, true)} · {o.city}
+                          </p>
+                          <div className="mt-2 flex flex-wrap gap-2">
+                            <OrderStatusBadge status={o.status} />
+                            <PaymentStatusBadge status={o.payment_status} />
+                            {(o.returns ?? []).map((ret) => (
+                              <Link key={ret.id} to="/my-returns">
+                                <Badge variant="outline" className="gap-1 text-xs hover:border-primary">
+                                  <RotateCcw className="h-3 w-3" />
+                                  {ret.reference} ·{" "}
+                                  {tr(
+                                    RETURN_STATUS_LABELS[ret.status][0],
+                                    RETURN_STATUS_LABELS[ret.status][1],
+                                  )}
+                                </Badge>
+                              </Link>
+                            ))}
+                          </div>
+                        </div>
+                        <div className="text-end">
+                          <p className="font-bold tabular-nums">{formatTND(o.total, locale)}</p>
+                          <div className="mt-2 flex flex-wrap justify-end gap-1.5">
+                            {o.status === "pending" && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-8 text-xs text-destructive"
+                                onClick={() => setCancelId(o.id)}
+                              >
+                                {t("account.orders.cancel")}
+                              </Button>
+                            )}
+                            {canRequestReturn && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-8 text-xs"
+                                onClick={() => openReturnDialog(o)}
+                              >
+                                <RotateCcw className="h-3.5 w-3.5" />
+                                {tr("Retour / Échange", "إرجاع / استبدال")}
+                              </Button>
+                            )}
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-8 text-xs"
+                              disabled={reorderingId === o.id}
+                              onClick={() => void handleReorder(o)}
+                            >
+                              {reorderingId === o.id ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <RefreshCw className="h-3.5 w-3.5" />
+                              )}
+                              {tr("Recommander", "إعادة الطلب")}
+                            </Button>
+                            <Button asChild size="sm" variant="ghost" className="h-8 text-xs">
+                              <Link to="/track-order" search={{ ref: o.reference, phone: o.phone }}>
+                                {tr("Suivre", "تتبع")} <ChevronRight className="h-4 w-4 rtl:rotate-180" />
+                              </Link>
+                            </Button>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Mini Visual Progress Bar for Active Orders */}
+                      {showProgress && (
+                        <div className="mt-3 rounded-lg bg-[#f6f9f7] px-3 py-2">
+                          <div className="flex items-center justify-between text-[11px] font-medium text-[#154734]">
+                            <span>{tr("Avancement de livraison", "تقدم التوصيل")}</span>
+                            <span className="tabular-nums">
+                              {stepIdx + 1} / {TIMELINE_STEPS.length}
+                            </span>
+                          </div>
+                          <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[#dce7e1]">
+                            <div
+                              className="h-full rounded-full bg-[#154734] transition-all"
+                              style={{ width: `${progressPct}%` }}
+                            />
+                          </div>
+                        </div>
+                      )}
+
+                      {o.order_items?.length > 0 && (
+                        <ul className="mt-3 divide-y rounded-xl border bg-muted/20">
+                          {o.order_items.map((item) => (
+                            <li key={item.id} className="flex items-center gap-3 px-3 py-2 text-xs">
+                              {item.image_url ? (
+                                <img
+                                  src={item.image_url}
+                                  alt=""
+                                  className="h-10 w-10 shrink-0 rounded-lg object-cover"
+                                />
+                              ) : (
+                                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
+                                  —
+                                </span>
+                              )}
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate font-medium">{item.product_name}</p>
+                                <p className="text-muted-foreground">
+                                  {item.variant_label ? `${item.variant_label} · ` : ""}×{item.quantity}
+                                </p>
+                              </div>
+                              <span className="shrink-0 font-semibold tabular-nums">
+                                {formatTND(item.line_total, locale)}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
         )}
       </div>
 

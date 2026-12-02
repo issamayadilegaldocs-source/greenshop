@@ -73,6 +73,7 @@ export function QuickViewDialog({
     );
     toast.success(tr("Ajouté au panier", "أضيف إلى السلة"));
     onOpenChange(false);
+    cart.openDrawer();
   }
 
   return (
