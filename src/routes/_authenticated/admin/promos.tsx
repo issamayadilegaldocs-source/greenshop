@@ -421,7 +421,10 @@ function AdminPromosPage() {
                               aria-label={tr("Supprimer", "حذف")}
                               onClick={() =>
                                 confirm({
-                                  title: tr(`Supprimer le code « ${p.code} » ?`, `حذف الكود « ${p.code} »؟`),
+                                  title: tr(
+                                    `Supprimer le code « ${p.code} » ?`,
+                                    `حذف الكود « ${p.code} »؟`,
+                                  ),
                                   confirmLabel: tr("Supprimer", "حذف"),
                                   destructive: true,
                                   onConfirm: () => delPromoM.mutate(p.id),
@@ -696,7 +699,16 @@ function AdminPromosPage() {
                             size="icon"
                             variant="ghost"
                             className="h-8 w-8 text-destructive"
-                            onClick={() => delGcM.mutate(gc.id)}
+                            aria-label={tr("Supprimer", "حذف")}
+                            onClick={() =>
+                              confirm({
+                                title: tr("Supprimer cette carte cadeau ?", "حذف بطاقة الهدية؟"),
+                                confirmLabel: tr("Supprimer", "حذف"),
+                                destructive: true,
+                                requireReason: true,
+                                onConfirm: (reason) => delGcM.mutate({ id: gc.id, reason }),
+                              })
+                            }
                           >
                             <Trash2 className="h-4 w-4" />
                           </Button>

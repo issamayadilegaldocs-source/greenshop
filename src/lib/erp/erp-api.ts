@@ -1,5 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import { computeReplenishmentSuggestion, roundTnd } from "./landed-cost";
+import { deleteFinanceRecord, type DeleteWithReason } from "@/lib/finance-delete";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const sb = () => supabase as any;
@@ -567,24 +568,20 @@ export async function addImportExpense(input: {
   if (error) throw error;
 }
 
-export async function deleteImportExpense(expenseId: string) {
-  const { error } = await sb().from("import_expenses").delete().eq("id", expenseId);
-  if (error) throw error;
+export function deleteImportExpense(input: DeleteWithReason) {
+  return deleteFinanceRecord("import_expenses", input);
 }
 
-export async function deleteSupplier(id: string) {
-  const { error } = await sb().from("suppliers").delete().eq("id", id);
-  if (error) throw error;
+export function deleteSupplier(input: DeleteWithReason) {
+  return deleteFinanceRecord("suppliers", input);
 }
 
-export async function deleteSupplierPayment(id: string) {
-  const { error } = await sb().from("supplier_payments").delete().eq("id", id);
-  if (error) throw error;
+export function deleteSupplierPayment(input: DeleteWithReason) {
+  return deleteFinanceRecord("supplier_payments", input);
 }
 
-export async function deletePurchaseOrder(id: string) {
-  const { error } = await sb().from("purchase_orders").delete().eq("id", id);
-  if (error) throw error;
+export function deletePurchaseOrder(input: DeleteWithReason) {
+  return deleteFinanceRecord("purchase_orders", input);
 }
 
 export async function updateImportShipment(
@@ -610,9 +607,8 @@ export async function updateImportShipment(
   if (error) throw error;
 }
 
-export async function deleteImportShipment(id: string) {
-  const { error } = await sb().from("import_shipments").delete().eq("id", id);
-  if (error) throw error;
+export function deleteImportShipment(input: DeleteWithReason) {
+  return deleteFinanceRecord("import_shipments", input);
 }
 
 export async function applyShipmentLandedCostRpc(
@@ -769,13 +765,9 @@ export async function getErpAttachmentSignedUrl(storagePath: string): Promise<st
   return data.signedUrl;
 }
 
-export async function deleteErpAttachment(row: ErpAttachmentRow) {
-  await supabase.storage
-    .from("erp-documents")
-    .remove([row.storage_path])
-    .catch(() => {});
-  const { error } = await sb().from("erp_attachments").delete().eq("id", row.id);
-  if (error) throw error;
+// The stored file is kept on purpose: the deleted row (with storage_path) stays in audit_logs.
+export function deleteErpAttachment(input: DeleteWithReason) {
+  return deleteFinanceRecord("erp_attachments", input);
 }
 
 /* ---------------- Supplier Invoices (Factures fournisseurs) ---------------- */
@@ -842,7 +834,6 @@ export async function saveSupplierInvoice(input: {
   return String(data.id);
 }
 
-export async function deleteSupplierInvoice(id: string) {
-  const { error } = await sb().from("supplier_invoices").delete().eq("id", id);
-  if (error) throw error;
+export function deleteSupplierInvoice(input: DeleteWithReason) {
+  return deleteFinanceRecord("supplier_invoices", input);
 }

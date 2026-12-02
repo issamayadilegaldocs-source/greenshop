@@ -22,6 +22,7 @@ import {
 } from "@/lib/erp/erp-api";
 import { dbErrorMessage, formatDate } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
+import { useAdminConfirm } from "@/components/admin/ui";
 
 const DOC_TYPES: { value: ErpAttachmentDocType; fr: string; ar: string }[] = [
   { value: "invoice", fr: "Facture", ar: "فاتورة" },
@@ -83,6 +84,7 @@ export function ErpAttachmentsPanel({
     onError: (e) => toast.error(dbErrorMessage(e)),
   });
 
+  const { confirm, dialog: confirmDialog } = useAdminConfirm();
   const delMut = useMutation({
     mutationFn: deleteErpAttachment,
     onSuccess: () => {
@@ -106,6 +108,7 @@ export function ErpAttachmentsPanel({
 
   return (
     <div className="space-y-3 rounded-xl border bg-muted/20 p-4">
+      {confirmDialog}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="flex items-center gap-1.5 text-sm font-semibold">
           <Paperclip className="h-4 w-4 text-primary" />
@@ -211,7 +214,15 @@ export function ErpAttachmentsPanel({
                       variant="ghost"
                       className="h-7 w-7 text-destructive"
                       disabled={delMut.isPending}
-                      onClick={() => delMut.mutate(row)}
+                      onClick={() =>
+                        confirm({
+                          title: tr("Supprimer ce document ?", "حذف هذه الوثيقة؟"),
+                          confirmLabel: tr("Supprimer", "حذف"),
+                          destructive: true,
+                          requireReason: true,
+                          onConfirm: (reason) => delMut.mutate({ id: row.id, reason }),
+                        })
+                      }
                       aria-label={tr("Supprimer", "حذف")}
                     >
                       <Trash2 className="h-3.5 w-3.5" />

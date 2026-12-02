@@ -1,5 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import { roundTnd } from "@/lib/erp/landed-cost";
+import { deleteFinanceRecord, type DeleteWithReason } from "@/lib/finance-delete";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const sb = () => supabase as any;
@@ -172,9 +173,8 @@ export async function saveGiftCard(input: {
   if (error) throw error;
 }
 
-export async function deleteGiftCard(id: string) {
-  const { error } = await sb().from("gift_cards").delete().eq("id", id);
-  if (error) throw error;
+export function deleteGiftCard(input: DeleteWithReason) {
+  return deleteFinanceRecord("gift_cards", input);
 }
 
 export async function fetchFlashSales(activeOnly = false): Promise<FlashSaleRow[]> {

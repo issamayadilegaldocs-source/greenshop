@@ -65,6 +65,7 @@ beforeAll(async () => {
     create role anon nologin; create role authenticated nologin; create role service_role nologin;
     create schema auth; create schema extensions; create schema storage;
     create table auth.users(id uuid primary key default gen_random_uuid(), email text, raw_user_meta_data jsonb default '{}'::jsonb);
+    create table auth.mfa_factors(id uuid primary key default gen_random_uuid(), user_id uuid, status text);
     create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true),'')::uuid $$;
     create function auth.role() returns text language sql stable as $$ select coalesce(nullif(current_setting('request.jwt.claim.role', true),''),'anon') $$;
     create table storage.buckets(id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
@@ -1523,5 +1524,231 @@ describe("Lot C (0066): Audit Total 18 domains, immutability, manual checks, 8-e
     expect(JSON.stringify(log.details)).toContain("delivery_fee");
     // Restore original delivery_fee
     await db.query(`update store_settings set delivery_fee = 7`);
+  });
+});
+
+describe("0067: MFA in the database, financial deletion trail, lot/origin integrity", () => {
+  const setClaims = (claims: Record<string, unknown> | null) =>
+    db.query(`select set_config('request.jwt.claims', $1, false)`, [
+      claims ? JSON.stringify(claims) : "",
+    ]);
+  const isAdmin = (actor: Actor) =>
+    as(actor, () => one<{ ok: boolean }>("select public.is_admin() as ok")).then((r) => r.ok);
+  const isStaff = (actor: Actor) =>
+    as(actor, () => one<{ ok: boolean }>("select public.is_staff() as ok")).then((r) => r.ok);
+
+  it("denies staff rights to an AAL1 session once a TOTP factor is verified, and supports strict mode", async () => {
+    expect(await isAdmin("admin")).toBe(true);
+
+    await db.query(`insert into auth.mfa_factors(user_id, status) values ($1, 'verified')`, [
+      ids.admin,
+    ]);
+    try {
+      await setClaims({ aal: "aal1" });
+      expect(await isAdmin("admin")).toBe(false);
+      await fails(
+        as("admin", () =>
+          db.query(`select public.adjust_inventory($1,'restock',1,'mfa test')`, [variantId]),
+        ),
+        /forbidden/,
+      );
+      const access = await as("admin", () =>
+        one<{ a: { staff: boolean; enrolled: boolean; mfa_ok: boolean } }>(
+          "select public.my_admin_access() as a",
+        ),
+      );
+      expect(access.a).toMatchObject({ staff: true, enrolled: true, mfa_ok: false });
+
+      await setClaims({ aal: "aal2" });
+      expect(await isAdmin("admin")).toBe(true);
+    } finally {
+      await db.query(`delete from auth.mfa_factors where user_id = $1`, [ids.admin]);
+      await setClaims(null);
+    }
+
+    // Strict mode: staff without any factor loses access until enrolment
+    await db.query(`update store_settings set enforce_staff_mfa = true`);
+    try {
+      await setClaims({ aal: "aal1" });
+      expect(await isStaff("staff")).toBe(false);
+    } finally {
+      await db.query(`update store_settings set enforce_staff_mfa = false`);
+      await setClaims(null);
+    }
+    expect(await isStaff("staff")).toBe(true);
+  });
+
+  it("refuses direct deletes of financial rows and traces RPC deletions with their reason", async () => {
+    const sup = await one<{ id: string }>(
+      `insert into suppliers (name, country, origin_type, currency) values ('Fournisseur 0067', 'Tunisie', 'LOCAL', 'TND') returning id`,
+    );
+    const inv = await one<{ id: string }>(
+      `insert into supplier_invoices (supplier_id, invoice_number, amount_tnd, status) values ($1, 'F-0067-1', 100, 'unpaid') returning id`,
+      [sup.id],
+    );
+    const paid = await one<{ id: string }>(
+      `insert into supplier_invoices (supplier_id, invoice_number, amount_tnd, status) values ($1, 'F-0067-2', 50, 'paid') returning id`,
+      [sup.id],
+    );
+    const del = (table: string, id: string, reason: string) =>
+      as("admin", () =>
+        db.query(`select public.admin_delete_finance_record($1, $2, $3)`, [table, id, reason]),
+      );
+
+    await fails(
+      as("admin", () => db.query(`delete from supplier_invoices where id = $1`, [inv.id])),
+      /permission denied/i,
+    );
+    await fails(del("supplier_invoices", inv.id, "x"), /reason_required/);
+    await fails(del("orders", inv.id, "raison valable"), /table_not_deletable/);
+    await fails(
+      del("supplier_invoices", paid.id, "saisie en double"),
+      /invoice_paid_cannot_delete/,
+    );
+    await fails(del("suppliers", sup.id, "fournisseur inutile"), /supplier_has_financial_history/);
+
+    await del("supplier_invoices", inv.id, "saisie en double");
+    expect(
+      (await db.query(`select 1 from supplier_invoices where id = $1`, [inv.id])).rows,
+    ).toHaveLength(0);
+    const trail = await one<{ details: { old: { invoice_number: string }; reason: string } }>(
+      `select details from audit_logs where entity = 'supplier_invoices' and entity_id = $1 and action = 'delete'`,
+      [inv.id],
+    );
+    expect(trail.details.old.invoice_number).toBe("F-0067-1");
+    expect(trail.details.reason).toBe("saisie en double");
+
+    // Updates keep the previous version
+    await db.query(`update supplier_invoices set amount_tnd = 55 where id = $1`, [paid.id]);
+    const upd = await one<{
+      details: { old: { amount_tnd: number }; new: { amount_tnd: number } };
+    }>(
+      `select details from audit_logs where entity = 'supplier_invoices' and entity_id = $1 and action = 'update' order by created_at desc limit 1`,
+      [paid.id],
+    );
+    expect(Number(upd.details.old.amount_tnd)).toBe(50);
+    expect(Number(upd.details.new.amount_tnd)).toBe(55);
+  });
+
+  it("keeps lots in step with stock, never guesses LOCAL, and flags drift and unassigned lots", async () => {
+    const v = "33333333-3333-3333-3333-0000000000a7";
+    await db.exec(`
+      insert into products(id,category_id,name_fr,slug,sku,price,status,published_at)
+        values ('22222222-2222-2222-2222-0000000000a7','11111111-1111-1111-1111-111111111111','Produit Lots','prod-lots','SKU-LOTS',50,'published',now());
+      insert into product_variants(id,product_id,sku,price,is_default)
+        values ('${v}','22222222-2222-2222-2222-0000000000a7','SKU-LOTS-V',50,true);
+      update variant_costs set cost = 20 where variant_id = '${v}';
+    `);
+    const lots = async () =>
+      (
+        await db.query<{
+          origin_type: string;
+          quantity_remaining: number;
+          unit_landed_cost_tnd: string;
+        }>(
+          `select origin_type, quantity_remaining, unit_landed_cost_tnd from stock_batches where variant_id = $1 order by received_at, batch_code`,
+          [v],
+        )
+      ).rows.map((r) => [r.origin_type, r.quantity_remaining, Number(r.unit_landed_cost_tnd)]);
+    const gap = () =>
+      one<{ expected_qty: number; lot_qty: number }>(
+        `select expected_qty, lot_qty from public._variant_lot_gaps() where variant_id = $1`,
+        [v],
+      );
+
+    await as("staff", () =>
+      db.query(`select public.adjust_inventory($1,'restock',5,'livraison locale',$2,$3)`, [
+        v,
+        "LOCAL",
+        12,
+      ]),
+    );
+    await as("staff", () =>
+      db.query(`select public.adjust_inventory($1,'restock',3,'origine inconnue')`, [v]),
+    );
+    expect(await lots()).toEqual([
+      ["LOCAL", 5, 12],
+      ["UNASSIGNED", 3, 20],
+    ]);
+
+    await as("staff", () =>
+      db.query(`select public.adjust_inventory($1,'remove',2,'casse entrepôt')`, [v]),
+    );
+    expect(await lots()).toEqual([
+      ["LOCAL", 3, 12],
+      ["UNASSIGNED", 3, 20],
+    ]);
+    expect(await gap()).toEqual({ expected_qty: 6, lot_qty: 6 });
+
+    // Order of 4: 3 from the LOCAL lot, 1 from the UNASSIGNED lot, no guessed origin
+    const o = await as(null, () =>
+      one<{ r: { order_id: string } }>(
+        `select public.create_order('Client Lots','+21655000067','Tunis','Rue des lots 1',null,null,$1::jsonb,null,false) as r`,
+        [JSON.stringify([{ variant_id: v, quantity: 4 }])],
+      ),
+    );
+    await setStatus(o.r.order_id, "confirmed");
+    const allocs = (
+      await db.query<{ origin_type: string; quantity: number; has_batch: boolean }>(
+        `select origin_type, quantity, batch_id is not null as has_batch from order_batch_allocations where order_id = $1 order by origin_type`,
+        [o.r.order_id],
+      )
+    ).rows;
+    expect(allocs).toEqual([
+      { origin_type: "LOCAL", quantity: 3, has_batch: true },
+      { origin_type: "UNASSIGNED", quantity: 1, has_batch: true },
+    ]);
+    expect(await gap()).toEqual({ expected_qty: 2, lot_qty: 2 });
+
+    // Assigning the origin relabels units already sold from that lot, and only once
+    const una = await one<{ id: string }>(
+      `select id from stock_batches where variant_id = $1 and origin_type = 'UNASSIGNED'`,
+      [v],
+    );
+    await as("admin", () =>
+      db.query(`select public.assign_batch_origin($1, 'IMPORT', 25, null)`, [una.id]),
+    );
+    expect(
+      (
+        await one<{ origin_type: string }>(
+          `select origin_type from order_batch_allocations where batch_id = $1`,
+          [una.id],
+        )
+      ).origin_type,
+    ).toBe("IMPORT");
+    await fails(
+      as("admin", () =>
+        db.query(`select public.assign_batch_origin($1, 'LOCAL', null, null)`, [una.id]),
+      ),
+      /batch_origin_already_set/,
+    );
+
+    const summary = await as("admin", () =>
+      one<{ s: { unassigned: { stock_value_tnd: number } } }>(
+        "select public.get_origin_financial_summary() as s",
+      ),
+    );
+    expect(summary.s.unassigned).toBeDefined();
+
+    // Stock created outside any lot is reported as drift by AUDIT TOTAL
+    await db.query(`update inventory set available = available + 2 where variant_id = $1`, [v]);
+    const run = await as("admin", () =>
+      one<{ id: string }>(`select public.run_audit_total('domain:Stock', 'test') as id`),
+    );
+    const drift = await one<{ status: string; evidence: { entities: { label: string }[] } }>(
+      `select status, evidence from audit_findings where run_id = $1 and check_key = 'stock_lot_drift'`,
+      [run.id],
+    );
+    expect(drift.status).toBe("ERREUR");
+    expect(drift.evidence.entities.map((e) => e.label)).toContain("SKU-LOTS-V");
+    const unassigned = await one<{ n: number }>(
+      `select count(*)::int as n from audit_findings where run_id = $1 and check_key = 'stock_lots_unassigned_origin'`,
+      [run.id],
+    );
+    expect(unassigned.n).toBe(1);
+
+    await db.query(`update inventory set available = available - 2 where variant_id = $1`, [v]);
+    await cancel2(o.r.order_id);
+    expect(await gap()).toEqual({ expected_qty: 6, lot_qty: 6 });
   });
 });

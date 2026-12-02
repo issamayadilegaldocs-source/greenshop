@@ -1,3 +1,4 @@
+import { useAdminConfirm } from "@/components/admin/ui";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
@@ -194,6 +195,15 @@ function AdminFinancesPage() {
     revenue_tnd: number;
     gross_margin_tnd: number;
   };
+  const EMPTY_ORIGIN_BLOCK: OriginBlock = {
+    purchases_tnd: 0,
+    paid_tnd: 0,
+    payable_tnd: 0,
+    stock_value_tnd: 0,
+    cogs_tnd: 0,
+    revenue_tnd: 0,
+    gross_margin_tnd: 0,
+  };
   const originSummaryQ = useQuery({
     queryKey: ["admin", "finances", "origin-summary"],
     enabled: canView,
@@ -205,6 +215,7 @@ function AdminFinancesPage() {
         valuation_method: "FIFO" | "CMP";
         import: OriginBlock;
         local: OriginBlock;
+        unassigned?: OriginBlock;
         consolidated: OriginBlock;
       } | null;
     },
@@ -269,6 +280,7 @@ function AdminFinancesPage() {
     onError: (e) => toast.error(dbErrorMessage(e)),
   });
 
+  const { confirm, dialog: confirmDialog } = useAdminConfirm();
   const deleteExpenseM = useMutation({
     mutationFn: deleteOperatingExpense,
     onSuccess: () => {
@@ -366,6 +378,7 @@ function AdminFinancesPage() {
 
   return (
     <div className="space-y-6">
+      {confirmDialog}
       <PageHeader
         icon={Wallet}
         title={tr("Finances, P&L & Fiscalité", "المالية وحساب النتائج")}
@@ -434,7 +447,7 @@ function AdminFinancesPage() {
           {/* TAB 2: IMPORT / LOCAL / CONSOLIDÉ */}
           <TabsContent value="consolidation" className="space-y-4">
             {originSummaryQ.data ? (
-              <div className="grid gap-4 lg:grid-cols-3">
+              <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
                 {(
                   [
                     {
@@ -448,6 +461,13 @@ function AdminFinancesPage() {
                       icon: Building2,
                       title: tr("Circuit Achats Locaux", "مسار الشراء المحلي"),
                       data: originSummaryQ.data.local,
+                    },
+                    // Lots whose origin is still unknown: counted in the consolidated view only.
+                    {
+                      key: "unassigned",
+                      icon: Layers,
+                      title: tr("Origine à affecter", "مصدر غير محدد"),
+                      data: originSummaryQ.data.unassigned ?? EMPTY_ORIGIN_BLOCK,
                     },
                     {
                       key: "consolidated",
@@ -843,7 +863,16 @@ function AdminFinancesPage() {
                                   size="icon"
                                   variant="ghost"
                                   aria-label={tr("Supprimer", "حذف")}
-                                  onClick={() => deleteExpenseM.mutate(x.id)}
+                                  onClick={() =>
+                                    confirm({
+                                      title: tr("Supprimer cette charge ?", "حذف هذا المصروف؟"),
+                                      confirmLabel: tr("Supprimer", "حذف"),
+                                      destructive: true,
+                                      requireReason: true,
+                                      onConfirm: (reason) =>
+                                        deleteExpenseM.mutate({ id: x.id, reason }),
+                                    })
+                                  }
                                 >
                                   <Trash2 className="h-4 w-4 text-destructive" />
                                 </Button>

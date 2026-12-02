@@ -279,7 +279,7 @@ function PurchasesPage() {
   const deletePoMut = useMutation({
     mutationFn: deletePurchaseOrder,
     onSuccess: (_d, deletedId) => {
-      if (activePoId === deletedId) setActivePoId(null);
+      if (activePoId === deletedId.id) setActivePoId(null);
       toast.success(tr("Bon de commande supprimé", "تم حذف أمر الشراء"));
       qc.invalidateQueries({ queryKey: ["erp", "purchase-orders"] });
     },
@@ -451,7 +451,9 @@ function PurchasesPage() {
                                         ),
                                         confirmLabel: tr("Supprimer", "حذف"),
                                         destructive: true,
-                                        onConfirm: () => deletePoMut.mutate(po.id),
+                                        requireReason: true,
+                                        onConfirm: (reason) =>
+                                          deletePoMut.mutate({ id: po.id, reason }),
                                       })
                                     }
                                   >

@@ -1,4 +1,5 @@
 import { useCallback, useState } from "react";
+import { Textarea } from "@/components/ui/textarea";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -18,7 +19,9 @@ export type AdminConfirmOptions = {
   confirmLabel?: string;
   cancelLabel?: string;
   destructive?: boolean;
-  onConfirm: () => void | Promise<void>;
+  /** Ask for a mandatory reason (min. 5 characters), passed to onConfirm. */
+  requireReason?: boolean;
+  onConfirm: (reason: string) => void | Promise<void>;
 };
 
 export function AdminConfirmDialog({
@@ -29,12 +32,15 @@ export function AdminConfirmDialog({
   confirmLabel,
   cancelLabel,
   destructive = false,
+  requireReason = false,
   onConfirm,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
 } & AdminConfirmOptions) {
   const { tr } = useI18n();
+  const [reason, setReason] = useState("");
+  const reasonMissing = requireReason && reason.trim().length < 5;
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent>
@@ -42,11 +48,25 @@ export function AdminConfirmDialog({
           <AlertDialogTitle>{title}</AlertDialogTitle>
           {description && <AlertDialogDescription>{description}</AlertDialogDescription>}
         </AlertDialogHeader>
+        {requireReason && (
+          <Textarea
+            rows={2}
+            maxLength={500}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            aria-label={tr("Motif obligatoire", "السبب إجباري")}
+            placeholder={tr(
+              "Motif obligatoire (conservé dans le journal d'audit)",
+              "السبب إجباري (يُحفظ في سجل التدقيق)",
+            )}
+          />
+        )}
         <AlertDialogFooter>
           <AlertDialogCancel>{cancelLabel ?? tr("Annuler", "إلغاء")}</AlertDialogCancel>
           <AlertDialogAction
+            disabled={reasonMissing}
             onClick={() => {
-              void onConfirm();
+              void onConfirm(reason.trim());
             }}
             className={cn(
               destructive && "bg-destructive text-destructive-foreground hover:bg-destructive/90",
@@ -77,10 +97,10 @@ export function useAdminConfirm() {
         if (!open) setOpts(null);
       }}
       {...opts}
-      onConfirm={() => {
+      onConfirm={(reason) => {
         const fn = opts.onConfirm;
         setOpts(null);
-        return fn();
+        return fn(reason);
       }}
     />
   ) : null;

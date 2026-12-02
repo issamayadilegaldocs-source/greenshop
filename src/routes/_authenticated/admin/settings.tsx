@@ -1172,6 +1172,7 @@ function MfaSecurityPanel() {
   const [challengeCode, setChallengeCode] = useState("");
   const [valuation, setValuation] = useState<"FIFO" | "CMP">("FIFO");
   const [codDays, setCodDays] = useState("7");
+  const [enforceMfa, setEnforceMfa] = useState(false);
 
   const factorsQ = useQuery({
     queryKey: ["admin", "mfa", "factors"],
@@ -1195,12 +1196,13 @@ function MfaSecurityPanel() {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const { data } = await (supabase as any)
         .from("store_settings")
-        .select("stock_valuation_method, cod_reconcile_alert_days")
+        .select("stock_valuation_method, cod_reconcile_alert_days, enforce_staff_mfa")
         .limit(1)
         .maybeSingle();
       return data as {
         stock_valuation_method?: "FIFO" | "CMP";
         cod_reconcile_alert_days?: number;
+        enforce_staff_mfa?: boolean;
       } | null;
     },
   });
@@ -1208,6 +1210,7 @@ function MfaSecurityPanel() {
   useEffect(() => {
     if (govQ.data?.stock_valuation_method) setValuation(govQ.data.stock_valuation_method);
     if (govQ.data?.cod_reconcile_alert_days) setCodDays(String(govQ.data.cod_reconcile_alert_days));
+    setEnforceMfa(Boolean(govQ.data?.enforce_staff_mfa));
   }, [govQ.data]);
 
   const enrollM = useMutation({
@@ -1287,6 +1290,7 @@ function MfaSecurityPanel() {
         .update({
           stock_valuation_method: valuation,
           cod_reconcile_alert_days: Math.max(1, Number(codDays) || 7),
+          enforce_staff_mfa: enforceMfa,
         })
         .not("id", "is", null);
       if (error) throw new Error(error.message);
@@ -1446,6 +1450,23 @@ function MfaSecurityPanel() {
               onChange={(e) => setCodDays(e.target.value)}
             />
           </div>
+        </div>
+        <div className="flex items-start justify-between gap-4 rounded-xl border p-4">
+          <div className="space-y-1">
+            <Label htmlFor="enforce-mfa">
+              {tr(
+                "MFA obligatoire pour tout le personnel",
+                "المصادقة الثنائية إجبارية لكل الموظفين",
+              )}
+            </Label>
+            <p className="text-xs text-muted-foreground">
+              {tr(
+                "Appliqué par la base de données : un compte sans TOTP n'a plus aucun droit d'administration tant qu'il n'a pas activé son code. Les comptes déjà équipés d'un TOTP doivent toujours le saisir.",
+                "يطبق على مستوى قاعدة البيانات: الحساب دون TOTP يفقد صلاحيات الإدارة حتى تفعيله.",
+              )}
+            </p>
+          </div>
+          <Switch id="enforce-mfa" checked={enforceMfa} onCheckedChange={setEnforceMfa} />
         </div>
         <Button type="submit" disabled={saveGovM.isPending}>
           {tr("Enregistrer", "حفظ")}

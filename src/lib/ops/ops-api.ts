@@ -1,5 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import { computeCodSettlement } from "./delivery-crm";
+import { deleteFinanceRecord, type DeleteWithReason } from "@/lib/finance-delete";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const sb = () => supabase as any;
@@ -433,9 +434,8 @@ export async function deleteDeliveryProvider(id: string) {
   if (error) throw error;
 }
 
-export async function deleteDeliveryShipment(id: string) {
-  const { error } = await sb().from("delivery_shipments").delete().eq("id", id);
-  if (error) throw error;
+export function deleteDeliveryShipment(input: DeleteWithReason) {
+  return deleteFinanceRecord("delivery_shipments", input);
 }
 
 export type CrmContactRow = {

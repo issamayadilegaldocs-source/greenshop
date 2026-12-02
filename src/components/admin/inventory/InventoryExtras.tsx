@@ -6,6 +6,15 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   Select,
   SelectContent,
@@ -24,7 +33,7 @@ const db = supabase as any;
 type BatchRow = {
   id: string;
   batch_code: string;
-  origin_type: "IMPORT" | "LOCAL";
+  origin_type: "IMPORT" | "LOCAL" | "UNASSIGNED";
   quantity_initial: number;
   quantity_remaining: number;
   unit_landed_cost_tnd: number;
@@ -38,8 +47,34 @@ type BatchRow = {
 
 export function StockBatchesTab() {
   const { tr, locale } = useI18n();
-  const [originFilter, setOriginFilter] = useState<"ALL" | "IMPORT" | "LOCAL">("ALL");
+  const qc = useQueryClient();
+  const [originFilter, setOriginFilter] = useState<"ALL" | "IMPORT" | "LOCAL" | "UNASSIGNED">(
+    "ALL",
+  );
   const [onlyRemaining, setOnlyRemaining] = useState(true);
+  const [assigning, setAssigning] = useState<BatchRow | null>(null);
+  const [assignOrigin, setAssignOrigin] = useState<"LOCAL" | "IMPORT">("LOCAL");
+  const [assignCost, setAssignCost] = useState("");
+
+  const assignM = useMutation({
+    mutationFn: async () => {
+      const cost = assignCost.trim() === "" ? null : Number(assignCost.replace(",", "."));
+      const { error } = await db.rpc("assign_batch_origin", {
+        _batch_id: assigning!.id,
+        _origin_type: assignOrigin,
+        _unit_cost: cost,
+        _supplier_id: null,
+      });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      toast.success(tr("Origine du lot enregistrée", "تم تحديد مصدر الدفعة"));
+      setAssigning(null);
+      qc.invalidateQueries({ queryKey: ["admin", "stock-batches"] });
+      qc.invalidateQueries({ queryKey: ["admin", "finances", "origin-summary"] });
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
+  });
 
   const q = useQuery({
     queryKey: ["admin", "stock-batches", originFilter, onlyRemaining],
@@ -82,6 +117,7 @@ export function StockBatchesTab() {
               <SelectItem value="ALL">{tr("Toutes origines", "كل المصادر")}</SelectItem>
               <SelectItem value="IMPORT">IMPORT</SelectItem>
               <SelectItem value="LOCAL">LOCAL</SelectItem>
+              <SelectItem value="UNASSIGNED">{tr("À affecter", "غير محدد")}</SelectItem>
             </SelectContent>
           </Select>
           <Button
@@ -121,6 +157,7 @@ export function StockBatchesTab() {
                 <th className="px-4 py-2.5 text-end">{tr("Restant", "المتبقي")}</th>
                 <th className="px-4 py-2.5 text-end">{tr("Coût unitaire", "تكلفة الوحدة")}</th>
                 <th className="px-4 py-2.5 text-end">{tr("Date", "التاريخ")}</th>
+                <th className="px-4 py-2.5" />
               </tr>
             </thead>
             <tbody className="divide-y">
@@ -128,9 +165,15 @@ export function StockBatchesTab() {
                 <tr key={b.id}>
                   <td className="px-4 py-2.5 font-mono text-xs">{b.batch_code}</td>
                   <td className="px-4 py-2.5">
-                    <Badge variant={b.origin_type === "IMPORT" ? "default" : "secondary"}>
-                      {b.origin_type}
-                    </Badge>
+                    {b.origin_type === "UNASSIGNED" ? (
+                      <Badge variant="outline" className="border-amber-400 text-amber-700">
+                        {tr("À affecter", "غير محدد")}
+                      </Badge>
+                    ) : (
+                      <Badge variant={b.origin_type === "IMPORT" ? "default" : "secondary"}>
+                        {b.origin_type}
+                      </Badge>
+                    )}
                   </td>
                   <td className="px-4 py-2.5">
                     <div className="font-medium">
@@ -155,12 +198,79 @@ export function StockBatchesTab() {
                   <td className="px-4 py-2.5 text-end text-xs text-muted-foreground">
                     {formatDate(b.received_at, locale)}
                   </td>
+                  <td className="px-4 py-2.5 text-end">
+                    {b.origin_type === "UNASSIGNED" && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          setAssigning(b);
+                          setAssignOrigin("LOCAL");
+                          setAssignCost(String(b.unit_landed_cost_tnd ?? ""));
+                        }}
+                      >
+                        {tr("Affecter", "تحديد")}
+                      </Button>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
+
+      <Dialog open={!!assigning} onOpenChange={(o) => !o && setAssigning(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{tr("Affecter l'origine du lot", "تحديد مصدر الدفعة")}</DialogTitle>
+            <DialogDescription>
+              {assigning?.batch_code} ·{" "}
+              {tr(
+                "Définitif. Les ventes déjà faites sur ce lot changent d'origine, pas de coût.",
+                "نهائي. المبيعات السابقة تأخذ المصدر دون تغيير التكلفة.",
+              )}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label>{tr("Origine", "المصدر")}</Label>
+              <Select
+                value={assignOrigin}
+                onValueChange={(v) => setAssignOrigin(v as typeof assignOrigin)}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="LOCAL">{tr("Achat local", "شراء محلي")}</SelectItem>
+                  <SelectItem value="IMPORT">{tr("Importation", "استيراد")}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="assign-cost">
+                {tr("Coût unitaire réel (TND)", "التكلفة الفعلية")}
+              </Label>
+              <Input
+                id="assign-cost"
+                inputMode="decimal"
+                value={assignCost}
+                onChange={(e) => setAssignCost(e.target.value.replace(/[^\d.,]/g, ""))}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setAssigning(null)}>
+              {tr("Annuler", "إلغاء")}
+            </Button>
+            <Button disabled={assignM.isPending} onClick={() => assignM.mutate()}>
+              {assignM.isPending && <Loader2 className="animate-spin" />}
+              {tr("Enregistrer", "حفظ")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

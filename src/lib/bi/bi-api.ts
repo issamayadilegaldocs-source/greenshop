@@ -2,6 +2,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { simulateWorkflowActionStep, type WorkflowActionType } from "@/lib/ai/automations-ai";
 import { roundTnd } from "@/lib/erp/landed-cost";
 import { evaluateWorkflowConditions, type WorkflowCondition } from "./finance-bi";
+import { deleteFinanceRecord, type DeleteWithReason } from "@/lib/finance-delete";
 
 export type AutomationWorkflowRow = {
   id: string;
@@ -271,10 +272,8 @@ export async function createOperatingExpense(input: {
   return data as OperatingExpenseRow;
 }
 
-export async function deleteOperatingExpense(id: string): Promise<void> {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const { error } = await (supabase as any).from("operating_expenses").delete().eq("id", id);
-  if (error) throw error;
+export function deleteOperatingExpense(input: DeleteWithReason) {
+  return deleteFinanceRecord("operating_expenses", input);
 }
 
 export async function fetchTaxSettings(): Promise<TaxSettingsRow> {

@@ -499,7 +499,8 @@ function SuppliersPage() {
                             ),
                             confirmLabel: tr("Supprimer", "حذف"),
                             destructive: true,
-                            onConfirm: () => delSupMut.mutate(s.id),
+                            requireReason: true,
+                            onConfirm: (reason) => delSupMut.mutate({ id: s.id, reason }),
                           })
                         }
                       >
@@ -708,7 +709,8 @@ function SuppliersPage() {
                                   ),
                                   confirmLabel: tr("Supprimer", "حذف"),
                                   destructive: true,
-                                  onConfirm: () => delInvMut.mutate(inv.id),
+                                  requireReason: true,
+                                  onConfirm: (reason) => delInvMut.mutate({ id: inv.id, reason }),
                                 })
                               }
                             >
@@ -774,7 +776,8 @@ function SuppliersPage() {
                                 title: tr("Supprimer ce paiement ?", "حذف هذه الدفعة؟"),
                                 confirmLabel: tr("Supprimer", "حذف"),
                                 destructive: true,
-                                onConfirm: () => delPayMut.mutate(p.id),
+                                requireReason: true,
+                                onConfirm: (reason) => delPayMut.mutate({ id: p.id, reason }),
                               })
                             }
                           >

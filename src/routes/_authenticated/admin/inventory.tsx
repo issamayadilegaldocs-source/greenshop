@@ -562,13 +562,20 @@ function AdjustDialog({ row, onClose }: { row: Row | null; onClose: () => void }
   const [action, setAction] = useState<string>("restock");
   const [qty, setQty] = useState("1");
   const [reason, setReason] = useState("");
+  const [origin, setOrigin] = useState<"UNASSIGNED" | "LOCAL" | "IMPORT">("UNASSIGNED");
+  const [unitCost, setUnitCost] = useState("");
   useEffect(() => {
     if (row) {
       setAction("restock");
       setQty("1");
       setReason("");
+      setOrigin("UNASSIGNED");
+      setUnitCost("");
     }
   }, [row]);
+  // Stock entries create a lot (migration 0067): its origin and cost feed the Import / Local reports.
+  const createsLot = action === "restock" || action === "initial" || action === "receive_incoming";
+  const cost = unitCost.trim() === "" ? null : Number(unitCost.replace(",", "."));
 
   const limit = !row
     ? 0
@@ -580,15 +587,23 @@ function AdjustDialog({ row, onClose }: { row: Row | null; onClose: () => void }
           ? row.incoming
           : 100000;
   const n = Number(qty);
-  const invalid = !Number.isInteger(n) || n <= 0 || n > limit || reason.trim().length < 2;
+  const invalid =
+    !Number.isInteger(n) ||
+    n <= 0 ||
+    n > limit ||
+    reason.trim().length < 2 ||
+    (createsLot && cost !== null && (!Number.isFinite(cost) || cost < 0));
 
   const save = useMutation({
     mutationFn: async () => {
-      const { error } = await supabase.rpc("adjust_inventory", {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { error } = await (supabase as any).rpc("adjust_inventory", {
         _variant_id: row!.variant_id,
         _action: action,
         _quantity: n,
         _reason: reason.trim(),
+        _origin_type: createsLot ? origin : null,
+        _unit_cost: createsLot ? cost : null,
       });
       if (error) throw error;
     },
@@ -669,6 +684,41 @@ function AdjustDialog({ row, onClose }: { row: Row | null; onClose: () => void }
               )}
             />
           </div>
+          {createsLot && (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label>{tr("Origine du lot", "مصدر الدفعة")}</Label>
+                <Select value={origin} onValueChange={(v) => setOrigin(v as typeof origin)}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="UNASSIGNED">
+                      {tr("À affecter plus tard", "يحدد لاحقاً")}
+                    </SelectItem>
+                    <SelectItem value="LOCAL">{tr("Achat local", "شراء محلي")}</SelectItem>
+                    <SelectItem value="IMPORT">{tr("Importation", "استيراد")}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="adj-cost">{tr("Coût unitaire (TND)", "تكلفة الوحدة (د.ت)")}</Label>
+                <Input
+                  id="adj-cost"
+                  inputMode="decimal"
+                  value={unitCost}
+                  onChange={(e) => setUnitCost(e.target.value.replace(/[^\d.,]/g, ""))}
+                  placeholder={tr("Coût d'achat de la fiche", "تكلفة الشراء")}
+                />
+              </div>
+              <p className="text-xs text-muted-foreground sm:col-span-2">
+                {tr(
+                  "Pour une réception fournisseur, passez par Achats ou Importations : le lot y reçoit son vrai coût.",
+                  "لاستلام من مورد، استعمل المشتريات أو الاستيراد.",
+                )}
+              </p>
+            </div>
+          )}
           {action === "damage" && (
             <p className="rounded-lg bg-highlight/10 p-3 text-xs text-highlight">
               {tr(

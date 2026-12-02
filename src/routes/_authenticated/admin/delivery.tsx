@@ -710,7 +710,8 @@ function DeliveryPage() {
                                   ),
                                   confirmLabel: tr("Supprimer", "حذف"),
                                   destructive: true,
-                                  onConfirm: () => delShipMut.mutate(s.id),
+                                  requireReason: true,
+                                  onConfirm: (reason) => delShipMut.mutate({ id: s.id, reason }),
                                 })
                               }
                             >

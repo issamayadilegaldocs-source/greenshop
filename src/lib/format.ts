@@ -63,7 +63,22 @@ export function dbErrorMessage(error: unknown): string {
     too_many_variants: "200 variantes maximum par produit.",
     invalid_quantity: "Quantité invalide.",
     insufficient_stock: "Stock insuffisant pour cette opération.",
-    reason_required: "Indiquez un motif.",
+    reason_required: "Indiquez un motif (5 caractères minimum).",
+    table_not_deletable: "Cet enregistrement ne peut pas être supprimé.",
+    record_not_found: "Enregistrement introuvable.",
+    supplier_has_financial_history:
+      "Ce fournisseur a des commandes, paiements, factures ou lots : il ne peut pas être supprimé.",
+    purchase_order_has_history:
+      "Ce bon de commande a des paiements, factures ou réceptions : annulez-le au lieu de le supprimer.",
+    invoice_paid_cannot_delete:
+      "Une facture payée (même partiellement) ne peut pas être supprimée.",
+    import_shipment_locked: "Dossier d'import clôturé ou réceptionné : suppression impossible.",
+    shipment_reconciled_cannot_delete: "Expédition déjà rapprochée (COD) : suppression impossible.",
+    gift_card_used_cannot_delete: "Carte cadeau déjà utilisée : suppression impossible.",
+    invalid_origin_type: "Origine invalide (IMPORT ou LOCAL).",
+    invalid_unit_cost: "Coût unitaire invalide.",
+    batch_origin_already_set: "L'origine de ce lot est déjà définie.",
+    batch_not_found: "Lot introuvable.",
     invalid_action: "Opération inconnue.",
     product_variants_sku_key: "Une référence de variante est déjà utilisée par un autre produit.",
     products_sku_key: "Cette référence produit est déjà utilisée.",

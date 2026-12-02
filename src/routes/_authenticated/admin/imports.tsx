@@ -211,7 +211,7 @@ function ImportsPage() {
   const deleteShipMut = useMutation({
     mutationFn: deleteImportShipment,
     onSuccess: (_d, deletedId) => {
-      if (activeId === deletedId) setActiveId(null);
+      if (activeId === deletedId.id) setActiveId(null);
       toast.success(tr("Expédition supprimée", "تم حذف الشحنة"));
       qc.invalidateQueries({ queryKey: ["erp", "import-shipments"] });
     },
@@ -522,7 +522,8 @@ function ImportsPage() {
                                 ),
                                 confirmLabel: tr("Supprimer", "حذف"),
                                 destructive: true,
-                                onConfirm: () => deleteShipMut.mutate(s.id),
+                                requireReason: true,
+                                onConfirm: (reason) => deleteShipMut.mutate({ id: s.id, reason }),
                               })
                             }
                           >
@@ -914,7 +915,16 @@ function ImportsPage() {
                           </span>
                           <button
                             type="button"
-                            onClick={() => delExpMut.mutate(e.id)}
+                            onClick={() =>
+                              confirm({
+                                title: tr("Supprimer ce frais ?", "حذف هذه المصاريف؟"),
+                                confirmLabel: tr("Supprimer", "حذف"),
+                                destructive: true,
+                                requireReason: true,
+                                onConfirm: (reason) => delExpMut.mutate({ id: e.id, reason }),
+                              })
+                            }
+                            aria-label={tr("Supprimer", "حذف")}
                             className="text-destructive hover:opacity-75"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
