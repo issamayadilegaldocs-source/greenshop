@@ -542,6 +542,14 @@ function AuditTotalPage() {
               </CardContent>
             </Card>
           </div>
+          {activeRun.methodology && (
+            <p className="rounded-lg border bg-muted/40 p-3 text-xs text-muted-foreground">
+              <span className="font-semibold">
+                {tr("Méthode et limites : ", "المنهجية والحدود: ")}
+              </span>
+              {activeRun.methodology}
+            </p>
+          )}
 
           <div className="flex flex-wrap items-center gap-3">
             <Select value={activeRun.id} onValueChange={setSelectedRunId}>

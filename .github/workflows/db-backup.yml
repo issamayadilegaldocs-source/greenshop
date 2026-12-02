@@ -45,3 +45,16 @@ jobs:
           name: db-backup-${{ github.run_id }}
           path: db.sql.gpg
           retention-days: 30
+      # AUDIT TOTAL reads public.backup_runs (migration 0071) to check the last successful backup.
+      - name: Record result
+        if: always() && steps.gate.outputs.run == 'true'
+        env:
+          RESULT: ${{ job.status == 'success' && 'success' || 'failed' }}
+        run: |
+          SIZE=$(stat -c %s db.sql.gpg 2>/dev/null || echo 0)
+          # psql variables are only interpolated from stdin, not with -c.
+          printf '%s\n' \
+            "insert into public.backup_runs (status, size_bytes, retention_days, note)" \
+            "values (:'status', nullif(:'size', '0')::bigint, 30, :'note');" |
+            docker run --rm -i postgres:17 psql "$DB_URL" -v ON_ERROR_STOP=1 \
+              -v status="$RESULT" -v size="$SIZE" -v note="run ${{ github.run_id }}"

@@ -1974,3 +1974,64 @@ describe("0070: two-level PO validation and segregation of duties", () => {
     await pay("admin", po.id);
   });
 });
+
+describe("0071: AUDIT TOTAL score, backups and coverage", () => {
+  const runAudit = () =>
+    as("admin", () => one<{ id: string }>(`select public.run_audit_total('full', 'test') as id`));
+  const finding = (runId: string, key: string) =>
+    one<{ status: string; severity: string }>(
+      `select status, severity from audit_findings where run_id = $1 and check_key = $2`,
+      [runId, key],
+    );
+
+  it("untested checks lower the score and the method states the limits", async () => {
+    const run = await runAudit();
+    const r = await one<{
+      score_100: number;
+      methodology: string;
+      summary: { critique: number; majeur: number; mineur: number; untested: number };
+    }>(`select score_100, methodology, summary from audit_runs where id = $1`, [run.id]);
+    const s = r.summary;
+    expect(s.untested).toBeGreaterThan(0);
+    expect(r.score_100).toBe(
+      Math.max(
+        0,
+        100 - s.critique * 20 - s.majeur * 8 - s.mineur * 3 - Math.min(20, s.untested * 2),
+      ),
+    );
+    expect(r.methodology).toMatch(/NON TESTÉ/);
+  });
+
+  it("backups: not configured, then OK after a recorded success, error when stale", async () => {
+    await db.exec(`delete from backup_runs`);
+    expect((await finding((await runAudit()).id, "backup_recent")).status).toBe("NON_CONFIGURE");
+
+    await db.exec(`insert into backup_runs (status, size_bytes) values ('success', 1024)`);
+    expect((await finding((await runAudit()).id, "backup_recent")).status).toBe("OK");
+
+    await db.exec(`update backup_runs set created_at = now() - interval '3 days'`);
+    expect(await finding((await runAudit()).id, "backup_recent")).toEqual({
+      status: "ERREUR",
+      severity: "critique",
+    });
+    await db.exec(`delete from backup_runs`);
+  });
+
+  it("flags staff without MFA and probable duplicate orders", async () => {
+    const a = await placeOrder(null, 1);
+    const b = await placeOrder(null, 1);
+    await db.query(
+      `update orders set phone = (select phone from orders where id = $1) where id = $2`,
+      [a.order_id, b.order_id],
+    );
+    const run = await runAudit();
+    expect((await finding(run.id, "sec_staff_without_mfa")).status).toBe("ERREUR");
+    const dup = await one<{ evidence: { entities: { label: string }[] } }>(
+      `select evidence from audit_findings where run_id = $1 and check_key = 'orders_probable_duplicates'`,
+      [run.id],
+    );
+    expect(dup.evidence.entities.map((e) => e.label)).toContain(b.reference);
+    await cancel2(a.order_id);
+    await cancel2(b.order_id);
+  });
+});
