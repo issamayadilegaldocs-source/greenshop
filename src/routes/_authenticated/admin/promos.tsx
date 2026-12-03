@@ -1,3 +1,4 @@
+import { EMPTY_SCOPE, PromoScopeFields } from "@/components/admin/PromoScopeFields";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -88,6 +89,7 @@ function AdminPromosPage() {
     max_uses: "",
     ends_at: "",
     is_active: true,
+    scope: EMPTY_SCOPE,
   });
 
   // Flash sale dialog
@@ -154,6 +156,18 @@ function AdminPromosPage() {
     },
   });
 
+  // Scope columns are sent only when used, or once the database has them (migration 0093).
+  function scopePayload() {
+    const s = promoForm.scope;
+    const used = s.category_id || s.product_ids.length || s.max_uses_per_customer;
+    if (!used && !promosQ.data?.some((p) => "category_id" in p)) return undefined;
+    return {
+      category_id: s.category_id || null,
+      product_ids: s.product_ids.length ? s.product_ids : null,
+      max_uses_per_customer: s.max_uses_per_customer ? Number(s.max_uses_per_customer) : null,
+    };
+  }
+
   const savePromoM = useMutation({
     mutationFn: () =>
       savePromotion({
@@ -164,6 +178,7 @@ function AdminPromosPage() {
         value: Number(promoForm.value || 0),
         min_order_amount: Number(promoForm.min_order_amount || 0),
         max_uses: promoForm.max_uses ? Number(promoForm.max_uses) : null,
+        scope: scopePayload(),
         ends_at: promoForm.ends_at ? new Date(promoForm.ends_at).toISOString() : null,
         is_active: promoForm.is_active,
       }),
@@ -342,6 +357,7 @@ function AdminPromosPage() {
                   max_uses: "",
                   ends_at: "",
                   is_active: true,
+                  scope: EMPTY_SCOPE,
                 });
                 setPromoOpen(true);
               }}
@@ -408,6 +424,11 @@ function AdminPromosPage() {
                                   max_uses: p.max_uses ? String(p.max_uses) : "",
                                   ends_at: p.ends_at ? p.ends_at.slice(0, 10) : "",
                                   is_active: p.is_active,
+                                  scope: {
+                                    category_id: p.category_id ?? "",
+                                    product_ids: p.product_ids ?? [],
+                                    max_uses_per_customer: String(p.max_uses_per_customer ?? ""),
+                                  },
                                 });
                                 setPromoOpen(true);
                               }}
@@ -880,6 +901,10 @@ function AdminPromosPage() {
                 onChange={(e) => setPromoForm({ ...promoForm, max_uses: e.target.value })}
               />
             </div>
+            <PromoScopeFields
+              value={promoForm.scope}
+              onChange={(scope) => setPromoForm({ ...promoForm, scope })}
+            />
             <div className="space-y-1">
               <Label>{tr("Date expiration", "تاريخ الانتهاء")}</Label>
               <Input

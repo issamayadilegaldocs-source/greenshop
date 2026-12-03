@@ -229,6 +229,7 @@ function CartPage() {
   const settings = useQuery(storeSettingsQuery());
   const checkPromo = useServerFn(checkPromoCode);
   const submitOrder = useServerFn(createStoreOrder);
+  const promoItems = () => cart.items.map((i) => ({ variantId: i.variantId, quantity: i.qty }));
   const info = new Map<string, CartLineInfo>((lines.data ?? []).map((l) => [l.variant_id, l]));
 
   const [step, setStep] = useState<"cart" | "checkout">(
@@ -513,7 +514,9 @@ function CartPage() {
     if (appliedPromo.subtotal === totals.subtotal) return;
 
     let cancelled = false;
-    void checkPromo({ data: { code: appliedPromo.code, subtotal: totals.subtotal } })
+    void checkPromo({
+      data: { code: appliedPromo.code, subtotal: totals.subtotal, items: promoItems() },
+    })
       .then((result) => {
         if (cancelled) return;
         if (result.valid) {
@@ -550,7 +553,9 @@ function CartPage() {
     if (!code) return;
     setIsCheckingPromo(true);
     try {
-      const result = await checkPromo({ data: { code, subtotal: totals.subtotal } });
+      const result = await checkPromo({
+        data: { code, subtotal: totals.subtotal, items: promoItems() },
+      });
       if (!result.valid) {
         setAppliedPromo(null);
         toast.error(
@@ -559,7 +564,12 @@ function CartPage() {
                 "Le montant minimum de ce code n'est pas atteint.",
                 "لم يتم بلوغ الحد الأدنى لهذا الرمز.",
               )
-            : tr("Code promo invalide ou expiré.", "رمز الخصم غير صالح أو منتهي الصلاحية."),
+            : result.error === "promo_not_applicable"
+              ? tr(
+                  "Ce code ne couvre aucun article de votre panier.",
+                  "هذا الرمز لا يشمل أي منتج في سلتك.",
+                )
+              : tr("Code promo invalide ou expiré.", "رمز الخصم غير صالح أو منتهي الصلاحية."),
         );
         return;
       }
@@ -676,37 +686,42 @@ function CartPage() {
             )
           : message.includes("variant_unavailable")
             ? tr("Un article n'est plus disponible.", "أحد المنتجات لم يعد متوفراً.")
-            : message.includes("invalid_promo")
-              ? tr("Ce code promo n'est plus valide.", "لم يعد رمز الخصم صالحاً.")
-              : message.includes("duplicate_order")
-                ? tr(
-                    "Une commande identique vient d'être enregistrée avec ce numéro. Vérifiez votre suivi avant de recommander.",
-                    "تم تسجيل طلب مطابق للتو بهذا الرقم. تحقق من التتبع قبل إعادة الطلب.",
-                  )
-                : message.includes("phone_not_verified")
+            : message.includes("promo_customer_limit")
+              ? tr(
+                  "Vous avez déjà utilisé ce code autant de fois que permis.",
+                  "استعملت هذا الرمز بالقدر المسموح.",
+                )
+              : message.includes("invalid_promo") || message.includes("promo_not_applicable")
+                ? tr("Ce code promo n'est plus valide.", "لم يعد رمز الخصم صالحاً.")
+                : message.includes("duplicate_order")
                   ? tr(
-                      "Vérification du numéro expirée. Demandez un nouveau code.",
-                      "انتهت صلاحية التحقق من الرقم. اطلب رمزاً جديداً.",
+                      "Une commande identique vient d'être enregistrée avec ce numéro. Vérifiez votre suivi avant de recommander.",
+                      "تم تسجيل طلب مطابق للتو بهذا الرقم. تحقق من التتبع قبل إعادة الطلب.",
                     )
-                  : message.includes("invalid_gift_card")
+                  : message.includes("phone_not_verified")
                     ? tr(
-                        "Cette carte cadeau est invalide, expirée ou épuisée.",
-                        "بطاقة الهدية غير صالحة أو منتهية أو مستهلكة.",
+                        "Vérification du numéro expirée. Demandez un nouveau code.",
+                        "انتهت صلاحية التحقق من الرقم. اطلب رمزاً جديداً.",
                       )
-                    : message.includes("loyalty_")
+                    : message.includes("invalid_gift_card")
                       ? tr(
-                          "Vos points de fidélité ne peuvent pas être utilisés.",
-                          "تعذّر استخدام نقاط الولاء.",
+                          "Cette carte cadeau est invalide, expirée ou épuisée.",
+                          "بطاقة الهدية غير صالحة أو منتهية أو مستهلكة.",
                         )
-                      : message.includes("Trop de requêtes")
+                      : message.includes("loyalty_")
                         ? tr(
-                            "Trop de tentatives. Réessayez dans quelques minutes.",
-                            "محاولات كثيرة. حاول بعد بضع دقائق.",
+                            "Vos points de fidélité ne peuvent pas être utilisés.",
+                            "تعذّر استخدام نقاط الولاء.",
                           )
-                        : tr(
-                            "La commande n'a pas pu être enregistrée. Réessayez.",
-                            "تعذّر تسجيل الطلب. حاول مرة أخرى.",
-                          ),
+                        : message.includes("Trop de requêtes")
+                          ? tr(
+                              "Trop de tentatives. Réessayez dans quelques minutes.",
+                              "محاولات كثيرة. حاول بعد بضع دقائق.",
+                            )
+                          : tr(
+                              "La commande n'a pas pu être enregistrée. Réessayez.",
+                              "تعذّر تسجيل الطلب. حاول مرة أخرى.",
+                            ),
       );
     } finally {
       submitLock.current = false;

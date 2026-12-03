@@ -13,6 +13,10 @@ export type PromotionRow = {
   value: number;
   min_order_amount: number | null;
   max_uses: number | null;
+  // Present from migration 0093.
+  category_id?: string | null;
+  product_ids?: string[] | null;
+  max_uses_per_customer?: number | null;
   used_count: number;
   starts_at: string | null;
   ends_at: string | null;
@@ -94,10 +98,12 @@ export async function savePromotion(input: {
   value: number;
   min_order_amount?: number | null;
   max_uses?: number | null;
+  scope?: Pick<PromotionRow, "category_id" | "product_ids" | "max_uses_per_customer"> | undefined;
   ends_at?: string | null;
   is_active: boolean;
 }) {
   const payload = {
+    ...input.scope,
     code: input.code.trim().toUpperCase(),
     description: input.description?.trim() || null,
     type: input.type,

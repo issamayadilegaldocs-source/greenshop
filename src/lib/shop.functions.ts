@@ -2008,6 +2008,10 @@ async function hidesSoldOut(sb: ReturnType<typeof publicClient>): Promise<boolea
 const checkPromoInput = z.object({
   code: z.string().trim().min(1).max(80),
   subtotal: z.number().min(0).max(1_000_000),
+  items: z
+    .array(z.object({ variantId: z.string().uuid(), quantity: z.number().int().min(1).max(100) }))
+    .max(100)
+    .optional(),
 });
 
 const promoResult = z.union([
@@ -2018,10 +2022,19 @@ const promoResult = z.union([
 export const checkPromoCode = createServerFn({ method: "POST" })
   .inputValidator((input: z.input<typeof checkPromoInput>) => checkPromoInput.parse(input))
   .handler(async ({ data }) => {
-    const { data: result, error } = await publicClient().rpc("check_promo", {
-      _code: data.code,
-      _subtotal: data.subtotal,
-    });
+    const sb = publicClient();
+    // Coupons limited to some products need the lines (migration 0093).
+    const scoped = data.items?.length
+      ? // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        await (sb as any).rpc("check_promo_items", {
+          _code: data.code,
+          _items: data.items.map((i) => ({ variant_id: i.variantId, quantity: i.quantity })),
+        })
+      : null;
+    const { data: result, error } =
+      scoped && scoped.error?.code !== "PGRST202"
+        ? scoped
+        : await sb.rpc("check_promo", { _code: data.code, _subtotal: data.subtotal });
     if (error) throw new Error(error.message);
     return promoResult.parse(result);
   });
