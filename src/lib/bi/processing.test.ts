@@ -18,6 +18,14 @@ describe("processingKpis", () => {
       ]),
     ).toEqual({ confirmationRatePct: 75, avgProcessingHours: 15 });
   });
+  it("treats refused and returned orders as confirmed", () => {
+    const orders = ["refused", "return_in_progress", "returned", "unreachable"].map((status) => ({
+      id: status,
+      status,
+      created_at: at(0),
+    }));
+    expect(processingKpis(orders, []).confirmationRatePct).toBe(75);
+  });
   it("reports no duration when nothing shipped", () => {
     expect(processingKpis([], [])).toEqual({ confirmationRatePct: 0, avgProcessingHours: null });
   });

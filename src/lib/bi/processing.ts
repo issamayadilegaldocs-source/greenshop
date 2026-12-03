@@ -7,6 +7,10 @@ const CONFIRMED_OR_LATER = new Set([
   "shipped",
   "out_for_delivery",
   "delivered",
+  // These can only follow a confirmation, even when older orders have no history row for it.
+  "refused",
+  "return_in_progress",
+  "returned",
 ]);
 
 /**
