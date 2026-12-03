@@ -8,6 +8,19 @@
 
 Le staging **n'existe pas encore** : les étapes 1 à 3 demandent le compte du propriétaire.
 
+## Note : à faire au début des vrais tests
+
+Décision : le second projet Supabase sera créé quand les vrais tests commenceront, pas avant.
+
+Pourquoi : le seul projet actuel (`livrini`) est la production. Un test complet y créerait de
+fausses commandes, bougerait le stock réel, fausserait la caisse et les statistiques et pourrait
+écrire à de vrais numéros ; certaines écritures ne s'effacent pas proprement.
+
+Alternative : si aucun vrai client ne commande encore et que les données sont jetables, tester sur
+`livrini` puis nettoyer avant l'ouverture.
+
+Ensuite : suivre les étapes ci-dessous, puis `CAHIER-DE-TESTS.md`.
+
 ## Créer le staging
 
 1. Supabase : créer un second projet, sans copier de données clients réelles.
