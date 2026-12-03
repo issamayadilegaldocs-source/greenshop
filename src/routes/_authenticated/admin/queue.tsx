@@ -1,3 +1,4 @@
+import { PreorderQueue } from "@/components/admin/PreorderQueue";
 import { FollowUpTasks } from "@/components/admin/FollowUpTasks";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -526,6 +527,7 @@ function QueuePage() {
           </aside>
         </div>
       )}
+      <PreorderQueue />
       <FollowUpTasks />
     </div>
   );

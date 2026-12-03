@@ -1,3 +1,4 @@
+import { VariantPreorders } from "@/components/admin/products/VariantPreorders";
 import { ScheduledPrices } from "@/components/admin/products/ScheduledPrices";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -145,6 +146,7 @@ function ProductEditPage() {
         initial={isNew ? null : (product.data ?? null)}
       />
       {!isNew && <ScheduledPrices productId={productId} />}
+      {!isNew && <VariantPreorders productId={productId} />}
     </div>
   );
 }

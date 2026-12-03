@@ -41,6 +41,8 @@ Résultat à noter pour chaque cas : **OK**, **KO** (avec capture et heure) ou *
 | ST-17 | 5.3 | achats | frais d'import avec estimation et explication | écart par ligne correct ; coût de revient inchangé par l'estimation | — |
 | ST-18 | 5 | achats | bon de commande, double validation, réception partielle puis totale | stock et lots justes, dette une seule fois | `db-e2e` |
 | ST-20 | 8 | admin puis client | saisir un poids inclus et un prix par kg ; panier lourd | même frais au panier et sur la commande ; aucun supplément si la livraison est gratuite | `db-weight-fees` |
+| ST-21 | 3.5 | admin puis client | activer la précommande sur une variante épuisée avec arrivage 3 ; précommander 2 puis 2 | seconde demande refusée ; stock inchangé | `db-preorders` |
+| ST-22 | 3.5 | confirmation | après réception, « Créer la commande » depuis la file | commande au prix du jour, stock réservé une fois, rattachée au client ; à essayer aussi avec la vérification par code activée | `db-preorders` |
 | ST-19 | 11.1 | finance | comparer les marges du tableau de bord à un calcul manuel sur 2 commandes | mêmes montants ; complétude affichée | `margin-summary` |
 
 ## 2. Parcours boutique

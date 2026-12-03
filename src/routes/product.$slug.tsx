@@ -1,3 +1,4 @@
+import { PreorderOffer } from "@/components/store/PreorderOffer";
 import { createFileRoute, Link, notFound, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
@@ -758,99 +759,19 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
 
             <FitInfo specs={specs} />
 
-            {isVariantOutOfStock &&
-              (otherInStockVariants.length > 0 || oosAlternatives.length > 0) && (
-                <div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50/50 p-3.5 text-xs">
-                  <div className="flex items-center gap-1.5 font-semibold text-amber-950">
-                    <Sparkles className="h-3.5 w-3.5 shrink-0 text-amber-700" />
-                    <span>
-                      {tr(
-                        "Cette option est épuisée — alternatives disponibles immédiatement :",
-                        "هذا الاختيار غير متوفر حالياً — بدائل متوفرة فوراً:",
-                      )}
-                    </span>
-                  </div>
-
-                  {otherInStockVariants.length > 0 && (
-                    <div className="space-y-1.5">
-                      <p className="text-[11px] font-medium text-amber-900/80">
-                        {tr(
-                          "Autres options en stock sur cet article :",
-                          "خيارات أخرى متوفرة من نفس المنتج:",
-                        )}
-                      </p>
-                      <div className="flex flex-wrap gap-1.5">
-                        {otherInStockVariants.map((altVar) => {
-                          const altLabel =
-                            (locale === "ar" ? altVar.label_ar : altVar.label_fr) || altVar.sku;
-                          return (
-                            <button
-                              key={altVar.id}
-                              type="button"
-                              onClick={() => {
-                                setSelection({ ...altVar.options });
-                                setQty(1);
-                              }}
-                              className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-white px-2.5 py-1 text-[11px] font-medium text-emerald-900 transition hover:border-emerald-500 hover:bg-emerald-50"
-                            >
-                              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                              {altLabel}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
-
-                  {oosAlternatives.length > 0 && (
-                    <div className="space-y-1.5">
-                      <p className="text-[11px] font-medium text-amber-900/80">
-                        {tr("Articles similaires en stock :", "منتجات مشابهة متوفرة:")}
-                      </p>
-                      <div className="grid gap-2 sm:grid-cols-3">
-                        {oosAlternatives.map((alt) => (
-                          <Link
-                            key={alt.id}
-                            to="/product/$slug"
-                            params={{ slug: alt.slug }}
-                            className="flex items-center gap-2 rounded-lg border bg-white p-2 transition hover:border-black"
-                          >
-                            {alt.image ? (
-                              <img
-                                src={alt.image}
-                                alt=""
-                                width={40}
-                                height={40}
-                                loading="lazy"
-                                className="h-10 w-10 shrink-0 rounded object-cover"
-                              />
-                            ) : (
-                              <span className="grid h-10 w-10 shrink-0 place-items-center rounded bg-muted text-[10px] font-semibold">
-                                {(alt.name_fr || "?").charAt(0)}
-                              </span>
-                            )}
-                            <div className="min-w-0 flex-1">
-                              <p className="truncate font-medium text-foreground">
-                                {pickLocale(alt, "name", locale)}
-                              </p>
-                              <p className="font-bold text-black tabular-nums">
-                                {formatTND(alt.promo_price ?? alt.price, locale)}
-                              </p>
-                            </div>
-                          </Link>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-
-            {isVariantOutOfStock && settings?.out_of_stock_mode !== "sold_out" && (
-              <BackInStockForm
+            {isVariantOutOfStock && (
+              <PreorderOffer
                 key={variant?.id ?? "none"}
-                productId={product.id}
                 variantId={variant?.id ?? null}
-                locale={locale}
+                fallback={
+                  settings?.out_of_stock_mode === "sold_out" ? null : (
+                    <BackInStockForm
+                      productId={product.id}
+                      variantId={variant?.id ?? null}
+                      locale={locale}
+                    />
+                  )
+                }
               />
             )}
 
