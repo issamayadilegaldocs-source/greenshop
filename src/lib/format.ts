@@ -91,7 +91,8 @@ export function dbErrorMessage(error: unknown): string {
       "Ce bon de commande dépasse le plafond : il doit être validé par une 2e personne avant envoi, réception ou paiement.",
     approval_fields_locked:
       "La validation se fait uniquement avec le bouton « Valider (2e niveau) ».",
-    sod_self_approval: "Vous avez créé ce bon de commande : une autre personne doit le valider.",
+    sod_self_approval:
+      "Vous êtes à l'origine de cette opération : une autre personne doit la valider.",
     already_approved: "Ce bon de commande est déjà validé.",
     po_not_found: "Bon de commande introuvable.",
     sod_creator_cannot_pay:
@@ -101,6 +102,11 @@ export function dbErrorMessage(error: unknown): string {
     sod_counter_cannot_validate:
       "Séparation des tâches : la personne qui a ouvert l'inventaire ne peut pas le valider.",
     batch_not_found: "Lot introuvable.",
+    approval_required: "Cette correction de stock doit être approuvée par un responsable.",
+    request_not_pending: "Cette demande a déjà été traitée.",
+    customer_has_open_orders: "Ce client a encore des commandes en cours.",
+    staff_account: "Un compte du personnel ne peut pas être anonymisé.",
+    too_many_requests: "Trop de demandes. Réessayez dans une heure.",
     invalid_action: "Opération inconnue.",
     product_variants_sku_key: "Une référence de variante est déjà utilisée par un autre produit.",
     products_sku_key: "Cette référence produit est déjà utilisée.",

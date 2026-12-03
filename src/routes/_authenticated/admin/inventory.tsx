@@ -15,6 +15,7 @@ import {
   Truck,
 } from "lucide-react";
 import { AdminFilterBar, AdminKpiCard, AdminStatusPill } from "@/components/admin/ui";
+import { StockRequests } from "@/components/admin/inventory/StockRequests";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -269,6 +270,8 @@ function InventoryPage() {
           onClick={() => setLowOnly((v) => !v)}
         />
       </div>
+
+      <StockRequests actions={ACTIONS} />
 
       <Tabs defaultValue="variants" className="space-y-4">
         <div className="rounded-xl border bg-card p-1.5 shadow-card">
@@ -624,7 +627,7 @@ function AdjustDialog({ row, onClose }: { row: Row | null; onClose: () => void }
   const save = useMutation({
     mutationFn: async () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const { error } = await (supabase as any).rpc("adjust_inventory", {
+      const { data, error } = await (supabase as any).rpc("submit_stock_adjustment", {
         _variant_id: row!.variant_id,
         _action: action,
         _quantity: n,
@@ -633,9 +636,15 @@ function AdjustDialog({ row, onClose }: { row: Row | null; onClose: () => void }
         _unit_cost: createsLot ? cost : null,
       });
       if (error) throw error;
+      return data as string;
     },
-    onSuccess: () => {
-      toast.success(tr("Stock mis à jour", "تم تحديث المخزون"));
+    onSuccess: (result) => {
+      toast.success(
+        result === "pending"
+          ? tr("Demande envoyée pour approbation", "أرسل الطلب للمصادقة")
+          : tr("Stock mis à jour", "تم تحديث المخزون"),
+      );
+      qc.invalidateQueries({ queryKey: ["admin", "stock-requests"] });
       qc.invalidateQueries({ queryKey: ["admin", "inventory"] });
       qc.invalidateQueries({ queryKey: ["admin", "products"] });
       qc.invalidateQueries({ queryKey: ["admin", "movements", row!.variant_id] });

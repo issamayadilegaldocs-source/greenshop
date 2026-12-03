@@ -2423,3 +2423,50 @@ describe("0081: customer data rights", () => {
     expect(left).toEqual({ n: 0, phone: null });
   });
 });
+
+describe("0083: stock corrections need an authorization", () => {
+  it("a stock clerk submits, someone else approves; legacy staff apply directly", async () => {
+    const submit = (actor: "staff" | "other") =>
+      as(actor, () =>
+        one<{ r: string }>(
+          `select public.submit_stock_adjustment($1,'restock',2,'comptage e2e') r`,
+          [variantId],
+        ),
+      );
+    const start = (await stock()).available;
+    expect((await submit("staff")).r).toBe("applied");
+
+    await db.query(
+      `insert into user_roles(user_id, role) values ($1,'staff') on conflict do nothing`,
+      [ids.other],
+    );
+    await db.query(
+      `insert into user_rbac_roles(user_id, role_code) values ($1,'warehouse_manager')`,
+      [ids.other],
+    );
+    try {
+      expect((await submit("other")).r).toBe("pending");
+      expect((await stock()).available).toBe(start + 2);
+      await fails(
+        as("other", () =>
+          db.query(`select public.adjust_inventory($1,'restock',1,'direct')`, [variantId]),
+        ),
+        /approval_required/,
+      );
+      const { id } = await one<{ id: string }>(
+        `select id from stock_adjustment_requests where status = 'pending'`,
+      );
+      const decide = () => db.query(`select public.decide_stock_adjustment($1, true)`, [id]);
+      await fails(as("other", decide), /forbidden/);
+      await as("admin", decide);
+      expect((await stock()).available).toBe(start + 4);
+      await fails(as("admin", decide), /request_not_pending/);
+    } finally {
+      await db.query(`delete from user_rbac_roles where user_id = $1`, [ids.other]);
+      await db.query(`delete from user_roles where user_id = $1 and role = 'staff'`, [ids.other]);
+    }
+    await as("staff", () =>
+      db.query(`select public.adjust_inventory($1,'remove',4,'retour e2e')`, [variantId]),
+    );
+  });
+});
