@@ -52,6 +52,9 @@ export default defineConfig(({ command }) => ({
     ...(command === "build"
       ? [
           nitro({
+            // Run next to the database (Supabase eu-west-1) instead of Vercel's US default:
+            // server rendering makes several queries in a row.
+            vercel: { functions: { regions: ["dub1"] } },
             preset:
               process.env["NITRO_PRESET"] || (process.env["VERCEL"] ? "vercel" : "node-server"),
           }),
