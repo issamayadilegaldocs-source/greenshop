@@ -48,14 +48,16 @@ export function aggregateFinanceEntriesToPnl(params: {
   const discount = roundTnd(map.get("discount") ?? 0);
   const delivery = roundTnd(map.get("delivery_income") ?? 0);
   const cash = roundTnd(map.get("cash_collected") ?? 0);
-  const refund = roundTnd(map.get("refund") ?? 0);
+  // Card refunds count as refunds but never leave the cash drawer.
+  const cashRefund = map.get("refund") ?? 0;
+  const refund = roundTnd(cashRefund + (map.get("card_refund") ?? 0));
   const returnRevenueReversal = roundTnd(map.get("return_revenue_reversal") ?? 0);
   const returnCogsReversal = roundTnd(map.get("return_cogs_reversal") ?? 0);
   const losses = roundTnd((map.get("return_loss") ?? 0) + (map.get("damage_loss") ?? 0));
 
   const grossSalesDisplay = roundTnd(revenue + discount);
   const netCogs = roundTnd(Math.max(0, cogs - returnCogsReversal) + losses);
-  const netCash = roundTnd(Math.max(0, cash - refund));
+  const netCash = roundTnd(Math.max(0, cash - cashRefund));
   const opex = roundTnd(params.operatingExpensesTnd);
 
   const pnl = computePnlReport({

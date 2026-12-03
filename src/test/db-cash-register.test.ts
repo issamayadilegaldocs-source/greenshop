@@ -110,6 +110,12 @@ describe("cash register", () => {
     );
     expect(entries.rows.filter((r) => r.n !== 1)).toEqual([]);
 
+    const card = await db.query<{ t: string }>(
+      `select distinct f.entry_type::text t from finance_entries f join orders o on o.id = f.order_id
+       where o.payment_method = 'pos_card' and f.entry_type::text ~ '^(cash|card)_'`,
+    );
+    expect(card.rows.map((r) => r.t)).toEqual(["card_collected"]);
+
     // 50 float + 100 sale - 20 out - 100 refund = 30
     const closed = await one<{ r: { expected: number; variance: number } }>(
       `select close_cash_session(25) as r`,

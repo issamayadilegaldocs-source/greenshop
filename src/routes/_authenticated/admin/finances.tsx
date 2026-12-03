@@ -79,6 +79,8 @@ const ENTRY_LABELS: Record<string, [string, string]> = {
   delivery_income: ["Frais de livraison", "رسوم التوصيل"],
   cash_collected: ["Espèces encaissées", "نقد محصّل"],
   refund: ["Remboursements", "استردادات"],
+  card_collected: ["Encaissé par carte (TPE)", "محصّل بالبطاقة"],
+  card_refund: ["Remboursements carte", "استردادات بالبطاقة"],
   return_revenue_reversal: ["Reversement CA (retour)", "عكس رقم المعاملات (إرجاع)"],
   return_cogs_reversal: ["Reversement COGS (retour)", "عكس التكلفة (إرجاع)"],
   return_loss: ["Perte sur retour", "خسارة إرجاع"],
