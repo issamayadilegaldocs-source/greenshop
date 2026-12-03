@@ -1,3 +1,7 @@
+/** TEMPORARILY off at the owner's request (3 Dec 2026) so that testers can use the admin without
+ * TOTP. Set back to true after testing. Accounts that already have a factor are still asked for it. */
+export const ADMIN_MFA_REQUIRED: boolean = false;
+
 export type AdminRbacContext = {
   isAdmin: boolean;
   can: (permission: string) => boolean;

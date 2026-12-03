@@ -42,6 +42,7 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { useI18n } from "@/lib/i18n";
+import { ADMIN_MFA_REQUIRED } from "@/lib/admin-rbac";
 import { dbErrorMessage, formatDate } from "@/lib/format";
 import { getAiSettingsStatus, saveAiSettings, testAiConnection } from "@/lib/ai-settings.functions";
 
@@ -1434,7 +1435,8 @@ function MfaSecurityPanel() {
             </div>
           )}
 
-        {import.meta.env.PROD &&
+        {ADMIN_MFA_REQUIRED &&
+          import.meta.env.PROD &&
           factorsQ.data?.aal !== "aal2" &&
           factorsQ.data?.totp.length === 0 && (
             <p className="rounded-xl border border-amber-300 bg-amber-50/70 p-3 text-xs font-medium text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">

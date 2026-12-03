@@ -1,6 +1,7 @@
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 import { AdminShell } from "@/components/admin/AdminShell";
+import { ADMIN_MFA_REQUIRED } from "@/lib/admin-rbac";
 
 type AdminAccess = {
   staff: boolean;
@@ -23,7 +24,8 @@ export const Route = createFileRoute("/_authenticated/admin")({
     // MFA step-up (enrolled, AAL1 session) or enrolment (strict mode, or any admin in production).
     const needsStepUp = Boolean(access.enrolled) && access.aal !== "aal2";
     const needsEnrolment =
-      !access.enrolled && (Boolean(access.enforce) || (access.admin && import.meta.env.PROD));
+      !access.enrolled &&
+      (Boolean(access.enforce) || (ADMIN_MFA_REQUIRED && access.admin && import.meta.env.PROD));
     if ((needsStepUp || needsEnrolment) && !location.pathname.startsWith("/admin/settings")) {
       throw redirect({ to: "/admin/settings", search: { tab: "mfa" } });
     }
