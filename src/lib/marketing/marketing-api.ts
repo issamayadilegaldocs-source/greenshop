@@ -21,7 +21,7 @@ export type MarketingCampaignRow = {
   starts_at: string | null;
   ends_at: string | null;
   notes: string | null;
-  utm_campaign?: string | null;
+  utm_campaign: string | null;
   created_at: string;
 };
 

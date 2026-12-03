@@ -7,10 +7,6 @@ import { purgeStorefrontCache } from "@/lib/cache/cache.functions";
 import { dbErrorMessage, formatTND } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 
-// Not in the generated types until migration 0098 is applied.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const db = supabase as any;
-
 type Campaign = { utm_campaign: string; spend: number; orders: number; new_customers: number };
 
 /** Conversion rate and acquisition cost (cahier des charges §10, §15.1). Hidden before 0098. */
@@ -26,22 +22,22 @@ export function AcquisitionStats({ days }: { days: number | null }) {
     retry: false,
     queryFn: async () => {
       const [stats, campaigns, settings] = await Promise.all([
-        db.rpc("conversion_stats", { _days: days }),
-        db.rpc("campaign_acquisition"),
-        db.from("store_settings").select("measure_visits").single(),
+        supabase.rpc("conversion_stats", days ? { _days: days } : {}),
+        supabase.rpc("campaign_acquisition"),
+        supabase.from("store_settings").select("measure_visits").single(),
       ]);
       const error = stats.error ?? campaigns.error ?? settings.error;
       if (error) throw error;
       return {
         stats: stats.data as { visitors: number; buyers: number },
         campaigns: campaigns.data as Campaign[],
-        measuring: settings.data.measure_visits as boolean,
+        measuring: settings.data?.measure_visits === true,
       };
     },
   });
   const toggle = useMutation({
     mutationFn: async (on: boolean) => {
-      const { error } = await db
+      const { error } = await supabase
         .from("store_settings")
         .update({ measure_visits: on })
         .eq("id", true);

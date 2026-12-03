@@ -2826,6 +2826,7 @@ export type Database = {
           status: string
           target_segment: string | null
           updated_at: string
+          utm_campaign: string | null
         }
         ComputedFields: never
         Insert: {
@@ -2847,6 +2848,7 @@ export type Database = {
           status?: string
           target_segment?: string | null
           updated_at?: string
+          utm_campaign?: string | null
         }
         Update: {
           budget_tnd?: number
@@ -2867,6 +2869,7 @@ export type Database = {
           status?: string
           target_segment?: string | null
           updated_at?: string
+          utm_campaign?: string | null
         }
         Relationships: []
       }
@@ -5563,6 +5566,33 @@ export type Database = {
           },
         ]
       }
+      site_visits: {
+        Row: {
+          day: string
+          order_id: string | null
+          visitor: string
+        }
+        ComputedFields: never
+        Insert: {
+          day?: string
+          order_id?: string | null
+          visitor: string
+        }
+        Update: {
+          day?: string
+          order_id?: string | null
+          visitor?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "site_visits_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       stock_adjustment_requests: {
         Row: {
           action: string
@@ -5734,6 +5764,7 @@ export type Database = {
           enforce_staff_mfa: boolean
           free_delivery_threshold: number | null
           id: boolean
+          measure_visits: boolean
           notify_channels: string[]
           out_of_stock_mode: string
           purchase_approval_threshold_tnd: number | null
@@ -5768,6 +5799,7 @@ export type Database = {
           enforce_staff_mfa?: boolean
           free_delivery_threshold?: number | null
           id?: boolean
+          measure_visits?: boolean
           notify_channels?: string[]
           out_of_stock_mode?: string
           purchase_approval_threshold_tnd?: number | null
@@ -5801,6 +5833,7 @@ export type Database = {
           enforce_staff_mfa?: boolean
           free_delivery_threshold?: number | null
           id?: boolean
+          measure_visits?: boolean
           notify_channels?: string[]
           out_of_stock_mode?: string
           purchase_approval_threshold_tnd?: number | null
@@ -7396,6 +7429,15 @@ export type Database = {
         Args: { _days?: number; _product_id: string; _tier: string }
         Returns: Json
       }
+      campaign_acquisition: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          new_customers: number
+          orders: number
+          spend: number
+          utm_campaign: string
+        }[]
+      }
       cancel_my_order: {
         Args: { _order_id: string; _reason?: string }
         Returns: undefined
@@ -7455,6 +7497,7 @@ export type Database = {
         Args: { _error?: string; _id: string; _ok: boolean }
         Returns: undefined
       }
+      conversion_stats: { Args: { _days?: number }; Returns: Json }
       convert_preorder: { Args: { _id: string }; Returns: string }
       create_order: {
         Args: {
@@ -7714,6 +7757,7 @@ export type Database = {
         Args: { _check_key: string; _evidence_note?: string; _status: string }
         Returns: Json
       }
+      record_site_visit: { Args: { _visitor: string }; Returns: undefined }
       redeem_loyalty_points: { Args: { _points?: number }; Returns: Json }
       request_account_deletion: { Args: { _note?: string }; Returns: undefined }
       request_return: {

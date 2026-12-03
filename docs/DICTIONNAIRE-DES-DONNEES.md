@@ -948,6 +948,7 @@ Les règles d'accès et les contraintes sont dans `supabase/migrations/`.
 | `status` | string |
 | `target_segment` | string? |
 | `updated_at` | string |
+| `utm_campaign` | string? |
 
 ### `messaging_provider_settings`
 
@@ -1747,6 +1748,14 @@ Les règles d'accès et les contraintes sont dans `supabase/migrations/`.
 | `seller_id` | string |
 | `to_status` | seller_status |
 
+### `site_visits`
+
+| Colonne | Type |
+|---|---|
+| `day` | string |
+| `order_id` | string? |
+| `visitor` | string |
+
 ### `stock_adjustment_requests`
 
 | Colonne | Type |
@@ -1803,6 +1812,7 @@ Les règles d'accès et les contraintes sont dans `supabase/migrations/`.
 | `enforce_staff_mfa` | boolean |
 | `free_delivery_threshold` | number? |
 | `id` | boolean |
+| `measure_visits` | boolean |
 | `notify_channels` | string[] |
 | `out_of_stock_mode` | string |
 | `purchase_approval_threshold_tnd` | number? |

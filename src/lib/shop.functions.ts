@@ -2189,9 +2189,7 @@ async function recordAttribution(
 /** Marks today's visit as converted, for the conversion rate. Never blocks an order. */
 async function recordVisitOrder(orderId: string, visitor: string) {
   try {
-    // Not in the generated types until migration 0098 is applied.
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await (serviceClient() as any)
+    await serviceClient()
       ?.from("site_visits")
       .update({ order_id: orderId })
       .eq("visitor", visitor)

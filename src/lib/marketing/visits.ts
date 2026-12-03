@@ -9,7 +9,7 @@ const KEY = "weshop.visitor";
 /** Whether the owner switched visit counting on (false before migration 0098). */
 export function useMeasureVisits(): boolean {
   const { data } = useQuery(storeSettingsQuery());
-  return (data as { measure_visits?: boolean } | undefined)?.measure_visits === true;
+  return data?.measure_visits === true;
 }
 
 /** The id to attach to an order; nothing without consent. */
@@ -33,9 +33,7 @@ export function useVisitBeacon(): void {
       visitor = crypto.randomUUID();
       window.localStorage.setItem(KEY, visitor);
     }
-    // Not in the generated types until migration 0098 is applied.
     // then() is required: a supabase query is only sent once it is awaited.
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    void (supabase as any).rpc("record_site_visit", { _visitor: visitor }).then(() => {});
+    void supabase.rpc("record_site_visit", { _visitor: visitor }).then(() => {});
   }, [on, consent]);
 }
