@@ -1,0 +1,38 @@
+# Environnements, déploiement et retour arrière
+
+| Environnement | Application | Base |
+|---|---|---|
+| Développement | `npm run dev` | projet Supabase de staging |
+| Staging | Vercel « Preview » | second projet Supabase |
+| Production | Vercel « Production » (branche `main`) | projet de production |
+
+Le staging **n'existe pas encore** : les étapes 1 à 3 demandent le compte du propriétaire.
+
+## Créer le staging
+
+1. Supabase : créer un second projet, sans copier de données clients réelles.
+2. Appliquer le schéma : coller `supabase/bootstrap.sql` dans son éditeur SQL. Avec
+   `supabase link` puis `npm run db:push`, **relier à nouveau le projet de production ensuite** :
+   les commandes CLI agissent sur le dernier projet relié.
+3. Vercel > Settings > Environment Variables, portée **Preview** : URL et clés du projet de
+   staging. Ne jamais mettre de clé de production en Preview. Paiement et transporteurs en sandbox.
+4. Créer le premier administrateur via `/admin-setup`.
+
+## Mettre en production
+
+1. `npm run typecheck && npm test && npm run build`.
+2. Nouvelle migration (ne jamais modifier une migration appliquée) : l'appliquer en staging,
+   tester, sauvegarder la production, puis l'appliquer en production.
+3. Appliquer la migration **avant** de pousser le code qui l'utilise.
+4. Pousser `main`, vérifier le déploiement Vercel, l'accueil, une fiche produit et le panier.
+5. Après une migration : `npm run db:types`.
+
+Le projet travaille directement sur `main` : tant qu'aucun flux Preview n'est en place, le test
+en staging se fait avant le commit.
+
+## Retour arrière
+
+- **Code** : Vercel > Deployments > déploiement précédent > « Promote to Production », puis
+  `git revert` du commit fautif.
+- **Base** : pas de retour arrière automatique. Corriger par une nouvelle migration. En cas de
+  perte de données, restaurer la sauvegarde (`MISE-EN-SERVICE-ET-EXPLOITATION.md`, section 6).

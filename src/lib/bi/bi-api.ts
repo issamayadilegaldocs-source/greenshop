@@ -332,6 +332,7 @@ export type BiAnalyticsSnapshot = {
     deliveryRatePct: number;
     cancelRatePct: number;
     returnRatePct: number;
+    refusalRatePct: number;
     avgOrderValueTnd: number;
     inventoryValuationTnd: number;
     totalUnitsInStock: number;
@@ -340,6 +341,26 @@ export type BiAnalyticsSnapshot = {
     blendedRoas: number;
   };
 };
+
+/** Every active variant: a capped read would understate the stock valuation. */
+async function fetchActiveVariants() {
+  const page = (from: number) =>
+    supabase
+      .from("product_variants")
+      .select(
+        "id, price, inventory(available), variant_costs(cost), products(landed_cost, origin_type)",
+      )
+      .eq("is_active", true)
+      .order("id")
+      .range(from, from + 999);
+  const rows: NonNullable<Awaited<ReturnType<typeof page>>["data"]> = [];
+  for (;;) {
+    const { data, error } = await page(rows.length);
+    if (error) return { data: null, error };
+    rows.push(...data);
+    if (data.length < 1000) return { data: rows, error: null };
+  }
+}
 
 export async function fetchBiAnalyticsSnapshot(
   filters: BiAnalyticsFilters = {},
@@ -371,13 +392,7 @@ export async function fetchBiAnalyticsSnapshot(
   const [ordersRes, itemsRes, variantsRes, campaignsRes] = await Promise.all([
     ordersQuery,
     itemsQuery,
-    supabase
-      .from("product_variants")
-      .select(
-        "id, price, inventory(available), variant_costs(cost), products(landed_cost, origin_type)",
-      )
-      .eq("is_active", true)
-      .limit(300),
+    fetchActiveVariants(),
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (supabase as any).from("marketing_campaigns").select("spend_tnd, revenue_tnd").limit(200),
   ]);
@@ -415,6 +430,7 @@ export async function fetchBiAnalyticsSnapshot(
   const delivered = orders.filter((o) => o.status === "delivered");
   const cancelled = orders.filter((o) => o.status === "cancelled");
   const returned = orders.filter((o) => o.status === "returned");
+  const refused = orders.filter((o) => ["refused", "return_in_progress"].includes(o.status));
 
   const dateMap = new Map<string, { date: string; revenueTnd: number; orders: number }>();
   const cityMap = new Map<string, { city: string; revenueTnd: number; orders: number }>();
@@ -528,6 +544,8 @@ export async function fetchBiAnalyticsSnapshot(
         orders.length > 0 ? Math.round((cancelled.length / orders.length) * 1000) / 10 : 0,
       returnRatePct:
         orders.length > 0 ? Math.round((returned.length / orders.length) * 1000) / 10 : 0,
+      refusalRatePct:
+        orders.length > 0 ? Math.round((refused.length / orders.length) * 1000) / 10 : 0,
       avgOrderValueTnd: validOrders.length > 0 ? roundTnd(totalRevenueTnd / validOrders.length) : 0,
       inventoryValuationTnd: roundTnd(inventoryValuationTnd),
       totalUnitsInStock,

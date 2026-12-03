@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { fetchBiAnalyticsSnapshot } from "@/lib/bi/bi-api";
+import { KPI_DEFINITIONS } from "@/lib/bi/kpi-definitions";
 import { formatTND } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 
@@ -26,51 +27,11 @@ export const Route = createFileRoute("/_authenticated/admin/analytics")({
   component: AdminAnalyticsPage,
 });
 
-const KPI_GLOSSARY: { key: string; labelFr: string; labelAr: string; formulaFr: string }[] = [
-  {
-    key: "ca_valide",
-    labelFr: "CA Total Valide",
-    labelAr: "إجمالي المبيعات الصالحة",
-    formulaFr: "Somme des totaux de commandes non archivées hors statuts annulé et retourné.",
-  },
-  {
-    key: "ca_livre",
-    labelFr: "CA Livré (Net encaissable)",
-    labelAr: "مبيعات مسلمة",
-    formulaFr: "Somme des commandes au statut « livrée » (base de calcul du rapprochement COD).",
-  },
-  {
-    key: "panier_moyen",
-    labelFr: "Panier Moyen (AOV)",
-    labelAr: "متوسط السلة",
-    formulaFr: "CA Total Valide ÷ Nombre de commandes valides sur la période filtrée.",
-  },
-  {
-    key: "marge_brute",
-    labelFr: "Marge Brute Estimée",
-    labelAr: "الهامش الإجمالي التقديري",
-    formulaFr:
-      "Σ(Chiffre d'affaires lignes valides − Quantité × Coût rendu unitaire). Exprimée en TND et %.",
-  },
-  {
-    key: "taux_ops",
-    labelFr: "Taux Livraison / Annulation / Retour",
-    labelAr: "نسب التوصيل والإلغاء والإرجاع",
-    formulaFr: "Nombre de commandes dans chaque statut ÷ Total des commandes non archivées × 100.",
-  },
-  {
-    key: "stock_val",
-    labelFr: "Valorisation Stock (Coût rendu)",
-    labelAr: "قيمة المخزون بالتكلفة",
-    formulaFr: "Σ(Quantité disponible × Coût variante / coût rendu produit) sur variantes actives.",
-  },
-  {
-    key: "roas",
-    labelFr: "ROAS Marketing Global",
-    labelAr: "عائد الإنفاق الإعلاني",
-    formulaFr: "Revenu attribué aux campagnes ÷ Dépenses publicitaires cumulées (TND).",
-  },
-];
+const QUALITY = {
+  confirmed: ["Confirmé", "مؤكد"],
+  estimate: ["Estimation", "تقديري"],
+  missing: ["Non calculé", "غير محسوب"],
+} as const;
 
 function AdminAnalyticsPage() {
   const { tr, locale } = useI18n();
@@ -223,10 +184,17 @@ function AdminAnalyticsPage() {
             </CardDescription>
           </CardHeader>
           <CardContent className="grid gap-2.5 sm:grid-cols-2">
-            {KPI_GLOSSARY.map((item) => (
+            {KPI_DEFINITIONS.map((item) => (
               <div key={item.key} className="rounded-lg border bg-background p-3 text-xs space-y-1">
                 <div className="font-semibold">{locale === "ar" ? item.labelAr : item.labelFr}</div>
                 <p className="text-muted-foreground">{item.formulaFr}</p>
+                <p className="text-muted-foreground">
+                  {tr("Source", "المصدر")} : {item.sourceFr} · {tr("Mise à jour", "التحديث")} :{" "}
+                  {item.frequencyFr} · {tr("Responsable", "المسؤول")} : {item.ownerFr}
+                </p>
+                <Badge variant="outline">
+                  {tr(QUALITY[item.quality][0], QUALITY[item.quality][1])}
+                </Badge>
               </div>
             ))}
           </CardContent>
@@ -283,6 +251,7 @@ function AdminAnalyticsPage() {
               </CardHeader>
               <CardContent className="text-xs text-muted-foreground">
                 {tr("Retours :", "المرتجعات:")} {biQ.data.kpis.returnRatePct}% ·{" "}
+                {tr("Refus :", "الرفض:")} {biQ.data.kpis.refusalRatePct}% ·{" "}
                 {biQ.data.kpis.ordersTotal} {tr("commandes", "طلب")}
               </CardContent>
             </Card>

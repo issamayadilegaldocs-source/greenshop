@@ -1,0 +1,137 @@
+/**
+ * KPI definition sheets (cahier des charges §15.4): definition and formula, source, update
+ * frequency, owner and data quality. Owners are default roles, to be confirmed by the owner.
+ */
+export type KpiQuality = "confirmed" | "estimate" | "missing";
+
+export type KpiDefinition = {
+  key: string;
+  labelFr: string;
+  labelAr: string;
+  formulaFr: string;
+  sourceFr: string;
+  frequencyFr: string;
+  ownerFr: string;
+  quality: KpiQuality;
+};
+
+const LIVE = "À chaque ouverture de l'écran";
+
+const sheet = (
+  key: string,
+  labelFr: string,
+  labelAr: string,
+  formulaFr: string,
+  sourceFr: string,
+  ownerFr: string,
+  quality: KpiQuality = "confirmed",
+  frequencyFr = LIVE,
+): KpiDefinition => ({
+  key,
+  labelFr,
+  labelAr,
+  formulaFr,
+  sourceFr,
+  frequencyFr,
+  ownerFr,
+  quality,
+});
+
+export const KPI_DEFINITIONS: KpiDefinition[] = [
+  sheet(
+    "ca_valide",
+    "CA total valide",
+    "إجمالي المبيعات الصالحة",
+    "Somme des totaux des commandes non archivées, hors annulées, refusées, en cours de retour et retournées.",
+    "Commandes (2 000 dernières de la période)",
+    "Direction",
+  ),
+  sheet(
+    "ca_livre",
+    "CA livré",
+    "مبيعات مسلمة",
+    "Somme des totaux des commandes au statut « livrée ».",
+    "Commandes",
+    "Finance",
+  ),
+  sheet(
+    "panier_moyen",
+    "Panier moyen",
+    "متوسط السلة",
+    "CA total valide ÷ nombre de commandes valides.",
+    "Commandes",
+    "Direction",
+  ),
+  sheet(
+    "marge_brute",
+    "Marge brute estimée",
+    "الهامش الإجمالي التقديري",
+    "Montant des lignes valides − quantité × coût unitaire figé sur la ligne.",
+    "Lignes de commande (2 000 au plus)",
+    "Finance",
+    "estimate",
+  ),
+  sheet(
+    "taux_ops",
+    "Taux de livraison, d'annulation et de retour",
+    "نسب التوصيل والإلغاء والإرجاع",
+    "Commandes du statut ÷ total des commandes non archivées × 100.",
+    "Commandes",
+    "Responsable commandes",
+  ),
+  sheet(
+    "taux_refus",
+    "Taux de refus",
+    "نسبة الرفض",
+    "Commandes refusées à la livraison (y compris en cours de retour) ÷ total des commandes non archivées × 100.",
+    "Commandes",
+    "Responsable commandes",
+  ),
+  sheet(
+    "stock_val",
+    "Valorisation du stock",
+    "قيمة المخزون بالتكلفة",
+    "Quantité disponible × coût de la variante, sinon coût rendu du produit, sinon 50 % du prix.",
+    "Variantes actives, stock et coûts",
+    "Finance",
+    "estimate",
+  ),
+  sheet(
+    "roas",
+    "ROAS marketing",
+    "عائد الإنفاق الإعلاني",
+    "Revenu saisi sur les campagnes ÷ dépenses saisies, toutes périodes.",
+    "Campagnes marketing (saisie manuelle)",
+    "Responsable marketing",
+    "estimate",
+  ),
+  sheet(
+    "tresorerie",
+    "Prévision de trésorerie",
+    "توقعات السيولة",
+    "Dettes fournisseurs restantes par échéance et COD à encaisser ; confirmé et estimation séparés des paiements réels.",
+    "Bons de commande, factures, paiements, commandes, encaissements",
+    "Finance",
+    "estimate",
+  ),
+  sheet(
+    "abandon",
+    "Abandon de panier",
+    "التخلي عن السلة",
+    "Non calculé : seuls les paniers avec consentement sont enregistrés, ce qui ne permet pas un taux fiable.",
+    "Source incomplète",
+    "Responsable marketing",
+    "missing",
+    "—",
+  ),
+  sheet(
+    "conversion",
+    "Taux de conversion",
+    "نسبة التحويل",
+    "Non calculé : aucune mesure de fréquentation n'est reliée à l'application.",
+    "Source manquante",
+    "Responsable marketing",
+    "missing",
+    "—",
+  ),
+];

@@ -138,6 +138,7 @@ function AdminCustomersPage() {
   // Create / Edit Customer Dialog
   const [dialogOpen, setDialogOpen] = useState(false);
   const [form, setForm] = useState(EMPTY_CUSTOMER_FORM);
+  const [category, setCategory] = useState("all");
 
   useEffect(() => {
     const t = setTimeout(() => setDebounced(q.trim().toLowerCase()), 200);
@@ -171,6 +172,25 @@ function AdminCustomersPage() {
         .limit(1500);
       if (error) throw error;
       return (data ?? []) as OrderSummary[];
+    },
+  });
+
+  // Products bought, for segmentation by purchased category (§10).
+  const boughtQ = useQuery({
+    queryKey: ["admin", "crm-categories"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("order_items")
+        .select("order_id, products(categories(name_fr))")
+        .order("order_id")
+        .limit(1000);
+      if (error) throw error;
+      const map = new Map<string, Set<string>>();
+      for (const i of data ?? []) {
+        const name = i.products?.categories?.name_fr;
+        if (name) map.set(i.order_id, (map.get(i.order_id) ?? new Set()).add(name));
+      }
+      return map;
     },
   });
 
@@ -231,7 +251,7 @@ function AdminCustomersPage() {
       c.orders.push(o);
       if (!c.city && o.city) c.city = o.city;
       if (!c.phone && o.phone) c.phone = o.phone;
-      if (o.status === "cancelled" || o.status === "returned") {
+      if (["cancelled", "returned", "refused", "return_in_progress"].includes(o.status)) {
         c.cancelledOrReturned += 1;
       } else {
         c.validOrders += 1;
@@ -437,12 +457,18 @@ function AdminCustomersPage() {
   const filtered = useMemo(() => {
     return customers.filter((c) => {
       if (segmentFilter !== "all" && !c.segments.includes(segmentFilter)) return false;
+      if (category !== "all" && !c.orders.some((o) => boughtQ.data?.get(o.id)?.has(category)))
+        return false;
       if (!debounced) return true;
       return `${c.name} ${c.email ?? ""} ${c.phone ?? ""} ${c.city ?? ""}`
         .toLowerCase()
         .includes(debounced);
     });
-  }, [customers, segmentFilter, debounced]);
+  }, [customers, segmentFilter, debounced, category, boughtQ.data]);
+
+  const categories = [
+    ...new Set([...(boughtQ.data?.values() ?? [])].flatMap((x) => [...x])),
+  ].sort();
 
   return (
     <div className="space-y-5">
@@ -519,7 +545,27 @@ function AdminCustomersPage() {
         })}
       </div>
 
+      <p className="text-xs text-muted-foreground">
+        {tr(
+          "Règles : VIP dès 3 commandes valides ou 500 TND ; panier élevé dès 200 TND en moyenne ; fidèle dès 2 commandes ; nouveau : 1 commande depuis 30 jours au plus ; inactif : aucune commande depuis 60 jours ; à surveiller : au moins une annulation, un refus ou un retour.",
+          "VIP: ثلاث طلبات صالحة أو 500 د.ت. سلة مرتفعة: 200 د.ت. متكرر: طلبان. جديد: طلب واحد خلال 30 يوماً. غير نشط: 60 يوماً. للمراقبة: إلغاء أو رفض أو إرجاع.",
+        )}
+      </p>
+
       <AdminFilterBar className="mb-0">
+        <Select value={category} onValueChange={setCategory}>
+          <SelectTrigger className="h-9 w-48">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">{tr("Toutes les catégories", "كل الأقسام")}</SelectItem>
+            {categories.map((name) => (
+              <SelectItem key={name} value={name}>
+                {name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         <div className="relative min-w-[220px] flex-1">
           <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
