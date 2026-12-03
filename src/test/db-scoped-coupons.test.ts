@@ -175,4 +175,11 @@ describe("0093: scoped coupons", () => {
     expect(Number(t["lowest"])).toBeGreaterThanOrEqual(0);
     expect(Number(t["total"])).toBe(Number(t["subtotal"]) - 100 + Number(t["delivery_fee"]) - 30);
   });
+
+  it("leaves a single order function, so a call with few arguments resolves", async () => {
+    const r = await one<{ n: number }>(
+      `select count(*)::int n from pg_proc where proname in ('create_order', '_create_order_legacy_unused')`,
+    );
+    expect(r.n).toBe(1);
+  });
 });

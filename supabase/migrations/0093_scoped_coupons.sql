@@ -2,6 +2,11 @@
 -- charges §10). One code per order stays the combination rule. create_order is the 0050 version
 -- with only the coupon and discount-spreading blocks changed.
 
+-- Two dead overloads with no execute grant made calls with few arguments ambiguous (admin draft
+-- orders failed with "function is not unique").
+drop function if exists public.create_order(text, text, text, text, text, text, jsonb, text, boolean, uuid, text);
+drop function if exists public._create_order_legacy_unused(text, text, text, text, text, text, jsonb, text, boolean);
+
 alter table public.promotions
   add column if not exists category_id uuid references public.categories(id) on delete restrict,
   add column if not exists product_ids uuid[] check (product_ids is null or cardinality(product_ids) between 1 and 500),
