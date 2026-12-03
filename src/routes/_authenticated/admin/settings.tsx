@@ -1,3 +1,4 @@
+import { DeliveryCampaigns } from "@/components/admin/DeliveryCampaigns";
 import { HomepageCmsPanel } from "@/components/admin/HomepageEditor";
 import { WeightFeeSettings } from "@/components/admin/WeightFeeSettings";
 import { OperationsSettings } from "@/components/admin/OperationsSettings";
@@ -554,6 +555,7 @@ function StoreSettingsCard({ readOnly }: { readOnly: boolean }) {
       <LastSettingsChange />
       <OperationsSettings />
       <WeightFeeSettings />
+      <DeliveryCampaigns />
       {!readOnly && (
         <div className="flex justify-end border-t px-5 py-4">
           <Button disabled={save.isPending}>

@@ -109,13 +109,15 @@ export const Route = createFileRoute("/product/$slug")({
     return {
       slug: data.product.slug,
       name: data.product.name_fr,
-      description: desc,
+      // The page is rendered in French on the server, so the French SEO fields apply.
+      title: data.product.seo_title_fr?.trim() || `${data.product.name_fr} — Maison Noura`,
+      description: data.product.seo_description_fr?.trim() || desc,
       image: absoluteAssetUrl(data.images[0]?.url),
       price: Number(effectivePrice).toFixed(3),
     };
   },
   head: ({ loaderData }) => {
-    const title = loaderData ? `${loaderData.name} — Maison Noura` : "Produit — Maison Noura";
+    const title = loaderData?.title ?? "Produit — Maison Noura";
     const description =
       loaderData?.description ||
       "Commandez chez Maison Noura, paiement à la livraison partout en Tunisie.";

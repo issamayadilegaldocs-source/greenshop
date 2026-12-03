@@ -98,7 +98,7 @@ export function WeightFeeSettings() {
       </div>
       <p className="text-xs text-muted-foreground">
         {tr(
-          "0 par kg : aucun supplément. La livraison gratuite supprime aussi le supplément.",
+          "0 par kg : aucun supplément. Un colis volumineux compte son poids volumétrique (L × l × H cm / 5000). La livraison gratuite supprime aussi le supplément.",
           "0 يعني دون زيادة. التوصيل المجاني يلغي الزيادة أيضاً.",
         )}
       </p>

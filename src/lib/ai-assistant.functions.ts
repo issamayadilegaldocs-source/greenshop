@@ -226,23 +226,17 @@ export const sendAssistantMessage = createServerFn({ method: "POST" })
               .eq("slug", activeSlug)
               .maybeSingle()
           : Promise.resolve({ data: null, error: null }),
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        (sb as any)
-          .from("payment_providers")
-          .select("name, is_active")
-          .eq("is_active", true)
-          .then(
-            (r: { data?: { name?: string }[] | null }) => r.data ?? [],
-            () => [],
-          ),
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        (sb as any)
+        sb.rpc("get_public_payment_methods").then(
+          (r) => r.data ?? [],
+          () => [],
+        ),
+        sb
           .from("warehouses")
           .select("name_fr, city")
           .eq("is_active", true)
-          .eq("is_pickup_enabled", true)
+          .eq("allow_click_collect", true)
           .then(
-            (r: { data?: { name_fr?: string; city?: string }[] | null }) => r.data ?? [],
+            (r) => r.data ?? [],
             () => [],
           ),
       ]);
@@ -488,8 +482,8 @@ export const sendAssistantMessage = createServerFn({ method: "POST" })
       trackOrder: trackOrderImpl,
     };
 
-    const onlineNames = (paymentsRes as { name?: string }[])
-      .map((p) => p.name?.trim())
+    const onlineNames = (paymentsRes as { display_name?: string }[])
+      .map((p) => p.display_name?.trim())
       .filter((x): x is string => Boolean(x));
     const paymentMethodsFr = ["Paiement à la livraison (COD)", ...onlineNames];
     const paymentMethodsAr = ["الدفع عند الاستلام (COD)", ...onlineNames];

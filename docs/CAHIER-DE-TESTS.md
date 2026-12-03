@@ -45,6 +45,7 @@ Résultat à noter pour chaque cas : **OK**, **KO** (avec capture et heure) ou *
 | ST-22 | 3.5 | confirmation | après réception, « Créer la commande » depuis la file | commande au prix du jour, stock réservé une fois, rattachée au client ; à essayer aussi avec la vérification par code activée | `db-preorders` |
 | ST-23 | 10 | admin puis 2 navigateurs | lancer un test A/B, accepter la mesure, commander | chaque navigateur compté une fois, commande créditée à sa version ; sans accord, texte ordinaire et rien de compté | `db-experiments` |
 | ST-24 | 10, 15.1 | admin puis client | activer la mesure, accepter, commander par un lien `?utm_source=fb&utm_campaign=x` ; saisir `x` et une dépense sur la campagne | conversion et coût d'acquisition affichés ; sans accord rien n'est compté | `db-acquisition` |
+| ST-25 | 8 | admin puis client | créer une campagne de livraison à 0 sur une période ; saisir des dimensions sur un produit léger et un prix par kg | livraison offerte pendant la période seulement ; hors campagne, supplément calculé sur le volume | `db-delivery-campaigns` |
 | ST-19 | 11.1 | finance | comparer les marges du tableau de bord à un calcul manuel sur 2 commandes | mêmes montants ; complétude affichée | `margin-summary` |
 
 ## 2. Parcours boutique

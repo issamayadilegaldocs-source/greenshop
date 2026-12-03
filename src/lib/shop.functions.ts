@@ -1277,6 +1277,8 @@ export type ProductDetailProduct = {
   promo_price: number | null;
   rating_avg: number;
   rating_count: number;
+  seo_title_fr?: string | null;
+  seo_description_fr?: string | null;
 };
 
 function getMockProductDetail(slug: string): {
@@ -1698,7 +1700,7 @@ export const getProductBySlug = createServerFn({ method: "GET" })
         const { data: p, error } = await sb
           .from("products")
           .select(
-            "id, category_id, name_fr, name_ar, slug, sku, description_fr, description_ar, brand, model, price, promo_price, warranty, has_variants, rating_avg, rating_count, published_at, product_images(id, url, alt, position)",
+            "id, category_id, name_fr, name_ar, slug, sku, description_fr, description_ar, seo_title_fr, seo_description_fr, brand, model, price, promo_price, warranty, has_variants, rating_avg, rating_count, published_at, product_images(id, url, alt, position)",
           )
           .in("category_id", activeCategoryIds)
           .eq("slug", data.slug)
@@ -1866,6 +1868,8 @@ export const getProductBySlug = createServerFn({ method: "GET" })
             sku: p.sku,
             description_fr: p.description_fr,
             description_ar: p.description_ar,
+            seo_title_fr: p.seo_title_fr,
+            seo_description_fr: p.seo_description_fr,
             brand: p.brand,
             model: p.model,
             warranty: p.warranty,

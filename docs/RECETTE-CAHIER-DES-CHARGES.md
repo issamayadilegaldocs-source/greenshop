@@ -61,10 +61,11 @@ d'administration n'ont pas été parcourus. « Non vérifié » : preuve insuffi
 | 18 | journal des erreurs serveur et navigateur sans données personnelles, 30 jours (`0092`) |
 | 10 | coupons limités à une catégorie ou à des produits, limite par client ; un seul code par commande (`0093`) |
 | 10 | campagne (UTM) enregistrée sur la commande en ligne et ventes par campagne dans Analytics (`0094`) |
-| 8 | supplément de livraison au poids, désactivé tant qu'aucun prix par kg n'est saisi (`0095`) ; pas de tarif par volume ni par campagne |
+| 8 | supplément de livraison au poids, désactivé tant qu'aucun prix par kg n'est saisi (`0095`) ; poids volumétrique des colis et campagnes de livraison datées (`0100`) |
 | 3.5, 6 | précommande par variante, désactivée par défaut, plafonnée à l'arrivage ; demande sans réservation de stock, convertie en commande par le personnel (`0096`). Les articles épuisés masqués des listes le restent même précommandables |
 | 10 | test A/B du texte du bouton « Acheter maintenant », visiteurs consentants seulement (`0097`) |
 | 10, 15.1 | taux de conversion et coût d'acquisition par campagne (dépense saisie, nouveaux clients via `utm_campaign`) ; mesure désactivée par défaut (`0098`) |
+| 19 | titre et description SEO saisis sur le produit utilisés par la fiche (français) ; sinon nom et description |
 
 ## Non vérifié
 
