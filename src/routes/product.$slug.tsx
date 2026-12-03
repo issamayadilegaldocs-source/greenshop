@@ -38,6 +38,8 @@ import { useAuth } from "@/hooks/use-auth";
 import { StoreLayout } from "@/components/store/StoreLayout";
 import { JsonLd } from "@/components/store/JsonLd";
 import { discountPercent } from "@/components/store/PriceTag";
+import { MIN_SPIN_FRAMES, Spin360 } from "@/components/store/Spin360";
+import { isSizeAxis, readSizes, writeSizes } from "@/lib/size-memory";
 import { ProductCard, ProductGrid } from "@/components/store/ProductCard";
 import { ROW_ITEM, ScrollRow } from "@/components/store/ScrollRow";
 import {
@@ -219,6 +221,25 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
     return v ? { ...v.options } : {};
   });
   const [qty, setQty] = useState(1);
+  // A size is never silently chosen for the shopper: it comes from their memory or their click.
+  const sizeAxis = axes.find(isSizeAxis);
+  const [sizeChosen, setSizeChosen] = useState(!sizeAxis || sizeAxis.options.length <= 1);
+  const [sizeError, setSizeError] = useState(false);
+  const sizePickerRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!sizeAxis) return;
+    const mine = readSizes();
+    const found = variants.find(
+      (v: PublicVariant) =>
+        v.available > 0 &&
+        sizeAxis.options.some((o) => o.id === v.options[sizeAxis.id] && mine.includes(o.value)),
+    );
+    if (found) {
+      setSelection({ ...found.options });
+      setSizeChosen(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     recordRecentlyViewed({
@@ -287,6 +308,21 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
       if (fallback) setSelection({ ...fallback.options });
     }
     setQty(1);
+    if (axisId === sizeAxis?.id) {
+      setSizeChosen(true);
+      setSizeError(false);
+      const value = sizeAxis.options.find((o) => o.id === optionId)?.value;
+      if (value) writeSizes([value, ...readSizes()]);
+    }
+  }
+
+  const picked = sizeChosen || variants.every((v: PublicVariant) => v.available <= 0);
+
+  function requireSize() {
+    if (picked) return true;
+    setSizeError(true);
+    sizePickerRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    return false;
   }
 
   function optionState(axisId: string, optionId: string) {
@@ -308,7 +344,7 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
     placeholderData: (prev) => prev,
   });
 
-  const isVariantOutOfStock = !variant || available <= 0;
+  const isVariantOutOfStock = picked && (!variant || available <= 0);
   const otherInStockVariants = useMemo(
     () =>
       variants.filter((v: PublicVariant) => v.available > 0 && v.id !== variant?.id).slice(0, 4),
@@ -356,7 +392,7 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
   });
 
   function addToCart(openMiniCart = true) {
-    if (!variant) return;
+    if (!requireSize() || !variant) return;
     const n = Math.min(qty, maxQty);
     cart.add(
       {
@@ -381,7 +417,7 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
   }
 
   function buyNow() {
-    if (!variant || available <= 0) return;
+    if (!requireSize() || !variant || available <= 0) return;
     addToCart(false);
     navigate({ to: "/cart", search: { step: "checkout" } });
   }
@@ -416,92 +452,128 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
           <span className="font-semibold text-black">{name}</span>
         </nav>
 
-        <div className="grid gap-8 lg:grid-cols-2 lg:gap-12">
-          <div className="space-y-3">
-            <div className="group/gal relative aspect-[10/13] overflow-hidden bg-[#f8f8f8]">
-              {images[imageIndex] ? (
-                <img
-                  src={images[imageIndex]!.url}
-                  alt={images[imageIndex]!.alt ?? name}
-                  width={900}
-                  height={1170}
-                  onClick={() => setLightboxOpen(true)}
-                  className="h-full w-full cursor-zoom-in object-cover transition-transform duration-500 group-hover/gal:scale-[1.02]"
-                />
-              ) : (
-                <span className="grid h-full w-full place-items-center font-display text-8xl font-light text-black/20">
-                  {name.charAt(0)}
-                </span>
-              )}
-              {off > 0 && (
-                <span className="absolute start-3 top-3 rounded-full bg-white px-3 py-1 text-[11px] font-bold uppercase text-[#c42020]">
-                  -{off}%
-                </span>
-              )}
-              {images.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setLightboxOpen(true)}
-                  aria-label={tr("Agrandir l'image", "تكبير الصورة")}
-                  className="absolute end-3 top-3 grid h-9 w-9 place-items-center rounded-full bg-white/90 text-black shadow-sm transition hover:bg-black hover:text-white"
-                >
-                  <ZoomIn className="h-4 w-4" />
-                </button>
-              )}
+        <div className="grid gap-8 lg:grid-cols-[3fr_2fr] lg:gap-12">
+          {images.length >= MIN_SPIN_FRAMES ? (
+            <Spin360 frames={images.map((i: ProductImage) => i.url)} alt={name} />
+          ) : (
+            <>
               {images.length > 1 && (
-                <>
-                  <span className="absolute bottom-3 start-3 rounded-full bg-white/90 px-2.5 py-1 text-xs font-semibold text-black">
-                    {imageIndex + 1} / {images.length}
-                  </span>
-                  <button
-                    type="button"
-                    aria-label={tr("Image précédente", "الصورة السابقة")}
-                    onClick={() => setImageIndex((i) => (i - 1 + images.length) % images.length)}
-                    className="absolute start-3 top-1/2 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-full bg-white/90 text-black opacity-0 shadow-sm transition group-hover/gal:opacity-100 hover:bg-black hover:text-white"
-                  >
-                    <ChevronLeft className="h-4 w-4 rtl:rotate-180" />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={tr("Image suivante", "الصورة التالية")}
-                    onClick={() => setImageIndex((i) => (i + 1) % images.length)}
-                    className="absolute end-3 top-1/2 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-full bg-white/90 text-black opacity-0 shadow-sm transition group-hover/gal:opacity-100 hover:bg-black hover:text-white"
-                  >
-                    <ChevronRight className="h-4 w-4 rtl:rotate-180" />
-                  </button>
-                </>
+                <div className="hidden grid-cols-2 content-start gap-2 lg:grid">
+                  {images.map((img: ProductImage, i: number) => (
+                    <button
+                      key={img.id}
+                      type="button"
+                      onClick={() => {
+                        setImageIndex(i);
+                        setLightboxOpen(true);
+                      }}
+                      aria-label={tr(`Agrandir la photo ${i + 1}`, `تكبير الصورة ${i + 1}`)}
+                      className="relative aspect-[3/4] cursor-zoom-in overflow-hidden bg-[#f8f8f8]"
+                    >
+                      <img
+                        src={img.url}
+                        alt={img.alt ?? name}
+                        loading={i < 2 ? "eager" : "lazy"}
+                        className="h-full w-full object-cover"
+                      />
+                      {i === 0 && off > 0 && (
+                        <span className="absolute start-0 top-3 bg-[#c42020] px-2.5 py-1 text-xs font-bold text-white">
+                          -{off}%
+                        </span>
+                      )}
+                    </button>
+                  ))}
+                </div>
               )}
-            </div>
-            {images.length > 1 && (
-              <div className="flex gap-2 overflow-x-auto">
-                {images.map((img: ProductImage, i: number) => (
-                  <button
-                    key={img.id}
-                    type="button"
-                    onClick={() => setImageIndex(i)}
-                    className={cn(
-                      "h-20 w-20 shrink-0 overflow-hidden rounded-lg border-2",
-                      i === imageIndex
-                        ? "border-primary"
-                        : "border-transparent opacity-70 hover:opacity-100",
-                    )}
-                    aria-label={tr(`Photo ${i + 1}`, `صورة ${i + 1}`)}
-                  >
+              <div className={cn("space-y-3", images.length > 1 && "lg:hidden")}>
+                <div className="group/gal relative aspect-[10/13] overflow-hidden bg-[#f8f8f8]">
+                  {images[imageIndex] ? (
                     <img
-                      src={img.url}
-                      alt=""
-                      width={80}
-                      height={80}
-                      loading="lazy"
-                      className="h-full w-full object-cover"
+                      src={images[imageIndex]!.url}
+                      alt={images[imageIndex]!.alt ?? name}
+                      width={900}
+                      height={1170}
+                      onClick={() => setLightboxOpen(true)}
+                      className="h-full w-full cursor-zoom-in object-cover transition-transform duration-500 group-hover/gal:scale-[1.02]"
                     />
-                  </button>
-                ))}
+                  ) : (
+                    <span className="grid h-full w-full place-items-center font-display text-8xl font-light text-black/20">
+                      {name.charAt(0)}
+                    </span>
+                  )}
+                  {off > 0 && (
+                    <span className="absolute start-3 top-3 rounded-full bg-white px-3 py-1 text-[11px] font-bold uppercase text-[#c42020]">
+                      -{off}%
+                    </span>
+                  )}
+                  {images.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setLightboxOpen(true)}
+                      aria-label={tr("Agrandir l'image", "تكبير الصورة")}
+                      className="absolute end-3 top-3 grid h-9 w-9 place-items-center rounded-full bg-white/90 text-black shadow-sm transition hover:bg-black hover:text-white"
+                    >
+                      <ZoomIn className="h-4 w-4" />
+                    </button>
+                  )}
+                  {images.length > 1 && (
+                    <>
+                      <span className="absolute bottom-3 start-3 rounded-full bg-white/90 px-2.5 py-1 text-xs font-semibold text-black">
+                        {imageIndex + 1} / {images.length}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label={tr("Image précédente", "الصورة السابقة")}
+                        onClick={() =>
+                          setImageIndex((i) => (i - 1 + images.length) % images.length)
+                        }
+                        className="absolute start-3 top-1/2 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-full bg-white/90 text-black opacity-0 shadow-sm transition group-hover/gal:opacity-100 hover:bg-black hover:text-white"
+                      >
+                        <ChevronLeft className="h-4 w-4 rtl:rotate-180" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={tr("Image suivante", "الصورة التالية")}
+                        onClick={() => setImageIndex((i) => (i + 1) % images.length)}
+                        className="absolute end-3 top-1/2 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-full bg-white/90 text-black opacity-0 shadow-sm transition group-hover/gal:opacity-100 hover:bg-black hover:text-white"
+                      >
+                        <ChevronRight className="h-4 w-4 rtl:rotate-180" />
+                      </button>
+                    </>
+                  )}
+                </div>
+                {images.length > 1 && (
+                  <div className="flex gap-2 overflow-x-auto">
+                    {images.map((img: ProductImage, i: number) => (
+                      <button
+                        key={img.id}
+                        type="button"
+                        onClick={() => setImageIndex(i)}
+                        className={cn(
+                          "h-20 w-20 shrink-0 overflow-hidden rounded-lg border-2",
+                          i === imageIndex
+                            ? "border-primary"
+                            : "border-transparent opacity-70 hover:opacity-100",
+                        )}
+                        aria-label={tr(`Photo ${i + 1}`, `صورة ${i + 1}`)}
+                      >
+                        <img
+                          src={img.url}
+                          alt=""
+                          width={80}
+                          height={80}
+                          loading="lazy"
+                          className="h-full w-full object-cover"
+                        />
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
-            )}
-          </div>
+            </>
+          )}
 
-          <div className="space-y-6">
+          <div className="space-y-6 lg:sticky lg:top-[84px] lg:max-h-[calc(100vh-100px)] lg:self-start lg:overflow-y-auto lg:pe-2">
             <div className="space-y-2">
               {product.brand && (
                 <Link
@@ -548,7 +620,62 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
             )}
 
             {axes.map((axis: VariantAxis) => {
-              const selected = axis.options.find((o: FacetOption) => o.id === selection[axis.id]);
+              const isSize = axis.id === sizeAxis?.id;
+              const selected =
+                !isSize || sizeChosen
+                  ? axis.options.find((o: FacetOption) => o.id === selection[axis.id])
+                  : undefined;
+              if (isSize)
+                return (
+                  <div key={axis.id} ref={sizePickerRef} className="space-y-2">
+                    <p className="text-sm font-medium">
+                      {pickLocale(axis, "name", locale)} :{" "}
+                      <span className="text-muted-foreground">
+                        {selected
+                          ? (locale === "ar" && selected.label_ar) ||
+                            selected.label_fr ||
+                            selected.value
+                          : tr("choisir", "اختر")}
+                      </span>
+                    </p>
+                    <div className="grid grid-cols-4 gap-2">
+                      {axis.options.map((o: FacetOption) => {
+                        const matching = variants.filter((v: PublicVariant) =>
+                          matches(v, { ...selection, [axis.id]: o.id }),
+                        );
+                        const stock = matching.reduce((n, v) => n + Math.max(0, v.available), 0);
+                        const on = selected?.id === o.id;
+                        return (
+                          <button
+                            key={o.id}
+                            type="button"
+                            aria-pressed={on}
+                            onClick={() => choose(axis.id, o.id)}
+                            className={cn(
+                              "flex h-14 flex-col items-center justify-center border text-sm font-semibold",
+                              on ? "border-2 border-black" : "border-[#cccccc] hover:border-black",
+                              stock <= 0 && "border-dashed bg-[#f8f8f8] text-[#666666]",
+                            )}
+                          >
+                            <span>{(locale === "ar" && o.label_ar) || o.label_fr || o.value}</span>
+                            {stock <= 0 ? (
+                              <span className="text-[10px]">{tr("Me prévenir", "نبّهني")}</span>
+                            ) : stock <= 2 ? (
+                              <span className="text-[10px] text-[#c42020]">
+                                {tr(`Plus que ${stock}`, `بقي ${stock}`)}
+                              </span>
+                            ) : null}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {sizeError && (
+                      <p role="alert" className="text-sm font-semibold text-[#c42020]">
+                        {tr("Choisissez une taille pour continuer.", "اختر المقاس للمتابعة.")}
+                      </p>
+                    )}
+                  </div>
+                );
               return (
                 <div key={axis.id} className="space-y-2">
                   <p className="text-sm font-medium">
@@ -578,7 +705,7 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
                             aria-pressed={on}
                             onClick={() => choose(axis.id, o.id)}
                             className={cn(
-                              "relative grid h-10 w-10 place-items-center rounded-full border-2 transition",
+                              "relative grid h-11 w-11 place-items-center rounded-full border-2 transition",
                               on ? "border-primary" : "border-border hover:border-primary/50",
                               state !== "ok" && "opacity-50",
                             )}
@@ -614,7 +741,7 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
             })}
 
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <StockLine variant={variant} />
+              {picked ? <StockLine variant={variant} /> : <span />}
               <button
                 type="button"
                 onClick={() => setSizeGuideOpen(true)}
@@ -699,7 +826,7 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
                               <p className="truncate font-medium text-foreground">
                                 {pickLocale(alt, "name", locale)}
                               </p>
-                              <p className="font-bold text-[#154734] tabular-nums">
+                              <p className="font-bold text-black tabular-nums">
                                 {formatTND(alt.promo_price ?? alt.price, locale)}
                               </p>
                             </div>
@@ -713,6 +840,7 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
 
             {isVariantOutOfStock && (
               <BackInStockForm
+                key={variant?.id ?? "none"}
                 productId={product.id}
                 variantId={variant?.id ?? null}
                 locale={locale}
@@ -720,7 +848,7 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
             )}
 
             <div ref={buyGroupRef} className="flex flex-wrap items-center gap-3">
-              <div className="flex items-center rounded-full border">
+              <div className="flex items-center border">
                 <Button
                   type="button"
                   variant="ghost"
@@ -748,13 +876,13 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
               <Button
                 size="lg"
                 variant="outline"
-                className="min-w-[200px] flex-1 rounded-none text-xs font-semibold uppercase"
-                disabled={!variant || available <= 0}
+                className="min-w-[200px] flex-1 h-12 rounded-none text-xs font-semibold uppercase"
+                disabled={isVariantOutOfStock}
                 onClick={() => addToCart(true)}
               >
-                {!variant
+                {picked && !variant
                   ? tr("Combinaison indisponible", "هذا الاختيار غير متوفر")
-                  : available <= 0
+                  : isVariantOutOfStock
                     ? tr("Épuisé", "نفد المخزون")
                     : tr("Ajouter au panier", "أضف إلى السلة")}
               </Button>
@@ -762,7 +890,7 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
                 type="button"
                 size="lg"
                 className="btn-animation min-w-[200px] flex-1 rounded-none bg-black text-xs font-semibold uppercase tracking-wider text-white hover:bg-[#1a1a1a]"
-                disabled={!variant || available <= 0}
+                disabled={isVariantOutOfStock}
                 onClick={buyNow}
               >
                 <Zap className="h-4 w-4" />
@@ -840,7 +968,7 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
                 <Share2 className="h-3.5 w-3.5" /> {tr("Partager", "مشاركة")}
               </button>
             </div>
-            {variant && available > 0 && (
+            {picked && variant && available > 0 && (
               <Button
                 asChild
                 variant="outline"
@@ -871,10 +999,10 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
             )}
 
             {/* COD Reassurance & Live Delivery Estimator */}
-            <div className="space-y-3 rounded-xl border border-[#154734]/20 bg-[#f6f9f7] p-4 text-xs">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#154734]/15 pb-3">
+            <div className="space-y-3 bg-[#f6f6f6] p-4 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#e5e5e5] pb-3">
                 <span className="inline-flex items-center gap-1.5 font-semibold text-black">
-                  <Truck className="h-4 w-4 text-[#154734]" />
+                  <Truck className="h-4 w-4 text-black" />
                   {tr("Estimer la livraison :", "تقدير التوصيل:")}
                 </span>
                 <Select value={estimateCity} onValueChange={setEstimateCity}>
@@ -904,7 +1032,7 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
                   </SelectContent>
                 </Select>
               </div>
-              <div className="flex flex-wrap items-center justify-between gap-2 text-[#154734]">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-black">
                 <span className="font-semibold">
                   {deliveryEstimateQ.data
                     ? deliveryEstimateQ.data.fee === 0
@@ -925,11 +1053,11 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
               </div>
               <div className="grid gap-1.5 pt-1 text-[#334155]">
                 <p className="flex items-center gap-2">
-                  <Banknote className="h-3.5 w-3.5 shrink-0 text-[#154734]" />
+                  <Banknote className="h-3.5 w-3.5 shrink-0 text-black" />
                   {tr("Paiement espèces à la réception (COD)", "الدفع نقداً عند الاستلام")}
                 </p>
                 <p className="flex items-center gap-2">
-                  <RotateCcw className="h-3.5 w-3.5 shrink-0 text-[#154734]" />
+                  <RotateCcw className="h-3.5 w-3.5 shrink-0 text-black" />
                   {tr(
                     `Échange et retour sous ${settings?.return_window_days ?? 14} jours`,
                     `إرجاع واستبدال خلال ${settings?.return_window_days ?? 14} يوماً`,
@@ -1114,7 +1242,7 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
             </Button>
             <Button
               type="button"
-              disabled={!variant || available <= 0}
+              disabled={isVariantOutOfStock}
               onClick={buyNow}
               className="btn-animation h-10 rounded-none bg-black px-5 text-xs font-semibold uppercase tracking-wider text-white hover:bg-[#1a1a1a]"
             >
@@ -1428,7 +1556,7 @@ function ProductReviewDigestCard({
 
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#154734]/10 pt-2.5 text-xs">
         {sizingHint ? (
-          <p className="inline-flex items-center gap-1.5 font-medium text-[#154734]">
+          <p className="inline-flex items-center gap-1.5 font-medium text-black">
             <Ruler className="h-3.5 w-3.5 shrink-0" />
             <span>{sizingHint}</span>
           </p>
@@ -1484,7 +1612,7 @@ function AlsoLike({ excludeSlug }: { excludeSlug: string }) {
   return (
     <section className="mt-16">
       <h2 className="mb-5 text-center text-sm font-semibold uppercase tracking-[0.15em]">
-        {tr("Vous pourriez aussi aimer", "قد يعجبك أيضاً")}
+        {tr("Complétez le look", "أكمل إطلالتك")}
       </h2>
       <ScrollRow>
         {items.map((p) => (
@@ -1546,13 +1674,13 @@ function BackInStockForm({
   }
 
   return (
-    <div className="rounded-xl border border-[#154734]/25 bg-[#f8faf9] p-4">
+    <div className="border border-[#e5e5e5] bg-[#f8f8f8] p-4">
       <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
-        <Bell className="h-4 w-4 text-[#154734]" />
+        <Bell className="h-4 w-4 text-black" />
         {tr("Être prévenu dès le retour en stock", "أعلمني فور توفر المنتج مجدداً")}
       </div>
       {subscribed ? (
-        <p className="mt-2 flex items-center gap-1.5 text-xs font-medium text-[#154734]">
+        <p className="mt-2 flex items-center gap-1.5 text-xs font-medium text-black">
           <Check className="h-4 w-4" />
           {tr("Alerte activée pour cet article.", "تم تفعيل التنبيه لهذا المنتج.")}
         </p>

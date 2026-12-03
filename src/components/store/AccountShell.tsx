@@ -1,13 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import {
-  ChevronRight,
-  Heart,
-  LogOut,
-  MapPin,
-  Package,
-  RotateCcw,
-  User,
-} from "lucide-react";
+import { ChevronRight, Heart, LogOut, MapPin, Package, RotateCcw, User } from "lucide-react";
 import type { ReactNode } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { useI18n } from "@/lib/i18n";
@@ -149,7 +141,10 @@ export function AccountShell({
                 <button
                   type="button"
                   onClick={() => void signOut()}
-                  className={cn(row, "w-full text-start font-medium text-rose-600 hover:bg-rose-50/70")}
+                  className={cn(
+                    row,
+                    "w-full text-start font-medium text-rose-600 hover:bg-rose-50/70",
+                  )}
                 >
                   <span className="flex items-center gap-2.5">
                     <LogOut className="h-4 w-4" />

@@ -78,6 +78,13 @@ export function dbErrorMessage(error: unknown): string {
     invalid_origin_type: "Origine invalide (IMPORT ou LOCAL).",
     invalid_unit_cost: "Coût unitaire invalide.",
     batch_origin_already_set: "L'origine de ce lot est déjà définie.",
+    split_not_allowed_status: "Fractionnement possible uniquement avant expédition.",
+    split_not_allowed_payment:
+      "Commande payée ou avec carte cadeau / fidélité : fractionnement impossible.",
+    split_not_allowed_marketplace: "Commande avec articles vendeurs : fractionnement impossible.",
+    split_not_allowed_shipment:
+      "Une expédition transporteur existe déjà : le montant à encaisser ne peut plus changer.",
+    split_would_empty_order: "Gardez au moins un article sur la commande d'origine.",
     po_approval_required:
       "Ce bon de commande dépasse le plafond : il doit être validé par une 2e personne avant envoi, réception ou paiement.",
     approval_fields_locked:

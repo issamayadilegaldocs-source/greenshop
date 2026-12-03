@@ -37,6 +37,7 @@ import {
 import { CarrierApiDispatchDialog } from "@/components/admin/delivery/CarrierApiPanel";
 import { CreateReturnDialog } from "@/components/admin/returns/CreateReturnDialog";
 import { ContactAttemptsCard } from "@/components/admin/orders/ContactAttemptsCard";
+import { SplitOrderDialog } from "@/components/admin/orders/SplitOrderDialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -1095,6 +1096,22 @@ function AdminOrderDetailPage() {
             )}
             noPadding
           >
+            {["pending", "unreachable", "confirmed", "preparing", "ready_to_ship"].includes(
+              o.status,
+            ) &&
+              o.payment_status === "unpaid" &&
+              o.order_items.reduce((s, i) => s + i.quantity, 0) > 1 && (
+                <div className="flex justify-end border-b px-5 py-2">
+                  <SplitOrderDialog
+                    orderId={o.id}
+                    lines={o.order_items}
+                    onDone={(id) => {
+                      void qc.invalidateQueries({ queryKey: ["admin"] });
+                      void navigate({ to: "/admin/orders/$orderId", params: { orderId: id } });
+                    }}
+                  />
+                </div>
+              )}
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead className="border-b bg-muted/30 text-start text-xs font-semibold uppercase tracking-wide text-muted-foreground">

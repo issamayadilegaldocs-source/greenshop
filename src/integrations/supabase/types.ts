@@ -3351,6 +3351,7 @@ export type Database = {
           promotion_id: string | null
           reference: string
           shipped_at: string | null
+          split_from_order_id: string | null
           status: Database["public"]["Enums"]["order_status"]
           stock_state: Database["public"]["Enums"]["stock_state"]
           subtotal: number
@@ -3390,6 +3391,7 @@ export type Database = {
           promotion_id?: string | null
           reference: string
           shipped_at?: string | null
+          split_from_order_id?: string | null
           status?: Database["public"]["Enums"]["order_status"]
           stock_state?: Database["public"]["Enums"]["stock_state"]
           subtotal?: number
@@ -3428,6 +3430,7 @@ export type Database = {
           promotion_id?: string | null
           reference?: string
           shipped_at?: string | null
+          split_from_order_id?: string | null
           status?: Database["public"]["Enums"]["order_status"]
           stock_state?: Database["public"]["Enums"]["stock_state"]
           subtotal?: number
@@ -3462,6 +3465,13 @@ export type Database = {
             columns: ["promotion_id"]
             isOneToOne: false
             referencedRelation: "promotions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "orders_split_from_order_id_fkey"
+            columns: ["split_from_order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
             referencedColumns: ["id"]
           },
         ]
@@ -7236,6 +7246,10 @@ export type Database = {
         }
         Returns: undefined
       }
+      split_order: {
+        Args: { _items: Json; _note?: string; _order_id: string }
+        Returns: string
+      }
       staff_get_ai_runtime_config: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -7298,6 +7312,16 @@ export type Database = {
           _webhook_secret: string
         }
         Returns: undefined
+      }
+      stock_state_breakdown: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          in_transit: number
+          preparing: number
+          returning_qty: number
+          to_inspect: number
+          variant_id: string
+        }[]
       }
       submit_contact_inquiry: {
         Args: {

@@ -2130,3 +2130,73 @@ describe("0073: support tickets", () => {
     expect(msgs.n).toBe(3);
   });
 });
+
+describe("0074: stock states and split orders", () => {
+  it("splits an unshipped order without touching stock, then both orders live on", async () => {
+    await db.query("update inventory set available = available + 20 where variant_id=$1", [
+      variantId,
+    ]);
+    const o = await placeOrder("client", 3);
+    await setStatus(o.order_id, "confirmed");
+    const before = await stock();
+    const item = await one<{ id: string }>("select id from order_items where order_id=$1", [
+      o.order_id,
+    ]);
+    const moved = JSON.stringify([{ order_item_id: item.id, quantity: 1 }]);
+
+    await fails(
+      as("client", () => db.query(`select public.split_order($1,$2::jsonb)`, [o.order_id, moved])),
+      /forbidden/,
+    );
+    await fails(
+      as("admin", () =>
+        db.query(`select public.split_order($1,$2::jsonb)`, [
+          o.order_id,
+          JSON.stringify([{ order_item_id: item.id, quantity: 3 }]),
+        ]),
+      ),
+      /split_would_empty_order/,
+    );
+
+    const res = await as("admin", () =>
+      one<{ id: string }>(`select public.split_order($1,$2::jsonb,'rupture partielle') as id`, [
+        o.order_id,
+        moved,
+      ]),
+    );
+    expect(await stock()).toEqual(before);
+
+    const rows = (
+      await db.query<{ id: string; subtotal: string; total: string; q: number; alloc: number }>(
+        `select o.id, o.subtotal, o.total,
+           (select sum(quantity)::int from order_items i where i.order_id=o.id) q,
+           (select coalesce(sum(quantity),0)::int from order_batch_allocations a where a.order_id=o.id and a.released_at is null) alloc
+         from orders o where o.id in ($1,$2)`,
+        [o.order_id, res.id],
+      )
+    ).rows;
+    const orig = rows.find((r) => r.id === o.order_id)!;
+    const back = rows.find((r) => r.id === res.id)!;
+    expect([orig.q, orig.alloc, back.q, back.alloc]).toEqual([2, 2, 1, 1]);
+    expect(Number(orig.total) + Number(back.total)).toBeCloseTo(Number(o.total), 3);
+
+    await setStatus(o.order_id, "preparing");
+    const states = () =>
+      as("admin", () =>
+        one<{ preparing: number; in_transit: number }>(
+          "select preparing, in_transit from public.stock_state_breakdown() where variant_id=$1",
+          [variantId],
+        ),
+      );
+    const prep = await states();
+    await setStatus(o.order_id, "shipped");
+    const shipped = await states();
+    expect(prep.preparing - shipped.preparing).toBe(2);
+    expect(shipped.in_transit - prep.in_transit).toBe(2);
+    await setStatus(o.order_id, "delivered");
+    await setStatus(res.id, "preparing");
+    await setStatus(res.id, "shipped");
+    await setStatus(res.id, "delivered");
+    expect((await stock()).reserved).toBe(before.reserved - 3);
+  });
+});

@@ -30,6 +30,7 @@ import { FilterModal, type FilterDraft } from "@/components/store/FilterModal";
 import { StoreLayout } from "@/components/store/StoreLayout";
 import { JsonLd } from "@/components/store/JsonLd";
 import { ProductGrid } from "@/components/store/ProductCard";
+import { FilterBar } from "@/components/store/FilterBar";
 import { buildBreadcrumbJsonLd, canonicalUrl } from "@/lib/growth/seo";
 import { publicCategoriesQuery, type PublicCategory } from "@/lib/catalog.functions";
 import { shopQuery, type ShopSort } from "@/lib/shop.functions";
@@ -302,7 +303,7 @@ function ShopPage() {
               to="/shop"
               search={allPillSlug ? { c: allPillSlug } : {}}
               className={cn(
-                "inline-flex h-[38px] shrink-0 items-center whitespace-nowrap rounded-full border px-4 text-xs font-semibold uppercase tracking-[0.04em] transition",
+                "inline-flex h-[38px] shrink-0 items-center whitespace-nowrap border px-4 text-xs font-semibold uppercase tracking-[0.04em] transition",
                 allPillActive
                   ? "border-black bg-black text-white"
                   : "border-[#e5e5e5] bg-white text-[#222222] hover:border-black",
@@ -319,7 +320,7 @@ function ShopPage() {
                   search={{ c: c.slug }}
                   aria-current={isCurrent ? "page" : undefined}
                   className={cn(
-                    "inline-flex h-[38px] shrink-0 items-center whitespace-nowrap rounded-full border px-4 text-xs font-semibold uppercase tracking-[0.04em] transition",
+                    "inline-flex h-[38px] shrink-0 items-center whitespace-nowrap border px-4 text-xs font-semibold uppercase tracking-[0.04em] transition",
                     isCurrent
                       ? "border-black bg-black text-white"
                       : "border-[#e5e5e5] bg-white text-[#222222] hover:border-black",
@@ -332,12 +333,12 @@ function ShopPage() {
           </div>
         )}
 
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-y border-[#e5e5e5] bg-white py-2.5 lg:sticky lg:top-[68px] lg:z-30">
           <div className="flex flex-wrap items-center gap-2">
             <Button
               type="button"
               onClick={() => setFilterOpen(true)}
-              className="relative h-9 gap-2 rounded-full bg-black px-4 text-xs font-semibold uppercase tracking-wide text-white hover:bg-[#1a1a1a]"
+              className="relative h-11 gap-2 rounded-none bg-black px-4 text-xs font-semibold uppercase tracking-wide text-white hover:bg-[#1a1a1a]"
               aria-label={tr("Ouvrir les filtres", "فتح التصفية")}
             >
               <SlidersHorizontal className="h-3.5 w-3.5" />
@@ -349,12 +350,26 @@ function ShopPage() {
               )}
             </Button>
 
+            <div className="hidden flex-wrap items-center gap-2 md:flex">
+              <FilterBar
+                facets={facets}
+                filters={filters}
+                brands={brands}
+                selectedBrands={selectedBrands}
+                min={search.min}
+                max={search.max}
+                onFacet={(id, ids) => go({ f: encodeFilters({ ...filters, [id]: ids }) })}
+                onBrands={(next) => go({ b: next.join(",") || undefined })}
+                onPrice={(min, max) => go({ min, max })}
+              />
+            </div>
+
             {/* 1-Click Quick Filter Chips */}
             <button
               type="button"
               onClick={() => go({ sale: search.sale ? undefined : true })}
               className={cn(
-                "inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold transition",
+                "inline-flex h-11 items-center gap-1.5 border px-3.5 text-xs font-semibold transition",
                 search.sale
                   ? "border-[#c42020] bg-[#c42020] text-white"
                   : "border-[#e5e5e5] bg-white text-[#222222] hover:border-black",
@@ -367,9 +382,9 @@ function ShopPage() {
               type="button"
               onClick={() => go({ stock: search.stock ? undefined : true })}
               className={cn(
-                "inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold transition",
+                "inline-flex h-11 items-center gap-1.5 border px-3.5 text-xs font-semibold transition",
                 search.stock
-                  ? "border-[#154734] bg-[#154734] text-white"
+                  ? "border-black bg-black text-white"
                   : "border-[#e5e5e5] bg-white text-[#222222] hover:border-black",
               )}
             >
@@ -379,7 +394,7 @@ function ShopPage() {
               type="button"
               onClick={() => go({ sort: search.sort === "new" ? undefined : "new" })}
               className={cn(
-                "hidden h-9 items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold transition sm:inline-flex",
+                "hidden h-11 items-center gap-1.5 border px-3.5 text-xs font-semibold transition sm:inline-flex",
                 search.sort === "new"
                   ? "border-black bg-black text-white"
                   : "border-[#e5e5e5] bg-white text-[#222222] hover:border-black",
@@ -398,7 +413,7 @@ function ShopPage() {
                 onValueChange={(v) => go({ sort: v === "relevance" ? undefined : (v as ShopSort) })}
               >
                 <SelectTrigger
-                  className="h-9 w-40 rounded-full border-[#cfcfcf] bg-white px-3.5 text-xs font-medium text-black sm:w-44"
+                  className="h-11 w-40 rounded-none border-black bg-white px-3.5 text-xs font-medium text-black sm:w-44"
                   aria-label={tr("Trier", "ترتيب")}
                 >
                   <SelectValue />
@@ -417,7 +432,7 @@ function ShopPage() {
               <Button
                 variant="ghost"
                 size="sm"
-                className="h-9 rounded-full text-xs text-[#666666] hover:text-black"
+                className="h-11 rounded-none text-xs text-[#666666] hover:text-black"
                 onClick={() =>
                   go({
                     f: undefined,
@@ -568,7 +583,7 @@ function ShopPage() {
                   const next = selectedBrands.filter((x) => x !== b).join(",");
                   go({ b: next || undefined });
                 }}
-                className="inline-flex items-center gap-1 rounded-full border border-[#e5e5e5] bg-[#f8f8f8] px-3 py-1 text-xs text-[#222222] hover:border-black"
+                className="inline-flex min-h-9 items-center gap-1 bg-[#f3f3f3] px-3 py-1 text-xs text-[#222222] hover:border-black"
               >
                 {b} <X className="h-3 w-3" />
               </button>
@@ -577,7 +592,7 @@ function ShopPage() {
               <button
                 type="button"
                 onClick={() => go({ sale: undefined })}
-                className="inline-flex items-center gap-1 rounded-full border border-[#e5e5e5] bg-[#f8f8f8] px-3 py-1 text-xs text-[#222222] hover:border-black"
+                className="inline-flex min-h-9 items-center gap-1 bg-[#f3f3f3] px-3 py-1 text-xs text-[#222222] hover:border-black"
               >
                 {tr("En promotion", "تخفيضات")} <X className="h-3 w-3" />
               </button>
@@ -586,7 +601,7 @@ function ShopPage() {
               <button
                 type="button"
                 onClick={() => go({ stock: undefined })}
-                className="inline-flex items-center gap-1 rounded-full border border-[#e5e5e5] bg-[#f8f8f8] px-3 py-1 text-xs text-[#222222] hover:border-black"
+                className="inline-flex min-h-9 items-center gap-1 bg-[#f3f3f3] px-3 py-1 text-xs text-[#222222] hover:border-black"
               >
                 {tr("En stock", "متوفر")} <X className="h-3 w-3" />
               </button>
@@ -595,7 +610,7 @@ function ShopPage() {
               <button
                 type="button"
                 onClick={() => go({ min: undefined, max: undefined })}
-                className="inline-flex items-center gap-1 rounded-full border border-[#e5e5e5] bg-[#f8f8f8] px-3 py-1 text-xs text-[#222222] hover:border-black"
+                className="inline-flex min-h-9 items-center gap-1 bg-[#f3f3f3] px-3 py-1 text-xs text-[#222222] hover:border-black"
               >
                 {tr("Prix", "السعر")}: {search.min ?? 0}–{search.max ?? "∞"} DT{" "}
                 <X className="h-3 w-3" />
@@ -614,7 +629,7 @@ function ShopPage() {
                       const next = (filters[f.id] ?? []).filter((x) => x !== optId);
                       go({ f: encodeFilters({ ...filters, [f.id]: next }) });
                     }}
-                    className="inline-flex items-center gap-1 rounded-full border border-[#e5e5e5] bg-[#f8f8f8] px-3 py-1 text-xs text-[#222222] hover:border-black"
+                    className="inline-flex min-h-9 items-center gap-1 bg-[#f3f3f3] px-3 py-1 text-xs text-[#222222] hover:border-black"
                   >
                     {pickLocale(f, "name", locale)}: {label} <X className="h-3 w-3" />
                   </button>
@@ -754,7 +769,53 @@ function ShopPage() {
                 isFetching && "pointer-events-none opacity-60",
               )}
             >
-              <ProductGrid products={data.items} columns={gridCols} />
+              <ProductGrid
+                products={data.items}
+                columns={gridCols}
+                tile={
+                  <Link
+                    to="/blog"
+                    className="flex min-h-[320px] flex-col justify-end gap-2.5 bg-black p-6 text-white"
+                  >
+                    <span className="text-[11px] font-bold uppercase tracking-[0.14em]">
+                      {tr("Édito", "من المجلة")}
+                    </span>
+                    <span className="text-2xl font-extrabold leading-tight">
+                      {tr("Nos guides et conseils", "أدلتنا ونصائحنا")}
+                    </span>
+                    <span className="text-sm underline underline-offset-4">
+                      {tr("Lire le blog", "اقرأ المدونة")}
+                    </span>
+                  </Link>
+                }
+              />
+            </div>
+          )}
+
+          {data && total > data.items.length && (
+            <div className="mt-10 flex flex-col items-center gap-2.5">
+              <span className="text-xs text-[#666666]">
+                {tr(
+                  `Vous avez vu ${endIdx} articles sur ${total}`,
+                  `شاهدت ${endIdx} منتجاً من ${total}`,
+                )}
+              </span>
+              <span className="h-0.5 w-60 bg-[#e5e5e5]">
+                <span
+                  className="block h-full bg-black"
+                  style={{ width: `${(endIdx / total) * 100}%` }}
+                />
+              </span>
+              {currentPage < pages && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-12 rounded-none border-black px-10 text-xs font-bold uppercase"
+                  onClick={() => go({ page: currentPage + 1 }, false)}
+                >
+                  {tr("Page suivante", "الصفحة التالية")}
+                </Button>
+              )}
             </div>
           )}
 

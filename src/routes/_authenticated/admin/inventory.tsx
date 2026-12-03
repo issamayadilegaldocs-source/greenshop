@@ -161,6 +161,14 @@ function InventoryPage() {
   }, [q]);
   useEffect(() => setPage(0), [term, lowOnly]);
 
+  const states = useQuery({
+    queryKey: ["admin", "inventory", "states"],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("stock_state_breakdown");
+      if (error) throw error;
+      return new Map(data.map((s) => [s.variant_id, s]));
+    },
+  });
   const list = useQuery({
     queryKey: ["admin", "inventory", { term, page }],
     placeholderData: keepPreviousData,
@@ -352,7 +360,7 @@ function InventoryPage() {
           ) : (
             <div className="overflow-hidden rounded-2xl border bg-card shadow-card">
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[860px] text-sm">
+                <table className="w-full min-w-[1060px] text-sm">
                   <thead className="border-b bg-muted/40 text-xs uppercase text-muted-foreground">
                     <tr>
                       <th className="px-4 py-3 text-start font-medium">
@@ -362,6 +370,12 @@ function InventoryPage() {
                         {tr("Disponible", "متوفر")}
                       </th>
                       <th className="px-4 py-3 text-end font-medium">{tr("Réservé", "محجوز")}</th>
+                      <th className="px-4 py-3 text-end font-medium">
+                        {tr("En transit", "في الطريق")}
+                      </th>
+                      <th className="px-4 py-3 text-end font-medium">
+                        {tr("Retour / à contrôler", "مرتجع / للفحص")}
+                      </th>
                       <th className="px-4 py-3 text-end font-medium">{tr("Endommagé", "تالف")}</th>
                       <th className="px-4 py-3 text-end font-medium">
                         {tr("En arrivage", "قادم")}
@@ -436,6 +450,19 @@ function InventoryPage() {
                           </td>
                           <td className="px-4 py-3 text-end tabular-nums text-muted-foreground">
                             {r.reserved}
+                            {!!states.data?.get(r.variant_id)?.preparing && (
+                              <p className="text-xs">
+                                {tr("dont en préparation", "منها قيد التحضير")}{" "}
+                                {states.data.get(r.variant_id)!.preparing}
+                              </p>
+                            )}
+                          </td>
+                          <td className="px-4 py-3 text-end tabular-nums text-muted-foreground">
+                            {states.data?.get(r.variant_id)?.in_transit ?? 0}
+                          </td>
+                          <td className="px-4 py-3 text-end tabular-nums text-muted-foreground">
+                            {states.data?.get(r.variant_id)?.returning_qty ?? 0} /{" "}
+                            {states.data?.get(r.variant_id)?.to_inspect ?? 0}
                           </td>
                           <td className="px-4 py-3 text-end tabular-nums text-muted-foreground">
                             {r.damaged}

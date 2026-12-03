@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { Heart, Plus, Star } from "lucide-react";
-import { useState } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import type { ProductCardData } from "@/lib/shop.functions";
 import { pickLocale, useI18n } from "@/lib/i18n";
@@ -8,6 +8,8 @@ import { useWishlist } from "@/lib/wishlist";
 import { cn } from "@/lib/utils";
 import { PriceTag, discountPercent } from "./PriceTag";
 import { QuickViewDialog } from "./QuickViewDialog";
+import { QuickSizes } from "./QuickSizes";
+import { tilt } from "./tilt";
 
 /** Serve a lighter rendition for grid cards when the host supports a width param (Pexels). */
 const thumb = (url: string) => url.replace("w=900", "w=520");
@@ -17,6 +19,7 @@ export function ProductCard({ product }: { product: ProductCardData }) {
   const wishlist = useWishlist();
   const [quickOpen, setQuickOpen] = useState(false);
   const [popping, setPopping] = useState(false);
+  const [hovered, setHovered] = useState(false);
   const saved = wishlist.has(product.id);
   const name = pickLocale(product, "name", locale);
   const displayTitle = product.brand ? `${product.brand} - ${name}` : name;
@@ -50,9 +53,14 @@ export function ProductCard({ product }: { product: ProductCardData }) {
       <Link
         to="/product/$slug"
         params={{ slug: product.slug }}
-        className="group flex flex-col gap-2 bg-white transition"
+        className="group flex flex-col gap-2 bg-white transition-[transform,box-shadow] duration-150 ease-out"
+        {...tilt}
       >
-        <div className="relative aspect-[10/13] overflow-hidden bg-[#f8f8f8]">
+        <div
+          className="relative aspect-[10/13] overflow-hidden bg-[#f8f8f8]"
+          onPointerEnter={(e) => e.pointerType === "mouse" && setHovered(true)}
+          onPointerLeave={() => setHovered(false)}
+        >
           {product.image ? (
             <>
               <img
@@ -87,17 +95,17 @@ export function ProductCard({ product }: { product: ProductCardData }) {
           )}
           <div className="absolute start-2.5 top-2.5 flex flex-col items-start gap-1">
             {off > 0 && (
-              <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-bold text-[#c42020] shadow-xs">
+              <span className="bg-[#c42020] px-2.5 py-1 text-[11px] font-bold text-white">
                 -{off}%
               </span>
             )}
             {product.is_new && (
-              <span className="rounded-full bg-[#154734] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white shadow-xs">
+              <span className="bg-black px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-white shadow-xs">
                 {tr("NOUVEAU", "جديد")}
               </span>
             )}
             {!product.in_stock && (
-              <span className="rounded-full bg-white/95 px-2.5 py-0.5 text-[11px] font-semibold text-[#666666] shadow-xs">
+              <span className="bg-white/95 px-2.5 py-1 text-[11px] font-semibold text-[#666666] shadow-xs">
                 {tr("Épuisé", "نفد المخزون")}
               </span>
             )}
@@ -107,7 +115,7 @@ export function ProductCard({ product }: { product: ProductCardData }) {
             onClick={onQuickView}
             title={tr("Aperçu rapide & ajout panier", "معاينة سريعة")}
             aria-label={tr("Aperçu rapide", "معاينة سريعة")}
-            className="absolute bottom-2.5 end-2.5 grid h-9 w-9 place-items-center rounded-full bg-white/95 text-[#111111] shadow-sm transition hover:bg-black hover:text-white"
+            className="absolute bottom-2.5 end-2.5 grid h-9 w-9 place-items-center bg-white/95 text-[#111111] shadow-sm transition hover:bg-black hover:text-white"
           >
             <Plus className="h-4 w-4" />
           </button>
@@ -125,13 +133,22 @@ export function ProductCard({ product }: { product: ProductCardData }) {
                 : tr("Ajouter aux favoris", "إضافة إلى المفضلة")
             }
             className={cn(
-              "absolute end-2.5 top-2.5 grid h-9 w-9 place-items-center rounded-full bg-white/95 shadow-sm transition",
+              "absolute end-2.5 top-2.5 grid h-9 w-9 place-items-center bg-white/95 shadow-sm transition",
               saved ? "text-[#c42020]" : "text-[#222222] hover:bg-black hover:text-white",
               popping && "wl-heart-pop",
             )}
           >
             <Heart className={cn("h-4 w-4", saved && "fill-current")} />
           </button>
+          {hovered && product.in_stock && (
+            <QuickSizes
+              slug={product.slug}
+              onNeedOptions={() => {
+                setHovered(false);
+                setQuickOpen(true);
+              }}
+            />
+          )}
         </div>
         <div className="flex flex-1 flex-col gap-1 px-0.5 pb-1">
           <p className="line-clamp-2 text-[13px] font-normal leading-[1.35] text-[#111111]">
@@ -157,19 +174,27 @@ export function ProductCard({ product }: { product: ProductCardData }) {
 export function ProductGrid({
   products,
   columns = 4,
+  tile,
 }: {
   products: ProductCardData[];
   columns?: 3 | 4;
+  /** Editorial block slotted among the cards (only in grids long enough to carry it). */
+  tile?: ReactNode;
 }) {
   return (
     <div
       className={cn(
         "grid grid-cols-2 gap-x-2 gap-y-5 md:grid-cols-3 md:gap-x-3",
-        columns === 4 ? "lg:grid-cols-4 lg:gap-x-3.5 lg:gap-y-6" : "lg:grid-cols-3 lg:gap-x-5 lg:gap-y-7",
+        columns === 4
+          ? "lg:grid-cols-4 lg:gap-x-3.5 lg:gap-y-6"
+          : "lg:grid-cols-3 lg:gap-x-5 lg:gap-y-7",
       )}
     >
-      {products.map((p) => (
-        <ProductCard key={p.id} product={p} />
+      {products.map((p, i) => (
+        <Fragment key={p.id}>
+          {tile && i === 5 && products.length >= 8 && tile}
+          <ProductCard product={p} />
+        </Fragment>
       ))}
     </div>
   );
