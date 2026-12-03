@@ -10,7 +10,7 @@ let order: Record<string, unknown> | null;
 
 function from(table: string) {
   const b: Record<string, unknown> = {};
-  for (const op of ["select", "update", "eq", "neq", "not"]) {
+  for (const op of ["select", "update", "insert", "eq", "neq", "not"]) {
     b[op] = (...args: unknown[]) => {
       calls.push({ table, op, args });
       return b;

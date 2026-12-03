@@ -1,15 +1,35 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { createClient } from "@supabase/supabase-js";
 import { safeEqual } from "@/lib/secure-compare.server";
+import { markOrderPaid } from "@/lib/payments/common.server";
 import {
   flouciKeys,
-  markOrderPaid,
   settleFlouciPayment,
   validFlouciSignature,
 } from "@/lib/payments/flouci.server";
+import { settleKonnectPayment } from "@/lib/payments/konnect.server";
 
 const json = (body: unknown, status: number) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+
+/** Konnect calls this with GET ?payment_ref= and may also leave the shopper's browser here. */
+async function handleKonnect(request: Request, paymentRef: string) {
+  const url = process.env["VITE_SUPABASE_URL"] || process.env["NEXT_PUBLIC_SUPABASE_URL"];
+  const serviceKey = process.env["SUPABASE_SERVICE_ROLE_KEY"];
+  if (!url || !serviceKey) return json({ ok: false, error: "server_not_configured" }, 503);
+  const admin = createClient(url, serviceKey, { auth: { persistSession: false } });
+  try {
+    const { result, reference } = await settleKonnectPayment(admin, paymentRef);
+    if (request.headers.get("accept")?.includes("text/html")) {
+      const query = reference ? `?ref=${encodeURIComponent(reference)}` : "";
+      return new Response(null, { status: 302, headers: { Location: `/track-order${query}` } });
+    }
+    return json({ ok: true, result }, 200);
+  } catch (error) {
+    console.error("konnect webhook failed", error);
+    return json({ ok: false, error: "temporary_failure" }, 502);
+  }
+}
 
 /** Flouci's own webhook (v2): HMAC-signed, then re-checked against its verify endpoint. */
 async function handleFlouci(request: Request, signature: string) {
@@ -40,16 +60,19 @@ async function handleFlouci(request: Request, signature: string) {
 export const Route = createFileRoute("/api/payment-webhook")({
   server: {
     handlers: {
-      GET: async () =>
-        new Response(
-          JSON.stringify({
+      GET: async ({ request }) => {
+        const paymentRef = new URL(request.url).searchParams.get("payment_ref");
+        if (paymentRef !== null) return handleKonnect(request, paymentRef);
+        return json(
+          {
             ok: true,
             endpoint: "/api/payment-webhook",
             supported_providers: ["konnect", "flouci", "paymee", "clictopay"],
             currency: "TND",
-          }),
-          { status: 200, headers: { "Content-Type": "application/json" } },
-        ),
+          },
+          200,
+        );
+      },
       POST: async ({ request }) => {
         const flouciSignature = request.headers.get("x-flouci-signature");
         if (flouciSignature) return handleFlouci(request, flouciSignature);
@@ -65,8 +88,8 @@ export const Route = createFileRoute("/api/payment-webhook")({
           const orderRef = String(body.order_reference ?? "").trim();
           const secretHeader = request.headers.get("x-webhook-secret") ?? "";
 
-          // Flouci is only settled through its signed webhook above.
-          if (!["konnect", "paymee", "clictopay"].includes(provider) || !orderRef) {
+          // Flouci and Konnect are only settled after asking the gateway itself (above).
+          if (!["paymee", "clictopay"].includes(provider) || !orderRef) {
             return new Response(JSON.stringify({ ok: false, error: "invalid_payload" }), {
               status: 400,
               headers: { "Content-Type": "application/json" },

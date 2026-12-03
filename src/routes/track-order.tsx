@@ -27,7 +27,7 @@ import {
 import { storeSettingsQuery } from "@/lib/catalog.functions";
 import { useI18n } from "@/lib/i18n";
 import { formatDate, formatTND, dbErrorMessage } from "@/lib/format";
-import { trackStoreOrder, type TrackedOrder } from "@/lib/shop.functions";
+import { retryOnlinePayment, trackStoreOrder, type TrackedOrder } from "@/lib/shop.functions";
 import type { OrderStatus, PaymentStatus } from "@/lib/orders";
 import { cn } from "@/lib/utils";
 
@@ -141,11 +141,21 @@ function TrackOrderPage() {
       const raw = window.localStorage.getItem(TRACK_HISTORY_KEY);
       if (raw) {
         const parsed = JSON.parse(raw) as SavedTrackedEntry[];
-        if (Array.isArray(parsed)) setRecentTracked(parsed.slice(0, 4));
+        if (Array.isArray(parsed)) {
+          setRecentTracked(parsed.slice(0, 4));
+          // Back from a payment page: only the reference is in the URL, the phone stays on this device.
+          const saved = search.phone ? null : parsed.find((x) => x.reference === search.ref);
+          if (saved) {
+            setPhone(saved.phone);
+            void lookupOrder(saved.reference, saved.phone);
+          }
+        }
       }
     } catch {
       /* ignore */
     }
+    // Mount only: reads this device's history once.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   function saveRecent(refVal: string, phoneVal: string) {
@@ -190,6 +200,30 @@ function TrackOrderPage() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search.ref, search.phone]);
+
+  async function pay() {
+    if (!order) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const { paymentUrl } = await retryOnlinePayment({
+        data: { reference: order.reference, phone: phone.trim() },
+      });
+      if (paymentUrl) {
+        window.location.assign(paymentUrl);
+        return;
+      }
+      setError(
+        tr(
+          "Le paiement en ligne est indisponible pour le moment. Réessayez plus tard.",
+          "الدفع الإلكتروني غير متاح حالياً. أعيدوا المحاولة لاحقاً.",
+        ),
+      );
+    } catch (err) {
+      setError(dbErrorMessage(err));
+    }
+    setBusy(false);
+  }
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -324,6 +358,16 @@ function TrackOrderPage() {
                   </Button>
                 )}
               </div>
+
+              {order.pay_online && (
+                <Button
+                  className="mt-4 w-full sm:w-auto"
+                  disabled={busy}
+                  onClick={() => void pay()}
+                >
+                  {tr("Payer en ligne maintenant", "ادفع الآن إلكترونياً")}
+                </Button>
+              )}
 
               {STATUS_CLIENT_MESSAGE[order.status as OrderStatus] && (
                 <div

@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { safeEqual } from "@/lib/secure-compare.server";
 import { processOutbox, serviceClient } from "@/lib/notifications/outbox.server";
+import { expireUnpaidOnlineOrders } from "@/lib/payments/expiry.server";
 
 /**
  * Drains the notification outbox (e-mail / SMS / WhatsApp, with retry and backoff).
@@ -25,7 +26,11 @@ async function handle({ request }: { request: Request }) {
     });
   }
   const result = await processOutbox(admin, 50);
-  return new Response(JSON.stringify({ ok: true, ...result }), { status: 200, headers });
+  const expiredOrders = await expireUnpaidOnlineOrders(admin);
+  return new Response(JSON.stringify({ ok: true, ...result, expiredOrders }), {
+    status: 200,
+    headers,
+  });
 }
 
 export const Route = createFileRoute("/api/cron/notifications")({

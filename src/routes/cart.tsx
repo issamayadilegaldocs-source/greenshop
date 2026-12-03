@@ -63,6 +63,7 @@ import { pickLocale, useI18n } from "@/lib/i18n";
 import { fetchMyLoyaltySummary, fetchPublicPaymentMethods } from "@/lib/commerce/conversion-api";
 import { fetchPublicPickupWarehouses } from "@/lib/ops/warehouse-pos-api";
 import { computeCartTotals } from "@/lib/cart-totals";
+import { isOnlineMethod, type OnlineMethod } from "@/lib/payments/methods";
 import { analyzeTunisianAddress } from "@/lib/ai/checkout-coach";
 import { getFreeDeliveryBridgeSuggestions } from "@/lib/ai/cart-upsell.functions";
 import { cn } from "@/lib/utils";
@@ -255,7 +256,7 @@ function CartPage() {
   } | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isCheckingPromo, setIsCheckingPromo] = useState(false);
-  const [paymentChoice, setPaymentChoice] = useState<"cod" | "flouci">("cod");
+  const [paymentChoice, setPaymentChoice] = useState<"cod" | OnlineMethod>("cod");
   const [pickupWarehouseId, setPickupWarehouseId] = useState("__delivery__");
   const [giftCode, setGiftCode] = useState("");
   const [loyaltyInput, setLoyaltyInput] = useState("");
@@ -649,11 +650,11 @@ function CartPage() {
         window.location.assign(order.paymentUrl);
         return;
       }
-      if (paymentChoice === "flouci") {
+      if (paymentChoice !== "cod") {
         toast.error(
           tr(
-            "Le paiement Flouci n'a pas pu s'ouvrir. Votre commande est enregistrée, nous vous contactons.",
-            "تعذر فتح الدفع عبر Flouci. تم تسجيل طلبكم وسنتصل بكم.",
+            "Le paiement en ligne n'a pas pu s'ouvrir. Votre commande est enregistrée : réessayez depuis le suivi de commande.",
+            "تعذر فتح الدفع الإلكتروني. تم تسجيل طلبكم، أعيدوا المحاولة من صفحة تتبع الطلب.",
           ),
         );
       }
@@ -2057,18 +2058,20 @@ function CartPage() {
                     </div>
                   </div>
 
-                  {onlineGatewaysQ.data?.some((g) => g.provider_code === "flouci") && (
+                  {onlineGatewaysQ.data?.some((g) => isOnlineMethod(g.provider_code)) && (
                     <fieldset className="mt-4 space-y-2 border-t pt-3.5 text-sm">
                       <legend className="sr-only">{tr("Mode de paiement", "طريقة الدفع")}</legend>
-                      {(
-                        [
-                          ["cod", tr("Paiement à la livraison", "الدفع عند الاستلام")],
-                          [
-                            "flouci",
-                            tr("Payer en ligne avec Flouci", "الدفع الإلكتروني عبر Flouci"),
-                          ],
-                        ] as const
-                      ).map(([value, label]) => (
+                      {[
+                        {
+                          value: "cod" as const,
+                          label: tr("Paiement à la livraison", "الدفع عند الاستلام"),
+                        },
+                        ...(onlineGatewaysQ.data ?? []).flatMap((g) =>
+                          isOnlineMethod(g.provider_code)
+                            ? [{ value: g.provider_code, label: g.display_name }]
+                            : [],
+                        ),
+                      ].map(({ value, label }) => (
                         <label key={value} className="flex cursor-pointer items-center gap-2">
                           <input
                             type="radio"

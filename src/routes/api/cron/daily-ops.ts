@@ -9,6 +9,7 @@ import { resolveEnvEmailConfig, sendTransactionalEmail } from "@/lib/email/trans
 import { processOutbox, serviceClient } from "@/lib/notifications/outbox.server";
 import { refreshOperationalInsights } from "@/lib/ai/insights.server";
 import { extractCartItemsSummaryText } from "@/lib/ai/crm-ai";
+import { expireUnpaidOnlineOrders } from "@/lib/payments/expiry.server";
 
 /**
  * Scheduled daily operations endpoint (Vercel Schedules / Cron or external scheduler).
@@ -46,6 +47,8 @@ async function handleDailyOps({ request }: { request: Request }) {
 
   const admin = createClient<Database>(url, serviceKey, { auth: { persistSession: false } });
   const nowIso = new Date().toISOString();
+  // Also run by the frequent notifications cron; this is the once-a-day safety net.
+  await expireUnpaidOnlineOrders(admin);
 
   const [expiredSalesRes, abandonedRes, lowStockRes] = await Promise.all([
     admin

@@ -3,25 +3,14 @@
 import { createHmac } from "node:crypto";
 import { getSiteUrl } from "@/lib/growth/seo";
 import { safeEqual } from "@/lib/secure-compare.server";
+import { confirmPayment, gatewayConfig, millimes, type Db, type Settlement } from "./common.server";
 
 const API = "https://developers.flouci.com/api/v2";
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type Db = any;
-
-export async function flouciKeys(
-  admin: Db,
-): Promise<{ publicKey: string; privateKey: string } | null> {
-  const { data } = await admin
-    .from("payment_gateway_settings")
-    .select("is_enabled, merchant_or_wallet_id, api_key")
-    .eq("provider_code", "flouci")
-    .maybeSingle();
-  if (!data?.is_enabled || !data.merchant_or_wallet_id || !data.api_key) return null;
-  return { publicKey: data.merchant_or_wallet_id.trim(), privateKey: data.api_key.trim() };
+export async function flouciKeys(admin: Db) {
+  const config = await gatewayConfig(admin, "flouci");
+  return config ? { publicKey: config.merchantId, privateKey: config.apiKey } : null;
 }
-
-const millimes = (dinars: number) => Math.round(dinars * 1000);
 
 /** Opens a payment for an order that already exists. Returns null rather than throwing: the order is
  * placed and its stock reserved, so a gateway failure must not make the shopper order twice. */
@@ -47,6 +36,7 @@ export async function startFlouciPayment(
         fail_link: back,
         webhook: `${site}/api/payment-webhook`,
         webhook_version: 2,
+        session_timeout_secs: 1200,
         accept_card: true,
       }),
       signal: AbortSignal.timeout(10_000),
@@ -77,10 +67,7 @@ export function validFlouciSignature(
 }
 
 /** Marks the order paid from what Flouci's verify endpoint says, never from the caller's payload. */
-export async function settleFlouciPayment(
-  admin: Db,
-  paymentId: string,
-): Promise<"paid" | "rejected"> {
+export async function settleFlouciPayment(admin: Db, paymentId: string): Promise<Settlement> {
   const keys = await flouciKeys(admin);
   if (!keys) throw new Error("flouci_not_configured");
   const res = await fetch(`${API}/verify_payment/${encodeURIComponent(paymentId)}`, {
@@ -96,30 +83,5 @@ export async function settleFlouciPayment(
   if (!body.success || payment?.status !== "SUCCESS" || !payment.developer_tracking_id) {
     return "rejected";
   }
-  const reference = payment.developer_tracking_id;
-  const { data: order } = await admin
-    .from("orders")
-    .select("total, payment_method")
-    .eq("reference", reference)
-    .maybeSingle();
-  if (
-    order?.payment_method !== "flouci" ||
-    millimes(Number(order.total)) !== Number(payment.amount)
-  ) {
-    console.error("flouci payment does not match order", reference, paymentId);
-    return "rejected";
-  }
-  await markOrderPaid(admin, reference, "flouci");
-  return "paid";
-}
-
-/** Idempotent; cancelled or returned orders are left alone (the money is then refunded by hand). */
-export async function markOrderPaid(admin: Db, reference: string, provider: string) {
-  const { error } = await admin
-    .from("orders")
-    .update({ payment_status: "paid", payment_method: provider })
-    .eq("reference", reference)
-    .neq("payment_status", "paid")
-    .not("status", "in", "(cancelled,returned)");
-  if (error) throw new Error(error.message);
+  return confirmPayment(admin, payment.developer_tracking_id, "flouci", Number(payment.amount));
 }

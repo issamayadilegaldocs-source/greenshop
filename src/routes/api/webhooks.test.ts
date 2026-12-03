@@ -46,7 +46,7 @@ beforeEach(() => {
 });
 
 describe("payment-webhook", () => {
-  const body = { provider: "konnect", order_reference: "WS2611-000001", status: "paid" };
+  const body = { provider: "paymee", order_reference: "WS2611-000001", status: "paid" };
 
   it("rejects a wrong secret and never touches orders", async () => {
     const res = await post(PaymentRoute, body, { "x-webhook-secret": "nope" });
@@ -60,15 +60,14 @@ describe("payment-webhook", () => {
     expect(res.status).toBe(401);
   });
 
-  it("never settles Flouci from the shared-secret path: only its signed webhook can", async () => {
-    const res = await post(
-      PaymentRoute,
-      { ...body, provider: "flouci" },
-      { "x-webhook-secret": "s3cret" },
-    );
-    expect(res.status).toBe(400);
-    expect(calls.some((c) => c.table === "orders")).toBe(false);
-  });
+  it.each(["flouci", "konnect"])(
+    "never settles %s from the shared-secret path",
+    async (provider) => {
+      const res = await post(PaymentRoute, { ...body, provider }, { "x-webhook-secret": "s3cret" });
+      expect(res.status).toBe(400);
+      expect(calls.some((c) => c.table === "orders")).toBe(false);
+    },
+  );
 
   it("rejects unknown provider / missing reference", async () => {
     expect((await post(PaymentRoute, { ...body, provider: "evil" }, {})).status).toBe(400);

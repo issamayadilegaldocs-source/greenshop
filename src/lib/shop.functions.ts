@@ -14,7 +14,8 @@ import { MOCK_CATEGORIES, type PublicCategory } from "./catalog.functions";
 import { slugifyBrand } from "./brand-slug";
 import { enforceRateLimit } from "./rate-limit.server";
 import { processOutbox, serviceClient } from "./notifications/outbox.server";
-import { startFlouciPayment } from "./payments/flouci.server";
+import { ONLINE_METHODS, isOnlineMethod } from "./payments/methods";
+import { startOnlinePayment } from "./payments/online.server";
 import { issuePhoneOtp } from "./sms/otp.server";
 import {
   buildUnderstoodSummary,
@@ -2026,7 +2027,7 @@ const createOrderInput = z.object({
   promoCode: z.string().trim().max(80).nullable().default(null),
   pickupWarehouseId: pgUuid().nullable().default(null),
   // Only methods the shopper can actually pay with: the other gateways have no payment flow yet.
-  paymentMethod: z.enum(["cod", "flouci"]).default("cod"),
+  paymentMethod: z.enum(["cod", ...ONLINE_METHODS]).default("cod"),
   delegation: z.string().trim().max(80).nullable().default(null),
   idempotencyKey: z.string().uuid().nullable().default(null),
   loyaltyPoints: z.number().int().min(0).max(100000).default(0),
@@ -2158,8 +2159,9 @@ export const createStoreOrder = createServerFn({ method: "POST" })
     // Confirmation e-mail / SMS / WhatsApp are queued by the database (notification_outbox) in the same
     // transaction as the order; flush opportunistically, the cron retries anything left.
     void processOutbox(serviceClient(), 10).catch(() => {});
-    const paymentUrl =
-      data.paymentMethod === "flouci" ? await startFlouciPayment(serviceClient(), parsed) : null;
+    const paymentUrl = isOnlineMethod(data.paymentMethod)
+      ? await startOnlinePayment(data.paymentMethod, serviceClient(), parsed)
+      : null;
     return { ...parsed, paymentUrl };
   });
 
@@ -2212,7 +2214,48 @@ const trackedOrderSchema = z.object({
     .optional(),
 });
 
-export type TrackedOrder = z.infer<typeof trackedOrderSchema>;
+export type TrackedOrder = z.infer<typeof trackedOrderSchema> & { pay_online?: boolean };
+
+/** The order when it can still be paid online. Call only after track_order has matched the phone. */
+async function payableOnline(reference: string) {
+  const admin = serviceClient();
+  if (!admin) return null;
+  const { data } = await admin
+    .from("orders")
+    .select("reference, total, status, payment_status, payment_method, archived_at, created_at")
+    .eq("reference", reference)
+    .maybeSingle();
+  if (!data || data.archived_at || data.status !== "pending" || data.payment_status !== "unpaid") {
+    return null;
+  }
+  // Orders expire after 120 min (migration 0088) and a gateway session lasts up to 30: past 90 min a
+  // new payment could land on a cancelled order.
+  if (Date.now() - Date.parse(data.created_at) > 90 * 60_000) return null;
+  const method = data.payment_method;
+  return isOnlineMethod(method)
+    ? { admin, method, order: { reference: data.reference, total: Number(data.total) } }
+    : null;
+}
+
+/** "Pay again" from the tracking page, for a payment that failed or was abandoned. */
+export const retryOnlinePayment = createServerFn({ method: "POST" })
+  .inputValidator((input: z.input<typeof trackOrderInput>) => trackOrderInput.parse(input))
+  .handler(async ({ data }) => {
+    const sb = publicClient();
+    await enforceRateLimit(sb, "track", 15, 600);
+    const { data: tracked, error } = await sb.rpc("track_order", {
+      _reference: data.reference,
+      _phone: data.phone,
+    });
+    if (error) throw new Error(error.message);
+    const payable =
+      tracked == null ? null : await payableOnline(data.reference.trim().toUpperCase());
+    return {
+      paymentUrl: payable
+        ? await startOnlinePayment(payable.method, payable.admin, payable.order)
+        : null,
+    };
+  });
 
 export const trackStoreOrder = createServerFn({ method: "POST" })
   .inputValidator((input: z.input<typeof trackOrderInput>) => trackOrderInput.parse(input))
@@ -2245,7 +2288,7 @@ export const trackStoreOrder = createServerFn({ method: "POST" })
       };
     }
 
-    return parsed;
+    return { ...parsed, pay_online: (await payableOnline(parsed.reference)) !== null };
   });
 
 const backInStockInput = z
