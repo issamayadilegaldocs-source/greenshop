@@ -8,7 +8,10 @@ import { sendWhatsapp } from "../whatsapp/whatsapp.server";
 import {
   renderBilingual,
   renderSms,
+  renderTemplate,
   statusEmailSubject,
+  TEMPLATE_KEY,
+  type MessageTemplate,
   type NotificationEvent,
   type RenderCtx,
 } from "./render";
@@ -63,6 +66,15 @@ export async function processOutbox(
       .eq("id", 1)
       .maybeSingle()
   ).data;
+  const templates = new Map(
+    (
+      (
+        await admin
+          .from("notification_templates")
+          .select("event_key, channel, subject_fr, subject_ar, body_fr, body_ar, is_active")
+      ).data ?? []
+    ).map((t) => [t.event_key, t as MessageTemplate]),
+  );
   const siteUrl = process.env["VITE_SITE_URL"] || "https://greenshop-drab.vercel.app";
 
   let sent = 0;
@@ -90,9 +102,11 @@ export async function processOutbox(
         paymentMethod: order.payment_method,
       };
 
+      const custom = renderTemplate(templates.get(TEMPLATE_KEY[row.event]), row.channel, ctx);
+
       if (row.channel === "sms") {
         const res = await sendSms(
-          { to: row.recipient, text: renderSms(row.event, ctx) },
+          { to: row.recipient, text: custom?.text ?? renderSms(row.event, ctx) },
           s["sms_provider"] as string,
         );
         if (!res.sent) {
@@ -101,7 +115,7 @@ export async function processOutbox(
       } else if (row.channel === "whatsapp") {
         const res = await sendWhatsapp({
           to: row.recipient,
-          text: renderBilingual(row.event, ctx),
+          text: custom?.text ?? renderBilingual(row.event, ctx),
         });
         if (!res.sent) {
           throw new Error(res.reason || "whatsapp_not_configured");
@@ -123,7 +137,7 @@ export async function processOutbox(
           ...(emailRow?.from_email ? { fromEmail: emailRow.from_email } : {}),
           ...(emailRow?.from_name ? { fromName: emailRow.from_name } : {}),
         };
-        if (row.event === "order_created") {
+        if (row.event === "order_created" && !custom) {
           const { data: items } = await admin
             .from("order_items")
             .select("product_name, variant_label, quantity, unit_price, line_total")
@@ -159,10 +173,12 @@ export async function processOutbox(
             throw new Error(res.reason || "email_not_configured");
           }
         } else {
-          const text = renderBilingual(row.event, ctx);
+          // order_created without a template was handled above.
+          const event = row.event as Exclude<NotificationEvent, "order_created">;
+          const text = custom?.text ?? renderBilingual(event, ctx);
           const res = await sendTransactionalEmail({
             to: row.recipient,
-            subject: statusEmailSubject(row.event, ctx),
+            subject: custom?.subject ?? statusEmailSubject(event, ctx),
             html: `<div style="font-family:system-ui,sans-serif;font-size:14px;line-height:1.6">${esc(text)}</div>`,
             text,
             overrideConfig,

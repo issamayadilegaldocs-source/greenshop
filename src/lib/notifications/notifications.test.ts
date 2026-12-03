@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { sendSms, toE164Tunisia, resolveSmsProvider } from "../sms/sms.server";
 import { generateOtpCode } from "../sms/otp.server";
 import { sendWhatsapp } from "../whatsapp/whatsapp.server";
-import { renderBilingual, renderSms, type RenderCtx } from "./render";
+import { renderBilingual, renderSms, renderTemplate, type RenderCtx } from "./render";
 
 const ctx: RenderCtx = {
   storeName: "Boutique",
@@ -127,5 +127,32 @@ describe("notification templates", () => {
       expect(t).toContain("WS2611-000123");
       expect(t).toMatch(/[؀-ۿ]/);
     }
+  });
+});
+
+describe("renderTemplate", () => {
+  const tpl = {
+    channel: "sms",
+    subject_fr: "Commande {{ref}}",
+    subject_ar: "طلب {{ref}}",
+    body_fr: "{{name}}, {{total}} DT, {{payment}} : {{tracking}}",
+    body_ar: "مرحبا {{name}}",
+    is_active: true,
+  };
+
+  it("fills the variables and keeps SMS French only", () => {
+    expect(renderTemplate(tpl, "sms", ctx)?.text).toBe(
+      "Amira, 123,500 DT, paiement à la livraison : https://shop.example/track-order",
+    );
+    expect(renderTemplate({ ...tpl, channel: "whatsapp" }, "whatsapp", ctx)?.text).toContain(
+      "مرحبا Amira",
+    );
+  });
+
+  it("falls back when inactive, missing, on another channel or with an unknown variable", () => {
+    expect(renderTemplate(undefined, "sms", ctx)).toBeNull();
+    expect(renderTemplate({ ...tpl, is_active: false }, "sms", ctx)).toBeNull();
+    expect(renderTemplate(tpl, "email", ctx)).toBeNull();
+    expect(renderTemplate({ ...tpl, body_fr: "{{sku}}" }, "sms", ctx)).toBeNull();
   });
 });

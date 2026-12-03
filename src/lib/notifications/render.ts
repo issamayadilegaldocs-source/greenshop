@@ -55,6 +55,56 @@ export function renderBilingual(event: NotificationEvent, c: RenderCtx): string 
   return `${c.storeName} — Bonjour ${c.customerName}, votre commande ${c.reference} ${FR[event]}.\n\n${c.storeName} — مرحباً ${c.customerName}، طلبكم ${c.reference} ${AR[event]}.`;
 }
 
+export type MessageTemplate = {
+  channel: string;
+  subject_fr: string;
+  subject_ar: string;
+  body_fr: string;
+  body_ar: string;
+  is_active: boolean;
+};
+
+/** Key in `notification_templates` for each outbox event. */
+export const TEMPLATE_KEY: Record<NotificationEvent, string> = {
+  order_created: "order_created",
+  status_confirmed: "order_confirmed",
+  status_shipped: "order_shipped",
+  status_delivered: "order_delivered",
+  status_cancelled: "order_cancelled",
+};
+
+/**
+ * The admin's wording, for the template's own channel only. Returns null (use the built-in text) when
+ * the template is inactive, for another channel, or holds a variable that cannot be filled.
+ */
+export function renderTemplate(t: MessageTemplate | undefined, channel: string, c: RenderCtx) {
+  if (!t?.is_active || t.channel !== channel) return null;
+  const track = `${c.siteUrl.replace(/\/$/, "")}/track-order`;
+  const fill = (text: string, ar: boolean) => {
+    const vars: Record<string, string> = {
+      ref: c.reference,
+      name: c.customerName,
+      total: c.totalTnd.toFixed(3).replace(".", ","),
+      tracking: track,
+      payment:
+        c.paymentMethod === "cod"
+          ? ar
+            ? "الدفع عند الاستلام"
+            : "paiement à la livraison"
+          : ar
+            ? "الدفع الإلكتروني"
+            : "paiement en ligne",
+    };
+    return text.replace(/\{\{\s*(\w+)\s*\}\}/g, (m, k: string) => vars[k] ?? m);
+  };
+  const fr = fill(t.body_fr, false).trim();
+  const ar = fill(t.body_ar, true).trim();
+  const subject = `${fill(t.subject_fr, false)} / ${fill(t.subject_ar, true)}`;
+  if (!fr || `${fr}${ar}${subject}`.includes("{{")) return null;
+  // SMS stays French only (see renderSms).
+  return { subject, text: channel === "sms" || !ar ? fr : `${fr}\n\n${ar}` };
+}
+
 export function statusEmailSubject(
   event: Exclude<NotificationEvent, "order_created">,
   c: RenderCtx,

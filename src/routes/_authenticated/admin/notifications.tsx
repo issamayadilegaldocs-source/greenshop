@@ -626,6 +626,12 @@ function TemplateEditorCard({
           </Button>
         </div>
       </div>
+      <p className="text-xs text-muted-foreground">
+        {tr(
+          "Actif : remplace le message automatique sur le canal indiqué. Variables : {{name}}, {{ref}}, {{total}}, {{payment}}, {{tracking}}.",
+          "عند التفعيل: يعوّض الرسالة الآلية على القناة المحددة. المتغيرات: {{name}}، {{ref}}، {{total}}، {{payment}}، {{tracking}}.",
+        )}
+      </p>
       <Input value={subjFr} onChange={(e) => setSubjFr(e.target.value)} className="h-8 text-xs" />
       <div className="grid gap-3 md:grid-cols-2">
         <Textarea
