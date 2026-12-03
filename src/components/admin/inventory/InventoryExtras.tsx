@@ -26,6 +26,8 @@ import { EmptyState, ErrorState } from "@/components/admin/AdminShell";
 import { supabase } from "@/integrations/supabase/client";
 import { dbErrorMessage, formatDate, formatTND } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
+import { useAuth } from "@/hooks/use-auth";
+import { fetchAllRows } from "@/lib/fetch-all";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = supabase as any;
@@ -289,8 +291,8 @@ type CountLineRow = {
   id: string;
   variant_id: string;
   expected_qty: number;
-  counted_qty: number;
-  variance_qty: number;
+  counted_qty: number | null;
+  variance_qty: number | null;
   reason: string | null;
   applied: boolean;
   product_variants?: { sku: string; products?: { name_fr: string } | null } | null;
@@ -332,6 +334,13 @@ export function PhysicalInventoryTab() {
     },
   });
 
+  // Blind count: theoretical quantity and variance appear to an approver once everything is counted.
+  const { can, isAdmin } = useAuth();
+  const lines = linesQ.data ?? [];
+  const allCounted = lines.length > 0 && lines.every((l) => l.counted_qty !== null);
+  const reveal =
+    activeCount?.status === "validated" || (allCounted && (isAdmin || can("inventory.approve")));
+
   const createCountMut = useMutation({
     mutationFn: async () => {
       const ref = `INV-${new Date().toISOString().slice(2, 10).replace(/-/g, "")}-${Math.floor(100 + Math.random() * 900)}`;
@@ -342,18 +351,17 @@ export function PhysicalInventoryTab() {
         .single();
       if (error) throw new Error(error.message);
 
-      const { data: invRows, error: invErr } = await db
-        .from("inventory")
-        .select("variant_id, available")
-        .limit(countType === "full" ? 300 : 40);
-      if (invErr) throw new Error(invErr.message);
+      const page = (from: number, to: number) =>
+        db.from("inventory").select("variant_id, available").order("variant_id").range(from, to);
+      const { data: invRows, error: invErr } =
+        countType === "full" ? await fetchAllRows(page) : await page(0, 39);
+      if (invErr) throw new Error((invErr as { message: string }).message);
 
       if ((invRows ?? []).length > 0) {
         const lines = (invRows as { variant_id: string; available: number }[]).map((r) => ({
           count_id: cnt.id,
           variant_id: r.variant_id,
           expected_qty: r.available,
-          counted_qty: r.available,
         }));
         const { error: lErr } = await db.from("inventory_count_lines").insert(lines);
         if (lErr) throw new Error(lErr.message);
@@ -369,7 +377,7 @@ export function PhysicalInventoryTab() {
   });
 
   const updateLineMut = useMutation({
-    mutationFn: async (patch: { id: string; counted_qty?: number; reason?: string }) => {
+    mutationFn: async (patch: { id: string; counted_qty?: number | null; reason?: string }) => {
       const updates: Record<string, unknown> = {};
       if (patch.counted_qty !== undefined) updates["counted_qty"] = patch.counted_qty;
       if (patch.reason !== undefined) updates["reason"] = patch.reason;
@@ -472,7 +480,7 @@ export function PhysicalInventoryTab() {
                   <Button
                     size="sm"
                     onClick={() => validateMut.mutate(activeCount.id)}
-                    disabled={validateMut.isPending}
+                    disabled={validateMut.isPending || !allCounted}
                   >
                     <CheckCircle2 className="me-1.5 h-4 w-4" />
                     {tr("Valider les écarts", "اعتماد الفروقات")}
@@ -485,9 +493,11 @@ export function PhysicalInventoryTab() {
                   <thead>
                     <tr className="border-b bg-muted/40 text-xs text-muted-foreground">
                       <th className="px-3 py-2 text-start">{tr("Produit / SKU", "المنتج")}</th>
-                      <th className="px-3 py-2 text-end">{tr("Théorique", "النظري")}</th>
+                      {reveal && (
+                        <th className="px-3 py-2 text-end">{tr("Théorique", "النظري")}</th>
+                      )}
                       <th className="px-3 py-2 text-end">{tr("Compté", "المعدود")}</th>
-                      <th className="px-3 py-2 text-end">{tr("Écart", "الفرق")}</th>
+                      {reveal && <th className="px-3 py-2 text-end">{tr("Écart", "الفرق")}</th>}
                       <th className="px-3 py-2 text-start">
                         {tr("Motif obligatoire si écart", "السبب")}
                       </th>
@@ -504,39 +514,45 @@ export function PhysicalInventoryTab() {
                             {l.product_variants?.sku}
                           </div>
                         </td>
-                        <td className="px-3 py-2 text-end tabular-nums">{l.expected_qty}</td>
+                        {reveal && (
+                          <td className="px-3 py-2 text-end tabular-nums">{l.expected_qty}</td>
+                        )}
                         <td className="px-3 py-2 text-end">
                           <Input
                             type="number"
                             min={0}
                             disabled={activeCount.status === "validated"}
-                            defaultValue={l.counted_qty}
+                            defaultValue={l.counted_qty ?? ""}
                             className="ms-auto h-8 w-20 text-end tabular-nums"
                             onBlur={(e) => {
-                              const val = Math.max(0, Number(e.target.value) || 0);
+                              const raw = e.target.value.trim();
+                              const val =
+                                raw === "" ? null : Math.max(0, Math.trunc(Number(raw)) || 0);
                               if (val !== l.counted_qty) {
                                 updateLineMut.mutate({ id: l.id, counted_qty: val });
                               }
                             }}
                           />
                         </td>
-                        <td
-                          className={`px-3 py-2 text-end font-semibold tabular-nums ${
-                            l.variance_qty === 0
-                              ? "text-muted-foreground"
-                              : l.variance_qty > 0
-                                ? "text-emerald-600"
-                                : "text-red-600"
-                          }`}
-                        >
-                          {l.variance_qty > 0 ? `+${l.variance_qty}` : l.variance_qty}
-                        </td>
+                        {reveal && (
+                          <td
+                            className={`px-3 py-2 text-end font-semibold tabular-nums ${
+                              !l.variance_qty
+                                ? "text-muted-foreground"
+                                : (l.variance_qty ?? 0) > 0
+                                  ? "text-emerald-600"
+                                  : "text-red-600"
+                            }`}
+                          >
+                            {(l.variance_qty ?? 0) > 0 ? `+${l.variance_qty}` : l.variance_qty}
+                          </td>
+                        )}
                         <td className="px-3 py-2">
                           <Input
                             disabled={activeCount.status === "validated"}
                             defaultValue={l.reason ?? ""}
                             placeholder={
-                              l.variance_qty !== 0 ? tr("Motif requis…", "السبب مطلوب…") : "—"
+                              reveal && l.variance_qty ? tr("Motif requis…", "السبب مطلوب…") : "—"
                             }
                             className="h-8 text-xs"
                             onBlur={(e) => {

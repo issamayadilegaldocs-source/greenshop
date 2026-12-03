@@ -105,6 +105,8 @@ export function dbErrorMessage(error: unknown): string {
     approval_required: "Cette correction de stock doit être approuvée par un responsable.",
     request_not_pending: "Cette demande a déjà été traitée.",
     customer_has_open_orders: "Ce client a encore des commandes en cours.",
+    uncounted_lines: "Saisissez toutes les quantités comptées avant de valider.",
+    reason_required_for_variance: "Indiquez un motif pour chaque écart.",
     staff_account: "Un compte du personnel ne peut pas être anonymisé.",
     too_many_requests: "Trop de demandes. Réessayez dans une heure.",
     invalid_action: "Opération inconnue.",
