@@ -1,0 +1,80 @@
+# Relecture du cahier des charges — état au 3 décembre 2026
+
+Méthode : lecture du document section par section, puis recherche dans le code et le schéma.
+**« Couvert » signifie qu'une preuve existe dans le code, pas que l'écran a été testé.** Les écrans
+d'administration n'ont pas été parcourus. « Non vérifié » : preuve insuffisante pour conclure.
+
+## Manques constatés (à développer)
+
+| § | Exigence | État | Constat |
+|---|---|---|---|
+| 3.3 | Produits indisponibles : masquer / épuisé / alerte, au choix | Partiel | alerte de retour présente ; aucun réglage de comportement |
+| 5.2, 5.4 | Demande de prix et devis fournisseur | Absent | le circuit commence au bon de commande |
+| 6 | Retours : sort « fournisseur » ou « rebut » | Partiel | états : revendable, endommagé, invendable ; « à contrôler » compté |
+| 8 | Frais par poids, volume ou campagne | Partiel | gouvernorat, délégation, seuil de gratuité |
+| 8 | Preuve de livraison | Absent | |
+| 9 | Tâches de rappel | Partiel | tentatives de contact ; pas de tâche datée |
+| 10 | Coupons par catégorie ou produit, limite par client, cumul | Partiel | `promotions` : code, valeur, minimum, période, nombre total |
+| 10 | Consentement des pixels | Absent (à confirmer) | aucun bandeau de consentement trouvé |
+| 10 | A/B tests (P1) | Absent | |
+| 10, 15.1 | Conversion, abandon, coût d'acquisition | Absent | pas de mesure de fréquentation |
+| 11 | Filtres mémorisables | Partiel | liste des commandes seulement |
+| 12 | Chaque paramètre : date et auteur de modification | Absent | `store_settings` n'a que `updated_at` |
+| 13 | Délai de rappel « commande non confirmée » réglable | Partiel | délais fixes de 24 h et 48 h dans le SQL |
+| 15.1 | Taux de confirmation, délai moyen de traitement | Absent | |
+| 15.3 | Filtres par fournisseur et transporteur dans Analytics | Absent | |
+| 15.4 | Exports XLSX/PDF avec date et filtres | Partiel | |
+| 16.1 | Version du site dans l'audit | Partiel | valeur fixe « 1.0.0 » |
+| 16.6 | Filtres d'audit par gravité, responsable, période | Partiel | domaine et statut seulement |
+| 18 | Surveillance des erreurs et logs centralisés | Absent | journaux Vercel uniquement |
+| 22 | Modèle d'import téléchargeable | Absent (à confirmer) | import XLSX/CSV avec contrôle présent |
+| 22 | Export complet des clients, commandes, stocks | Partiel | produits en XLSX, commandes sélectionnées en CSV |
+| 25 | Liste des dépendances, licences, frais et échéances | Absent | |
+| 25 | Dictionnaire des données | Partiel | `DATABASE.md` est court |
+| 3.5 / 6 | Précommande (optionnelle) | Absent | la vente sans stock est bloquée, ce qui satisfait la règle |
+
+## Couvert dans le code
+
+| § | Domaine |
+|---|---|
+| 1.2, 2 | TND, boutique mono-vendeur (accès vendeur fermé par `0085`, non appliquée), journal des actions, rôles, validation à deux niveaux |
+| 3.4–3.6 | variantes, zoom, avis modérés, panier, délégation, doublons de commande, COD, suivi `/track-order`, compte, retours, favoris |
+| 4 | cycle de vie, fractionnement, tentatives de contact, impressions, rapprochement COD et ancienneté |
+| 5 | deux circuits, lots avec origine et coût, devises, frais et clé de répartition, pièces jointes, méthode de valorisation réglable |
+| 6, 7 | mouvements historisés, inventaires, corrections approuvées, échéances, paiements, prévision de trésorerie, unicité des factures |
+| 9 | fiche client, segments avec règles, modèles de réponses FR/AR, consentements |
+| 13 | nouvelle commande, stock bas, import en retard, échéance fournisseur, COD non réglé |
+| 14 | descriptions, analyses, suggestions de réapprovisionnement, assistant, approbations |
+| 16 | score et méthode, statuts, lancement manuel et quotidien, comparaison, export PDF/CSV, responsable, contrôles manuels |
+| 17 | RBAC, MFA disponible, séparation des tâches disponible, journal des connexions et des prix, limitation de débit, export et suppression des données |
+| 19 | sitemap, données structurées, redirections 301 |
+| 23, 25 | tests automatisés base et application, guides, API, architecture, déploiement, reprise |
+
+## Non vérifié
+
+Design, mobile, tablette et RTL (§3.1, 19) ; accessibilité ; pagination et tris de la boutique ;
+historique des montants d'une commande livrée (§4.3) ; coût estimé contre réel (§5.3) ; retours
+et avoirs fournisseur (§5.4) ; marge par lot (§5.6) ; rapprochement des paiements (§7) ;
+désinscription (§9) ; prix promotionnels planifiés et attribution des campagnes (§10) ; contenu
+du tableau de bord (§11.1) ; quotas et plafond de coût IA (§14) ; journal des changements de
+paramètres (§17).
+
+## À régler hors code (propriétaire ou professionnel)
+
+| Sujet | État constaté |
+|---|---|
+| MFA obligatoire du personnel (§17) | **désactivée** en production |
+| Séparation des tâches (§17) | **désactivée** en production |
+| Sauvegarde et restauration (§21) | workflow présent ; secrets non configurés, restauration non testée |
+| Environnement de staging (§18) | absent ; procédure écrite |
+| Charge et performance (§18, 23) | `scripts/load-test.mjs` à exécuter avec accord |
+| Paiement, transporteurs, email/SMS réels (§20) | non testés avec des comptes réels |
+| Fiscalité, valorisation, conservation des données (§27) | à valider |
+| Fiches produits sans métadonnées SEO (§19) | 441 au dernier essai d'audit |
+| Captures dans les guides, formation (§25) | à faire |
+| Dépôt privé, 2FA du second membre | reportés après les tests |
+
+## Sécurité des dépendances
+
+`npm audit --omit=dev` : 1 vulnérabilité **critique**, `cross-spawn` (dépendance indirecte,
+injection de commande sous Windows). Un correctif est disponible (`npm audit fix`), non appliqué.
