@@ -1,0 +1,123 @@
+# Cahier de tests — Maison Noura
+
+Recette manuelle du système complet. Les règles de calcul et d'accès sont déjà vérifiées par les
+tests automatiques (`npx vitest run`) ; la recette manuelle porte surtout sur les **écrans**, les
+**intégrations** et les **rôles**. Les références « §  » renvoient au cahier des charges, la colonne
+« Auto » au fichier de test qui couvre déjà la règle (— : aucun).
+
+## 0. Préparation
+
+| Point | À faire |
+|---|---|
+| Environnement | **À choisir avant tout test.** `.env` pointe sur la base de production. Soit un second projet Supabase (recommandé), soit des données marquées `TEST-` en production, archivées ensuite. |
+| Migrations | `0092`, `0093` et `0094` appliquées, types régénérés, version déployée notée (Réglages). |
+| Comptes | visiteur (sans compte), client, personnel confirmation, personnel entrepôt, finance, administrateur |
+| Données | 1 catégorie avec sous-catégorie ; 3 produits (dont un à variantes) avec coût et stock ; 1 fournisseur ; 1 transporteur |
+| Appareils | ordinateur, téléphone Android, iPhone ; français puis arabe |
+| Paiements, e-mails, SMS | comptes de test des prestataires. Ne jamais activer une passerelle en mode `sandbox` sur la boutique ouverte au public : un vrai client paierait en mode test. |
+
+Résultat à noter pour chaque cas : **OK**, **KO** (avec capture et heure) ou **Non testé**.
+
+## 1. Argent et stock (priorité 1)
+
+| ID | § | Rôle | Étapes | Résultat attendu | Auto |
+|---|---|---|---|---|---|
+| ST-01 | 6 | client | commander 2 unités | disponible −2, réservé +2, une seule fois même en cliquant deux fois | `db-e2e` |
+| ST-02 | 6 | confirmation | annuler la commande | réservé −2, disponible +2 | `db-e2e` |
+| ST-03 | 6 | entrepôt | expédier puis livrer | réservé et stock sortis, mouvements visibles | `db-e2e` |
+| ST-04 | 6 | client | commander plus que le stock | refus, aucune commande créée | `db-e2e` |
+| ST-05 | 13 | finance | encaisser le COD d'une commande livrée, puis réessayer | une seule écriture ; second essai refusé | `db-e2e` |
+| ST-06 | 6 | client puis entrepôt | demander un retour, traiter « revendable » | stock remis une fois, remboursement = prix payé après remise | `db-e2e` |
+| ST-07 | 6 | entrepôt | traiter un retour « endommagé » | stock endommagé +1, perte au coût | `db-e2e` |
+| ST-08 | 5.4 | entrepôt | Fournisseurs → Retours et avoirs : renvoyer 1 unité endommagée, avoir 40 TND | endommagé −1, avoir « Attendu », total visible dans la prévision de trésorerie | `db-supplier-returns` |
+| ST-09 | 5.4 | finance | passer l'avoir à « Soldé », puis tenter un autre statut | plus de bouton ; total attendu diminué | `db-supplier-returns` |
+| ST-10 | 10 | admin puis client | coupon 10 % limité à une catégorie ; panier avec un article dedans et un dehors | remise sur le seul article couvert, identique au panier et sur la commande | `db-scoped-coupons` |
+| ST-11 | 10 | client | réutiliser un coupon limité à 1 par client avec le même téléphone | refus avec message clair | `db-scoped-coupons` |
+| ST-12 | 10 | client connecté | coupon limité + points de fidélité + carte cadeau | total = sous-total − remises + livraison − carte ; soldes diminués une fois | `db-scoped-coupons` |
+| ST-13 | 6, 10 | entrepôt | retourner un article de ST-12 | remboursement jamais supérieur au prix payé de la ligne | `db-e2e` (retours) |
+| ST-14 | 10 | admin | programmer un prix promo qui commence maintenant | fiche, liste et panier affichent le prix ; la commande le facture | `db-supplier-returns` |
+| ST-15 | 10 | admin | annuler la promotion programmée | ancien prix partout, y compris après rechargement de la fiche | `db-supplier-returns` |
+| ST-16 | 10 | admin | programmer une fin dans le passé proche, lancer la tâche quotidienne | prix rétabli ; un prix modifié à la main entre-temps est conservé | `db-supplier-returns` |
+| ST-17 | 5.3 | achats | frais d'import avec estimation et explication | écart par ligne correct ; coût de revient inchangé par l'estimation | — |
+| ST-18 | 5 | achats | bon de commande, double validation, réception partielle puis totale | stock et lots justes, dette une seule fois | `db-e2e` |
+| ST-19 | 11.1 | finance | comparer les marges du tableau de bord à un calcul manuel sur 2 commandes | mêmes montants ; complétude affichée | `margin-summary` |
+
+## 2. Parcours boutique
+
+| ID | § | Étapes | Résultat attendu | Auto |
+|---|---|---|---|---|
+| BQ-01 | 3.3 | recherche, filtres, tri, page 2 | résultats cohérents, aucun doublon entre pages | — |
+| BQ-02 | 3.4 | fiche à variantes : changer taille et couleur, zoom | prix, stock et photo suivent la variante | — |
+| BQ-03 | 3.3 | Réglages → produits épuisés : tester les trois choix | alerte proposée / sans alerte / absent des listes (fiche toujours accessible) | — |
+| BQ-04 | 3.6 | commande COD avec délégation, puis suivi `/track-order` | frais corrects, statut visible | `db-e2e` |
+| BQ-05 | 3.6 | commande identique deux fois en moins de 10 minutes | seconde refusée | `db-e2e` |
+| BQ-06 | 3.6 | paiement en ligne (bac à sable, environnement de test) : succès, échec, abandon | statut juste ; stock libéré après expiration | `payment-expiry`, `konnect`, `flouci` |
+| BQ-07 | 9 | abandon de panier avec et sans consentement | relance seulement avec consentement | `db-e2e` |
+| BQ-08 | 17 | bandeau de mesure : accepter, refuser, changer | aucun traceur tiers chargé sans accord | `google-tracking` |
+| BQ-09 | 10 | arriver par `/shop?utm_source=instagram&utm_campaign=TEST`, commander | campagne visible dans Analytics ; rien si la mesure est refusée | `attribution` |
+| BQ-10 | 9 | `/desinscription` | même message que l'adresse existe ou non | `db-followups` |
+| BQ-11 | 17 | exporter puis supprimer son compte | export complet ; suppression conforme | `db-e2e` |
+
+## 3. Administration
+
+| ID | § | Étapes | Résultat attendu | Auto |
+|---|---|---|---|---|
+| AD-01 | 12 | **Nouvelle commande** (saisie par le personnel) avec et sans code promo | commande créée (cet écran échouait avant le correctif) ; si la vérification du téléphone par code est activée, noter le comportement | `db-scoped-coupons` |
+| AD-02 | 22 | import CSV avec un prix invalide, un stock 0, une ligne vide | ligne rejetée listée ; stock 0 conservé | `warehouse-pos` |
+| AD-03 | 15.3 | Analytics : filtres transporteur et fournisseur | totaux cohérents avec la liste des commandes | `scope` |
+| AD-04 | 15.4 | export CSV puis XLSX, impression PDF | date et filtres présents, nombres exploitables dans le tableur | `csv` |
+| AD-05 | 15.1 | taux d'abandon affiché | marqué « estimation » | `abandonment` |
+| AD-06 | 9 | rappel daté sur une commande, le terminer | visible dans la file puis disparaît | `db-followups` |
+| AD-07 | 5.2 | demande de prix fournisseur, saisir la réponse, accepter | jamais comptée comme dette | `db-followups` |
+| AD-08 | 11.1 | tableau de bord : périodes 7, 30, 90 | chiffres et liens de suivi justes | — |
+| AD-09 | 18 | Réglages : erreurs serveur après une erreur provoquée en test | erreur listée, sans e-mail ni téléphone | `error-log` |
+| AD-10 | 16 | AUDIT TOTAL | score et anomalies explicables | `db-e2e` |
+
+## 4. Accès par rôle (chaque ligne : essayer l'écran et l'URL directe)
+
+| ID | Rôle | Doit réussir | Doit échouer | Auto |
+|---|---|---|---|---|
+| RO-01 | visiteur | boutique, panier, commande, suivi | `/admin`, commandes d'autrui, coûts | `db-e2e` |
+| RO-02 | client | ses commandes, retours, favoris | commandes d'un autre client, `/admin` | `db-e2e` |
+| RO-03 | confirmation | file des commandes, appels | coûts d'achat, finances, réglages | `admin-rbac`, `db-e2e` |
+| RO-04 | entrepôt | stock, préparation, retour fournisseur | statut d'un avoir, finances | `db-supplier-returns` |
+| RO-05 | finance | encaissements, prévision, avoirs, marges | ajustement de stock, rôles | `db-e2e` |
+| RO-06 | administrateur | tout, y compris erreurs serveur | écriture directe dans les tables financières | `db-e2e` |
+
+## 5. Écrans, mobile, arabe, accessibilité
+
+Aucun des écrans ajoutés dernièrement n'a encore été ouvert dans un navigateur. Pour chacun :
+affichage sur téléphone, mise en page en arabe (de droite à gauche), navigation au clavier, libellés
+lus par un lecteur d'écran, messages d'erreur compréhensibles.
+
+| ID | Écran |
+|---|---|
+| UI-01 | bandeau de consentement |
+| UI-02 | tableau de bord (période, marges, suivi) |
+| UI-03 | rappels datés (file et commande) |
+| UI-04 | fournisseurs : demandes de prix, retours et avoirs |
+| UI-05 | fiche produit : prix promotionnel programmé |
+| UI-06 | coupons : catégorie, produits, limite par client |
+| UI-07 | imports : estimation par frais |
+| UI-08 | Analytics : filtres, exports, campagnes |
+| UI-09 | Réglages : produits épuisés, erreurs, dernière modification |
+| UI-10 | `/desinscription` et politique de confidentialité |
+| UI-11 | fiche produit : coupe, mannequin, avis avec taille |
+
+## 6. Tâches planifiées et intégrations
+
+| ID | Test | Résultat attendu | Auto |
+|---|---|---|---|
+| JB-01 | `GET /api/cron/daily-ops` sans secret puis avec `Authorization: Bearer <CRON_SECRET>` | 401 puis 200 ; relances, promotions programmées, purge des erreurs, AUDIT TOTAL | `db-e2e` (requêtes) |
+| JB-02 | `/api/cron/notifications` sans puis avec secret | 401 puis envois en attente traités, commandes en ligne impayées expirées | `payment-expiry`, `notifications` |
+| JB-03 | noter quel planificateur appelle `notifications` | `vercel.json` ne planifie que `daily-ops` (05:00 UTC) | — |
+| IN-01 | transporteur : création de colis et retour d'état | statuts synchronisés | `carrier-adapters` |
+| IN-02 | e-mail et SMS de confirmation | reçus, contenu juste en français et arabe | `templates` |
+| IN-03 | sauvegarde puis **restauration** sur un projet vide | données et connexions rétablies | — |
+| IN-04 | montée en charge : navigation et commandes simultanées | pas d'erreur, pas de double réservation | — |
+
+## 7. Après la recette
+
+Réactiver la double authentification obligatoire et la séparation des tâches, passer le dépôt en
+privé, configurer les secrets de sauvegarde, archiver les données de test, puis refaire ST-05,
+ST-18 et RO-03 à RO-06 avec ces protections actives.
