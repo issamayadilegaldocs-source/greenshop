@@ -858,12 +858,13 @@ function ProductsPage() {
               <ul className="max-h-32 overflow-auto rounded-md border p-2 text-xs">
                 {csvCheck.errors.map((e, i) => (
                   <li key={`e${i}`} className="text-destructive">
-                    {tr("Rejetée", "مرفوض")} · {tr("ligne", "سطر")} {e.row} ({e.sku}) : {e.message}
+                    {tr("Rejetée", "مرفوض")} · {tr("produit n°", "المنتج رقم")} {e.row} ({e.sku}) :{" "}
+                    {e.message}
                   </li>
                 ))}
                 {csvCheck.warnings.map((w, i) => (
                   <li key={`w${i}`} className="text-muted-foreground">
-                    {tr("ligne", "سطر")} {w.row} ({w.sku}) : {w.message}
+                    {tr("produit n°", "المنتج رقم")} {w.row} ({w.sku}) : {w.message}
                   </li>
                 ))}
               </ul>

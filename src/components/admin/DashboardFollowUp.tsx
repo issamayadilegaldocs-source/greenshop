@@ -47,7 +47,7 @@ export function DashboardFollowUp() {
     [
       "/admin/purchases",
       d.receipts,
-      tr("Réceptions attendues sous 7 jours", "استلامات خلال 7 أيام"),
+      tr("Réceptions en retard ou sous 7 j", "استلامات متأخرة أو خلال 7 أيام"),
     ],
     [
       "/admin/suppliers",

@@ -1,3 +1,4 @@
+import { DashboardMargin } from "@/components/admin/DashboardMargin";
 import { fetchAllRows } from "@/lib/fetch-all";
 import { useStoredState } from "@/hooks/use-stored-state";
 import { DashboardFollowUp } from "@/components/admin/DashboardFollowUp";
@@ -517,6 +518,8 @@ function DashboardPage() {
               ))}
             </div>
           </section>
+
+          <DashboardMargin days={period} />
 
           <DashboardFollowUp />
 

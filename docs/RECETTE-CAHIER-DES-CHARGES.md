@@ -14,12 +14,11 @@ d'administration n'ont pas été parcourus. « Non vérifié » : preuve insuffi
 | 10 | Coupons par catégorie ou produit, limite par client, cumul | Partiel | `promotions` : code, valeur, minimum, période, nombre total |
 | 10 | A/B tests (P1) | Absent | |
 | 10, 15.1 | Conversion, abandon, coût d'acquisition | Absent | pas de mesure de fréquentation |
-| 15.4 | Exports XLSX/PDF avec date et filtres | Partiel | |
+| 15.4 | Exports XLSX/PDF avec date et filtres | Partiel | CSV daté avec filtres, PDF par impression ; pas de XLSX pour les analyses |
 | 5.4 | Retours et avoirs fournisseur | Absent | avoirs côté client seulement |
 | 10 | Prix promotionnels planifiés | Absent | les coupons ont une période, pas le prix produit |
 | 10 | Attribution des campagnes | Partiel | liens UTM des influenceurs seulement |
 | 5.3 | Comparaison estimé / réel | Partiel | écart sur le total des frais ; ni détail par composante ni explication |
-| 11.1 | Tableau de bord : marge estimée et réalisée | Partiel | marges dans Finances |
 | 18 | Surveillance des erreurs et logs centralisés | Absent | journaux Vercel uniquement |
 | 3.5 / 6 | Précommande (optionnelle) | Absent | la vente sans stock est bloquée, ce qui satisfait la règle |
 
@@ -63,7 +62,7 @@ d'administration n'ont pas été parcourus. « Non vérifié » : preuve insuffi
 | 5.6 | marge réalisée lot par lot dans Finances |
 | 7 | paiements non rapprochés ou en double signalés par l'audit (déjà en place) |
 | 9 | rappels datés, sur la commande et la file (`0090`) ; page de désinscription (`0090`) |
-| 11.1 | période au choix, nombre de commandes, panier moyen, achats, réceptions attendues, échéances et réclamations |
+| 11.1 | période au choix, nombre de commandes, panier moyen, achats, réceptions attendues, échéances et réclamations, marges estimée et réalisée avec leur complétude |
 | 15.3 | filtres Analytics par transporteur et fournisseur ; export avec date et filtres |
 | 22 | contrôle avant import : lignes rejetées listées, aucune valeur inventée |
 
@@ -77,8 +76,8 @@ Les écrans ajoutés n'ont pas
 
 | Sujet | État constaté |
 |---|---|
-| MFA obligatoire du personnel (§17) | **désactivée** en production |
-| Séparation des tâches (§17) | **désactivée** en production |
+| MFA obligatoire du personnel (§17) | **désactivée** (base et interface), choix du propriétaire pendant les tests ; à réactiver |
+| Séparation des tâches (§17) | **désactivée** en production ; à réactiver après les tests |
 | Sauvegarde et restauration (§21) | workflow présent ; secrets non configurés, restauration non testée |
 | Environnement de staging (§18) | absent ; procédure écrite |
 | Charge et performance (§18, 23) | `scripts/load-test.mjs` à exécuter avec accord |
