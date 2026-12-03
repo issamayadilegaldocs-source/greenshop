@@ -14,6 +14,7 @@ import { MOCK_CATEGORIES, type PublicCategory } from "./catalog.functions";
 import { slugifyBrand } from "./brand-slug";
 import { enforceRateLimit } from "./rate-limit.server";
 import { processOutbox, serviceClient } from "./notifications/outbox.server";
+import { startFlouciPayment } from "./payments/flouci.server";
 import { issuePhoneOtp } from "./sms/otp.server";
 import {
   buildUnderstoodSummary,
@@ -2024,7 +2025,8 @@ const createOrderInput = z.object({
     .max(50),
   promoCode: z.string().trim().max(80).nullable().default(null),
   pickupWarehouseId: pgUuid().nullable().default(null),
-  paymentMethod: z.enum(["cod", "konnect", "flouci", "paymee", "clictopay"]).default("cod"),
+  // Only methods the shopper can actually pay with: the other gateways have no payment flow yet.
+  paymentMethod: z.enum(["cod", "flouci"]).default("cod"),
   delegation: z.string().trim().max(80).nullable().default(null),
   idempotencyKey: z.string().uuid().nullable().default(null),
   loyaltyPoints: z.number().int().min(0).max(100000).default(0),
@@ -2156,7 +2158,9 @@ export const createStoreOrder = createServerFn({ method: "POST" })
     // Confirmation e-mail / SMS / WhatsApp are queued by the database (notification_outbox) in the same
     // transaction as the order; flush opportunistically, the cron retries anything left.
     void processOutbox(serviceClient(), 10).catch(() => {});
-    return parsed;
+    const paymentUrl =
+      data.paymentMethod === "flouci" ? await startFlouciPayment(serviceClient(), parsed) : null;
+    return { ...parsed, paymentUrl };
   });
 
 const trackOrderInput = z.object({

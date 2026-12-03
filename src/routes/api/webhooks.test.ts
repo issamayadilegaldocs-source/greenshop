@@ -60,6 +60,16 @@ describe("payment-webhook", () => {
     expect(res.status).toBe(401);
   });
 
+  it("never settles Flouci from the shared-secret path: only its signed webhook can", async () => {
+    const res = await post(
+      PaymentRoute,
+      { ...body, provider: "flouci" },
+      { "x-webhook-secret": "s3cret" },
+    );
+    expect(res.status).toBe(400);
+    expect(calls.some((c) => c.table === "orders")).toBe(false);
+  });
+
   it("rejects unknown provider / missing reference", async () => {
     expect((await post(PaymentRoute, { ...body, provider: "evil" }, {})).status).toBe(400);
     expect((await post(PaymentRoute, { ...body, order_reference: "" }, {})).status).toBe(400);

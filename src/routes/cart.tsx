@@ -255,7 +255,7 @@ function CartPage() {
   } | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isCheckingPromo, setIsCheckingPromo] = useState(false);
-  const [paymentChoice] = useState("cod");
+  const [paymentChoice, setPaymentChoice] = useState<"cod" | "flouci">("cod");
   const [pickupWarehouseId, setPickupWarehouseId] = useState("__delivery__");
   const [giftCode, setGiftCode] = useState("");
   const [loyaltyInput, setLoyaltyInput] = useState("");
@@ -630,7 +630,7 @@ function CartPage() {
           })),
           promoCode: appliedPromo?.code ?? null,
           pickupWarehouseId: isPickup ? pickupWarehouseId : null,
-          paymentMethod: paymentChoice as "cod" | "konnect" | "flouci" | "paymee" | "clictopay",
+          paymentMethod: paymentChoice,
           idempotencyKey: idempotencyKey.current,
           loyaltyPoints,
           giftCardCode: giftCode.trim() || null,
@@ -645,6 +645,18 @@ function CartPage() {
       rememberTrackedOrder(order.reference, checkoutForm.phone);
       cart.clear();
       void qc.invalidateQueries({ queryKey: ["my-orders"] });
+      if (order.paymentUrl) {
+        window.location.assign(order.paymentUrl);
+        return;
+      }
+      if (paymentChoice === "flouci") {
+        toast.error(
+          tr(
+            "Le paiement Flouci n'a pas pu s'ouvrir. Votre commande est enregistrée, nous vous contactons.",
+            "تعذر فتح الدفع عبر Flouci. تم تسجيل طلبكم وسنتصل بكم.",
+          ),
+        );
+      }
       toast.success(
         tr(
           `Commande ${order.reference} enregistrée avec succès !`,
@@ -2044,6 +2056,32 @@ function CartPage() {
                       </span>
                     </div>
                   </div>
+
+                  {onlineGatewaysQ.data?.some((g) => g.provider_code === "flouci") && (
+                    <fieldset className="mt-4 space-y-2 border-t pt-3.5 text-sm">
+                      <legend className="sr-only">{tr("Mode de paiement", "طريقة الدفع")}</legend>
+                      {(
+                        [
+                          ["cod", tr("Paiement à la livraison", "الدفع عند الاستلام")],
+                          [
+                            "flouci",
+                            tr("Payer en ligne avec Flouci", "الدفع الإلكتروني عبر Flouci"),
+                          ],
+                        ] as const
+                      ).map(([value, label]) => (
+                        <label key={value} className="flex cursor-pointer items-center gap-2">
+                          <input
+                            type="radio"
+                            name="payment-method"
+                            value={value}
+                            checked={paymentChoice === value}
+                            onChange={() => setPaymentChoice(value)}
+                          />
+                          {label}
+                        </label>
+                      ))}
+                    </fieldset>
+                  )}
 
                   <div className="mt-4 space-y-2.5 border-t pt-3.5 text-xs">
                     <label className="flex cursor-pointer items-start gap-2">

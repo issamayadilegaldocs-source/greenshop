@@ -1,5 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { canAccessAdminPath } from "./admin-rbac";
+import { canAccessAdminPath, canOpenAdminPage } from "./admin-rbac";
+
+describe("own MFA page", () => {
+  const staff = { isAdmin: false, can: () => false };
+
+  it("is open to any staff member, but only on the MFA tab of the settings", () => {
+    expect(canOpenAdminPage("/admin/settings", "mfa", staff)).toBe(true);
+    expect(canOpenAdminPage("/admin/settings/", "mfa", staff)).toBe(true);
+    expect(canOpenAdminPage("/admin/settings", undefined, staff)).toBe(false);
+    expect(canOpenAdminPage("/admin/settings", "rbac", staff)).toBe(false);
+    expect(canOpenAdminPage("/admin/finances", "mfa", staff)).toBe(false);
+  });
+});
 
 function makeAuth(isAdmin: boolean, perms: string[]) {
   return {

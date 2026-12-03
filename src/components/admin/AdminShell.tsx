@@ -43,7 +43,7 @@ import { DraftOrderDialog } from "@/components/admin/orders/DraftOrderDialog";
 import { AdminCommandPalette, type CommandNavEntry } from "@/components/admin/ui";
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
-import { canAccessAdminPath } from "@/lib/admin-rbac";
+import { canAccessAdminPath, canOpenAdminPage } from "@/lib/admin-rbac";
 import { purgeStorefrontCache } from "@/lib/cache/cache.functions";
 import { dbErrorMessage } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
@@ -333,7 +333,10 @@ export function AdminShell({ children }: { children: ReactNode }) {
   const { tr, locale, setLocale } = useI18n();
   const auth = useAuth();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const canViewRoute = canAccessAdminPath(pathname, auth);
+  const tab = useRouterState({
+    select: (s) => (s.location.search as Record<string, unknown>)["tab"],
+  });
+  const canViewRoute = canOpenAdminPage(pathname, tab, auth);
   const canCreateOrder = auth.isAdmin || auth.can("orders.manage");
   const qc = useQueryClient();
 
@@ -421,6 +424,12 @@ export function AdminShell({ children }: { children: ReactNode }) {
 
   const accountMenu = (
     <>
+      <DropdownMenuItem asChild>
+        <Link to="/admin/settings" search={{ tab: "mfa" }}>
+          <ShieldAlert className="h-4 w-4" />
+          {tr("Sécurité & MFA", "الأمان وMFA")}
+        </Link>
+      </DropdownMenuItem>
       <DropdownMenuItem onSelect={() => setLocale(locale === "fr" ? "ar" : "fr")}>
         <Languages className="h-4 w-4" />
         {locale === "fr" ? "العربية" : "Français"}

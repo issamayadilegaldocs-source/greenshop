@@ -86,3 +86,10 @@ export function canAccessAdminPath(pathname: string, auth: AdminRbacContext): bo
   if (!required) return false;
   return required.some((perm) => auth.can(perm));
 }
+
+/** Like canAccessAdminPath, plus every staff member's own two-factor tab (admin route guard already
+ * requires a staff account). */
+export function canOpenAdminPage(pathname: string, tab: unknown, auth: AdminRbacContext): boolean {
+  if (tab === "mfa" && pathname.replace(/\/+$/, "") === "/admin/settings") return true;
+  return canAccessAdminPath(pathname, auth);
+}
