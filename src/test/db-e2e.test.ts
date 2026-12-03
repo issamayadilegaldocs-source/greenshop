@@ -1995,10 +1995,11 @@ describe("0071: AUDIT TOTAL score, backups and coverage", () => {
     const s = r.summary;
     expect(s.untested).toBeGreaterThan(0);
     expect(r.score_100).toBe(
-      Math.max(
-        0,
-        100 - s.critique * 20 - s.majeur * 8 - s.mineur * 3 - Math.min(20, s.untested * 2),
-      ),
+      100 -
+        Math.min(60, s.critique * 20) -
+        Math.min(25, s.majeur * 5) -
+        Math.min(10, s.mineur) -
+        Math.min(5, s.untested),
     );
     expect(r.methodology).toMatch(/NON TESTÉ/);
   });

@@ -7,9 +7,6 @@ import { supabase } from "@/integrations/supabase/client";
 import { useI18n } from "@/lib/i18n";
 import { dbErrorMessage, formatDate } from "@/lib/format";
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const db = supabase as any; // 0081 objects are not in the generated types yet
-
 /** Pending customer data deletion requests; administrators approve or reject them. */
 export function DeletionRequests() {
   const { tr } = useI18n();
@@ -20,7 +17,7 @@ export function DeletionRequests() {
     queryKey: ["admin", "deletion-requests"],
     enabled: isAdmin,
     queryFn: async () => {
-      const { data, error } = await db
+      const { data, error } = await supabase
         .from("data_requests")
         .select("id, user_email, note, created_at")
         .eq("kind", "deletion")
@@ -37,7 +34,7 @@ export function DeletionRequests() {
   });
   const process = useMutation({
     mutationFn: async (a: { id: string; approve: boolean }) => {
-      const { error } = await db.rpc("process_deletion_request", {
+      const { error } = await supabase.rpc("process_deletion_request", {
         _request_id: a.id,
         _approve: a.approve,
       });

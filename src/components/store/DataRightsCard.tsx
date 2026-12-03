@@ -7,9 +7,6 @@ import { supabase } from "@/integrations/supabase/client";
 import { useI18n } from "@/lib/i18n";
 import { dbErrorMessage } from "@/lib/format";
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const db = supabase as any; // 0081 objects are not in the generated types yet
-
 /** Customer data rights: download own data, ask for account data deletion (migration 0081). */
 export function DataRightsCard() {
   const { tr } = useI18n();
@@ -18,7 +15,7 @@ export function DataRightsCard() {
   const pending = useQuery({
     queryKey: ["my-deletion-request"],
     queryFn: async () => {
-      const { data } = await db
+      const { data } = await supabase
         .from("data_requests")
         .select("id")
         .eq("kind", "deletion")
@@ -30,7 +27,7 @@ export function DataRightsCard() {
 
   const act = useMutation({
     mutationFn: async (kind: "export" | "delete") => {
-      const { data, error } = await db.rpc(
+      const { data, error } = await supabase.rpc(
         kind === "export" ? "export_my_data" : "request_account_deletion",
       );
       if (error) throw error;

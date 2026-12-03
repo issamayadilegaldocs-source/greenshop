@@ -1504,6 +1504,43 @@ export type Database = {
         }
         Relationships: []
       }
+      data_requests: {
+        Row: {
+          created_at: string
+          id: string
+          kind: string
+          note: string | null
+          processed_at: string | null
+          processed_by: string | null
+          status: string
+          user_email: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          kind: string
+          note?: string | null
+          processed_at?: string | null
+          processed_by?: string | null
+          status?: string
+          user_email?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          kind?: string
+          note?: string | null
+          processed_at?: string | null
+          processed_by?: string | null
+          status?: string
+          user_email?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
       delivery_providers: {
         Row: {
           adapter_type: string
@@ -6943,6 +6980,7 @@ export type Database = {
       }
       current_seller_id: { Args: Record<PropertyKey, never>; Returns: string }
       delete_product: { Args: { _product_id: string }; Returns: string }
+      export_my_data: { Args: Record<PropertyKey, never>; Returns: Json }
       get_ai_monthly_spend_usd: {
         Args: Record<PropertyKey, never>
         Returns: number
@@ -7076,6 +7114,10 @@ export type Database = {
       normalize_phone: { Args: { _phone: string }; Returns: string }
       otp_issue: { Args: { _code: string; _phone: string }; Returns: string }
       otp_verify: { Args: { _code: string; _phone: string }; Returns: Json }
+      process_deletion_request: {
+        Args: { _approve: boolean; _request_id: string }
+        Returns: undefined
+      }
       process_return: {
         Args: { _items: Json; _note?: string; _return_id: string }
         Returns: Json
@@ -7121,6 +7163,7 @@ export type Database = {
         Returns: Json
       }
       redeem_loyalty_points: { Args: { _points?: number }; Returns: Json }
+      request_account_deletion: { Args: { _note?: string }; Returns: undefined }
       request_return: {
         Args: {
           _description?: string
