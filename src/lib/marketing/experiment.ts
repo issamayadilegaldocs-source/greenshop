@@ -3,10 +3,6 @@ import { useEffect, useState } from "react";
 import { useTrackingConsent } from "@/components/store/TrackingConsent";
 import { supabase } from "@/integrations/supabase/client";
 
-// Not in the generated types until migration 0097 is applied.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const db = supabase as any;
-
 type Experiment = { id: string; label_fr: string; label_ar: string };
 type Enrolment = { id: string; visitor: string; variant: "a" | "b" };
 
@@ -18,7 +14,7 @@ export function useActiveExperiment() {
     retry: false,
     staleTime: 5 * 60_000,
     queryFn: async () => {
-      const { data, error } = await db.rpc("active_experiment");
+      const { data, error } = await supabase.rpc("active_experiment");
       if (error) throw error;
       return data as Experiment | null;
     },
@@ -63,7 +59,7 @@ export function useExperimentLabel(): { fr: string; ar: string } | null {
     }
     setVariant(saved.variant);
     // then() is required: a supabase query is only sent once it is awaited.
-    void db
+    void supabase
       .rpc("record_experiment_visit", {
         _experiment_id: saved.id,
         _visitor: saved.visitor,

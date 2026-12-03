@@ -650,6 +650,27 @@ Les règles d'accès et les contraintes sont dans `supabase/migrations/`.
 | `notes` | string? |
 | `rate_to_tnd` | number |
 
+### `experiment_visits`
+
+| Colonne | Type |
+|---|---|
+| `created_at` | string |
+| `experiment_id` | string |
+| `order_id` | string? |
+| `variant` | string |
+| `visitor` | string |
+
+### `experiments`
+
+| Colonne | Type |
+|---|---|
+| `active` | boolean |
+| `created_at` | string |
+| `id` | string |
+| `label_ar` | string |
+| `label_fr` | string |
+| `name` | string |
+
 ### `finance_entries`
 
 | Colonne | Type |
@@ -1204,6 +1225,23 @@ Les règles d'accès et les contraintes sont dans `supabase/migrations/`.
 | `salt` | string |
 | `verified_at` | string? |
 
+### `preorders`
+
+| Colonne | Type |
+|---|---|
+| `address` | string |
+| `city` | string |
+| `created_at` | string |
+| `customer_name` | string |
+| `email` | string? |
+| `id` | string |
+| `order_id` | string? |
+| `phone` | string |
+| `quantity` | number |
+| `status` | string |
+| `user_id` | string? |
+| `variant_id` | string |
+
 ### `product_attribute_values`
 
 | Colonne | Type |
@@ -1274,6 +1312,9 @@ Les règles d'accès et les contraintes sont dans `supabase/migrations/`.
 | `is_active` | boolean |
 | `is_default` | boolean |
 | `position` | number |
+| `preorder_delay_ar` | string? |
+| `preorder_delay_fr` | string? |
+| `preorder_enabled` | boolean |
 | `price` | number |
 | `product_id` | string |
 | `promo_price` | number? |
@@ -1777,6 +1818,8 @@ Les règles d'accès et les contraintes sont dans `supabase/migrations/`.
 | `support_phone` | string? |
 | `unconfirmed_alert_hours` | number |
 | `updated_at` | string |
+| `weight_fee_per_kg` | number |
+| `weight_included_grams` | number |
 
 ### `supplier_credit_notes`
 

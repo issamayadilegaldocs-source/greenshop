@@ -8,10 +8,6 @@ import { supabase } from "@/integrations/supabase/client";
 import { dbErrorMessage } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 
-// Not in the generated types until migration 0096 is applied.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const db = supabase as any;
-
 type Variant = {
   id: string;
   sku: string;
@@ -32,7 +28,7 @@ export function VariantPreorders({ productId }: { productId: string }) {
     queryKey: key,
     retry: false,
     queryFn: async () => {
-      const { data, error } = await db
+      const { data, error } = await supabase
         .from("product_variants")
         .select("id, sku, preorder_enabled, preorder_delay_fr, preorder_delay_ar")
         .eq("product_id", productId)
@@ -43,11 +39,11 @@ export function VariantPreorders({ productId }: { productId: string }) {
   });
   const save = useMutation({
     mutationFn: async (v: Variant) => {
-      const { error } = await db.rpc("set_variant_preorder", {
+      const { error } = await supabase.rpc("set_variant_preorder", {
         _variant_id: v.id,
         _enabled: v.preorder_enabled,
-        _delay_fr: v.preorder_delay_fr,
-        _delay_ar: v.preorder_delay_ar,
+        _delay_fr: v.preorder_delay_fr ?? "",
+        _delay_ar: v.preorder_delay_ar ?? "",
       });
       if (error) throw error;
     },

@@ -1901,6 +1901,74 @@ export type Database = {
         }
         Relationships: []
       }
+      experiment_visits: {
+        Row: {
+          created_at: string
+          experiment_id: string
+          order_id: string | null
+          variant: string
+          visitor: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          experiment_id: string
+          order_id?: string | null
+          variant: string
+          visitor: string
+        }
+        Update: {
+          created_at?: string
+          experiment_id?: string
+          order_id?: string | null
+          variant?: string
+          visitor?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "experiment_visits_experiment_id_fkey"
+            columns: ["experiment_id"]
+            isOneToOne: false
+            referencedRelation: "experiments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "experiment_visits_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      experiments: {
+        Row: {
+          active: boolean
+          created_at: string
+          id: string
+          label_ar: string
+          label_fr: string
+          name: string
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          created_at?: string
+          id?: string
+          label_ar: string
+          label_fr: string
+          name: string
+        }
+        Update: {
+          active?: boolean
+          created_at?: string
+          id?: string
+          label_ar?: string
+          label_fr?: string
+          name?: string
+        }
+        Relationships: []
+      }
       finance_entries: {
         Row: {
           amount: number
@@ -3693,6 +3761,67 @@ export type Database = {
         }
         Relationships: []
       }
+      preorders: {
+        Row: {
+          address: string
+          city: string
+          created_at: string
+          customer_name: string
+          email: string | null
+          id: string
+          order_id: string | null
+          phone: string
+          quantity: number
+          status: string
+          user_id: string | null
+          variant_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          address: string
+          city: string
+          created_at?: string
+          customer_name: string
+          email?: string | null
+          id?: string
+          order_id?: string | null
+          phone: string
+          quantity: number
+          status?: string
+          user_id?: string | null
+          variant_id: string
+        }
+        Update: {
+          address?: string
+          city?: string
+          created_at?: string
+          customer_name?: string
+          email?: string | null
+          id?: string
+          order_id?: string | null
+          phone?: string
+          quantity?: number
+          status?: string
+          user_id?: string | null
+          variant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "preorders_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "preorders_variant_id_fkey"
+            columns: ["variant_id"]
+            isOneToOne: false
+            referencedRelation: "product_variants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       product_attribute_values: {
         Row: {
           attribute_id: string
@@ -3900,6 +4029,9 @@ export type Database = {
           is_active: boolean
           is_default: boolean
           position: number
+          preorder_delay_ar: string | null
+          preorder_delay_fr: string | null
+          preorder_enabled: boolean
           price: number
           product_id: string
           promo_price: number | null
@@ -3915,6 +4047,9 @@ export type Database = {
           is_active?: boolean
           is_default?: boolean
           position?: number
+          preorder_delay_ar?: string | null
+          preorder_delay_fr?: string | null
+          preorder_enabled?: boolean
           price: number
           product_id: string
           promo_price?: number | null
@@ -3929,6 +4064,9 @@ export type Database = {
           is_active?: boolean
           is_default?: boolean
           position?: number
+          preorder_delay_ar?: string | null
+          preorder_delay_fr?: string | null
+          preorder_enabled?: boolean
           price?: number
           product_id?: string
           promo_price?: number | null
@@ -5611,6 +5749,8 @@ export type Database = {
           support_phone: string | null
           unconfirmed_alert_hours: number
           updated_at: string
+          weight_fee_per_kg: number
+          weight_included_grams: number
         }
         ComputedFields: never
         Insert: {
@@ -5643,6 +5783,8 @@ export type Database = {
           support_phone?: string | null
           unconfirmed_alert_hours?: number
           updated_at?: string
+          weight_fee_per_kg?: number
+          weight_included_grams?: number
         }
         Update: {
           announcement_ar?: string | null
@@ -5674,6 +5816,8 @@ export type Database = {
           support_phone?: string | null
           unconfirmed_alert_hours?: number
           updated_at?: string
+          weight_fee_per_kg?: number
+          weight_included_grams?: number
         }
         Relationships: []
       }
@@ -6826,6 +6970,7 @@ export type Database = {
         Args: { _approved_by: string; _total_tnd: number }
         Returns: boolean
       }
+      _preorder_remaining: { Args: { _variant_id: string }; Returns: number }
       _promo_covers: {
         Args: {
           _product_id: string
@@ -6939,6 +7084,7 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      active_experiment: { Args: Record<PropertyKey, never>; Returns: Json }
       add_order_delivery_note: {
         Args: { _note: string; _order_id: string }
         Returns: undefined
@@ -7254,6 +7400,7 @@ export type Database = {
         Args: { _order_id: string; _reason?: string }
         Returns: undefined
       }
+      cancel_preorder: { Args: { _id: string }; Returns: undefined }
       cancel_scheduled_price: { Args: { _id: string }; Returns: undefined }
       carrier_apply_order_status: {
         Args: {
@@ -7308,6 +7455,7 @@ export type Database = {
         Args: { _error?: string; _id: string; _ok: boolean }
         Returns: undefined
       }
+      convert_preorder: { Args: { _id: string }; Returns: string }
       create_order: {
         Args: {
           _address: string
@@ -7340,12 +7488,32 @@ export type Database = {
         }
         Returns: Json
       }
+      create_preorder: {
+        Args: {
+          _address: string
+          _city: string
+          _customer_name: string
+          _email?: string
+          _phone: string
+          _quantity: number
+          _variant_id: string
+        }
+        Returns: undefined
+      }
       current_seller_id: { Args: Record<PropertyKey, never>; Returns: string }
       decide_stock_adjustment: {
         Args: { _approve: boolean; _request_id: string }
         Returns: undefined
       }
       delete_product: { Args: { _product_id: string }; Returns: string }
+      experiment_results: {
+        Args: { _experiment_id: string }
+        Returns: {
+          orders: number
+          variant: string
+          visitors: number
+        }[]
+      }
       expire_unpaid_online_orders: {
         Args: { _minutes?: number }
         Returns: number
@@ -7488,6 +7656,7 @@ export type Database = {
       }
       otp_issue: { Args: { _code: string; _phone: string }; Returns: string }
       otp_verify: { Args: { _code: string; _phone: string }; Returns: Json }
+      preorder_info: { Args: { _variant_id: string }; Returns: Json }
       process_deletion_request: {
         Args: { _approve: boolean; _request_id: string }
         Returns: undefined
@@ -7497,7 +7666,12 @@ export type Database = {
         Returns: Json
       }
       quote_delivery: {
-        Args: { _city: string; _delegation?: string; _subtotal: number }
+        Args: {
+          _city: string
+          _delegation?: string
+          _items?: Json
+          _subtotal: number
+        }
         Returns: Json
       }
       rate_limit_hit: {
@@ -7531,6 +7705,10 @@ export type Database = {
           _surface: string
         }
         Returns: string
+      }
+      record_experiment_visit: {
+        Args: { _experiment_id: string; _variant: string; _visitor: string }
+        Returns: undefined
       }
       record_manual_audit_check: {
         Args: { _check_key: string; _evidence_note?: string; _status: string }
@@ -7687,6 +7865,15 @@ export type Database = {
           _grant: boolean
           _role: Database["public"]["Enums"]["app_role"]
           _user_id: string
+        }
+        Returns: undefined
+      }
+      set_variant_preorder: {
+        Args: {
+          _delay_ar?: string
+          _delay_fr?: string
+          _enabled: boolean
+          _variant_id: string
         }
         Returns: undefined
       }

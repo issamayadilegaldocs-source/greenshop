@@ -2128,18 +2128,14 @@ export const getDeliveryQuote = createServerFn({ method: "POST" })
   .inputValidator((input: z.input<typeof deliveryQuoteInput>) => deliveryQuoteInput.parse(input))
   .handler(async ({ data }): Promise<DeliveryQuote> => {
     const sb = publicClient();
-    const rpc = (args: Record<string, unknown>) =>
-      (
-        sb.rpc as unknown as (
-          fn: string,
-          args: Record<string, unknown>,
-        ) => PromiseLike<{ data: unknown; error: { message: string; code?: string } | null }>
-      ).call(sb, "quote_delivery", args);
-    const base = { _city: data.city, _subtotal: data.subtotal, _delegation: data.delegation };
-    const items = data.items?.map((i) => ({ variant_id: i.variantId, quantity: i.quantity }));
-    let { data: quote, error } = await rpc(items ? { ...base, _items: items } : base);
-    // Before migration 0095 the function has no weight argument.
-    if (error?.code === "PGRST202") ({ data: quote, error } = await rpc(base));
+    const { data: quote, error } = await sb.rpc("quote_delivery", {
+      _city: data.city,
+      _subtotal: data.subtotal,
+      ...(data.delegation ? { _delegation: data.delegation } : {}),
+      ...(data.items
+        ? { _items: data.items.map((i) => ({ variant_id: i.variantId, quantity: i.quantity })) }
+        : {}),
+    });
     if (error) throw new Error(error.message);
     return quote as DeliveryQuote;
   });
@@ -2192,9 +2188,7 @@ async function recordAttribution(
 /** Credits the visitor's first order to the running test. Never blocks an order. */
 async function recordExperimentOrder(orderId: string, e: { id: string; visitor: string }) {
   try {
-    // Not in the generated types until migration 0097 is applied.
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await (serviceClient() as any)
+    await serviceClient()
       ?.from("experiment_visits")
       .update({ order_id: orderId })
       .eq("experiment_id", e.id)

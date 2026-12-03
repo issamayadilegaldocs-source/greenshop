@@ -7,10 +7,6 @@ import { supabase } from "@/integrations/supabase/client";
 import { dbErrorMessage } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 
-// Not in the generated types until migration 0096 is applied.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const db = supabase as any;
-
 type Info = { remaining: number; delay_fr: string | null; delay_ar: string | null };
 const EMPTY = { name: "", phone: "", city: "", address: "", qty: "1" };
 
@@ -29,15 +25,15 @@ export function PreorderOffer({
     enabled: !!variantId,
     retry: false,
     queryFn: async () => {
-      const { data, error } = await db.rpc("preorder_info", { _variant_id: variantId });
+      const { data, error } = await supabase.rpc("preorder_info", { _variant_id: variantId! });
       if (error) throw error;
       return data as Info | null;
     },
   });
   const send = useMutation({
     mutationFn: async () => {
-      const { error } = await db.rpc("create_preorder", {
-        _variant_id: variantId,
+      const { error } = await supabase.rpc("create_preorder", {
+        _variant_id: variantId!,
         _quantity: Number(form.qty),
         _customer_name: form.name,
         _phone: form.phone,

@@ -309,6 +309,8 @@ const FALLBACK_SETTINGS: Database["public"]["Tables"]["store_settings"]["Row"] =
   default_low_stock_threshold: 5,
   unconfirmed_alert_hours: 24,
   out_of_stock_mode: "alert",
+  weight_included_grams: 0,
+  weight_fee_per_kg: 0,
   return_window_days: 14,
   cod_reconcile_alert_days: 7,
   stock_valuation_method: "FIFO",

@@ -7,10 +7,6 @@ import { supabase } from "@/integrations/supabase/client";
 import { dbErrorMessage, formatDate } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 
-// Not in the generated types until migration 0097 is applied.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const db = supabase as any;
-
 type Row = { id: string; name: string; label_fr: string; active: boolean; created_at: string };
 type Result = { variant: "a" | "b"; visitors: number; orders: number };
 const MIN_VISITORS = 200;
@@ -27,7 +23,7 @@ export function Experiments() {
     queryKey: key,
     retry: false,
     queryFn: async () => {
-      const { data, error } = await db
+      const { data, error } = await supabase
         .from("experiments")
         .select("*")
         .order("created_at", { ascending: false })
@@ -35,7 +31,7 @@ export function Experiments() {
       if (error) throw error;
       return Promise.all(
         (data as Row[]).map(async (e) => {
-          const r = await db.rpc("experiment_results", { _experiment_id: e.id });
+          const r = await supabase.rpc("experiment_results", { _experiment_id: e.id });
           if (r.error) throw r.error;
           return { ...e, results: r.data as Result[] };
         }),
@@ -46,7 +42,7 @@ export function Experiments() {
   const onError = (e: unknown) => toast.error(dbErrorMessage(e));
   const start = useMutation({
     mutationFn: async () => {
-      const { error } = await db.from("experiments").insert(form);
+      const { error } = await supabase.from("experiments").insert(form);
       if (error) throw error;
     },
     onSuccess: () => {
@@ -57,7 +53,7 @@ export function Experiments() {
   });
   const stop = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await db.from("experiments").update({ active: false }).eq("id", id);
+      const { error } = await supabase.from("experiments").update({ active: false }).eq("id", id);
       if (error) throw error;
     },
     onSuccess: done,

@@ -8,10 +8,6 @@ import { supabase } from "@/integrations/supabase/client";
 import { dbErrorMessage } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 
-// Not in the generated types until migration 0095 is applied.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const db = supabase as any;
-
 /** Delivery surcharge by weight (cahier des charges §8). Hidden until migration 0095. */
 export function WeightFeeSettings() {
   const { tr } = useI18n();
@@ -26,7 +22,7 @@ export function WeightFeeSettings() {
     retry: false,
     queryFn: async () => {
       const [settings, missing] = await Promise.all([
-        db.from("store_settings").select("weight_included_grams, weight_fee_per_kg").single(),
+        supabase.from("store_settings").select("weight_included_grams, weight_fee_per_kg").single(),
         supabase
           .from("products")
           .select("id", { count: "exact", head: true })
@@ -44,7 +40,7 @@ export function WeightFeeSettings() {
   });
   const save = useMutation({
     mutationFn: async (v: { included: string; perKg: string }) => {
-      const { error } = await db
+      const { error } = await supabase
         .from("store_settings")
         .update({
           weight_included_grams: Math.round(Number(v.included || 0)),
