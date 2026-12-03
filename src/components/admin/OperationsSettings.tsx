@@ -5,10 +5,6 @@ import { supabase } from "@/integrations/supabase/client";
 import { dbErrorMessage, formatDate } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 
-// Not in the generated types until migration 0092 is applied.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const db = supabase as any;
-
 const MODES = [
   [
     "alert",
@@ -31,8 +27,8 @@ export function OperationsSettings() {
     retry: false,
     queryFn: async () => {
       const [mode, errors] = await Promise.all([
-        db.from("store_settings").select("out_of_stock_mode").maybeSingle(),
-        db
+        supabase.from("store_settings").select("out_of_stock_mode").maybeSingle(),
+        supabase
           .from("error_events")
           .select("id, path, message, created_at")
           .order("created_at", { ascending: false })
@@ -48,7 +44,7 @@ export function OperationsSettings() {
   });
   const save = useMutation({
     mutationFn: async (value: string) => {
-      const { error } = await db
+      const { error } = await supabase
         .from("store_settings")
         .update({ out_of_stock_mode: value })
         .eq("id", true);

@@ -51,8 +51,7 @@ async function handleDailyOps({ request }: { request: Request }) {
   // Also run by the frequent notifications cron; this is the once-a-day safety net.
   await expireUnpaidOnlineOrders(admin);
   await runScheduledPrices(admin);
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  await (admin as any)
+  await admin
     .from("error_events")
     .delete()
     .lt("created_at", new Date(Date.now() - 30 * 86_400_000).toISOString());

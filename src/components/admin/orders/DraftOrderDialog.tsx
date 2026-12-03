@@ -215,9 +215,6 @@ export function DraftOrderDialog({
         _items: lines.map((l) => ({ variant_id: l.id, quantity: l.qty })),
         ...(promoCode.trim() ? { _promo_code: promoCode.trim().toUpperCase() } : {}),
         _save_address: false,
-        // Only the current checkout signature has this argument: an older overload would make
-        // the call ambiguous.
-        _loyalty_points: 0,
       });
       if (error) throw error;
 

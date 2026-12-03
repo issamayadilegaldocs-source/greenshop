@@ -845,16 +845,14 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
                 </div>
               )}
 
-            {isVariantOutOfStock &&
-              (settings as { out_of_stock_mode?: string } | undefined)?.out_of_stock_mode !==
-                "sold_out" && (
-                <BackInStockForm
-                  key={variant?.id ?? "none"}
-                  productId={product.id}
-                  variantId={variant?.id ?? null}
-                  locale={locale}
-                />
-              )}
+            {isVariantOutOfStock && settings?.out_of_stock_mode !== "sold_out" && (
+              <BackInStockForm
+                key={variant?.id ?? "none"}
+                productId={product.id}
+                variantId={variant?.id ?? null}
+                locale={locale}
+              />
+            )}
 
             <div ref={buyGroupRef} className="flex flex-wrap items-center gap-3">
               <div className="flex items-center border">

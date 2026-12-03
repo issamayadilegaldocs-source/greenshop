@@ -4,9 +4,6 @@ import { fetchAllRows } from "@/lib/fetch-all";
 import { formatTND } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 
-// Not in the generated types until migration 0094 is applied.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const db = supabase as any;
 const NOT_SALES = ["cancelled", "returned", "refused", "return_in_progress"];
 
 type Row = {
@@ -23,7 +20,7 @@ export function CampaignAttribution({ days }: { days: number | null }) {
     retry: false,
     queryFn: async () => {
       const { data, error } = await fetchAllRows<Row, Error>((from, to) => {
-        const query = db
+        const query = supabase
           .from("order_attribution")
           .select("source, campaign, orders!inner(total, status)")
           .order("order_id")

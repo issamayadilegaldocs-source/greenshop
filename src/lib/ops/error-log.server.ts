@@ -18,9 +18,8 @@ export async function recordServerError(error: unknown, url: string): Promise<vo
   try {
     // The path only: query strings can carry tracking numbers or tokens.
     const path = new URL(url).pathname.slice(0, 300);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await (serviceClient() as any)
-      .from("error_events")
+    await serviceClient()
+      ?.from("error_events")
       .insert({ path, message: scrubErrorMessage(error) });
   } catch {
     // Not configured or not migrated: the platform log still has the error.

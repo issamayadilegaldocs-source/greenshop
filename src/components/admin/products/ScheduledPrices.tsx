@@ -10,9 +10,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { dbErrorMessage, formatDate, formatTND } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 
-// Not in the generated types until migration 0092 is applied.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const db = supabase as any;
+type Call = ["schedule_price" | "cancel_scheduled_price", Record<string, string | number>];
 
 type Row = {
   id: string;
@@ -38,7 +36,7 @@ export function ScheduledPrices({ productId }: { productId: string }) {
     queryKey: key,
     retry: false,
     queryFn: async () => {
-      const { data, error } = await db
+      const { data, error } = await supabase
         .from("scheduled_prices")
         .select("*")
         .eq("product_id", productId)
@@ -49,8 +47,8 @@ export function ScheduledPrices({ productId }: { productId: string }) {
     },
   });
   const call = useMutation({
-    mutationFn: async ([fn, args]: [string, Record<string, unknown>]) => {
-      const { error } = await db.rpc(fn, args);
+    mutationFn: async ([fn, args]: Call) => {
+      const { error } = await supabase.rpc(fn, args as never);
       if (error) throw error;
       // Shoppers must not see a price that checkout no longer applies.
       await purge({ data: { tags: ["catalog", "shop", "product", "home", "promos"] } }).catch(

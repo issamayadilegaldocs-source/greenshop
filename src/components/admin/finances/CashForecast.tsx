@@ -39,8 +39,7 @@ export function CashForecast() {
     queryKey: ["admin", "finances", "supplier-credits"],
     retry: false,
     queryFn: async () => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const { data, error } = await (supabase as any).rpc("open_supplier_credits");
+      const { data, error } = await supabase.rpc("open_supplier_credits");
       if (error) throw error;
       return Number(data);
     },

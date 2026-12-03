@@ -2002,7 +2002,7 @@ export const getCartLines = createServerFn({ method: "POST" })
 // ponytail: listings only; home page sections still show them, the product page stays reachable.
 async function hidesSoldOut(sb: ReturnType<typeof publicClient>): Promise<boolean> {
   const { data } = await sb.from("store_settings").select("*").maybeSingle();
-  return (data as { out_of_stock_mode?: string } | null)?.out_of_stock_mode === "hide";
+  return data?.out_of_stock_mode === "hide";
 }
 
 const checkPromoInput = z.object({
@@ -2025,8 +2025,7 @@ export const checkPromoCode = createServerFn({ method: "POST" })
     const sb = publicClient();
     // Coupons limited to some products need the lines (migration 0093).
     const scoped = data.items?.length
-      ? // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        await (sb as any).rpc("check_promo_items", {
+      ? await sb.rpc("check_promo_items", {
           _code: data.code,
           _items: data.items.map((i) => ({ variant_id: i.variantId, quantity: i.quantity })),
         })
@@ -2167,10 +2166,17 @@ async function recordAttribution(
   a: { source: string; medium?: string | undefined; campaign?: string | undefined },
 ) {
   try {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await (serviceClient() as any)
-      .from("order_attribution")
-      .upsert({ order_id: orderId, ...a }, { onConflict: "order_id", ignoreDuplicates: true });
+    await serviceClient()
+      ?.from("order_attribution")
+      .upsert(
+        {
+          order_id: orderId,
+          source: a.source,
+          medium: a.medium ?? null,
+          campaign: a.campaign ?? null,
+        },
+        { onConflict: "order_id", ignoreDuplicates: true },
+      );
   } catch {
     // Server key not configured.
   }

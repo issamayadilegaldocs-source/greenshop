@@ -629,6 +629,15 @@ Les règles d'accès et les contraintes sont dans `supabase/migrations/`.
 | `storage_path` | string |
 | `uploaded_by` | string? |
 
+### `error_events`
+
+| Colonne | Type |
+|---|---|
+| `created_at` | string |
+| `id` | string |
+| `message` | string |
+| `path` | string |
+
 ### `exchange_rates`
 
 | Colonne | Type |
@@ -738,11 +747,13 @@ Les règles d'accès et les contraintes sont dans `supabase/migrations/`.
 | `amount_tnd` | number |
 | `created_at` | string |
 | `currency` | string |
+| `estimated_tnd` | number? |
 | `exchange_rate` | number |
 | `expense_type` | string |
 | `id` | string |
 | `label` | string |
 | `shipment_id` | string |
+| `variance_note` | string? |
 
 ### `import_shipments`
 
@@ -1040,6 +1051,16 @@ Les règles d'accès et les contraintes sont dans `supabase/migrations/`.
 | `label` | string |
 | `notes` | string? |
 
+### `order_attribution`
+
+| Colonne | Type |
+|---|---|
+| `campaign` | string? |
+| `created_at` | string |
+| `medium` | string? |
+| `order_id` | string |
+| `source` | string |
+
 ### `order_batch_allocations`
 
 | Colonne | Type |
@@ -1322,6 +1343,7 @@ Les règles d'accès et les contraintes sont dans `supabase/migrations/`.
 
 | Colonne | Type |
 |---|---|
+| `category_id` | string? |
 | `code` | string |
 | `created_at` | string |
 | `description` | string? |
@@ -1329,7 +1351,9 @@ Les règles d'accès et les contraintes sont dans `supabase/migrations/`.
 | `id` | string |
 | `is_active` | boolean |
 | `max_uses` | number? |
+| `max_uses_per_customer` | number? |
 | `min_order_amount` | number |
+| `product_ids` | string[]? |
 | `starts_at` | string? |
 | `type` | promotion_type |
 | `used_count` | number |
@@ -1484,6 +1508,22 @@ Les règles d'accès et les contraintes sont dans `supabase/migrations/`.
 | `title` | string? |
 | `updated_at` | string |
 | `user_id` | string |
+
+### `scheduled_prices`
+
+| Colonne | Type |
+|---|---|
+| `applied_at` | string? |
+| `cancelled` | boolean |
+| `closed_at` | string? |
+| `created_at` | string |
+| `created_by` | string? |
+| `ends_at` | string |
+| `id` | string |
+| `previous` | Json? |
+| `product_id` | string |
+| `promo_price` | number |
+| `starts_at` | string |
 
 ### `seller_application_fields`
 
@@ -1723,6 +1763,7 @@ Les règles d'accès et les contraintes sont dans `supabase/migrations/`.
 | `free_delivery_threshold` | number? |
 | `id` | boolean |
 | `notify_channels` | string[] |
+| `out_of_stock_mode` | string |
 | `purchase_approval_threshold_tnd` | number? |
 | `reapprove_seller_edits` | boolean |
 | `require_phone_otp` | boolean |
@@ -1736,6 +1777,22 @@ Les règles d'accès et les contraintes sont dans `supabase/migrations/`.
 | `support_phone` | string? |
 | `unconfirmed_alert_hours` | number |
 | `updated_at` | string |
+
+### `supplier_credit_notes`
+
+| Colonne | Type |
+|---|---|
+| `amount_tnd` | number |
+| `created_at` | string |
+| `created_by` | string? |
+| `id` | string |
+| `quantity` | number |
+| `reason` | string |
+| `reference` | string |
+| `status` | string |
+| `supplier_id` | string |
+| `updated_at` | string |
+| `variant_id` | string? |
 
 ### `supplier_invoices`
 

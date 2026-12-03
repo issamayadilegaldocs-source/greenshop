@@ -8,10 +8,6 @@ import { supabase } from "@/integrations/supabase/client";
 import { dbErrorMessage, formatDate, formatTND } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 
-// Not in the generated types until migration 0092 is applied.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const db = supabase as any;
-
 type Note = {
   id: string;
   reference: string;
@@ -50,7 +46,7 @@ export function SupplierReturns() {
           .gt("damaged", 0)
           .limit(500),
         supabase.from("suppliers").select("id, name").order("name"),
-        db
+        supabase
           .from("supplier_credit_notes")
           .select("*, suppliers(name), product_variants(sku)")
           .order("created_at", { ascending: false })
@@ -67,7 +63,7 @@ export function SupplierReturns() {
 
   const send = useMutation({
     mutationFn: async () => {
-      const { data, error } = await db.rpc("return_to_supplier", {
+      const { data, error } = await supabase.rpc("return_to_supplier", {
         _variant_id: form.variant,
         _quantity: Number(form.qty),
         _supplier_id: form.supplier,
@@ -87,7 +83,7 @@ export function SupplierReturns() {
 
   const setStatus = useMutation({
     mutationFn: async (v: { id: string; status: Note["status"] }) => {
-      const { error } = await db.rpc("set_supplier_credit_status", {
+      const { error } = await supabase.rpc("set_supplier_credit_status", {
         _id: v.id,
         _status: v.status,
       });

@@ -10,7 +10,7 @@ tests automatiques (`npx vitest run`) ; la recette manuelle porte surtout sur le
 | Point | À faire |
 |---|---|
 | Environnement | **À choisir avant tout test.** `.env` pointe sur la base de production. Soit un second projet Supabase (recommandé), soit des données marquées `TEST-` en production, archivées ensuite. |
-| Migrations | `0092`, `0093` et `0094` appliquées, types régénérés, version déployée notée (Réglages). |
+| Migrations | Migrations jusqu'à la dernière appliquées sur l'environnement de test ; version déployée notée (Réglages). |
 | Comptes | visiteur (sans compte), client, personnel confirmation, personnel entrepôt, finance, administrateur |
 | Données | 1 catégorie avec sous-catégorie ; 3 produits (dont un à variantes) avec coût et stock ; 1 fournisseur ; 1 transporteur |
 | Appareils | ordinateur, téléphone Android, iPhone ; français puis arabe |
