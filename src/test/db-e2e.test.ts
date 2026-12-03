@@ -2255,3 +2255,72 @@ describe("0075: missing roles", () => {
     });
   });
 });
+
+describe("0078: review fixes", () => {
+  it("no reminder after an order, one per address", async () => {
+    const add = (key: string, email: string, phone: string) =>
+      as(null, () =>
+        db.query(`select public.upsert_abandoned_cart($1,'Cl',$2,$3,'[]'::jsonb,50,true)`, [
+          key,
+          phone,
+          email,
+        ]),
+      );
+    await add("rv-a", "twice@test.tn", "+21621000001");
+    await add("rv-b", "twice@test.tn", "+21621000001");
+    await add("rv-c", "buyer@test.tn", "+21621000002");
+    await db.exec(`update abandoned_carts set updated_at = now() - interval '2 days',
+      created_at = now() - interval '3 days' where session_key like 'rv-%'`);
+    const order = await placeOrder("client", 1);
+    await db.query(`update orders set email = 'Buyer@test.tn' where id = $1`, [order.order_id]);
+    const due = (
+      await db.query<{ session_key: string }>(
+        `select session_key from public.abandoned_carts_due_for_reminder(50) where session_key like 'rv-%'`,
+      )
+    ).rows;
+    expect(due).toHaveLength(1);
+    expect(due[0]!.session_key).not.toBe("rv-c");
+  });
+
+  it("anonymous contact form is limited per phone", async () => {
+    const send = () =>
+      as(null, () =>
+        db.query(
+          `select public.submit_contact_inquiry('Flood Test','+21629999999',null,'x',null,'message test')`,
+        ),
+      );
+    for (let i = 0; i < 5; i++) await send();
+    await fails(send(), /too_many_requests/);
+  });
+
+  it("a local buyer cannot write lines or payments of an import order", async () => {
+    await db.query(
+      `insert into user_rbac_roles(user_id, role_code) values ($1,'local_purchasing_manager')`,
+      [ids.other],
+    );
+    const sup = await one<{ id: string }>(
+      `insert into suppliers(name, origin_type) values ('Import Co','IMPORT') returning id`,
+    );
+    const po = await one<{ id: string }>(
+      `insert into purchase_orders(po_number, supplier_id, origin_type, exchange_rate)
+       values ('PO-0078', $1, 'IMPORT', 1) returning id`,
+      [sup.id],
+    );
+    // Run as superuser with the local buyer's identity so only the trigger decides, not RLS.
+    await db.query(`select set_config('request.jwt.claim.sub', $1, false)`, [ids.other]);
+    await db.query(`select set_config('request.jwt.claims', $1, false)`, [
+      JSON.stringify({ sub: ids.other, aal: "aal2" }),
+    ]);
+    await fails(
+      db.query(
+        `insert into supplier_payments(supplier_id, purchase_order_id, amount_foreign, exchange_rate, amount_tnd)
+         values ($1,$2,10,1,10)`,
+        [sup.id, po.id],
+      ),
+      /wrong_purchase_circuit/,
+    );
+    await db.query(`select set_config('request.jwt.claim.sub', '', false)`);
+    await db.query(`select set_config('request.jwt.claims', '', false)`);
+    await db.query(`delete from user_rbac_roles where user_id = $1`, [ids.other]);
+  });
+});

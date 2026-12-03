@@ -281,7 +281,7 @@ function AdminOrderDetailPage() {
   const { tr, locale } = useI18n();
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const { isAdmin } = useAuth();
+  const { isAdmin, can } = useAuth();
   const { confirm, dialog: confirmDialog } = useAdminConfirm();
 
   const [target, setTarget] = useState<OrderStatus | null>(null);
@@ -605,7 +605,14 @@ function AdminOrderDetailPage() {
   }
 
   const o = detail.data;
-  const nextStatuses = ORDER_TRANSITIONS[o.status] ?? [];
+  // A picker (orders.prepare only) may only move confirmed -> preparing -> ready_to_ship (0075).
+  const pickerOnly = can("orders.prepare") && !can("orders.manage") && !can("delivery.manage");
+  const nextStatuses = (ORDER_TRANSITIONS[o.status] ?? []).filter(
+    (s) =>
+      !pickerOnly ||
+      ((o.status === "confirmed" || o.status === "preparing") &&
+        (s === "preparing" || s === "ready_to_ship")),
+  );
   const primaryNext = nextStatuses.find((s) => s !== "cancelled" && s !== "returned") ?? null;
   const secondaryNext = nextStatuses.filter(
     (s) => s !== primaryNext && s !== "cancelled" && s !== "returned",
@@ -868,7 +875,7 @@ function AdminOrderDetailPage() {
           </DropdownMenu>
 
           {/* Primary contextual CTA */}
-          {o.status === "delivered" && o.payment_status === "unpaid" ? (
+          {!pickerOnly && o.status === "delivered" && o.payment_status === "unpaid" ? (
             <Button
               size="sm"
               onClick={() => {
@@ -903,13 +910,13 @@ function AdminOrderDetailPage() {
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56">
-              {o.status !== "cancelled" && o.status !== "returned" && (
+              {!pickerOnly && o.status !== "cancelled" && o.status !== "returned" && (
                 <DropdownMenuItem onClick={() => setCarrierDispatchOpen(true)}>
                   <Truck className="h-4 w-4 text-primary" />
                   {tr("Expédier via API transporteur", "إرسال عبر API شركة التوصيل")}
                 </DropdownMenuItem>
               )}
-              {o.status === "delivered" && (
+              {!pickerOnly && o.status === "delivered" && (
                 <DropdownMenuItem onClick={() => setCreateReturnOpen(true)}>
                   <RotateCcw className="h-4 w-4" />
                   {tr("Créer un retour SAV", "إنشاء إرجاع")}
@@ -926,7 +933,7 @@ function AdminOrderDetailPage() {
                   {tr("Marquer toute la commande retournée", "تعليم الطلب كمرتجع")}
                 </DropdownMenuItem>
               )}
-              {!blEntry && (
+              {!pickerOnly && !blEntry && (
                 <>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
@@ -1022,7 +1029,7 @@ function AdminOrderDetailPage() {
               {tr(ORDER_ACTION_LABELS[s]?.[0] ?? s, ORDER_ACTION_LABELS[s]?.[1] ?? s)}
             </Button>
           ))}
-          {o.status === "preparing" && !primaryShipment && (
+          {!pickerOnly && o.status === "preparing" && !primaryShipment && (
             <Button
               size="sm"
               variant="outline"
@@ -1033,7 +1040,7 @@ function AdminOrderDetailPage() {
               {tr("Expédier via API", "إرسال عبر API")}
             </Button>
           )}
-          {o.status === "delivered" && o.payment_status === "unpaid" && (
+          {!pickerOnly && o.status === "delivered" && o.payment_status === "unpaid" && (
             <Button
               size="sm"
               onClick={() => {
@@ -1045,7 +1052,7 @@ function AdminOrderDetailPage() {
               {tr("Encaisser COD", "تحصيل COD")}
             </Button>
           )}
-          {o.status === "delivered" && (
+          {!pickerOnly && o.status === "delivered" && (
             <Button
               size="sm"
               variant="outline"
@@ -1565,7 +1572,7 @@ function AdminOrderDetailPage() {
                     "لا يوجد طرد مرتبط بشركة التوصيل لهذا الطلب بعد.",
                   )}
                 </p>
-                {o.status !== "cancelled" && o.status !== "returned" && (
+                {!pickerOnly && o.status !== "cancelled" && o.status !== "returned" && (
                   <Button
                     size="sm"
                     variant="outline"
@@ -1746,7 +1753,7 @@ function AdminOrderDetailPage() {
                     "لا توجد مرتجعات مسجلة لهذا الطلب.",
                   )}
                 </p>
-                {o.status === "delivered" && (
+                {!pickerOnly && o.status === "delivered" && (
                   <Button
                     size="sm"
                     variant="outline"

@@ -30,6 +30,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { CartReminderConsent } from "@/components/store/CartReminderConsent";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -246,7 +247,6 @@ function CartPage() {
     notes: "",
   });
   const [acceptCgv, setAcceptCgv] = useState(true);
-  const [notifyOptIn, setNotifyOptIn] = useState(true);
   const [promoCode, setPromoCode] = useState("");
   const [appliedPromo, setAppliedPromo] = useState<{
     code: string;
@@ -2071,19 +2071,17 @@ function CartPage() {
                         . *
                       </span>
                     </label>
-                    <label className="flex cursor-pointer items-start gap-2">
-                      <Checkbox
-                        checked={notifyOptIn}
-                        onCheckedChange={(v) => setNotifyOptIn(Boolean(v))}
-                        className="mt-0.5"
-                      />
-                      <span className="leading-snug text-muted-foreground">
-                        {tr(
-                          "Recevoir les notifications de suivi de commande par SMS / WhatsApp / E-mail.",
-                          "استلام إشعارات تتبع الطلب عبر SMS وواتساب والبريد الإلكتروني.",
-                        )}
-                      </span>
-                    </label>
+                    <CartReminderConsent
+                      name={checkoutForm.name}
+                      phone={checkoutForm.phone}
+                      email={checkoutForm.email || user?.email || ""}
+                      items={priced.map((l) => ({
+                        name: l.item.name_fr,
+                        qty: l.item.qty,
+                        price: l.unit,
+                      }))}
+                      subtotal={totals.subtotal}
+                    />
                   </div>
 
                   <Button
