@@ -1,7 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useDeferredValue } from "react";
 import {
   Camera,
   ChevronLeft,
@@ -47,7 +47,7 @@ import { cn } from "@/lib/utils";
 export const Route = createFileRoute("/shop")({
   validateSearch: validateShopSearch,
   loaderDeps: ({ search }) => search,
-  loader: async ({ context, deps }) => {
+  loader: async ({ context, deps, cause }) => {
     const opts = shopQuery(toShopInput(deps));
     if (typeof window === "undefined") {
       const [res] = await Promise.all([
@@ -61,8 +61,13 @@ export const Route = createFileRoute("/shop")({
         q: deps.q ?? null,
       };
     }
-    void context.queryClient.prefetchQuery(opts);
-    void context.queryClient.prefetchQuery(publicCategoriesQuery());
+    // Arriving from another page: wait, so the old page stays up instead of a blank suspended one.
+    // Filtering in place does not wait; the deferred search keeps the current results visible.
+    const loading = Promise.all([
+      context.queryClient.prefetchQuery(opts),
+      context.queryClient.prefetchQuery(publicCategoriesQuery()),
+    ]);
+    if (cause === "enter") await loading;
     const cached = context.queryClient.getQueryData(opts.queryKey);
     return {
       categorySlug: cached?.category?.slug ?? deps.c ?? null,
@@ -120,6 +125,8 @@ function buildPageNumbers(current: number, total: number): (number | "...")[] {
   return pages;
 }
 
+let lastLoaded = { key: "", extra: 0 };
+
 function ShopPage() {
   const search = Route.useSearch();
   const navigate = useNavigate({ from: "/shop" });
@@ -127,11 +134,12 @@ function ShopPage() {
   const [filterOpen, setFilterOpen] = useState(false);
   const [visualBusy, setVisualBusy] = useState(false);
   const [visualResult, setVisualResult] = useState<VisualSearchResult | null>(null);
-  const { data, isFetching } = useQuery({
-    ...shopQuery(toShopInput(search)),
-    placeholderData: keepPreviousData,
-  });
-  const { data: categories = [] } = useQuery(publicCategoriesQuery());
+  // Suspense (not useQuery) so hydration waits for the data the server rendered with;
+  // the deferred value keeps the previous results on screen while filters load.
+  const shownSearch = useDeferredValue(search);
+  const { data } = useSuspenseQuery(shopQuery(toShopInput(shownSearch)));
+  const isFetching = shownSearch !== search;
+  const { data: categories } = useSuspenseQuery(publicCategoriesQuery());
   const filters = parseFilters(search.f);
   const selectedBrands = useMemo(
     () => (search.b ? search.b.split(",").filter(Boolean) : []),
@@ -143,6 +151,22 @@ function ShopPage() {
   const pageSize = data?.pageSize ?? 64;
   const currentPage = data?.page ?? 1;
   const pages = Math.max(1, Math.ceil(total / pageSize));
+  // "Charger plus" appends the following pages in place; numbered pages stay for SEO and deep links.
+  const searchKey = JSON.stringify(shownSearch);
+  const [loaded, setLoadedState] = useState(() => lastLoaded);
+  // Remembered outside the component so Back from a product returns to the same length of list.
+  const setLoaded = (next: typeof lastLoaded) => {
+    lastLoaded = next;
+    setLoadedState(next);
+  };
+  const extra = loaded.key === searchKey ? loaded.extra : 0;
+  const nextPages = useQueries({
+    queries: Array.from({ length: extra }, (_, i) =>
+      shopQuery(toShopInput({ ...shownSearch, page: currentPage + 1 + i })),
+    ),
+  });
+  const items = [...(data?.items ?? []), ...nextPages.flatMap((q) => q.data?.items ?? [])];
+  const loadingMore = nextPages.some((q) => q.isLoading);
 
   const go = (patch: { [K in keyof ShopSearch]?: ShopSearch[K] | undefined }, resetPage = true) => {
     const merged: Record<string, unknown> = { ...search, ...patch };
@@ -244,6 +268,7 @@ function ShopPage() {
 
   const startIdx = total === 0 ? 0 : (currentPage - 1) * pageSize + 1;
   const endIdx = Math.min(currentPage * pageSize, total);
+  const seen = Math.min((currentPage - 1) * pageSize + items.length, total);
 
   return (
     <StoreLayout>
@@ -770,7 +795,7 @@ function ShopPage() {
               )}
             >
               <ProductGrid
-                products={data.items}
+                products={items}
                 columns={gridCols}
                 tile={
                   <Link
@@ -794,26 +819,29 @@ function ShopPage() {
 
           {data && total > data.items.length && (
             <div className="mt-10 flex flex-col items-center gap-2.5">
-              <span className="text-xs text-[#666666]">
+              <span className="text-xs text-[#666666]" aria-live="polite">
                 {tr(
-                  `Vous avez vu ${endIdx} articles sur ${total}`,
-                  `شاهدت ${endIdx} منتجاً من ${total}`,
+                  `Vous avez vu ${seen} articles sur ${total}`,
+                  `شاهدت ${seen} منتجاً من ${total}`,
                 )}
               </span>
               <span className="h-0.5 w-60 bg-[#e5e5e5]">
                 <span
                   className="block h-full bg-black"
-                  style={{ width: `${(endIdx / total) * 100}%` }}
+                  style={{ width: `${(seen / total) * 100}%` }}
                 />
               </span>
-              {currentPage < pages && (
+              {currentPage + extra < pages && (
                 <Button
                   type="button"
                   variant="outline"
+                  disabled={loadingMore}
                   className="h-12 rounded-none border-black px-10 text-xs font-bold uppercase"
-                  onClick={() => go({ page: currentPage + 1 }, false)}
+                  onClick={() => setLoaded({ key: searchKey, extra: extra + 1 })}
                 >
-                  {tr("Page suivante", "الصفحة التالية")}
+                  {loadingMore
+                    ? tr("Chargement…", "جارٍ التحميل…")
+                    : tr("Charger plus", "تحميل المزيد")}
                 </Button>
               )}
             </div>

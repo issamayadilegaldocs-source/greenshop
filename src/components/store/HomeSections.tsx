@@ -122,7 +122,10 @@ export function BrandsStrip({ brands }: { brands: string[] }) {
   const { tr } = useI18n();
   if (brands.length === 0) return null;
   return (
-    <section className="mx-auto mt-16 w-full max-w-[1360px] px-4 md:px-8">
+    <section
+      id="marques"
+      className="mx-auto mt-16 w-full max-w-[1360px] scroll-mt-56 px-4 md:px-8 lg:scroll-mt-24"
+    >
       <h2 className="mb-5 text-xl font-extrabold tracking-tight text-black md:text-[26px]">
         {tr("Marques populaires", "العلامات المميزة")}
       </h2>

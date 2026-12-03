@@ -18,6 +18,7 @@ import {
   ShoppingCart,
   Trash2,
   Truck,
+  Tags,
   User,
 } from "lucide-react";
 import {
@@ -73,7 +74,7 @@ function CategoryNavItem({
       <Link
         to="/shop"
         search={{ c: category.slug }}
-        className="relative inline-flex h-10 items-center whitespace-nowrap px-1.5 text-[13px] xl:px-2.5 xl:text-[14px] font-medium text-[#222222] transition hover:text-black after:absolute after:inset-x-2.5 after:bottom-1 after:h-[2px] after:origin-center after:scale-x-0 after:bg-black after:transition-transform group-hover:after:scale-x-100 2xl:px-3 2xl:text-[15px]"
+        className="relative inline-flex h-10 items-center whitespace-nowrap px-1.5 text-[13px] font-medium xl:px-2.5 xl:text-[14px] text-[#222222] transition hover:text-black after:absolute after:inset-x-2.5 after:bottom-1 after:h-[2px] after:origin-center after:scale-x-0 after:bg-black after:transition-transform group-hover:after:scale-x-100 2xl:px-3 2xl:text-[15px]"
       >
         {name}
       </Link>
@@ -529,19 +530,14 @@ function CartButton() {
 
 function MobileBottomNav() {
   const { tr } = useI18n();
-  const { count: cartCount, ready: cartReady } = useCart();
   const { count: wishCount } = useWishlist();
   const pathname = useRouterState({ select: (st) => st.location.pathname });
+  const hash = useRouterState({ select: (st) => st.location.hash });
 
   const items = [
     { to: "/" as const, label: tr("Accueil", "الرئيسية"), icon: Home, badge: 0 },
     { to: "/categories" as const, label: tr("Catégories", "الأقسام"), icon: Grid2x2, badge: 0 },
-    {
-      to: "/cart" as const,
-      label: tr("Panier", "السلة"),
-      icon: ShoppingCart,
-      badge: cartReady ? cartCount : 0,
-    },
+    { to: "/" as const, hash: "marques", label: tr("Marques", "العلامات"), icon: Tags, badge: 0 },
     { to: "/wishlist" as const, label: tr("Favoris", "المفضلة"), icon: Heart, badge: wishCount },
     { to: "/my-account" as const, label: tr("Compte", "حسابي"), icon: User, badge: 0 },
   ];
@@ -554,11 +550,16 @@ function MobileBottomNav() {
       <ul className="grid grid-cols-5">
         {items.map((item) => {
           const Icon = item.icon;
-          const active = item.to === "/" ? pathname === "/" : pathname.startsWith(item.to);
+          const anchor = "hash" in item ? item.hash : undefined;
+          const active =
+            item.to === "/"
+              ? pathname === "/" && (hash === "marques") === Boolean(anchor)
+              : pathname.startsWith(item.to);
           return (
-            <li key={item.to}>
+            <li key={item.label}>
               <Link
                 to={item.to}
+                {...(anchor ? { hash: anchor } : {})}
                 className={cn(
                   "flex flex-col items-center justify-center gap-0.5 py-2 text-[10px] font-medium transition",
                   active ? "font-semibold text-black" : "text-[#666666]",
@@ -759,7 +760,7 @@ export function StoreLayout({ children }: { children: ReactNode }) {
                 to="/"
                 activeOptions={{ exact: true }}
                 activeProps={{ className: "text-black font-semibold" }}
-                className="inline-flex h-10 items-center whitespace-nowrap px-1.5 text-[13px] xl:px-2.5 xl:text-[14px] font-medium text-[#222222] transition hover:text-black 2xl:px-3 2xl:text-[15px]"
+                className="inline-flex h-10 items-center whitespace-nowrap px-1.5 text-[13px] font-medium xl:px-2.5 xl:text-[14px] text-[#222222] transition hover:text-black 2xl:px-3 2xl:text-[15px]"
               >
                 {t("nav.home")}
               </Link>
@@ -776,12 +777,37 @@ export function StoreLayout({ children }: { children: ReactNode }) {
             <Logo label={settings?.store_name || "Maison Noura"} />
           </div>
           <div className="flex shrink-0 items-center justify-end gap-0.5 sm:gap-1.5">
-            <SearchBox className="me-2 hidden w-36 lg:block xl:w-56" />
+            <SearchBox className="me-2 hidden w-48 lg:block xl:w-56" />
             <AccountMenu />
             <WishlistButton />
             <CartButton />
           </div>
         </div>
+        {pathname === "/" && drestRoots.length >= 3 && (
+          <nav
+            aria-label={tr("Univers", "الأقسام")}
+            className="grid grid-cols-3 border-t border-[#e5e5e5] lg:hidden"
+          >
+            {["femme", "homme", "enfants"].map((slug) => {
+              const c = drestRoots.find((x) => x.slug === slug);
+              return (
+                c && (
+                  <Link
+                    key={slug}
+                    to="/shop"
+                    search={{ c: slug }}
+                    className="flex h-11 items-center justify-center text-sm font-medium text-[#666666]"
+                    activeProps={{
+                      className: "!font-extrabold !text-black shadow-[inset_0_-2px_0_#000]",
+                    }}
+                  >
+                    {pickLocale(c, "name", locale)}
+                  </Link>
+                )
+              );
+            })}
+          </nav>
+        )}
         <div className="border-t border-[#e5e5e5] px-4 py-2 lg:hidden">
           <SearchBox />
         </div>

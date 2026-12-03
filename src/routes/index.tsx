@@ -174,7 +174,7 @@ function Index() {
                     ),
                     cta: tr("Découvrir la collection", "اكتشف التشكيلة"),
                     to: "/shop",
-                    image: "/demo/banners/hero-1-text.svg",
+                    image: tr("/demo/banners/hero-1-text.svg", "/demo/banners/hero-1-text-ar.svg"),
                     photoId: 5868738,
                     extraIds: [5868278, 5868275],
                   },
@@ -185,7 +185,7 @@ function Index() {
                     cta: tr("Voir les offres", "عرض العروض"),
                     to: "/shop",
                     search: { sort: "price_asc" },
-                    image: "/demo/banners/hero-2-text.svg",
+                    image: tr("/demo/banners/hero-2-text.svg", "/demo/banners/hero-2-text-ar.svg"),
                     photoId: 15591723,
                     extraIds: [10497369, 4339598],
                   },
@@ -196,7 +196,7 @@ function Index() {
                     cta: tr("Voir les nouveautés", "عرض الجديد"),
                     to: "/shop",
                     search: { sort: "new" },
-                    image: "/demo/banners/hero-3-text.svg",
+                    image: tr("/demo/banners/hero-3-text.svg", "/demo/banners/hero-3-text-ar.svg"),
                     photoId: 4108801,
                     extraIds: [14715785, 30981355],
                   },
@@ -325,6 +325,11 @@ function Index() {
                     title={sectionTitle("featured_categories", "Acheter par catégorie", "أقسامنا")}
                   />
                   <BrandsStrip brands={brands} />
+                  <ProductSection
+                    title={tr("Tendances du moment", "الأكثر رواجاً الآن")}
+                    products={home.best.items}
+                    search={{ sort: "popular" }}
+                  />
                 </div>
               );
             return (
