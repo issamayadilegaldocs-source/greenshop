@@ -1,3 +1,4 @@
+import { validateCatalogImport } from "./excel-products";
 import { describe, expect, it } from "vitest";
 import { computePosChange, parseProductsCsv } from "./warehouse-pos-api";
 
@@ -39,5 +40,18 @@ describe("product import template", () => {
         stock: 10,
       },
     ]);
+  });
+});
+
+describe("product import never invents values", () => {
+  it("keeps a zero stock, rejects a bad price and a missing name", () => {
+    const rows = parseProductsCsv(
+      "name_fr;name_ar;sku;price_tnd;cost_tnd;stock\nA;أ;A-1;abc;0;0\n;;B-1;5;0;1\n;;;;;",
+    );
+    expect(rows.map((r) => [r.sku, r.price_tnd, r.stock])).toEqual([
+      ["A-1", 0, 0],
+      ["B-1", 5, 1],
+    ]);
+    expect(validateCatalogImport(rows).errors.map((e) => e.row)).toEqual([1, 2]);
   });
 });

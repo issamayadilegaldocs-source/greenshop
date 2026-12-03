@@ -137,13 +137,13 @@ export function parseProductsMatrix(rows: unknown[][]): ParsedCsvProduct[] {
   for (let i = startIdx; i < rows.length; i++) {
     const cols = rows[i] ?? [];
     const nameFr = String(cols[0] ?? "").trim();
-    if (!nameFr) continue;
+    if (cols.every((c) => String(c ?? "").trim() === "")) continue;
     const nameAr = String(cols[1] ?? "").trim() || nameFr;
     const rawSku = String(cols[2] ?? "").trim();
     const sku = (rawSku || `SKU-${slugify(nameFr).slice(0, 10)}-${i}`).toUpperCase();
-    const price = roundTnd(Math.max(1, Number(String(cols[3] ?? "0").replace(",", ".")) || 10));
+    const price = roundTnd(Math.max(0, Number(String(cols[3] ?? "0").replace(",", ".")) || 0));
     const cost = roundTnd(Math.max(0, Number(String(cols[4] ?? "0").replace(",", ".")) || 0));
-    const stock = Math.max(0, Math.floor(Number(String(cols[5] ?? "10")) || 10));
+    const stock = Math.max(0, Math.floor(Number(String(cols[5] ?? "0")) || 0));
     out.push({ name_fr: nameFr, name_ar: nameAr, sku, price_tnd: price, cost_tnd: cost, stock });
   }
   return out;

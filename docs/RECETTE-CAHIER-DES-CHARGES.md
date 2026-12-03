@@ -65,6 +65,7 @@ d'administration n'ont pas été parcourus. « Non vérifié » : preuve insuffi
 | 9 | rappels datés, sur la commande et la file (`0090`, non appliquée) ; page de désinscription (`0090`, non appliquée) |
 | 11.1 | période au choix, nombre de commandes, panier moyen, achats, réceptions attendues, échéances et réclamations |
 | 15.3 | filtres Analytics par transporteur et fournisseur ; export avec date et filtres |
+| 22 | contrôle avant import : lignes rejetées listées, aucune valeur inventée |
 
 ## Non vérifié
 

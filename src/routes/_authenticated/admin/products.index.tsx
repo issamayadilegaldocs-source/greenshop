@@ -1,3 +1,4 @@
+import { validateCatalogImport } from "@/lib/ops/excel-products";
 import { useStoredState } from "@/hooks/use-stored-state";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -116,12 +117,16 @@ function ProductsPage() {
   );
   const [csvCatId, setCsvCatId] = useState("");
   const parsedCsv = parseProductsCsv(csvText);
+  // Dry run (cahier des charges §22): rejected lines are listed and left out of the import.
+  const csvCheck = validateCatalogImport(parsedCsv);
+  const rejectedRows = new Set(csvCheck.errors.map((e) => e.row));
+  const importable = parsedCsv.filter((_, i) => !rejectedRows.has(i + 1));
 
   const importCsvMut = useMutation({
     mutationFn: () => {
       const targetCat = csvCatId || categories.data?.[0]?.id;
       if (!targetCat) throw new Error("Sélectionnez une catégorie.");
-      return bulkImportCsvProducts(parsedCsv, targetCat);
+      return bulkImportCsvProducts(importable, targetCat);
     },
     onSuccess: (res) => {
       setCsvOpen(false);
@@ -830,7 +835,7 @@ function ProductsPage() {
             />
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs font-medium text-primary">
-                {parsedCsv.length}{" "}
+                {importable.length}{" "}
                 {tr("produit(s) prêt(s) à importer en TND", "منتج جاهز للاستيراد")}
               </p>
               <Button
@@ -849,13 +854,27 @@ function ProductsPage() {
                 {tr("Adapter & traduire FR/AR (IA)", "هيكلة وترجمة بالذكاء")}
               </Button>
             </div>
+            {(csvCheck.errors.length > 0 || csvCheck.warnings.length > 0) && (
+              <ul className="max-h-32 overflow-auto rounded-md border p-2 text-xs">
+                {csvCheck.errors.map((e, i) => (
+                  <li key={`e${i}`} className="text-destructive">
+                    {tr("Rejetée", "مرفوض")} · {tr("ligne", "سطر")} {e.row} ({e.sku}) : {e.message}
+                  </li>
+                ))}
+                {csvCheck.warnings.map((w, i) => (
+                  <li key={`w${i}`} className="text-muted-foreground">
+                    {tr("ligne", "سطر")} {w.row} ({w.sku}) : {w.message}
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setCsvOpen(false)}>
               {tr("Annuler", "إلغاء")}
             </Button>
             <Button
-              disabled={importCsvMut.isPending || parsedCsv.length === 0}
+              disabled={importCsvMut.isPending || importable.length === 0}
               onClick={() => importCsvMut.mutate()}
             >
               {importCsvMut.isPending && <Loader2 className="animate-spin" />}

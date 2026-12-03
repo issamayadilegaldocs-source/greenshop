@@ -204,12 +204,12 @@ export function parseProductsCsv(raw: string): ParsedCsvProduct[] {
     const sep = (lines[i] ?? "").includes(";") ? ";" : ",";
     const cols = (lines[i] ?? "").split(sep).map((c) => c.trim().replace(/^"|"$/g, ""));
     const nameFr = cols[0] ?? "";
-    if (!nameFr) continue;
+    if (cols.every((c) => !c)) continue;
     const nameAr = cols[1] || nameFr;
     const sku = (cols[2] || `SKU-${slugify(nameFr).slice(0, 10)}-${i}`).toUpperCase();
-    const price = roundTnd(Math.max(1, Number((cols[3] || "0").replace(",", ".")) || 10));
+    const price = roundTnd(Math.max(0, Number((cols[3] || "0").replace(",", ".")) || 0));
     const cost = roundTnd(Math.max(0, Number((cols[4] || "0").replace(",", ".")) || 0));
-    const stock = Math.max(0, Math.floor(Number(cols[5] || "10") || 10));
+    const stock = Math.max(0, Math.floor(Number(cols[5] || "0") || 0));
     out.push({ name_fr: nameFr, name_ar: nameAr, sku, price_tnd: price, cost_tnd: cost, stock });
   }
   return out;
