@@ -385,8 +385,9 @@ function CartPage() {
   const city = checkoutForm.city;
   const delegation = checkoutForm.delegation.trim() || null;
   const quoteQ = useQuery({
-    queryKey: ["delivery-quote", city, delegation, goodsToPay],
-    queryFn: () => getDeliveryQuote({ data: { city, delegation, subtotal: goodsToPay } }),
+    queryKey: ["delivery-quote", city, delegation, goodsToPay, promoItems()],
+    queryFn: () =>
+      getDeliveryQuote({ data: { city, delegation, subtotal: goodsToPay, items: promoItems() } }),
     enabled: !isPickup && totals.subtotal > 0,
     staleTime: 60_000,
     placeholderData: (prev) => prev,

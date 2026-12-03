@@ -1,3 +1,4 @@
+import { WeightFeeSettings } from "@/components/admin/WeightFeeSettings";
 import { OperationsSettings } from "@/components/admin/OperationsSettings";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -555,6 +556,7 @@ function StoreSettingsCard({ readOnly }: { readOnly: boolean }) {
       </fieldset>
       <LastSettingsChange />
       <OperationsSettings />
+      <WeightFeeSettings />
       {!readOnly && (
         <div className="flex justify-end border-t px-5 py-4">
           <Button disabled={save.isPending}>

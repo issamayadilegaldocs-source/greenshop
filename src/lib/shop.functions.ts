@@ -2106,6 +2106,10 @@ const deliveryQuoteInput = z.object({
   city: z.string().trim().min(2).max(80),
   subtotal: z.number().min(0).max(1_000_000),
   delegation: z.string().trim().max(80).nullable().default(null),
+  items: z
+    .array(z.object({ variantId: z.string().uuid(), quantity: z.number().int().min(1).max(100) }))
+    .max(100)
+    .optional(),
 });
 
 export type DeliveryQuote = {
@@ -2123,16 +2127,18 @@ export const getDeliveryQuote = createServerFn({ method: "POST" })
   .inputValidator((input: z.input<typeof deliveryQuoteInput>) => deliveryQuoteInput.parse(input))
   .handler(async ({ data }): Promise<DeliveryQuote> => {
     const sb = publicClient();
-    const { data: quote, error } = await (
-      sb.rpc as unknown as (
-        fn: string,
-        args: Record<string, unknown>,
-      ) => PromiseLike<{ data: unknown; error: { message: string } | null }>
-    )("quote_delivery", {
-      _city: data.city,
-      _subtotal: data.subtotal,
-      _delegation: data.delegation,
-    });
+    const rpc = (args: Record<string, unknown>) =>
+      (
+        sb.rpc as unknown as (
+          fn: string,
+          args: Record<string, unknown>,
+        ) => PromiseLike<{ data: unknown; error: { message: string; code?: string } | null }>
+      ).call(sb, "quote_delivery", args);
+    const base = { _city: data.city, _subtotal: data.subtotal, _delegation: data.delegation };
+    const items = data.items?.map((i) => ({ variant_id: i.variantId, quantity: i.quantity }));
+    let { data: quote, error } = await rpc(items ? { ...base, _items: items } : base);
+    // Before migration 0095 the function has no weight argument.
+    if (error?.code === "PGRST202") ({ data: quote, error } = await rpc(base));
     if (error) throw new Error(error.message);
     return quote as DeliveryQuote;
   });
