@@ -42,7 +42,7 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { useI18n } from "@/lib/i18n";
-import { dbErrorMessage } from "@/lib/format";
+import { dbErrorMessage, formatDate } from "@/lib/format";
 import { getAiSettingsStatus, saveAiSettings, testAiConnection } from "@/lib/ai-settings.functions";
 
 export const Route = createFileRoute("/_authenticated/admin/settings")({
@@ -163,6 +163,33 @@ function SettingsPage() {
         <StoreSettingsCard readOnly={!can("settings.manage")} />
       )}
     </div>
+  );
+}
+
+/** Who last changed the store settings (cahier des charges §12). Empty without journal access. */
+function LastSettingsChange() {
+  const { tr, locale } = useI18n();
+  const q = useQuery({
+    queryKey: ["admin", "settings", "last-change"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("audit_logs")
+        .select("actor_email, created_at")
+        .eq("entity", "store_settings")
+        .not("actor_email", "is", null)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (error) throw error;
+      return data;
+    },
+  });
+  if (!q.data) return null;
+  return (
+    <p className="px-5 pb-4 text-xs text-muted-foreground">
+      {tr("Dernière modification :", "آخر تعديل:")} {q.data.actor_email} ·{" "}
+      {formatDate(q.data.created_at, locale)}
+    </p>
   );
 }
 
@@ -524,6 +551,7 @@ function StoreSettingsCard({ readOnly }: { readOnly: boolean }) {
           </div>
         </div>
       </fieldset>
+      <LastSettingsChange />
       {!readOnly && (
         <div className="flex justify-end border-t px-5 py-4">
           <Button disabled={save.isPending}>

@@ -1,3 +1,4 @@
+import { FullExportButton } from "@/components/admin/FullExportButton";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -237,6 +238,7 @@ function InventoryPage() {
           "Disponible, réservé par les commandes, lots Import/Local et inventaires physiques.",
           "المتوفر، المحجوز، دفعات الاستيراد والمحلي والجرد الفعلي.",
         )}
+        actions={<FullExportButton kind="stock" />}
       />
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

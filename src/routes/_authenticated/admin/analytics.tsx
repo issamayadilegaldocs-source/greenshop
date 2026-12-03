@@ -253,6 +253,12 @@ function AdminAnalyticsPage() {
                 {tr("Retours :", "المرتجعات:")} {biQ.data.kpis.returnRatePct}% ·{" "}
                 {tr("Refus :", "الرفض:")} {biQ.data.kpis.refusalRatePct}% ·{" "}
                 {biQ.data.kpis.ordersTotal} {tr("commandes", "طلب")}
+                <br />
+                {tr("Confirmation :", "التأكيد:")} {biQ.data.kpis.confirmationRatePct}% ·{" "}
+                {tr("Délai jusqu'à expédition :", "المدة حتى الشحن:")}{" "}
+                {biQ.data.kpis.avgProcessingHours === null
+                  ? "—"
+                  : `${biQ.data.kpis.avgProcessingHours} h`}
               </CardContent>
             </Card>
 

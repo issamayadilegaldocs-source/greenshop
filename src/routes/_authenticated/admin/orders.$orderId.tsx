@@ -1,3 +1,4 @@
+import { ErpAttachmentsPanel } from "@/components/admin/erp/ErpAttachmentsPanel";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
@@ -1924,6 +1925,9 @@ function AdminOrderDetailPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Proof of delivery and other documents of this order (cahier des charges §8). */}
+      <ErpAttachmentsPanel entityType="order" entityId={o.id} defaultDocType="other" />
 
       {/* Recipient Email Dialog (replaces window.prompt) */}
       <Dialog open={!!emailDialog} onOpenChange={(open) => !open && setEmailDialog(null)}>

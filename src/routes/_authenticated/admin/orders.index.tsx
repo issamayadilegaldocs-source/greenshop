@@ -1,3 +1,4 @@
+import { FullExportButton } from "@/components/admin/FullExportButton";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -701,6 +702,7 @@ function AdminOrdersPage() {
             <Download className="h-4 w-4" />
             {tr("Exporter", "تصدير")}
           </Button>
+          <FullExportButton kind="orders" />
           <Button className="h-11 font-bold" onClick={() => setDraftOpen(true)}>
             <Plus className="h-4 w-4" />
             {tr("Nouvelle commande", "طلبية جديدة")}

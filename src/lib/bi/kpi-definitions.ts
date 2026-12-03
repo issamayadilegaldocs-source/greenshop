@@ -39,6 +39,22 @@ const sheet = (
 
 export const KPI_DEFINITIONS: KpiDefinition[] = [
   sheet(
+    "taux_confirmation",
+    "Taux de confirmation",
+    "نسبة التأكيد",
+    "Commandes confirmées (à un moment ou à un statut postérieur) ÷ commandes de la période.",
+    "Commandes et historique des statuts",
+    "Responsable commandes",
+  ),
+  sheet(
+    "delai_traitement",
+    "Délai moyen jusqu'à expédition",
+    "متوسط المدة حتى الشحن",
+    "Moyenne des heures entre la création et la première expédition, commandes expédiées seulement.",
+    "Commandes et historique des statuts",
+    "Responsable entrepôt",
+  ),
+  sheet(
     "ca_valide",
     "CA total valide",
     "إجمالي المبيعات الصالحة",

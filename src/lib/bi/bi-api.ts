@@ -1,3 +1,4 @@
+import { processingKpis } from "@/lib/bi/processing";
 import { fetchAllRows } from "@/lib/fetch-all";
 import { supabase } from "@/integrations/supabase/client";
 import { simulateWorkflowActionStep, type WorkflowActionType } from "@/lib/ai/automations-ai";
@@ -334,6 +335,8 @@ export type BiAnalyticsSnapshot = {
     cancelRatePct: number;
     returnRatePct: number;
     refusalRatePct: number;
+    confirmationRatePct: number;
+    avgProcessingHours: number | null;
     avgOrderValueTnd: number;
     inventoryValuationTnd: number;
     totalUnitsInStock: number;
@@ -376,7 +379,17 @@ export async function fetchBiAnalyticsSnapshot(
     return cutoffIso ? q.gte("orders.created_at", cutoffIso) : q;
   };
 
-  const [ordersRes, itemsRes, variantsRes, campaignsRes] = await Promise.all([
+  const eventsPage = (from: number, to: number) => {
+    const q = supabase
+      .from("order_status_history")
+      .select("order_id, to_status, created_at")
+      .in("to_status", ["confirmed", "shipped"])
+      .order("id")
+      .range(from, to);
+    return cutoffIso ? q.gte("created_at", cutoffIso) : q;
+  };
+
+  const [ordersRes, itemsRes, variantsRes, campaignsRes, eventsRes] = await Promise.all([
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     fetchAllRows<any, Error>(ordersPage),
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -393,11 +406,13 @@ export async function fetchBiAnalyticsSnapshot(
     ),
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (supabase as any).from("marketing_campaigns").select("spend_tnd, revenue_tnd").limit(200),
+    fetchAllRows(eventsPage),
   ]);
 
   if (ordersRes.error) throw ordersRes.error;
   if (itemsRes.error) throw itemsRes.error;
   if (variantsRes.error) throw variantsRes.error;
+  if (eventsRes.error) throw eventsRes.error;
 
   const allOrders = (ordersRes.data ?? []) as {
     id: string;
@@ -542,6 +557,7 @@ export async function fetchBiAnalyticsSnapshot(
         orders.length > 0 ? Math.round((cancelled.length / orders.length) * 1000) / 10 : 0,
       returnRatePct:
         orders.length > 0 ? Math.round((returned.length / orders.length) * 1000) / 10 : 0,
+      ...processingKpis(orders, eventsRes.data),
       refusalRatePct:
         orders.length > 0 ? Math.round((refused.length / orders.length) * 1000) / 10 : 0,
       avgOrderValueTnd: validOrders.length > 0 ? roundTnd(totalRevenueTnd / validOrders.length) : 0,

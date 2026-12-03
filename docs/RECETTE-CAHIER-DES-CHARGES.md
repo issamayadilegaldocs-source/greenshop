@@ -12,19 +12,19 @@ d'administration n'ont pas été parcourus. « Non vérifié » : preuve insuffi
 | 5.2, 5.4 | Demande de prix et devis fournisseur | Absent | le circuit commence au bon de commande |
 | 6 | Retours : sort « fournisseur » ou « rebut » | Partiel | états : revendable, endommagé, invendable ; « à contrôler » compté |
 | 8 | Frais par poids, volume ou campagne | Partiel | gouvernorat, délégation, seuil de gratuité |
-| 8 | Preuve de livraison | Absent | |
 | 9 | Tâches de rappel | Partiel | tentatives de contact ; pas de tâche datée |
 | 10 | Coupons par catégorie ou produit, limite par client, cumul | Partiel | `promotions` : code, valeur, minimum, période, nombre total |
 | 10 | A/B tests (P1) | Absent | |
 | 10, 15.1 | Conversion, abandon, coût d'acquisition | Absent | pas de mesure de fréquentation |
-| 11 | Filtres mémorisables | Partiel | liste des commandes seulement |
-| 12 | Chaque paramètre : date et auteur de modification | Partiel | auteur dans le journal d'audit, non affiché à côté du paramètre |
-| 15.1 | Taux de confirmation, délai moyen de traitement | Absent | |
 | 15.3 | Filtres par fournisseur et transporteur dans Analytics | Absent | |
 | 15.4 | Exports XLSX/PDF avec date et filtres | Partiel | |
+| 5.3 | Coût d'import estimé puis réel | Absent | aucun champ de coût estimé trouvé |
+| 5.4 | Retours et avoirs fournisseur | Absent | avoirs côté client seulement |
+| 5.6 | Marge par lot | Partiel | marge des lots par origine ; pas lot par lot |
+| 9 | Désinscription de la newsletter | Absent | colonne prévue, aucun moyen de se désinscrire |
+| 10 | Prix promotionnels planifiés | Absent | les coupons ont une période, pas le prix produit |
+| 10 | Attribution des campagnes | Partiel | liens UTM des influenceurs seulement |
 | 18 | Surveillance des erreurs et logs centralisés | Absent | journaux Vercel uniquement |
-| 22 | Export complet des clients, commandes, stocks | Partiel | produits en XLSX, commandes sélectionnées en CSV |
-| 25 | Dictionnaire des données | Partiel | `DATABASE.md` est court |
 | 3.5 / 6 | Précommande (optionnelle) | Absent | la vente sans stock est bloquée, ce qui satisfait la règle |
 
 ## Couvert dans le code
@@ -56,14 +56,19 @@ d'administration n'ont pas été parcourus. « Non vérifié » : preuve insuffi
 | 17 | journal des réglages fiscaux, transporteurs et paiement (noms des champs seulement) |
 | 22 | modèle d'import téléchargeable |
 | 25 | `DEPENDANCES-ET-LICENCES.md` ; coûts et échéances à remplir |
+| 8 | preuve de livraison : document joint à la commande |
+| 11 | filtres produits et clients mémorisés |
+| 12 | auteur et date de la dernière modification des paramètres de la boutique |
+| 14 | arrêt de l'IA et plafond mensuel de coût (déjà en place) |
+| 15.1 | taux de confirmation et délai moyen jusqu'à expédition |
+| 22 | export complet des commandes, clients et stock, daté |
+| 25 | `DICTIONNAIRE-DES-DONNEES.md` généré depuis le schéma |
 
 ## Non vérifié
 
 Design, mobile, tablette et RTL (§3.1, 19) ; accessibilité ; pagination et tris de la boutique ;
-coût estimé contre réel (§5.3) ; retours
-et avoirs fournisseur (§5.4) ; marge par lot (§5.6) ; rapprochement des paiements (§7) ;
-désinscription (§9) ; prix promotionnels planifiés et attribution des campagnes (§10) ; contenu
-du tableau de bord (§11.1) ; quotas et plafond de coût IA (§14) .
+rapprochement des paiements (§7) ; contenu du tableau de bord (§11.1). Les écrans ajoutés n'ont pas
+été parcourus dans un navigateur.
 
 ## À régler hors code (propriétaire ou professionnel)
 

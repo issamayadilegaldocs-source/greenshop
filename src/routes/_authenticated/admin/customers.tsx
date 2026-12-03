@@ -1,3 +1,5 @@
+import { useStoredState } from "@/hooks/use-stored-state";
+import { FullExportButton } from "@/components/admin/FullExportButton";
 import { fetchAllRows } from "@/lib/fetch-all";
 import { createFileRoute } from "@tanstack/react-router";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -131,7 +133,10 @@ function AdminCustomersPage() {
 
   const [q, setQ] = useState("");
   const [debounced, setDebounced] = useState("");
-  const [segmentFilter, setSegmentFilter] = useState<"all" | SegmentCode>("all");
+  const [segmentFilter, setSegmentFilter] = useStoredState<"all" | SegmentCode>(
+    "customers.segment",
+    "all",
+  );
   const [activeKey, setActiveKey] = useState<string | null>(null);
   const [noteText, setNoteText] = useState("");
   const [noteChannel, setNoteChannel] = useState("whatsapp");
@@ -139,7 +144,7 @@ function AdminCustomersPage() {
   // Create / Edit Customer Dialog
   const [dialogOpen, setDialogOpen] = useState(false);
   const [form, setForm] = useState(EMPTY_CUSTOMER_FORM);
-  const [category, setCategory] = useState("all");
+  const [category, setCategory] = useStoredState<string>("customers.category", "all");
 
   useEffect(() => {
     const t = setTimeout(() => setDebounced(q.trim().toLowerCase()), 200);
@@ -484,9 +489,12 @@ function AdminCustomersPage() {
           "إنشاء وتعديل وحذف الحرفاء، تصنيف تلقائي، السجل الزمني الكامل وتفضيلات التواصل.",
         )}
         actions={
-          <Button size="sm" onClick={openCreate}>
-            <Plus className="h-4 w-4" /> {tr("Nouveau client", "حريف جديد")}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <FullExportButton kind="customers" />
+            <Button size="sm" onClick={openCreate}>
+              <Plus className="h-4 w-4" /> {tr("Nouveau client", "حريف جديد")}
+            </Button>
+          </div>
         }
       />
 

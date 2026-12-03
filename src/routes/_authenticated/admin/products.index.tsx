@@ -1,3 +1,4 @@
+import { useStoredState } from "@/hooks/use-stored-state";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -101,8 +102,8 @@ function ProductsPage() {
   const qc = useQueryClient();
   const [q, setQ] = useState("");
   const [debounced, setDebounced] = useState("");
-  const [status, setStatus] = useState(ALL);
-  const [cat, setCat] = useState(ALL);
+  const [status, setStatus] = useStoredState<string>("products.status", ALL);
+  const [cat, setCat] = useStoredState<string>("products.category", ALL);
   const [page, setPage] = useState(0);
   const [toDelete, setToDelete] = useState<{ id: string; name: string } | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
