@@ -1,3 +1,5 @@
+import { useServerFn } from "@tanstack/react-start";
+import { purgeStorefrontCache } from "@/lib/cache/cache.functions";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/use-auth";
@@ -21,6 +23,7 @@ export function OperationsSettings() {
   const { isAdmin } = useAuth();
   const qc = useQueryClient();
   const key = ["admin", "settings", "operations"];
+  const purge = useServerFn(purgeStorefrontCache);
   const q = useQuery({
     queryKey: key,
     enabled: isAdmin,
@@ -49,6 +52,7 @@ export function OperationsSettings() {
         .update({ out_of_stock_mode: value })
         .eq("id", true);
       if (error) throw error;
+      await purge({ data: { tags: ["settings", "shop", "catalog", "product"] } }).catch(() => {});
     },
     onSuccess: () => {
       toast.success(tr("Réglage enregistré", "تم الحفظ"));
