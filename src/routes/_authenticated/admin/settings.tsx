@@ -1169,6 +1169,12 @@ function TeamCard() {
 function MfaSecurityPanel() {
   const { tr } = useI18n();
   const qc = useQueryClient();
+  const navigate = useNavigate();
+  // The session just reached AAL2: reload what AAL1 could not read, then leave this page.
+  const openAdmin = async () => {
+    await qc.invalidateQueries();
+    await navigate({ to: "/admin" });
+  };
   const [enrolling, setEnrolling] = useState<{
     id: string;
     qr: string;
@@ -1230,6 +1236,11 @@ function MfaSecurityPanel() {
 
   const enrollM = useMutation({
     mutationFn: async () => {
+      // An abandoned setup leaves an unverified factor that blocks the next one (same name).
+      const factors = await supabase.auth.mfa.listFactors();
+      for (const f of factors.data?.all ?? []) {
+        if (f.status === "unverified") await supabase.auth.mfa.unenroll({ factorId: f.id });
+      }
       const { data, error } = await supabase.auth.mfa.enroll({
         factorType: "totp",
         friendlyName: "Maison Noura Admin",
@@ -1259,8 +1270,8 @@ function MfaSecurityPanel() {
     onSuccess: () => {
       setEnrolling(null);
       setCode("");
-      qc.invalidateQueries({ queryKey: ["admin", "mfa", "factors"] });
       toast.success(tr("MFA TOTP activé avec succès", "تم تفعيل المصادقة الثنائية بنجاح"));
+      void openAdmin();
     },
     onError: (e) => toast.error(dbErrorMessage(e)),
   });
@@ -1290,8 +1301,8 @@ function MfaSecurityPanel() {
     },
     onSuccess: () => {
       setChallengeCode("");
-      qc.invalidateQueries({ queryKey: ["admin", "mfa", "factors"] });
       toast.success(tr("Session élevée au niveau AAL2", "تم توثيق الجلسة (AAL2)"));
+      void openAdmin();
     },
     onError: (e) => toast.error(dbErrorMessage(e)),
   });
@@ -1369,6 +1380,17 @@ function MfaSecurityPanel() {
                 {tr("Valider AAL2", "تأكيد AAL2")}
               </Button>
             </div>
+          )}
+
+        {import.meta.env.PROD &&
+          factorsQ.data?.aal !== "aal2" &&
+          factorsQ.data?.totp.length === 0 && (
+            <p className="rounded-xl border border-amber-300 bg-amber-50/70 p-3 text-xs font-medium text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+              {tr(
+                "L'accueil et les autres pages restent fermés tant que la double authentification n'est pas activée : cliquez sur « Configurer un facteur TOTP », scannez le QR code, puis saisissez le code à 6 chiffres.",
+                "تبقى بقية صفحات الإدارة مغلقة حتى تفعيل المصادقة الثنائية.",
+              )}
+            </p>
           )}
 
         {(factorsQ.data?.totp.length ?? 0) > 0 && (

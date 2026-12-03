@@ -25,7 +25,7 @@ export const Route = createFileRoute("/_authenticated/admin")({
     const needsEnrolment =
       !access.enrolled && (Boolean(access.enforce) || (access.admin && import.meta.env.PROD));
     if ((needsStepUp || needsEnrolment) && !location.pathname.startsWith("/admin/settings")) {
-      throw redirect({ to: "/admin/settings" });
+      throw redirect({ to: "/admin/settings", search: { tab: "mfa" } });
     }
   },
   component: () => (
