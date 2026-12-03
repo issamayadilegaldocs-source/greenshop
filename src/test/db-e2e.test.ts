@@ -6,6 +6,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PGlite } from "@electric-sql/pglite";
+import { readFit } from "../lib/fit";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -2558,5 +2559,65 @@ describe("0086: amount trail and settings journal", () => {
     expect(d).toContain("api_key");
     expect(d).not.toContain("sk-secret-e2e");
     await as("admin", () => db.query(`select public.run_automation_sweep()`));
+  });
+});
+
+describe("0087: fit attributes", () => {
+  it("are inherited by fashion sub-categories, with options the product page can read", async () => {
+    await db.exec(`insert into categories(name_fr, slug, parent_id)
+      select 'Robes E2E', 'robes-e2e', id from categories where slug = 'femme' and parent_id is null`);
+    const { rows } = await db.query<{
+      name_fr: string;
+      inherited: boolean;
+      label_fr: string | null;
+    }>(
+      `select a.name_fr, a.inherited, o.label_fr
+         from categories c
+         cross join lateral get_category_attributes(c.id) a
+         left join category_attribute_options o on o.attribute_id = a.id
+        where c.slug = 'robes-e2e'
+          and a.code in ('coupe_taille', 'mannequin')
+        order by a.display_order, o.display_order`,
+    );
+    expect(rows.every((r) => r.inherited)).toBe(true);
+    expect(rows.map((r) => r.name_fr)).toContain("Mannequin");
+    const levels = rows
+      .filter((r) => r.name_fr === "Coupe")
+      .map(
+        (r) =>
+          readFit([{ name_fr: r.name_fr, name_ar: null, value_fr: r.label_fr!, value_ar: "" }]).cut
+            ?.level,
+      );
+    expect(levels).toEqual([0, 1, 2, 3, 4]);
+  });
+});
+
+describe("0089: review size and fit", () => {
+  it("takes the size from the delivered order, whatever the client sends", async () => {
+    await db.exec(`
+      insert into category_attributes(id, category_id, code, name_fr, type, is_variant)
+        values ('44444444-4444-4444-4444-444444444444','11111111-1111-1111-1111-111111111111','taille_e2e','Taille','dropdown',true);
+      insert into category_attribute_options(id, attribute_id, value, label_fr)
+        values ('55555555-5555-5555-5555-555555555555','44444444-4444-4444-4444-444444444444','m','M');
+      insert into variant_attribute_values(variant_id, attribute_id, option_id)
+        values ('${variantId}','44444444-4444-4444-4444-444444444444','55555555-5555-5555-5555-555555555555');
+    `);
+    const o = await placeOrder("client", 1);
+    await db.query(`update orders set status = 'delivered' where id = $1`, [o.order_id]);
+    await as("client", async () => {
+      await db.query(
+        `select public.submit_product_review($1, 4, 'ok', 'bien', 'A', array[]::text[])`,
+        ["22222222-2222-2222-2222-222222222222"],
+      );
+      await db.query(`update reviews set size_label = 'XXL', fit = -1 where user_id = $1`, [
+        ids.client,
+      ]);
+    });
+    expect(
+      await one<{ size_label: string; fit: number }>(
+        `select size_label, fit from reviews where user_id = $1 and product_id = '22222222-2222-2222-2222-222222222222'`,
+        [ids.client],
+      ),
+    ).toEqual({ size_label: "M", fit: -1 });
   });
 });

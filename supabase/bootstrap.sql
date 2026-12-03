@@ -99,6 +99,10 @@
 --   0084_cash_forecast.sql
 --   0085_close_seller_self_service.sql
 --   0086_amount_trail_settings_journal.sql
+--   0087_fit_attributes.sql
+--   0088_expire_unpaid_online_orders.sql
+--   0089_review_fit_and_measurements.sql
+--   0090_followups_quotes_unsubscribe.sql
 -- =========================================================
 
 -- ===== 0000_clean_old_supabase =====
@@ -26428,6 +26432,199 @@ end;
 $$;
 revoke all on function public.run_automation_sweep() from public;
 grant execute on function public.run_automation_sweep() to authenticated, service_role;
+
+-- ===== 0087_fit_attributes.sql =====
+-- 0087: fit information on apparel product pages. Defines "Coupe" and "Mannequin" on the fashion
+-- roots (sub-categories inherit them). Definitions only: staff fill the real values per product,
+-- and the storefront shows nothing until they do. Safe to run twice.
+
+insert into public.category_attributes (category_id, code, name_fr, name_ar, type, display_order)
+select c.id, a.code, a.name_fr, a.name_ar, a.type::public.attribute_type, a.position
+from public.categories c
+cross join (values
+  ('coupe_taille', 'Coupe', 'القصة', 'dropdown', 90),
+  ('mannequin', 'Mannequin', 'العارض', 'text', 91)
+) as a(code, name_fr, name_ar, type, position)
+where c.parent_id is null and c.slug in ('femme', 'homme', 'enfants')
+on conflict (category_id, code) do nothing;
+
+insert into public.category_attribute_options (attribute_id, value, label_fr, label_ar, display_order)
+select ca.id, o.value, o.label_fr, o.label_ar, o.position
+from public.category_attributes ca
+join public.categories c on c.id = ca.category_id
+cross join (values
+  ('tres_petit', 'Très petit', 'صغير جداً', 1),
+  ('petit', 'Taille petit', 'صغير', 2),
+  ('normal', 'Taille normalement', 'مقاس عادي', 3),
+  ('grand', 'Taille grand', 'كبير', 4),
+  ('tres_grand', 'Très grand', 'كبير جداً', 5)
+) as o(value, label_fr, label_ar, position)
+where ca.code = 'coupe_taille' and c.parent_id is null and c.slug in ('femme', 'homme', 'enfants')
+on conflict (attribute_id, value) do nothing;
+
+-- ===== 0088_expire_unpaid_online_orders.sql =====
+-- 0088: an online order that is never paid must not keep its stock reserved. Only orders still
+-- 'pending' expire: once staff have confirmed one (e.g. switched to cash by phone) it is theirs.
+-- Cancellation goes through _apply_order_status, which releases the reservation exactly once.
+
+create or replace function public.expire_unpaid_online_orders(_minutes integer default 120)
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_id uuid;
+  v_count integer := 0;
+begin
+  for v_id in
+    select id from public.orders
+    where payment_method in ('konnect', 'flouci', 'paymee', 'clictopay')
+      and payment_status = 'unpaid'
+      and status = 'pending'
+      and archived_at is null
+      and created_at < now() - make_interval(mins => greatest(coalesce(_minutes, 120), 60))
+    for update skip locked
+  loop
+    perform public._apply_order_status(v_id, 'cancelled', 'Paiement en ligne non reçu', null);
+    v_count := v_count + 1;
+  end loop;
+  return v_count;
+end;
+$$;
+
+revoke all on function public.expire_unpaid_online_orders(integer) from public, anon, authenticated;
+grant execute on function public.expire_unpaid_online_orders(integer) to service_role;
+
+-- A gateway switched on without its credentials cannot open a payment: do not offer it at checkout.
+create or replace function public.get_public_payment_methods()
+returns table(provider_code text, display_name text, mode text)
+language sql
+security definer
+set search_path = public
+as $$
+  select provider_code, display_name, mode
+  from public.payment_gateway_settings
+  where is_enabled
+    and btrim(coalesce(api_key, '')) <> ''
+    and btrim(coalesce(merchant_or_wallet_id, '')) <> ''
+  order by provider_code;
+$$;
+
+revoke all on function public.get_public_payment_methods() from public;
+grant execute on function public.get_public_payment_methods() to anon, authenticated;
+
+-- ===== 0089_review_fit_and_measurements.sql =====
+-- 0089: fit feedback on reviews and a per-size measurements attribute.
+
+alter table public.reviews
+  add column if not exists size_label text check (size_label is null or length(size_label) <= 80),
+  add column if not exists fit smallint check (fit is null or fit between -1 and 1);
+
+-- The size shown on a review is what the author actually received, never what a client sends.
+create or replace function public.set_review_size()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  select coalesce(o2.label_fr, o2.value) into new.size_label
+  from public.order_items oi
+  join public.orders o on o.id = oi.order_id
+  join public.variant_attribute_values vav on vav.variant_id = oi.variant_id
+  join public.category_attributes a on a.id = vav.attribute_id
+  join public.category_attribute_options o2 on o2.id = vav.option_id
+  where oi.product_id = new.product_id and o.user_id = new.user_id and o.status = 'delivered'
+    and a.name_fr ~* '(taille|pointure)'
+  order by o.created_at desc
+  limit 1;
+  return new;
+end $$;
+revoke all on function public.set_review_size() from public, anon, authenticated;
+
+drop trigger if exists trg_reviews_size on public.reviews;
+create trigger trg_reviews_size before insert or update on public.reviews
+for each row execute function public.set_review_size();
+
+-- "Mesures" = e.g. "S : poitrine 88 cm ; M : poitrine 92 cm". Definition only; staff fill it.
+insert into public.category_attributes (category_id, code, name_fr, name_ar, type, display_order)
+select c.id, 'mesures', 'Mesures', 'القياسات', 'text', 92
+from public.categories c
+where c.parent_id is null and c.slug in ('femme', 'homme', 'enfants')
+on conflict (category_id, code) do nothing;
+
+-- ===== 0090_followups_quotes_unsubscribe.sql =====
+-- 0090: dated follow-up tasks (cahier des charges §9), supplier price requests and quotes
+-- (§5.2) and a simple newsletter unsubscribe (§9).
+
+create table if not exists public.follow_up_tasks (
+  id uuid primary key default gen_random_uuid(),
+  order_id uuid references public.orders(id) on delete cascade,
+  title text not null check (length(btrim(title)) between 1 and 200),
+  due_at timestamptz not null,
+  assigned_to text check (length(assigned_to) <= 120),
+  done_at timestamptz,
+  created_by uuid default auth.uid() references auth.users(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+create index if not exists idx_follow_up_tasks_open on public.follow_up_tasks(due_at) where done_at is null;
+
+alter table public.follow_up_tasks enable row level security;
+revoke all on public.follow_up_tasks from anon;
+revoke delete on public.follow_up_tasks from authenticated;
+grant select, insert, update on public.follow_up_tasks to authenticated;
+drop policy if exists follow_up_tasks_staff on public.follow_up_tasks;
+create policy follow_up_tasks_staff on public.follow_up_tasks for all to authenticated
+  using (public.is_staff()) with check (public.is_staff());
+
+-- A quote is kept apart from purchase orders: it is not a commitment and never counts as debt.
+create table if not exists public.supplier_quotes (
+  id uuid primary key default gen_random_uuid(),
+  supplier_id uuid not null references public.suppliers(id) on delete cascade,
+  title text not null check (length(btrim(title)) between 1 and 200),
+  details text check (length(details) <= 4000),
+  amount numeric(14,3) check (amount >= 0),
+  currency text not null default 'TND' check (currency in ('TND', 'CNY', 'USD', 'EUR')),
+  lead_time_days integer check (lead_time_days between 0 and 730),
+  valid_until date,
+  status text not null default 'requested' check (status in ('requested', 'received', 'accepted', 'rejected')),
+  created_by uuid default auth.uid() references auth.users(id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists idx_supplier_quotes_supplier on public.supplier_quotes(supplier_id, created_at desc);
+
+alter table public.supplier_quotes enable row level security;
+revoke all on public.supplier_quotes from anon;
+revoke delete on public.supplier_quotes from authenticated;
+grant select, insert, update on public.supplier_quotes to authenticated;
+drop policy if exists supplier_quotes_staff on public.supplier_quotes;
+create policy supplier_quotes_staff on public.supplier_quotes for all to authenticated
+  using (public.is_admin() or public.has_permission('suppliers.manage') or public.has_permission('purchases.manage'))
+  with check (public.is_admin() or public.has_permission('suppliers.manage') or public.has_permission('purchases.manage'));
+drop trigger if exists trg_supplier_quotes_updated on public.supplier_quotes;
+create trigger trg_supplier_quotes_updated before update on public.supplier_quotes
+  for each row execute function public.set_updated_at();
+drop trigger if exists trg_audit_fin_supplier_quotes on public.supplier_quotes;
+create trigger trg_audit_fin_supplier_quotes after insert or update or delete on public.supplier_quotes
+  for each row execute function public.audit_row();
+
+-- Silent on purpose: the answer never tells whether an address is subscribed.
+create or replace function public.unsubscribe_newsletter(_email text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_email text := lower(btrim(coalesce(_email, '')));
+begin
+  if v_email = '' or length(v_email) > 100 then return; end if;
+  if not public.rate_limit_hit('form:unsub:' || v_email, 5, 3600) then raise exception 'too_many_requests'; end if;
+  update public.newsletter_subscribers
+  set is_subscribed = false, unsubscribed_at = now()
+  where lower(email) = v_email and is_subscribed;
+end;
+$$;
+revoke all on function public.unsubscribe_newsletter(text) from public;
+grant execute on function public.unsubscribe_newsletter(text) to anon, authenticated;
 
 commit;
 

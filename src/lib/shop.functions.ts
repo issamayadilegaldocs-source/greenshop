@@ -1255,6 +1255,8 @@ export type Review = {
   comment: string | null;
   is_verified: boolean;
   created_at: string;
+  size_label?: string | null;
+  fit?: -1 | 0 | 1 | null;
 };
 
 export type ProductImage = { id: string; url: string; alt: string | null };
@@ -1664,6 +1666,22 @@ export type PublicVariant = {
 };
 export type Spec = { name_fr: string; name_ar: string | null; value_fr: string; value_ar: string };
 
+/** Falls back to the pre-0089 columns so product pages keep working until it is applied. */
+async function readReviews(sb: unknown, productId: string) {
+  const read = (columns: string) =>
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (sb as any)
+      .from("reviews")
+      .select(columns)
+      .eq("product_id", productId)
+      .eq("status", "published")
+      .order("created_at", { ascending: false })
+      .limit(20);
+  const base = "id, author_name, rating, title, comment, is_verified, created_at";
+  const full = await read(`${base}, size_label, fit`);
+  return full.error ? read(base) : full;
+}
+
 export const getProductBySlug = createServerFn({ method: "GET" })
   .inputValidator((input: { slug: string }) =>
     z.object({ slug: z.string().min(1).max(200) }).parse(input),
@@ -1716,14 +1734,7 @@ export const getProductBySlug = createServerFn({ method: "GET" })
               .eq("is_active", true)
               .order("position"),
             sb.rpc("get_variant_availability", { _product_ids: [p.id] }),
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            (sb as any)
-              .from("reviews")
-              .select("id, author_name, rating, title, comment, is_verified, created_at")
-              .eq("product_id", p.id)
-              .eq("status", "published")
-              .order("created_at", { ascending: false })
-              .limit(20),
+            readReviews(sb, p.id),
             sb
               .from("products")
               .select("id")

@@ -41,7 +41,8 @@ import { discountPercent } from "@/components/store/PriceTag";
 import { ProductAccordions } from "@/components/store/ProductAccordions";
 import { FitInfo } from "@/components/store/FitInfo";
 import { MIN_SPIN_FRAMES, Spin360 } from "@/components/store/Spin360";
-import { readFit } from "@/lib/fit";
+import { FIT_LABELS, readFit } from "@/lib/fit";
+import { ReviewFit } from "@/components/store/ReviewFit";
 import { isSizeAxis, readSizes, writeSizes } from "@/lib/size-memory";
 import { ProductCard, ProductGrid } from "@/components/store/ProductCard";
 import { ROW_ITEM, ScrollRow } from "@/components/store/ScrollRow";
@@ -1074,6 +1075,12 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
 
             <ProductAccordions
               onSizeGuide={sizeAxis ? () => setSizeGuideOpen(true) : null}
+              reviews={reviews}
+              measures={
+                fit.measures
+                  ? (locale === "ar" && fit.measures.value_ar) || fit.measures.value_fr
+                  : null
+              }
               reviewCount={reviews.length}
               rating={product.rating_avg}
               description={description}
@@ -1082,7 +1089,9 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
                 <>
                   {product.model && <SpecRow k={tr("Modèle", "الطراز")} v={product.model} />}
                   {specs
-                    .filter((sp: Spec) => sp !== fit.cut?.spec && sp !== fit.model)
+                    .filter(
+                      (sp: Spec) => sp !== fit.cut?.spec && sp !== fit.model && sp !== fit.measures,
+                    )
                     .map((sp: Spec) => (
                       <SpecRow
                         key={sp.name_fr}
@@ -1190,6 +1199,7 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
                       </span>
                     )}
                   </p>
+                  <ReviewFit review={r} />
                   {r.title && <p className="mt-1 text-sm font-semibold">{r.title}</p>}
                   {r.comment && <p className="mt-1 text-sm text-muted-foreground">{r.comment}</p>}
                 </li>
@@ -1650,6 +1660,7 @@ function ProductReviewForm({ productId, slug }: { productId: string; slug: strin
   const [rating, setRating] = useState(5);
   const [title, setTitle] = useState("");
   const [comment, setComment] = useState("");
+  const [feel, setFeel] = useState<-1 | 0 | 1 | null>(null);
 
   const reviewMut = useMutation({
     mutationFn: async () => {
@@ -1661,11 +1672,20 @@ function ProductReviewForm({ productId, slug }: { productId: string; slug: strin
         _comment: comment.trim() || null,
       });
       if (error) throw error;
+      if (feel !== null) {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const saved = await (supabase as any)
+          .from("reviews")
+          .update({ fit: feel })
+          .eq("id", (data as { id: string }).id);
+        if (saved.error) throw saved.error;
+      }
       return data as { is_verified: boolean };
     },
     onSuccess: (res) => {
       setTitle("");
       setComment("");
+      setFeel(null);
       toast.success(
         res.is_verified
           ? tr("Merci ! Votre avis d'achat vérifié est publié.", "شكراً! تم نشر تقييمك المؤكد.")
@@ -1719,6 +1739,24 @@ function ProductReviewForm({ productId, slug }: { productId: string; slug: strin
           </button>
         ))}
         <span className="ms-2 text-xs text-muted-foreground">{rating}/5</span>
+      </div>
+      <div
+        role="group"
+        aria-label={tr("Comment taille l'article ?", "كيف كان المقاس؟")}
+        className="flex flex-wrap items-center gap-2 text-xs"
+      >
+        <span>{tr("Comment taille l'article ?", "كيف كان المقاس؟")}</span>
+        {([-1, 0, 1] as const).map((v) => (
+          <button
+            key={v}
+            type="button"
+            aria-pressed={feel === v}
+            onClick={() => setFeel(feel === v ? null : v)}
+            className={cn("min-h-11 border px-3", feel === v && "border-black bg-black text-white")}
+          >
+            {tr(FIT_LABELS[v][0], FIT_LABELS[v][1])}
+          </button>
+        ))}
       </div>
       <Input
         maxLength={120}
