@@ -30,3 +30,21 @@ $$;
 
 revoke all on function public.expire_unpaid_online_orders(integer) from public, anon, authenticated;
 grant execute on function public.expire_unpaid_online_orders(integer) to service_role;
+
+-- A gateway switched on without its credentials cannot open a payment: do not offer it at checkout.
+create or replace function public.get_public_payment_methods()
+returns table(provider_code text, display_name text, mode text)
+language sql
+security definer
+set search_path = public
+as $$
+  select provider_code, display_name, mode
+  from public.payment_gateway_settings
+  where is_enabled
+    and btrim(coalesce(api_key, '')) <> ''
+    and btrim(coalesce(merchant_or_wallet_id, '')) <> ''
+  order by provider_code;
+$$;
+
+revoke all on function public.get_public_payment_methods() from public;
+grant execute on function public.get_public_payment_methods() to anon, authenticated;

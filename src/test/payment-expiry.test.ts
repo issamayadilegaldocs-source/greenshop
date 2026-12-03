@@ -80,6 +80,21 @@ beforeAll(async () => {
 afterAll(() => db.close());
 
 describe("0088: unpaid online orders expire", () => {
+  it("offers a gateway at checkout only once it has its credentials", async () => {
+    const offered = () =>
+      as(
+        "anon",
+        "",
+        async () =>
+          (await db.query(`select provider_code from public.get_public_payment_methods()`)).rows,
+      );
+    expect(await offered()).toEqual([]);
+    await db.query(
+      `update payment_gateway_settings set api_key = 'k', merchant_or_wallet_id = 'w' where provider_code = 'konnect'`,
+    );
+    expect(await offered()).toEqual([{ provider_code: "konnect" }]);
+  });
+
   it("accepts an online order, cancels it once stale and releases its stock", async () => {
     const before = await stock();
     const { r } = await as("anon", "", () =>
