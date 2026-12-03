@@ -43,7 +43,7 @@ export const KPI_DEFINITIONS: KpiDefinition[] = [
     "CA total valide",
     "إجمالي المبيعات الصالحة",
     "Somme des totaux des commandes non archivées, hors annulées, refusées, en cours de retour et retournées.",
-    "Commandes (2 000 dernières de la période)",
+    "Commandes de la période",
     "Direction",
   ),
   sheet(
@@ -67,7 +67,7 @@ export const KPI_DEFINITIONS: KpiDefinition[] = [
     "Marge brute estimée",
     "الهامش الإجمالي التقديري",
     "Montant des lignes valides − quantité × coût unitaire figé sur la ligne.",
-    "Lignes de commande (2 000 au plus)",
+    "Lignes de commande",
     "Finance",
     "estimate",
   ),

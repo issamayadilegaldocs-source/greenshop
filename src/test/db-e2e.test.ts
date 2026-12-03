@@ -2516,3 +2516,18 @@ describe("0084: cash forecast", () => {
     );
   });
 });
+
+describe("0085: single-seller shop", () => {
+  it("closes seller self-service and keeps the public best sellers", async () => {
+    const can = async (name: string) =>
+      (
+        await one<{ ok: boolean }>(
+          `select bool_or(has_function_privilege('authenticated', oid, 'execute')) ok from pg_proc where proname = $1`,
+          [name],
+        )
+      ).ok;
+    expect(await can("submit_seller_application")).toBe(false);
+    expect(await can("update_seller_order_status")).toBe(false);
+    expect(await can("get_best_sellers")).toBe(true);
+  });
+});

@@ -1,3 +1,4 @@
+import { fetchAllRows } from "@/lib/fetch-all";
 import { createFileRoute } from "@tanstack/react-router";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
@@ -179,14 +180,16 @@ function AdminCustomersPage() {
   const boughtQ = useQuery({
     queryKey: ["admin", "crm-categories"],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("order_items")
-        .select("order_id, products(categories(name_fr))")
-        .order("order_id")
-        .limit(1000);
+      const { data, error } = await fetchAllRows((from, to) =>
+        supabase
+          .from("order_items")
+          .select("order_id, products(categories(name_fr))")
+          .order("id")
+          .range(from, to),
+      );
       if (error) throw error;
       const map = new Map<string, Set<string>>();
-      for (const i of data ?? []) {
+      for (const i of data) {
         const name = i.products?.categories?.name_fr;
         if (name) map.set(i.order_id, (map.get(i.order_id) ?? new Set()).add(name));
       }

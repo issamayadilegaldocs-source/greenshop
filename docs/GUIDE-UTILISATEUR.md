@@ -45,7 +45,7 @@ comptable ». Le traitement comptable et fiscal se valide avec un professionnel.
 ### Service client
 **Service client** : répondre (« Enregistrer la réponse »), ajouter une « Note interne »,
 enregistrer un « Message reçu du client », « Rouvrir ». Les demandes de suppression de données
-apparaissent en haut de page ; seul un administrateur les valide, sous 30 jours.
+apparaissent en haut de page, visibles par les administrateurs uniquement ; à traiter sous 30 jours.
 
 ### Administrateur
 **Paramètres** : Boutique & Livraison, IA & Clés API, Rôles & Permissions, Sécurité & MFA, Page

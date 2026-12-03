@@ -1,3 +1,4 @@
+import { fetchAllRows } from "@/lib/fetch-all";
 import { supabase } from "@/integrations/supabase/client";
 import { simulateWorkflowActionStep, type WorkflowActionType } from "@/lib/ai/automations-ai";
 import { roundTnd } from "@/lib/erp/landed-cost";
@@ -342,26 +343,6 @@ export type BiAnalyticsSnapshot = {
   };
 };
 
-/** Every active variant: a capped read would understate the stock valuation. */
-async function fetchActiveVariants() {
-  const page = (from: number) =>
-    supabase
-      .from("product_variants")
-      .select(
-        "id, price, inventory(available), variant_costs(cost), products(landed_cost, origin_type)",
-      )
-      .eq("is_active", true)
-      .order("id")
-      .range(from, from + 999);
-  const rows: NonNullable<Awaited<ReturnType<typeof page>>["data"]> = [];
-  for (;;) {
-    const { data, error } = await page(rows.length);
-    if (error) return { data: null, error };
-    rows.push(...data);
-    if (data.length < 1000) return { data: rows, error: null };
-  }
-}
-
 export async function fetchBiAnalyticsSnapshot(
   filters: BiAnalyticsFilters = {},
 ): Promise<BiAnalyticsSnapshot> {
@@ -370,29 +351,46 @@ export async function fetchBiAnalyticsSnapshot(
       ? new Date(Date.now() - filters.days * 86_400_000).toISOString()
       : null;
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  let ordersQuery = (supabase as any)
-    .from("orders")
-    .select("id, total, status, city, channel, created_at")
-    .is("archived_at", null)
-    .order("created_at", { ascending: false })
-    .limit(2000);
-  if (cutoffIso) ordersQuery = ordersQuery.gte("created_at", cutoffIso);
+  const ordersPage = (from: number, to: number) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const q = (supabase as any)
+      .from("orders")
+      .select("id, total, status, city, channel, created_at")
+      .is("archived_at", null)
+      .order("created_at", { ascending: false })
+      .order("id")
+      .range(from, to);
+    return cutoffIso ? q.gte("created_at", cutoffIso) : q;
+  };
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  let itemsQuery = (supabase as any)
-    .from("order_items")
-    .select(
-      "quantity, line_total, unit_cost, product_id, orders!inner(status, archived_at, channel, city, created_at), products(origin_type, categories(name_fr))",
-    )
-    .is("orders.archived_at", null)
-    .limit(2000);
-  if (cutoffIso) itemsQuery = itemsQuery.gte("orders.created_at", cutoffIso);
+  const itemsPage = (from: number, to: number) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const q = (supabase as any)
+      .from("order_items")
+      .select(
+        "quantity, line_total, unit_cost, product_id, orders!inner(status, archived_at, channel, city, created_at), products(origin_type, categories(name_fr))",
+      )
+      .is("orders.archived_at", null)
+      .order("id")
+      .range(from, to);
+    return cutoffIso ? q.gte("orders.created_at", cutoffIso) : q;
+  };
 
   const [ordersRes, itemsRes, variantsRes, campaignsRes] = await Promise.all([
-    ordersQuery,
-    itemsQuery,
-    fetchActiveVariants(),
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    fetchAllRows<any, Error>(ordersPage),
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    fetchAllRows<any, Error>(itemsPage),
+    fetchAllRows((from, to) =>
+      supabase
+        .from("product_variants")
+        .select(
+          "id, price, inventory(available), variant_costs(cost), products(landed_cost, origin_type)",
+        )
+        .eq("is_active", true)
+        .order("id")
+        .range(from, to),
+    ),
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (supabase as any).from("marketing_campaigns").select("spend_tnd, revenue_tnd").limit(200),
   ]);
