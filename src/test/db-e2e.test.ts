@@ -2324,3 +2324,31 @@ describe("0078: review fixes", () => {
     await db.query(`delete from user_rbac_roles where user_id = $1`, [ids.other]);
   });
 });
+
+describe("0079: extended AUDIT TOTAL", () => {
+  it("every new check runs, and the scheduled audit sends the direction summary", async () => {
+    const { id } = await runScheduled();
+    const broken = (
+      await db.query(
+        `select check_key, evidence->>'sql_error' as e from audit_findings
+         where run_id = $1 and evidence ? 'sql_error'`,
+        [id],
+      )
+    ).rows;
+    expect(broken).toEqual([]);
+    const total = await one<{ n: number }>(
+      `select count(*)::int n from audit_findings where run_id = $1`,
+      [id],
+    );
+    expect(total.n).toBeGreaterThanOrEqual(70);
+    const digest = await one<{ body: string }>(
+      `select body from notifications where event_key = 'audit_digest' limit 1`,
+    );
+    expect(digest.body).toMatch(/^Score \d+\/100/);
+  });
+});
+
+const runScheduled = () =>
+  as("admin", () =>
+    one<{ id: string }>(`select public.run_audit_total('scheduled-daily','test') as id`),
+  );

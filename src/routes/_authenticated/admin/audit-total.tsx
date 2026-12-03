@@ -96,12 +96,12 @@ function entityRoute(domain: string, ent: AuditEntityRef): string {
   if (t === "order" && ent.id) return `/admin/orders/${ent.id}`;
   if (t === "product" || domain === "Catalogue" || domain === "SEO") return "/admin/products";
   if (t === "variant" || domain === "Stock") return "/admin/inventory";
-  if (t === "shipment" || domain === "Imports") return "/admin/imports";
+  if (t === "shipment" || domain === "Importations") return "/admin/imports";
   if (t === "delivery" || domain === "Livraison" || domain === "COD") return "/admin/delivery";
   if (t === "return" || domain === "Retours") return "/admin/returns";
   if (t === "po" || t === "supplier_invoice" || domain === "Fournisseurs")
     return "/admin/purchases";
-  if (domain === "Finance") return "/admin/finance";
+  if (domain === "Finance") return "/admin/finances";
   return "/admin/orders";
 }
 
