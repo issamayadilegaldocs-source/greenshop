@@ -1,3 +1,5 @@
+import { downloadCsv, toCsv } from "@/lib/csv";
+import { supabase } from "@/integrations/supabase/client";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -39,16 +41,36 @@ function AdminAnalyticsPage() {
   const [channel, setChannel] = useState<string>("all");
   const [city, setCity] = useState<string>("all");
   const [originType, setOriginType] = useState<string>("all");
+  const [providerId, setProviderId] = useState<string>("all");
+  const [supplierId, setSupplierId] = useState<string>("all");
   const [showGlossary, setShowGlossary] = useState<boolean>(false);
 
+  // A role without access to one list simply gets no choice there.
+  const options = useQuery({
+    queryKey: ["admin", "bi-analytics", "options"],
+    queryFn: async () => {
+      const [providers, suppliers] = await Promise.all([
+        supabase.from("delivery_providers").select("id, name").order("name"),
+        supabase.from("suppliers").select("id, name").order("name"),
+      ]);
+      return { providers: providers.data ?? [], suppliers: suppliers.data ?? [] };
+    },
+  });
+
   const biQ = useQuery({
-    queryKey: ["admin", "bi-analytics", { days, channel, city, originType }],
+    queryKey: [
+      "admin",
+      "bi-analytics",
+      { days, channel, city, originType, providerId, supplierId },
+    ],
     queryFn: () =>
       fetchBiAnalyticsSnapshot({
         days: days === "all" ? null : Number(days),
         channel,
         city,
         originType,
+        providerId,
+        supplierId,
       }),
   });
 
@@ -75,15 +97,17 @@ function AdminAnalyticsPage() {
         String(c.qty),
       ]),
     ];
-    const csv =
-      "\uFEFF" + rows.map((r) => r.map((x) => `"${x.replace(/"/g, '""')}"`).join(",")).join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `bi-analytics-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    // The extract says which filters produced it (cahier des charges §15.4).
+    const applied = [
+      `periode=${days}`,
+      `canal=${channel}`,
+      `gouvernorat=${city}`,
+      `origine=${originType}`,
+      `transporteur=${options.data?.providers.find((p) => p.id === providerId)?.name ?? "all"}`,
+      `fournisseur=${options.data?.suppliers.find((p) => p.id === supplierId)?.name ?? "all"}`,
+    ].join(" ");
+    const [header, ...body] = rows;
+    downloadCsv("bi-analytics", toCsv(header!, [["Filtres", applied, "", ""], ...body]));
   }
 
   return (
@@ -167,6 +191,47 @@ function AdminAnalyticsPage() {
             <SelectItem value="LOCAL">{tr("Local Tunisie uniquement", "محلي فقط")}</SelectItem>
           </SelectContent>
         </Select>
+
+        {(
+          [
+            [
+              providerId,
+              setProviderId,
+              options.data?.providers,
+              tr("Tous les transporteurs", "كل الناقلين"),
+            ],
+            [
+              supplierId,
+              setSupplierId,
+              options.data?.suppliers,
+              tr("Tous les fournisseurs", "كل المزودين"),
+            ],
+          ] as const
+        ).map(([value, set, list, all]) =>
+          list?.length ? (
+            <Select key={all} value={value} onValueChange={set}>
+              <SelectTrigger className="w-52">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">{all}</SelectItem>
+                {list.map((o) => (
+                  <SelectItem key={o.id} value={o.id}>
+                    {o.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          ) : null,
+        )}
+        {supplierId !== "all" && (
+          <p className="text-xs text-muted-foreground">
+            {tr(
+              "Totaux : commandes contenant ce fournisseur. La valeur du stock n'est pas filtrée.",
+              "المجاميع: الطلبيات التي تضم هذا المزود. قيمة المخزون غير مصفاة.",
+            )}
+          </p>
+        )}
       </div>
 
       {showGlossary && (

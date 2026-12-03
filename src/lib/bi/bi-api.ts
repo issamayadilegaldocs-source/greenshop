@@ -1,3 +1,4 @@
+import { biScope } from "@/lib/bi/scope";
 import { processingKpis } from "@/lib/bi/processing";
 import { fetchAllRows } from "@/lib/fetch-all";
 import { supabase } from "@/integrations/supabase/client";
@@ -317,6 +318,8 @@ export type BiAnalyticsFilters = {
   channel?: string | null;
   city?: string | null;
   originType?: string | null;
+  providerId?: string | null;
+  supplierId?: string | null;
 };
 
 export type BiAnalyticsSnapshot = {
@@ -371,7 +374,7 @@ export async function fetchBiAnalyticsSnapshot(
     const q = (supabase as any)
       .from("order_items")
       .select(
-        "quantity, line_total, unit_cost, product_id, orders!inner(status, archived_at, channel, city, created_at), products(origin_type, categories(name_fr))",
+        "id, order_id, quantity, line_total, unit_cost, product_id, orders!inner(status, archived_at, channel, city, created_at), products(origin_type, categories(name_fr))",
       )
       .is("orders.archived_at", null)
       .order("id")
@@ -388,6 +391,36 @@ export async function fetchBiAnalyticsSnapshot(
       .range(from, to);
     return cutoffIso ? q.gte("created_at", cutoffIso) : q;
   };
+
+  const picked = (v: string | null | undefined) => (v && v !== "all" ? v : null);
+  const providerId = picked(filters.providerId);
+  const supplierId = picked(filters.supplierId);
+  const [carrierRes, supplierRes] = await Promise.all([
+    providerId
+      ? fetchAllRows((from, to) =>
+          supabase
+            .from("delivery_shipments")
+            .select("order_id")
+            .eq("provider_id", providerId)
+            .order("id")
+            .range(from, to),
+        )
+      : null,
+    supplierId
+      ? fetchAllRows((from, to) =>
+          supabase
+            .from("order_batch_allocations")
+            .select("order_id, order_item_id, stock_batches!inner(supplier_id)")
+            .eq("stock_batches.supplier_id", supplierId)
+            .is("released_at", null)
+            .order("id")
+            .range(from, to),
+        )
+      : null,
+  ]);
+  if (carrierRes?.error) throw carrierRes.error;
+  if (supplierRes?.error) throw supplierRes.error;
+  const scope = biScope(carrierRes?.data ?? null, supplierRes?.data ?? null);
 
   const [ordersRes, itemsRes, variantsRes, campaignsRes, eventsRes] = await Promise.all([
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -428,6 +461,7 @@ export async function fetchBiAnalyticsSnapshot(
   ].sort((a, b) => a.localeCompare(b));
 
   const orders = allOrders.filter((o) => {
+    if (!scope.order(o.id)) return false;
     if (filters.channel && filters.channel !== "all" && (o.channel ?? "web") !== filters.channel) {
       return false;
     }
@@ -478,6 +512,7 @@ export async function fetchBiAnalyticsSnapshot(
   for (const raw of itemsRes.data ?? []) {
     const ord = Array.isArray(raw.orders) ? raw.orders[0] : raw.orders;
     if (!ord || NOT_SALES.includes(ord.status)) continue;
+    if (!scope.line(raw.order_id, raw.id)) continue;
     if (
       filters.channel &&
       filters.channel !== "all" &&

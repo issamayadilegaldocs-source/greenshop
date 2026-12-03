@@ -14,7 +14,6 @@ d'administration n'ont pas été parcourus. « Non vérifié » : preuve insuffi
 | 10 | Coupons par catégorie ou produit, limite par client, cumul | Partiel | `promotions` : code, valeur, minimum, période, nombre total |
 | 10 | A/B tests (P1) | Absent | |
 | 10, 15.1 | Conversion, abandon, coût d'acquisition | Absent | pas de mesure de fréquentation |
-| 15.3 | Filtres par fournisseur et transporteur dans Analytics | Absent | |
 | 15.4 | Exports XLSX/PDF avec date et filtres | Partiel | |
 | 5.4 | Retours et avoirs fournisseur | Absent | avoirs côté client seulement |
 | 10 | Prix promotionnels planifiés | Absent | les coupons ont une période, pas le prix produit |
@@ -65,6 +64,7 @@ d'administration n'ont pas été parcourus. « Non vérifié » : preuve insuffi
 | 7 | paiements non rapprochés ou en double signalés par l'audit (déjà en place) |
 | 9 | rappels datés, sur la commande et la file (`0090`, non appliquée) ; page de désinscription (`0090`, non appliquée) |
 | 11.1 | période au choix, nombre de commandes, panier moyen, achats, réceptions attendues, échéances et réclamations |
+| 15.3 | filtres Analytics par transporteur et fournisseur ; export avec date et filtres |
 
 ## Non vérifié
 
