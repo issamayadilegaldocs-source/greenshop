@@ -9,21 +9,17 @@ d'administration n'ont pas été parcourus. « Non vérifié » : preuve insuffi
 | § | Exigence | État | Constat |
 |---|---|---|---|
 | 3.3 | Produits indisponibles : masquer / épuisé / alerte, au choix | Partiel | alerte de retour présente ; aucun réglage de comportement |
-| 5.2, 5.4 | Demande de prix et devis fournisseur | Absent | le circuit commence au bon de commande |
 | 6 | Retours : sort « fournisseur » ou « rebut » | Partiel | états : revendable, endommagé, invendable ; « à contrôler » compté |
 | 8 | Frais par poids, volume ou campagne | Partiel | gouvernorat, délégation, seuil de gratuité |
-| 9 | Tâches de rappel | Partiel | tentatives de contact ; pas de tâche datée |
 | 10 | Coupons par catégorie ou produit, limite par client, cumul | Partiel | `promotions` : code, valeur, minimum, période, nombre total |
 | 10 | A/B tests (P1) | Absent | |
 | 10, 15.1 | Conversion, abandon, coût d'acquisition | Absent | pas de mesure de fréquentation |
 | 15.3 | Filtres par fournisseur et transporteur dans Analytics | Absent | |
 | 15.4 | Exports XLSX/PDF avec date et filtres | Partiel | |
-| 5.3 | Coût d'import estimé puis réel | Absent | aucun champ de coût estimé trouvé |
 | 5.4 | Retours et avoirs fournisseur | Absent | avoirs côté client seulement |
-| 5.6 | Marge par lot | Partiel | marge des lots par origine ; pas lot par lot |
-| 9 | Désinscription de la newsletter | Absent | colonne prévue, aucun moyen de se désinscrire |
 | 10 | Prix promotionnels planifiés | Absent | les coupons ont une période, pas le prix produit |
 | 10 | Attribution des campagnes | Partiel | liens UTM des influenceurs seulement |
+| 11.1 | Tableau de bord : marge estimée et réalisée, réceptions attendues | Partiel | marges dans Finances ; achats en cours comptés |
 | 18 | Surveillance des erreurs et logs centralisés | Absent | journaux Vercel uniquement |
 | 3.5 / 6 | Précommande (optionnelle) | Absent | la vente sans stock est bloquée, ce qui satisfait la règle |
 
@@ -63,11 +59,17 @@ d'administration n'ont pas été parcourus. « Non vérifié » : preuve insuffi
 | 15.1 | taux de confirmation et délai moyen jusqu'à expédition |
 | 22 | export complet des commandes, clients et stock, daté |
 | 25 | `DICTIONNAIRE-DES-DONNEES.md` généré depuis le schéma |
+| 5.2 | demandes de prix et devis fournisseur, séparés des bons de commande (`0090`, non appliquée) |
+| 5.3 | frais d'import estimés et réels avec écart (déjà en place) |
+| 5.6 | marge réalisée lot par lot dans Finances |
+| 7 | paiements non rapprochés ou en double signalés par l'audit (déjà en place) |
+| 9 | rappels datés, sur la commande et la file (`0090`, non appliquée) ; page de désinscription (`0090`, non appliquée) |
+| 11.1 | période au choix, nombre de commandes, panier moyen, achats, échéances et réclamations |
 
 ## Non vérifié
 
 Design, mobile, tablette et RTL (§3.1, 19) ; accessibilité ; pagination et tris de la boutique ;
-rapprochement des paiements (§7) ; contenu du tableau de bord (§11.1). Les écrans ajoutés n'ont pas
+Les écrans ajoutés n'ont pas
 été parcourus dans un navigateur.
 
 ## À régler hors code (propriétaire ou professionnel)

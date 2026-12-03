@@ -100,6 +100,9 @@ function PrivacyPolicyPage() {
           <Button variant="outline" size="sm" onClick={() => setTrackingConsent(null)}>
             {tr("Modifier mon choix de mesure d'audience", "تغيير اختياري لقياس الجمهور")}
           </Button>
+          <Link to="/desinscription" className="hover:underline">
+            {tr("Se désinscrire de la newsletter", "إلغاء الاشتراك في النشرة")}
+          </Link>
           <Link to="/cgv" className="hover:underline">
             {tr("Voir les CGV", "الشروط العامة للبيع")}
           </Link>

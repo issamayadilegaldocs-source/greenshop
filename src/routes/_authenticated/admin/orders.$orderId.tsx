@@ -1,3 +1,4 @@
+import { FollowUpTasks } from "@/components/admin/FollowUpTasks";
 import { ErpAttachmentsPanel } from "@/components/admin/erp/ErpAttachmentsPanel";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -1925,6 +1926,8 @@ function AdminOrderDetailPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <FollowUpTasks orderId={o.id} />
 
       {/* Proof of delivery and other documents of this order (cahier des charges §8). */}
       <ErpAttachmentsPanel entityType="order" entityId={o.id} defaultDocType="other" />

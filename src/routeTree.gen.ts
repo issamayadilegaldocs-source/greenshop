@@ -16,6 +16,7 @@ import { Route as CartRouteImport } from './routes/cart'
 import { Route as CategoriesRouteImport } from './routes/categories'
 import { Route as CgvRouteImport } from './routes/cgv'
 import { Route as ContactRouteImport } from './routes/contact'
+import { Route as DesinscriptionRouteImport } from './routes/desinscription'
 import { Route as LivraisonRetoursRouteImport } from './routes/livraison-retours'
 import { Route as PolitiqueConfidentialiteRouteImport } from './routes/politique-confidentialite'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
@@ -105,6 +106,11 @@ const CgvRoute = CgvRouteImport.update({
 const ContactRoute = ContactRouteImport.update({
   id: '/contact',
   path: '/contact',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DesinscriptionRoute = DesinscriptionRouteImport.update({
+  id: '/desinscription',
+  path: '/desinscription',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LivraisonRetoursRoute = LivraisonRetoursRouteImport.update({
@@ -425,6 +431,7 @@ export interface FileRoutesByFullPath {
   '/categories': typeof CategoriesRoute
   '/cgv': typeof CgvRoute
   '/contact': typeof ContactRoute
+  '/desinscription': typeof DesinscriptionRoute
   '/livraison-retours': typeof LivraisonRetoursRoute
   '/politique-confidentialite': typeof PolitiqueConfidentialiteRoute
   '/reset-password': typeof ResetPasswordRoute
@@ -489,6 +496,7 @@ export interface FileRoutesByTo {
   '/categories': typeof CategoriesRoute
   '/cgv': typeof CgvRoute
   '/contact': typeof ContactRoute
+  '/desinscription': typeof DesinscriptionRoute
   '/livraison-retours': typeof LivraisonRetoursRoute
   '/politique-confidentialite': typeof PolitiqueConfidentialiteRoute
   '/reset-password': typeof ResetPasswordRoute
@@ -554,6 +562,7 @@ export interface FileRoutesById {
   '/categories': typeof CategoriesRoute
   '/cgv': typeof CgvRoute
   '/contact': typeof ContactRoute
+  '/desinscription': typeof DesinscriptionRoute
   '/livraison-retours': typeof LivraisonRetoursRoute
   '/politique-confidentialite': typeof PolitiqueConfidentialiteRoute
   '/reset-password': typeof ResetPasswordRoute
@@ -620,6 +629,7 @@ export interface FileRouteTypes {
     | '/categories'
     | '/cgv'
     | '/contact'
+    | '/desinscription'
     | '/livraison-retours'
     | '/politique-confidentialite'
     | '/reset-password'
@@ -684,6 +694,7 @@ export interface FileRouteTypes {
     | '/categories'
     | '/cgv'
     | '/contact'
+    | '/desinscription'
     | '/livraison-retours'
     | '/politique-confidentialite'
     | '/reset-password'
@@ -748,6 +759,7 @@ export interface FileRouteTypes {
     | '/categories'
     | '/cgv'
     | '/contact'
+    | '/desinscription'
     | '/livraison-retours'
     | '/politique-confidentialite'
     | '/reset-password'
@@ -814,6 +826,7 @@ export interface RootRouteChildren {
   CategoriesRoute: typeof CategoriesRoute
   CgvRoute: typeof CgvRoute
   ContactRoute: typeof ContactRoute
+  DesinscriptionRoute: typeof DesinscriptionRoute
   LivraisonRetoursRoute: typeof LivraisonRetoursRoute
   PolitiqueConfidentialiteRoute: typeof PolitiqueConfidentialiteRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
@@ -883,6 +896,13 @@ declare module '@tanstack/react-router' {
       path: '/contact'
       fullPath: '/contact'
       preLoaderRoute: typeof ContactRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/desinscription': {
+      id: '/desinscription'
+      path: '/desinscription'
+      fullPath: '/desinscription'
+      preLoaderRoute: typeof DesinscriptionRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/livraison-retours': {
@@ -1386,6 +1406,7 @@ const rootRouteChildren: RootRouteChildren = {
   CategoriesRoute: CategoriesRoute,
   CgvRoute: CgvRoute,
   ContactRoute: ContactRoute,
+  DesinscriptionRoute: DesinscriptionRoute,
   LivraisonRetoursRoute: LivraisonRetoursRoute,
   PolitiqueConfidentialiteRoute: PolitiqueConfidentialiteRoute,
   ResetPasswordRoute: ResetPasswordRoute,

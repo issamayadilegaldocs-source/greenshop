@@ -1,3 +1,7 @@
+import { fetchAllRows } from "@/lib/fetch-all";
+import { useStoredState } from "@/hooks/use-stored-state";
+import { DashboardFollowUp } from "@/components/admin/DashboardFollowUp";
+import { keepPreviousData } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -67,16 +71,20 @@ const liveOrders = (columns: string, opts?: { count: "exact"; head: true }) =>
 const countStatus = (...statuses: OrderStatus[]) =>
   liveOrders("id", { count: "exact", head: true }).in("status", statuses);
 
-function useDashboardData() {
+function useDashboardData(days: number) {
   return useQuery({
-    queryKey: ["admin", "dashboard"],
+    queryKey: ["admin", "dashboard", days],
+    placeholderData: keepPreviousData,
     queryFn: async () => {
-      const since = new Date(Date.now() - 60 * 86400_000).toISOString();
+      const since = new Date(Date.now() - 2 * days * 86400_000).toISOString();
       const [orders, inventory, oldest, returns, ...counts] = await Promise.all([
-        liveOrders("id,reference,customer_name,city,created_at,status,payment_status,total")
-          .gte("created_at", since)
-          .order("created_at", { ascending: false })
-          .limit(2000),
+        fetchAllRows<OrderRow, Error>((from, to) =>
+          liveOrders("id,reference,customer_name,city,created_at,status,payment_status,total")
+            .gte("created_at", since)
+            .order("created_at", { ascending: false })
+            .order("id")
+            .range(from, to),
+        ),
         supabase.from("inventory").select("available,low_stock_threshold"),
         liveOrders("created_at").eq("status", "pending").order("created_at").limit(1),
         supabase
@@ -138,7 +146,12 @@ function periodStats(orders: OrderRow[], from: number, to: number) {
     ["refused", "return_in_progress", "returned"].includes(o.status),
   ).length;
   const closed = delivered.length + failed;
+  const valid = list.filter(
+    (o) => !["cancelled", "refused", "return_in_progress", "returned"].includes(o.status),
+  );
   return {
+    count: list.length,
+    basket: valid.length ? sum(valid) / valid.length : 0,
     sales: sum(delivered),
     collected: sum(delivered.filter((o) => o.payment_status === "paid")),
     outstanding: sum(delivered.filter((o) => o.payment_status === "unpaid")),
@@ -162,7 +175,9 @@ function DashboardPage() {
   const { tr, locale } = useI18n();
   const [draftOpen, setDraftOpen] = useState(false);
   const auth = useAuth();
-  const q = useDashboardData();
+  const [days, setDays] = useStoredState<"7" | "30" | "90">("dashboard.days", "30");
+  const period = Number(days);
+  const q = useDashboardData(period);
   const showSystem = canAccessAdminPath("/admin/system", auth);
   const health = useSystemHealth(showSystem);
 
@@ -175,8 +190,8 @@ function DashboardPage() {
     "";
 
   const now = Date.now();
-  const cur = periodStats(d?.orders ?? [], now - 30 * 86400_000, now + 60_000);
-  const prev = periodStats(d?.orders ?? [], now - 60 * 86400_000, now - 30 * 86400_000);
+  const cur = periodStats(d?.orders ?? [], now - period * 86400_000, now + 60_000);
+  const prev = periodStats(d?.orders ?? [], now - 2 * period * 86400_000, now - period * 86400_000);
 
   const allTasks: Task[] = d
     ? [
@@ -251,7 +266,7 @@ function DashboardPage() {
       value: formatTND(cur.sales, locale),
       delta: salesDelta == null ? "—" : `${signed(salesDelta)} %`,
       tone: trend(salesDelta),
-      hint: tr("vs 30 j précédents", "مقارنة بالفترة السابقة"),
+      hint: tr(`vs ${period} j précédents`, "مقارنة بالفترة السابقة"),
     },
     {
       label: tr("Espèces encaissées", "النقد المحصّل"),
@@ -272,9 +287,26 @@ function DashboardPage() {
       value: cur.rate == null ? "—" : `${cur.rate} %`,
       delta: rateDelta == null ? "—" : `${signed(rateDelta)} pts`,
       tone: trend(rateDelta),
-      hint: tr("vs 30 j précédents", "مقارنة بالفترة السابقة"),
+      hint: tr(`vs ${period} j précédents`, "مقارنة بالفترة السابقة"),
     },
   ];
+
+  kpis.push(
+    {
+      label: tr("Commandes", "الطلبات"),
+      value: String(cur.count),
+      delta: signed(cur.count - prev.count),
+      tone: trend(cur.count - prev.count),
+      hint: tr(`vs ${period} j précédents`, "مقارنة بالفترة السابقة"),
+    },
+    {
+      label: tr("Panier moyen", "متوسط السلة"),
+      value: formatTND(cur.basket, locale),
+      delta: prev.basket ? `${signed(Math.round((cur.basket / prev.basket - 1) * 100))} %` : "—",
+      tone: prev.basket ? trend(cur.basket - prev.basket) : "neutral",
+      hint: tr("commandes valides", "طلبيات صالحة"),
+    },
+  );
 
   const flow = d
     ? [
@@ -282,7 +314,11 @@ function DashboardPage() {
         { view: "confirmed", count: d.preparing, label: tr("Confirmées", "مؤكدة") },
         { view: "ready_to_ship", count: d.ready, label: tr("Prêtes à expédier", "جاهزة للشحن") },
         { view: "__in_transit__", count: d.shipping, label: tr("En livraison", "قيد التوصيل") },
-        { view: "delivered", count: cur.delivered, label: tr("Livrées (30 j)", "مسلّمة (30 يوماً)") },
+        {
+          view: "delivered",
+          count: cur.delivered,
+          label: tr(`Livrées (${period} j)`, `مسلّمة (${period} يوماً)`),
+        },
       ]
     : [];
   const flowMax = Math.max(1, ...flow.map((f) => f.count));
@@ -448,15 +484,25 @@ function DashboardPage() {
           <section aria-labelledby="kpi-title" className="space-y-3">
             <div className="flex flex-wrap items-baseline justify-between gap-3">
               <h2 id="kpi-title" className="text-[17px] font-bold">
-                {tr("Chiffres des 30 derniers jours", "أرقام آخر 30 يوماً")}
+                {tr(`Chiffres des ${period} derniers jours`, `أرقام آخر ${period} يوماً`)}
               </h2>
+              <select
+                className="h-9 rounded-md border bg-background px-2 text-sm"
+                aria-label={tr("Période", "الفترة")}
+                value={days}
+                onChange={(e) => setDays(e.target.value as "7" | "30" | "90")}
+              >
+                <option value="7">{tr("7 jours", "7 أيام")}</option>
+                <option value="30">{tr("30 jours", "30 يوماً")}</option>
+                <option value="90">{tr("90 jours", "90 يوماً")}</option>
+              </select>
               {canAccessAdminPath("/admin/analytics", auth) && (
                 <Link to="/admin/analytics" className="text-[13px] font-semibold hover:underline">
                   {tr("Analytics détaillés", "التحليلات المفصلة")}
                 </Link>
               )}
             </div>
-            <div className="grid grid-cols-2 gap-3.5 xl:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3.5 xl:grid-cols-3">
               {kpis.map((k) => (
                 <div key={k.label} className={cn(PANEL, "space-y-2 p-4")}>
                   <p className="text-[13px] font-semibold text-muted-foreground">{k.label}</p>
@@ -471,6 +517,8 @@ function DashboardPage() {
               ))}
             </div>
           </section>
+
+          <DashboardFollowUp />
 
           <div className="flex flex-wrap items-start gap-5">
             <div className="min-w-0 flex-[2_1_560px] space-y-5">

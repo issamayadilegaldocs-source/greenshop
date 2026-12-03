@@ -1,3 +1,4 @@
+import { LotMargins } from "@/components/admin/finances/LotMargins";
 import { useAdminConfirm } from "@/components/admin/ui";
 import { CashForecast } from "@/components/admin/finances/CashForecast";
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -551,6 +552,11 @@ function AdminFinancesPage() {
               </CardHeader>
               <CardContent>
                 <CashForecast />
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="pt-6">
+                <LotMargins />
               </CardContent>
             </Card>
           </TabsContent>

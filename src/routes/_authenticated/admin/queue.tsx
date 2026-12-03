@@ -1,3 +1,4 @@
+import { FollowUpTasks } from "@/components/admin/FollowUpTasks";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -525,6 +526,7 @@ function QueuePage() {
           </aside>
         </div>
       )}
+      <FollowUpTasks />
     </div>
   );
 }
