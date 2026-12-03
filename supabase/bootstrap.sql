@@ -88,6 +88,8 @@
 --   0073_support_tickets.sql
 --   0074_stock_states_split_order.sql
 --   0075_missing_roles.sql
+--   0076_team_mfa_status.sql
+--   0077_order_delivery_note.sql
 --   0078_review_fixes.sql
 -- =========================================================
 
@@ -25163,6 +25165,62 @@ drop trigger if exists trg_suppliers_circuit on public.suppliers;
 create trigger trg_suppliers_circuit
   before insert or update or delete on public.suppliers
   for each row execute function public._trg_purchase_circuit();
+
+-- ===== 0076_team_mfa_status.sql =====
+-- 0076: let administrators see which team members enrolled a second factor (Système hub).
+-- auth.mfa_factors is not readable by clients; this exposes only user_id + a boolean.
+
+create or replace function public.team_mfa_status()
+returns table (user_id uuid, enrolled boolean)
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select t.user_id,
+         exists (
+           select 1 from auth.mfa_factors f
+            where f.user_id = t.user_id and f.status::text = 'verified'
+         )
+    from (
+      select r.user_id from public.user_roles r where r.role::text in ('admin', 'staff')
+      union
+      select x.user_id from public.user_rbac_roles x
+    ) t
+   where public.is_admin();
+$$;
+
+revoke all on function public.team_mfa_status() from public, anon;
+grant execute on function public.team_mfa_status() to authenticated, service_role;
+
+-- ===== 0077_order_delivery_note.sql =====
+-- 0077: let the call agent leave a note for the courier on the order (Ma file).
+-- Appended after the customer's own instructions, never replacing them.
+
+create or replace function public.add_order_delivery_note(_order_id uuid, _note text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_note text := left(trim(coalesce(_note, '')), 300);
+begin
+  if not (public.has_staff_permission('orders.manage') or public.has_staff_permission('delivery.manage')) then
+    raise exception 'forbidden';
+  end if;
+  if v_note = '' then
+    return;
+  end if;
+  update public.orders
+     set instructions = concat_ws(' · ', nullif(instructions, ''), v_note)
+   where id = _order_id
+     and position(v_note in coalesce(instructions, '')) = 0;
+end;
+$$;
+
+revoke all on function public.add_order_delivery_note(uuid, text) from public, anon;
+grant execute on function public.add_order_delivery_note(uuid, text) to authenticated;
 
 -- ===== 0078_review_fixes.sql =====
 -- 0078: fixes found when reviewing 0072, 0073 and 0075.

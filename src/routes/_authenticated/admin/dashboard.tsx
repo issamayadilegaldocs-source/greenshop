@@ -1,50 +1,43 @@
+import { Plus } from "lucide-react";
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { DraftOrderDialog } from "@/components/admin/orders/DraftOrderDialog";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { useMemo } from "react";
-import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import {
-  AlertTriangle,
-  ArrowRight,
-  Banknote,
+  Boxes,
   CheckCircle2,
-  Clock,
-  FolderTree,
-  LayoutDashboard,
-  Package,
+  ChevronRight,
+  ClipboardList,
+  Phone,
   RotateCcw,
   ShoppingBag,
-  Truck,
+  type LucideIcon,
 } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Button } from "@/components/ui/button";
-import {
-  ChartContainer,
-  ChartLegend,
-  ChartLegendContent,
-  ChartTooltip,
-  ChartTooltipContent,
-  type ChartConfig,
-} from "@/components/ui/chart";
-import { EmptyState, ErrorState, PageHeader } from "@/components/admin/AdminShell";
+import { EmptyState, ErrorState } from "@/components/admin/AdminShell";
 import { AdminMorningBriefing } from "@/components/admin/dashboard/AdminMorningBriefing";
-import { AdminKpiCard, AdminSectionCard } from "@/components/admin/ui";
-import { OrderStatusBadge, PaymentStatusBadge } from "@/components/store/OrderStatus";
+import { HomeSwitch } from "@/components/admin/dashboard/HomeSwitch";
+import { useSystemHealth } from "@/components/admin/system/use-system-health";
+import { PANEL, TONE, TONE_DOT, type Tone } from "@/components/admin/ui";
+import { OrderStatusBadge } from "@/components/store/OrderStatus";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
+import { canAccessAdminPath } from "@/lib/admin-rbac";
 import { useI18n } from "@/lib/i18n";
-import { formatDate, formatTND } from "@/lib/format";
-import type { OrderStatus, PaymentStatus } from "@/lib/orders";
+import { formatAge, formatDate, formatTND } from "@/lib/format";
+import type { OrderStatus } from "@/lib/orders";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/admin/dashboard")({
   head: () => ({
     meta: [
-      { title: "Tableau de bord — Maison Noura" },
+      { title: "Accueil — Administration Maison Noura" },
       {
         name: "description",
-        content: "Vue d'ensemble des ventes, commandes et stock de la boutique.",
+        content: "Tâches du jour, chiffres et santé de la boutique.",
       },
-      { property: "og:title", content: "Tableau de bord — Maison Noura" },
+      { property: "og:title", content: "Accueil — Administration Maison Noura" },
       { property: "og:description", content: "Administration Maison Noura." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -54,430 +47,591 @@ export const Route = createFileRoute("/_authenticated/admin/dashboard")({
   component: DashboardPage,
 });
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const db = supabase as any;
+
 type OrderRow = {
   id: string;
   reference: string;
   customer_name: string;
   city: string;
   created_at: string;
-  status: string;
+  status: OrderStatus;
   payment_status: string;
   total: number;
 };
+
+const liveOrders = (columns: string, opts?: { count: "exact"; head: true }) =>
+  db.from("orders").select(columns, opts).is("archived_at", null);
+
+const countStatus = (...statuses: OrderStatus[]) =>
+  liveOrders("id", { count: "exact", head: true }).in("status", statuses);
 
 function useDashboardData() {
   return useQuery({
     queryKey: ["admin", "dashboard"],
     queryFn: async () => {
-      const since = new Date(Date.now() - 30 * 86400_000).toISOString();
-      const [products, published, categories, orders, inventory, pending, pendingReturns] =
-        await Promise.all([
-          supabase.from("products").select("id", { count: "exact", head: true }),
-          supabase
-            .from("products")
-            .select("id", { count: "exact", head: true })
-            .eq("status", "published"),
-          supabase.from("categories").select("id", { count: "exact", head: true }),
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          (supabase as any)
-            .from("orders")
-            .select("id,reference,customer_name,city,created_at,status,payment_status,total")
-            .is("archived_at", null)
-            .gte("created_at", since)
-            .order("created_at", { ascending: false })
-            .limit(1000),
-          supabase.from("inventory").select("variant_id,available,low_stock_threshold"),
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          (supabase as any)
-            .from("orders")
-            .select("id", { count: "exact", head: true })
-            .is("archived_at", null)
-            .eq("status", "pending"),
-          supabase
-            .from("returns")
-            .select("id", { count: "exact", head: true })
-            .eq("status", "requested"),
-        ]);
-      for (const r of [products, published, categories, orders, inventory, pending, pendingReturns])
-        if (r.error) throw r.error;
+      const since = new Date(Date.now() - 60 * 86400_000).toISOString();
+      const [orders, inventory, oldest, returns, ...counts] = await Promise.all([
+        liveOrders("id,reference,customer_name,city,created_at,status,payment_status,total")
+          .gte("created_at", since)
+          .order("created_at", { ascending: false })
+          .limit(2000),
+        supabase.from("inventory").select("available,low_stock_threshold"),
+        liveOrders("created_at").eq("status", "pending").order("created_at").limit(1),
+        supabase
+          .from("returns")
+          .select("id", { count: "exact", head: true })
+          .eq("status", "requested"),
+        countStatus("pending"),
+        countStatus("unreachable"),
+        countStatus("confirmed", "preparing"),
+        countStatus("ready_to_ship"),
+        countStatus("shipped", "out_for_delivery"),
+        countStatus("refused"),
+        countStatus("return_in_progress"),
+      ]);
+      for (const r of [orders, inventory, oldest, returns, ...counts]) if (r.error) throw r.error;
+      // Purchasing is optional for the role: a refused read just hides the card.
+      const [po, settings] = await Promise.all([
+        db
+          .from("purchase_orders")
+          .select("total_tnd")
+          .eq("status", "DRAFT")
+          .is("approved_by", null),
+        db.from("store_settings").select("purchase_approval_threshold_tnd").maybeSingle(),
+      ]);
+      const threshold = settings.data?.purchase_approval_threshold_tnd;
+      const toApprove =
+        threshold == null
+          ? 0
+          : ((po.data ?? []) as { total_tnd: number }[]).filter(
+              (p) => Number(p.total_tnd) >= Number(threshold),
+            ).length;
+      const n = (i: number): number => counts[i]?.count ?? 0;
       return {
-        products: products.count ?? 0,
-        published: published.count ?? 0,
-        categories: categories.count ?? 0,
-        pending: pending.count ?? 0,
-        pendingReturns: pendingReturns.count ?? 0,
         orders: (orders.data ?? []) as OrderRow[],
         lowStock: (inventory.data ?? []).filter((i) => i.available <= i.low_stock_threshold).length,
+        oldestPending: (oldest.data?.[0]?.created_at as string | undefined) ?? null,
+        returns: returns.count ?? 0,
+        pending: n(0),
+        unreachable: n(1),
+        preparing: n(2),
+        ready: n(3),
+        shipping: n(4),
+        refused: n(5),
+        returning: n(6),
+        toApprove,
       };
     },
   });
 }
 
+function periodStats(orders: OrderRow[], from: number, to: number) {
+  const list = orders.filter((o) => {
+    const t = new Date(o.created_at).getTime();
+    return t >= from && t < to;
+  });
+  const sum = (l: OrderRow[]) => l.reduce((s, o) => s + Number(o.total), 0);
+  const delivered = list.filter((o) => o.status === "delivered");
+  const failed = list.filter((o) =>
+    ["refused", "return_in_progress", "returned"].includes(o.status),
+  ).length;
+  const closed = delivered.length + failed;
+  return {
+    sales: sum(delivered),
+    collected: sum(delivered.filter((o) => o.payment_status === "paid")),
+    outstanding: sum(delivered.filter((o) => o.payment_status === "unpaid")),
+    delivered: delivered.length,
+    rate: closed ? Math.round((delivered.length / closed) * 100) : null,
+  };
+}
+
+type Task = {
+  count: number;
+  label: string;
+  sub: string;
+  priority: string;
+  tone: Tone;
+  icon: LucideIcon;
+  cta: string;
+  to: string;
+};
+
 function DashboardPage() {
   const { tr, locale } = useI18n();
-  const { isAdmin } = useAuth();
+  const [draftOpen, setDraftOpen] = useState(false);
+  const auth = useAuth();
   const q = useDashboardData();
-
-  const chartConfig = useMemo<ChartConfig>(
-    () => ({
-      placed: { label: tr("Passées", "الطلبات"), color: "var(--chart-2)" },
-      delivered: { label: tr("Livrées", "المسلّمة"), color: "var(--chart-1)" },
-    }),
-    [tr],
-  );
+  const showSystem = canAccessAdminPath("/admin/system", auth);
+  const health = useSystemHealth(showSystem);
 
   if (q.error) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
 
   const d = q.data;
-  // Refused parcels and returns on their way back are not live sales.
-  const closed = ["cancelled", "returned", "refused", "return_in_progress"];
-  const live = d?.orders.filter((o) => !closed.includes(o.status)) ?? [];
-  const delivered = live.filter((o) => o.status === "delivered");
-  const inProgress = live.filter(
-    (o) =>
-      o.status === "confirmed" ||
-      o.status === "preparing" ||
-      (o.status as string) === "ready_to_ship" ||
-      o.status === "shipped" ||
-      o.status === "out_for_delivery",
-  );
-  const deliveredSales = delivered.reduce((s, o) => s + Number(o.total), 0);
-  const collected = live
-    .filter((o) => o.payment_status === "paid")
-    .reduce((s, o) => s + Number(o.total), 0);
-  const outstanding = delivered
-    .filter((o) => o.payment_status === "unpaid")
-    .reduce((s, o) => s + Number(o.total), 0);
+  const name =
+    (auth.user?.user_metadata?.["full_name"] as string | undefined)?.split(" ")[0] ||
+    auth.user?.email?.split("@")[0] ||
+    "";
 
-  const days = Array.from({ length: 14 }, (_, i) => {
-    const day = new Date(Date.now() - (13 - i) * 86400_000);
-    const key = day.toISOString().slice(0, 10);
-    return {
-      day: day.toLocaleDateString(locale === "ar" ? "ar-TN" : "fr-FR", {
-        day: "2-digit",
-        month: "short",
-      }),
-      placed: live.filter((o) => o.created_at.slice(0, 10) === key).length,
-      delivered: delivered.filter((o) => o.created_at.slice(0, 10) === key).length,
-    };
-  });
+  const now = Date.now();
+  const cur = periodStats(d?.orders ?? [], now - 30 * 86400_000, now + 60_000);
+  const prev = periodStats(d?.orders ?? [], now - 60 * 86400_000, now - 30 * 86400_000);
 
-  const actionItems = d
+  const allTasks: Task[] = d
     ? [
-        d.pending > 0 && {
-          to: "/admin/orders",
-          icon: Clock,
-          title: tr(`${d.pending} commande(s) à confirmer`, `${d.pending} طلب بانتظار التأكيد`),
-          sub: tr("Appeler et valider rapidement", "اتصل وأكّد بسرعة"),
-          tone: "border-amber-200 bg-amber-50/80 text-amber-950 hover:border-amber-400",
-          iconBg: "bg-amber-100 text-amber-700",
+        {
+          count: d.pending,
+          label: tr("à confirmer", "للتأكيد"),
+          sub: d.oldestPending
+            ? tr(
+                `La plus ancienne attend depuis ${formatAge(d.oldestPending, "fr")}.`,
+                `أقدم طلبية تنتظر منذ ${formatAge(d.oldestPending, "ar")}.`,
+              )
+            : "",
+          priority: tr("Urgent", "عاجل"),
+          tone: "err",
+          icon: ShoppingBag,
+          cta: tr("Ouvrir la file", "فتح القائمة"),
+          to: "/admin/queue",
         },
-        outstanding > 0 && {
-          to: "/admin/finances",
-          icon: Banknote,
-          title: tr(
-            `${formatTND(outstanding, locale)} COD à encaisser`,
-            `${formatTND(outstanding, locale)} للتحصيل`,
-          ),
-          sub: tr("Commandes livrées non réglées", "طلبات مسلّمة غير محصّلة"),
-          tone: "border-sky-200 bg-sky-50/80 text-sky-950 hover:border-sky-400",
-          iconBg: "bg-sky-100 text-sky-700",
+        {
+          count: d.unreachable,
+          label: tr("injoignables", "غير متاحين"),
+          sub: tr("Clients à rappeler avant annulation.", "حرفاء يجب معاودة الاتصال بهم."),
+          priority: tr("Aujourd'hui", "اليوم"),
+          tone: "warn",
+          icon: Phone,
+          cta: tr("Rappeler", "معاودة الاتصال"),
+          to: "/admin/queue",
         },
-        d.lowStock > 0 && {
+        {
+          count: d.lowStock,
+          label: tr("stocks bas", "مخزون منخفض"),
+          sub: tr("Variantes sous leur seuil d'alerte.", "متغيرات تحت حد التنبيه."),
+          priority: tr("Cette semaine", "هذا الأسبوع"),
+          tone: "warn",
+          icon: Boxes,
+          cta: tr("Préparer un réappro", "تحضير التموين"),
           to: "/admin/inventory",
-          icon: AlertTriangle,
-          title: tr(`${d.lowStock} variante(s) en stock faible`, `${d.lowStock} منتج بمخزون منخفض`),
-          sub: tr("Vérifier le réapprovisionnement", "مراجعة التموين"),
-          tone: "border-orange-200 bg-orange-50/80 text-orange-950 hover:border-orange-400",
-          iconBg: "bg-orange-100 text-orange-700",
         },
-        d.pendingReturns > 0 && {
-          to: "/admin/returns",
+        {
+          count: d.toApprove,
+          label: tr("achats à valider", "مشتريات للمصادقة"),
+          sub: tr("Bons en attente d'une 2e personne.", "أوامر شراء تنتظر شخصاً ثانياً."),
+          priority: tr("Validation", "مصادقة"),
+          tone: "info",
+          icon: ClipboardList,
+          cta: tr("Valider", "مصادقة"),
+          to: "/admin/purchases",
+        },
+        {
+          count: d.returns,
+          label: tr("retours à traiter", "مرتجعات للمعالجة"),
+          sub: tr("Demandes clients en attente.", "طلبات حرفاء قيد الانتظار."),
+          priority: tr("Cette semaine", "هذا الأسبوع"),
+          tone: "info",
           icon: RotateCcw,
-          title: tr(
-            `${d.pendingReturns} retour(s) à traiter`,
-            `${d.pendingReturns} إرجاع للمعالجة`,
-          ),
-          sub: tr("Demandes clients en attente", "طلبات إرجاع قيد الانتظار"),
-          tone: "border-violet-200 bg-violet-50/80 text-violet-950 hover:border-violet-400",
-          iconBg: "bg-violet-100 text-violet-700",
+          cta: tr("Examiner", "فحص"),
+          to: "/admin/returns",
         },
-      ].filter((x): x is Exclude<typeof x, false> => Boolean(x))
+      ]
+    : [];
+  const tasks = allTasks.filter((t) => t.count > 0 && canAccessAdminPath(t.to, auth));
+  const taskTotal = tasks.reduce((s, t) => s + t.count, 0);
+
+  const salesDelta = prev.sales ? Math.round(((cur.sales - prev.sales) / prev.sales) * 100) : null;
+  const rateDelta = cur.rate != null && prev.rate != null ? cur.rate - prev.rate : null;
+  const signed = (v: number) => (v > 0 ? `+${v}` : String(v));
+  const trend = (v: number | null): Tone => (v == null ? "neutral" : v < 0 ? "err" : "ok");
+
+  const kpis: { label: string; value: string; delta: string; tone: Tone; hint: string }[] = [
+    {
+      label: tr("Ventes livrées", "المبيعات المسلّمة"),
+      value: formatTND(cur.sales, locale),
+      delta: salesDelta == null ? "—" : `${signed(salesDelta)} %`,
+      tone: trend(salesDelta),
+      hint: tr("vs 30 j précédents", "مقارنة بالفترة السابقة"),
+    },
+    {
+      label: tr("Espèces encaissées", "النقد المحصّل"),
+      value: formatTND(cur.collected, locale),
+      delta: cur.sales ? `${Math.round((cur.collected / cur.sales) * 100)} %` : "—",
+      tone: "neutral",
+      hint: tr("du montant livré", "من المبلغ المسلّم"),
+    },
+    {
+      label: tr("Reste à encaisser", "متبقي للتحصيل"),
+      value: formatTND(cur.outstanding, locale),
+      delta: String(cur.delivered),
+      tone: cur.outstanding > 0 ? "warn" : "ok",
+      hint: tr("commandes livrées", "طلبية مسلّمة"),
+    },
+    {
+      label: tr("Taux de livraison", "نسبة التسليم"),
+      value: cur.rate == null ? "—" : `${cur.rate} %`,
+      delta: rateDelta == null ? "—" : `${signed(rateDelta)} pts`,
+      tone: trend(rateDelta),
+      hint: tr("vs 30 j précédents", "مقارنة بالفترة السابقة"),
+    },
+  ];
+
+  const flow = d
+    ? [
+        { view: "pending", count: d.pending, label: tr("Nouvelles", "جديدة") },
+        { view: "confirmed", count: d.preparing, label: tr("Confirmées", "مؤكدة") },
+        { view: "ready_to_ship", count: d.ready, label: tr("Prêtes à expédier", "جاهزة للشحن") },
+        { view: "__in_transit__", count: d.shipping, label: tr("En livraison", "قيد التوصيل") },
+        { view: "delivered", count: cur.delivered, label: tr("Livrées (30 j)", "مسلّمة (30 يوماً)") },
+      ]
+    : [];
+  const flowMax = Math.max(1, ...flow.map((f) => f.count));
+  const exceptions: { count: number; label: string; tone: Tone; view: string }[] = d
+    ? [
+        {
+          count: d.unreachable,
+          label: tr("injoignables", "غير متاحين"),
+          tone: "warn",
+          view: "unreachable",
+        },
+        { count: d.refused, label: tr("refusées", "مرفوضة"), tone: "err", view: "refused" },
+        {
+          count: d.returning,
+          label: tr("retours en cours", "إرجاع جارٍ"),
+          tone: "info",
+          view: "return_in_progress",
+        },
+      ]
+    : [];
+
+  const h = health.data;
+  const mfaOn = h?.mfa?.filter((m) => m.enrolled).length ?? 0;
+  const failed = h?.failedAutomations?.length;
+  const healthRows: { label: string; value: string; tone: Tone }[] = h
+    ? [
+        {
+          label: tr("Dernière sauvegarde", "آخر نسخة احتياطية"),
+          value: h.backup
+            ? `${h.backup.status === "success" ? "OK" : tr("Échec", "فشل")} · ${formatDate(h.backup.created_at, locale)}`
+            : "—",
+          tone: !h.backup ? "neutral" : h.backup.status === "success" ? "ok" : "err",
+        },
+        {
+          label: tr("Double authentification", "المصادقة الثنائية"),
+          value: h.mfa ? `${mfaOn} / ${h.mfa.length}` : "—",
+          tone: !h.mfa ? "neutral" : mfaOn === h.mfa.length ? "ok" : "warn",
+        },
+        {
+          label: tr("Automatisations (48 h)", "الأتمتة (48 ساعة)"),
+          value: failed == null ? "—" : failed ? tr(`${failed} en échec`, `${failed} فشل`) : "OK",
+          tone: failed == null ? "neutral" : failed ? "err" : "ok",
+        },
+        {
+          label: tr("Clé IA", "مفتاح الذكاء"),
+          value:
+            h.aiConfigured == null
+              ? "—"
+              : h.aiConfigured
+                ? tr("Active", "مفعّل")
+                : tr("Absente", "غير موجود"),
+          tone: h.aiConfigured == null ? "neutral" : h.aiConfigured ? "ok" : "warn",
+        },
+      ]
     : [];
 
   return (
-    <div className="space-y-5">
-      <PageHeader
-        icon={LayoutDashboard}
-        title={tr("Tableau de bord", "لوحة القيادة")}
-        description={tr(
-          "Cockpit opérationnel des 30 derniers jours — ventes, livraisons et alertes.",
-          "مركز العمليات لآخر 30 يوماً — المبيعات، التوصيل والتنبيهات.",
-        )}
-        actions={
-          <div className="flex flex-wrap gap-2">
-            <Button asChild variant="outline" size="sm">
-              <Link to="/admin/analytics">{tr("Analytics & BI", "التحليلات وBI")}</Link>
+    <div className="space-y-7">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="space-y-1.5">
+          <p className="text-[13px] font-semibold text-muted-foreground">
+            {new Intl.DateTimeFormat(locale === "ar" ? "ar-TN" : "fr-FR", {
+              dateStyle: "full",
+            }).format(new Date())}
+          </p>
+          <h1 className="text-3xl font-extrabold leading-tight tracking-tight">
+            {tr(`Bonjour ${name}`, `مرحباً ${name}`)}
+          </h1>
+          <p className="text-[15px] text-muted-foreground">
+            {!d
+              ? "…"
+              : taskTotal
+                ? tr(
+                    `${taskTotal} tâches vous attendent. Le reste tourne normalement.`,
+                    `${taskTotal} مهمة في انتظارك. الباقي يسير بشكل عادي.`,
+                  )
+                : tr("Aucune tâche urgente. Tout tourne normalement.", "لا توجد مهام عاجلة.")}
+          </p>
+        </div>
+        <div className="hidden flex-wrap items-center gap-2.5 sm:flex">
+          {canAccessAdminPath("/admin/queue", auth) && <HomeSwitch current="owner" />}
+          {auth.can("orders.manage") && (
+            <Button className="h-11 font-bold" onClick={() => setDraftOpen(true)}>
+              <Plus className="h-4 w-4" />
+              {tr("Nouvelle commande", "طلبية جديدة")}
             </Button>
-            <Button asChild size="sm">
-              <Link to="/admin/orders">
-                <ShoppingBag className="h-4 w-4" />
-                {tr("Gérer les commandes", "إدارة الطلبات")}
-              </Link>
-            </Button>
-          </div>
-        }
-      />
+          )}
+        </div>
+        <DraftOrderDialog open={draftOpen} onOpenChange={setDraftOpen} />
+      </div>
 
-      <AdminMorningBriefing />
-
-      {q.isLoading || !d ? (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      {!d ? (
+        <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
           {Array.from({ length: 8 }).map((_, i) => (
-            <Skeleton key={i} className="h-28 rounded-xl" />
+            <Skeleton key={i} className="h-40 rounded-xl" />
           ))}
         </div>
       ) : (
         <>
-          {/* "À traiter maintenant" Priority Action Strip */}
-          {actionItems.length > 0 ? (
-            <div className="space-y-2">
-              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                {tr("À traiter maintenant", "مهام عاجلة الآن")}
+          <section aria-labelledby="todo-title" className="space-y-3">
+            <div className="flex items-baseline justify-between gap-3">
+              <h2 id="todo-title" className="text-[17px] font-bold">
+                {tr("À traiter maintenant", "للمعالجة الآن")}
+              </h2>
+              <span className="text-[13px] text-muted-foreground">
+                {tr("Trié par urgence", "مرتبة حسب الأولوية")}
+              </span>
+            </div>
+            {tasks.length === 0 ? (
+              <p className={cn(PANEL, "flex items-center gap-3 p-4 text-sm font-medium")}>
+                <CheckCircle2 className="h-5 w-5 text-success" />
+                {tr("Aucune tâche en attente.", "لا توجد مهام معلّقة.")}
               </p>
-              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                {actionItems.map((item) => {
-                  const Icon = item.icon;
-                  return (
+            ) : (
+              <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
+                {tasks.map((t, i) => (
+                  <article
+                    key={t.label}
+                    className={cn(
+                      PANEL,
+                      "relative flex items-center gap-3 p-4 sm:flex-col sm:items-stretch",
+                    )}
+                  >
+                    <div className="hidden items-center justify-between sm:flex">
+                      <span
+                        className={cn("grid h-10 w-10 place-items-center rounded-lg", TONE[t.tone])}
+                      >
+                        <t.icon className="h-5 w-5" />
+                      </span>
+                      <span
+                        className={cn("rounded-full px-2.5 py-1 text-xs font-bold", TONE[t.tone])}
+                      >
+                        {t.priority}
+                      </span>
+                    </div>
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <p className="text-base font-bold">
+                        <span className="me-1.5 text-3xl font-extrabold tabular-nums">
+                          {t.count}
+                        </span>
+                        {t.label}
+                      </p>
+                      <p className="text-[13px] leading-snug text-muted-foreground">{t.sub}</p>
+                    </div>
                     <Link
-                      key={item.title}
-                      to={item.to as never}
+                      to={t.to}
                       className={cn(
-                        "group flex items-center gap-3 rounded-xl border p-3.5 transition-all",
-                        item.tone,
+                        "flex items-center justify-center gap-1.5 text-sm font-bold after:absolute after:inset-0 sm:mt-auto sm:h-11 sm:rounded-lg sm:border sm:border-primary sm:after:hidden",
+                        i === 0
+                          ? "sm:bg-primary sm:text-primary-foreground"
+                          : "sm:bg-card sm:hover:bg-muted",
                       )}
                     >
-                      <span
-                        className={cn(
-                          "grid h-9 w-9 shrink-0 place-items-center rounded-lg",
-                          item.iconBg,
-                        )}
-                      >
-                        <Icon className="h-4 w-4" />
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-bold">{item.title}</p>
-                        <p className="truncate text-xs opacity-80">{item.sub}</p>
-                      </div>
-                      <ArrowRight className="h-4 w-4 shrink-0 opacity-50 transition-transform group-hover:translate-x-0.5 group-hover:opacity-100 rtl:rotate-180" />
+                      <span className="sr-only sm:not-sr-only">{t.cta}</span>
+                      <ChevronRight className="h-4 w-4 rtl:rotate-180" />
                     </Link>
-                  );
-                })}
+                  </article>
+                ))}
               </div>
-            </div>
-          ) : (
-            <div className="flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 text-sm text-emerald-950">
-              <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />
-              <p className="font-medium">
-                {tr(
-                  "Tout est sous contrôle : aucune commande en attente ni alerte urgente.",
-                  "كل شيء على ما يرام: لا توجد طلبات معلّقة أو تنبيهات عاجلة.",
-                )}
-              </p>
-            </div>
-          )}
-
-          {/* Core KPI Grid */}
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <AdminKpiCard
-              icon={ShoppingBag}
-              label={tr("Commandes actives (30 j)", "الطلبات النشطة (30 يوماً)")}
-              value={live.length}
-              hint={`${d.pending} ${tr("en attente", "في الانتظار")} · ${inProgress.length} ${tr("en cours", "قيد التنفيذ")}`}
-              tone="primary"
-              to="/admin/orders"
-            />
-            <AdminKpiCard
-              icon={Truck}
-              label={tr("Ventes livrées (30 j)", "المبيعات المسلّمة (30 يوماً)")}
-              value={formatTND(deliveredSales, locale)}
-              hint={`${delivered.length} ${tr(delivered.length > 1 ? "commandes livrées" : "commande livrée", "طلبات مسلّمة")}`}
-              tone="success"
-              to="/admin/delivery"
-            />
-            <AdminKpiCard
-              icon={Banknote}
-              label={tr("Espèces encaissées", "النقد المحصّل")}
-              value={formatTND(collected, locale)}
-              hint={`${tr("Reste à encaisser", "متبقي للتحصيل")} : ${formatTND(outstanding, locale)}`}
-              tone="info"
-              to="/admin/finances"
-            />
-            <AdminKpiCard
-              icon={AlertTriangle}
-              label={tr("Alertes stock faible", "تنبيهات المخزون")}
-              value={d.lowStock}
-              hint={tr("variantes sous le seuil", "متغيرات تحت الحد")}
-              tone={d.lowStock > 0 ? "warning" : "success"}
-              to="/admin/inventory"
-            />
-          </div>
-
-          {/* Chart + Catalog Summary */}
-          <div className="grid gap-5 lg:grid-cols-3">
-            <AdminSectionCard
-              className="lg:col-span-2"
-              title={tr(
-                "Évolution des commandes (14 derniers jours)",
-                "تطور الطلبات (آخر 14 يوماً)",
-              )}
-              description={tr(
-                "Commandes passées vs livrées (hors annulations et retours)",
-                "الطلبات المسجلة مقابل المسلّمة (بدون الملغاة والمرتجعة)",
-              )}
-            >
-              <ChartContainer config={chartConfig} className="h-64 w-full min-w-0">
-                <BarChart data={days}>
-                  <CartesianGrid vertical={false} strokeDasharray="3 3" />
-                  <XAxis dataKey="day" tickLine={false} axisLine={false} fontSize={11} />
-                  <YAxis
-                    allowDecimals={false}
-                    tickLine={false}
-                    axisLine={false}
-                    width={28}
-                    fontSize={11}
-                  />
-                  <ChartTooltip content={<ChartTooltipContent />} />
-                  <ChartLegend content={<ChartLegendContent />} />
-                  <Bar dataKey="placed" fill="var(--color-placed)" radius={[5, 5, 0, 0]} />
-                  <Bar dataKey="delivered" fill="var(--color-delivered)" radius={[5, 5, 0, 0]} />
-                </BarChart>
-              </ChartContainer>
-            </AdminSectionCard>
-
-            <div className="grid gap-4">
-              <AdminKpiCard
-                icon={Package}
-                label={tr("Catalogue produits", "المنتجات")}
-                value={d.products}
-                hint={`${d.published} ${tr("publiés en boutique", "منشورة في المتجر")}`}
-                tone="primary"
-                to="/admin/products"
-              />
-              <AdminKpiCard
-                icon={FolderTree}
-                label={tr("Catégories", "الأقسام")}
-                value={d.categories}
-                hint={tr("Structure & attributs", "الهيكل والخصائص")}
-                tone="violet"
-                to="/admin/categories"
-              />
-              <AdminKpiCard
-                icon={RotateCcw}
-                label={tr("Retours en attente", "مرتجعات قيد الانتظار")}
-                value={d.pendingReturns}
-                hint={tr("Demandes SAV à examiner", "طلبات خدمة ما بعد البيع")}
-                tone={d.pendingReturns > 0 ? "warning" : "neutral"}
-                to="/admin/returns"
-              />
-            </div>
-          </div>
-
-          {/* Latest Orders Table */}
-          <AdminSectionCard
-            icon={ShoppingBag}
-            title={tr("Dernières commandes", "آخر الطلبات")}
-            description={tr(
-              "Cliquez sur une référence pour ouvrir le suivi détaillé",
-              "اضغط على المرجع لفتح التتبع المفصل",
             )}
-            noPadding
-            actions={
-              <Button asChild variant="outline" size="sm">
-                <Link to="/admin/orders">
-                  {tr("Voir toutes les commandes", "عرض كل الطلبات")}
-                  <ArrowRight className="h-3.5 w-3.5 rtl:rotate-180" />
+          </section>
+
+          <section aria-labelledby="kpi-title" className="space-y-3">
+            <div className="flex flex-wrap items-baseline justify-between gap-3">
+              <h2 id="kpi-title" className="text-[17px] font-bold">
+                {tr("Chiffres des 30 derniers jours", "أرقام آخر 30 يوماً")}
+              </h2>
+              {canAccessAdminPath("/admin/analytics", auth) && (
+                <Link to="/admin/analytics" className="text-[13px] font-semibold hover:underline">
+                  {tr("Analytics détaillés", "التحليلات المفصلة")}
                 </Link>
-              </Button>
-            }
-          >
-            {d.orders.length === 0 ? (
-              <div className="p-5">
-                <EmptyState
-                  icon={ShoppingBag}
-                  title={tr("Aucune commande pour l'instant", "لا توجد طلبات بعد")}
-                  description={
-                    d.categories === 0
-                      ? tr(
-                          "Commencez par créer vos catégories et leurs attributs.",
-                          "ابدأ بإنشاء الأقسام وخصائصها.",
-                        )
-                      : tr(
-                          "Les commandes apparaîtront ici dès qu'un client commandera.",
-                          "ستظهر الطلبات هنا فور قيام حريف بالطلب.",
-                        )
-                  }
-                  action={
-                    isAdmin && d.categories === 0 ? (
-                      <Button asChild>
-                        <Link to="/admin/categories">{tr("Créer une catégorie", "إنشاء قسم")}</Link>
-                      </Button>
-                    ) : undefined
-                  }
-                />
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead className="border-b bg-muted/35 text-start text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    <tr>
-                      <th className="px-5 py-2.5 text-start">{tr("Référence", "المرجع")}</th>
-                      <th className="px-4 py-2.5 text-start">{tr("Client", "الحريف")}</th>
-                      <th className="px-4 py-2.5 text-start">{tr("Statut", "الحالة")}</th>
-                      <th className="hidden px-4 py-2.5 text-start sm:table-cell">
-                        {tr("Paiement", "الدفع")}
-                      </th>
-                      <th className="hidden px-4 py-2.5 text-start md:table-cell">
-                        {tr("Date", "التاريخ")}
-                      </th>
-                      <th className="px-5 py-2.5 text-end">{tr("Total", "المجموع")}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y">
-                    {d.orders.slice(0, 8).map((o) => (
-                      <tr key={o.id} className="transition-colors hover:bg-muted/25">
-                        <td className="px-5 py-3">
-                          <Link
-                            to="/admin/orders/$orderId"
-                            params={{ orderId: o.id }}
-                            className="font-mono font-bold text-primary hover:underline"
-                          >
-                            {o.reference}
-                          </Link>
-                        </td>
-                        <td className="px-4 py-3">
-                          <p className="font-medium text-foreground">{o.customer_name}</p>
-                          <p className="text-xs text-muted-foreground">{o.city}</p>
-                        </td>
-                        <td className="px-4 py-3">
-                          <OrderStatusBadge status={o.status as OrderStatus} />
-                        </td>
-                        <td className="hidden px-4 py-3 sm:table-cell">
-                          <PaymentStatusBadge status={o.payment_status as PaymentStatus} />
-                        </td>
-                        <td className="hidden px-4 py-3 text-xs text-muted-foreground tabular-nums md:table-cell">
-                          {formatDate(o.created_at, locale, true)}
-                        </td>
-                        <td className="px-5 py-3 text-end font-semibold tabular-nums">
-                          {formatTND(o.total, locale)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </AdminSectionCard>
+              )}
+            </div>
+            <div className="grid grid-cols-2 gap-3.5 xl:grid-cols-4">
+              {kpis.map((k) => (
+                <div key={k.label} className={cn(PANEL, "space-y-2 p-4")}>
+                  <p className="text-[13px] font-semibold text-muted-foreground">{k.label}</p>
+                  <p className="text-2xl font-extrabold tracking-tight tabular-nums">{k.value}</p>
+                  <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                    <span className={cn("rounded-full px-2 py-0.5 font-bold", TONE[k.tone])}>
+                      {k.delta}
+                    </span>
+                    {k.hint}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <div className="flex flex-wrap items-start gap-5">
+            <div className="min-w-0 flex-[2_1_560px] space-y-5">
+              <section aria-labelledby="flow-title" className={cn(PANEL, "space-y-4 p-5")}>
+                <div className="flex items-baseline justify-between gap-3">
+                  <h2 id="flow-title" className="text-[17px] font-bold">
+                    {tr("Où en sont les commandes", "وضعية الطلبات")}
+                  </h2>
+                  <Link to="/admin/orders" className="text-[13px] font-semibold hover:underline">
+                    {tr("Toutes les commandes", "كل الطلبات")}
+                  </Link>
+                </div>
+                <ol className="grid grid-cols-[repeat(auto-fit,minmax(110px,1fr))] gap-2.5">
+                  {flow.map((f) => (
+                    <li key={f.label}>
+                      <Link
+                        to="/admin/orders"
+                        search={{ view: f.view }}
+                        className="flex h-full flex-col gap-1.5 rounded-lg bg-background p-3 hover:bg-muted"
+                      >
+                        <span className="text-2xl font-extrabold tabular-nums">{f.count}</span>
+                        <span className="text-[13px] font-semibold text-muted-foreground">
+                          {f.label}
+                        </span>
+                        <span className="mt-auto h-1 overflow-hidden rounded bg-border">
+                          <span
+                            className="block h-1 bg-primary"
+                            style={{ width: `${(f.count / flowMax) * 100}%` }}
+                          />
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ol>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="me-1 text-[13px] font-semibold text-muted-foreground">
+                    {tr("Exceptions", "استثناءات")}
+                  </span>
+                  {exceptions.map((e) => (
+                    <Link
+                      key={e.label}
+                      to="/admin/orders"
+                      search={{ view: e.view }}
+                      className={cn(
+                        "flex h-8 items-center rounded-full px-3 text-[13px] font-bold",
+                        TONE[e.tone],
+                      )}
+                    >
+                      {e.count} {e.label}
+                    </Link>
+                  ))}
+                </div>
+              </section>
+
+              <section aria-labelledby="last-title" className={cn(PANEL, "overflow-hidden")}>
+                <div className="flex items-baseline justify-between gap-3 px-5 pb-3 pt-4">
+                  <h2 id="last-title" className="text-[17px] font-bold">
+                    {tr("Dernières commandes", "آخر الطلبات")}
+                  </h2>
+                  <Link to="/admin/orders" className="text-[13px] font-semibold hover:underline">
+                    {tr("Voir la liste", "عرض القائمة")}
+                  </Link>
+                </div>
+                {d.orders.length === 0 ? (
+                  <div className="p-5">
+                    <EmptyState
+                      icon={ShoppingBag}
+                      title={tr("Aucune commande pour l'instant", "لا توجد طلبات بعد")}
+                    />
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[620px] text-sm">
+                      <thead className="border-b text-xs text-muted-foreground">
+                        <tr>
+                          {[
+                            tr("N°", "الرقم"),
+                            tr("Client", "الحريف"),
+                            tr("Ville", "المدينة"),
+                            tr("Montant", "المبلغ"),
+                            tr("Statut", "الحالة"),
+                            tr("Il y a", "منذ"),
+                          ].map((label) => (
+                            <th
+                              key={label}
+                              className={cn(
+                                "px-3 py-2.5 text-start font-semibold first:ps-5",
+                                (label === tr("Montant", "المبلغ") ||
+                                  label === tr("Il y a", "منذ")) &&
+                                  "text-end",
+                              )}
+                            >
+                              {label}
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y">
+                        {d.orders.slice(0, 6).map((o) => (
+                          <tr key={o.id} className="hover:bg-muted/40">
+                            <td className="px-3 py-3 ps-5 font-bold">
+                              <Link
+                                to="/admin/orders/$orderId"
+                                params={{ orderId: o.id }}
+                                className="hover:underline"
+                              >
+                                {o.reference}
+                              </Link>
+                            </td>
+                            <td className="px-3 py-3">{o.customer_name}</td>
+                            <td className="px-3 py-3 text-muted-foreground">{o.city}</td>
+                            <td className="px-3 py-3 text-end font-semibold tabular-nums">
+                              {formatTND(o.total, locale)}
+                            </td>
+                            <td className="px-3 py-3">
+                              <OrderStatusBadge status={o.status} />
+                            </td>
+                            <td className="px-3 py-3 pe-5 text-end text-muted-foreground">
+                              {formatAge(o.created_at, locale)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+            </div>
+
+            <div className="min-w-0 flex-[1_1_320px] space-y-5">
+              <AdminMorningBriefing />
+              {showSystem && (
+                <section aria-labelledby="health-title" className={cn(PANEL, "p-5")}>
+                  <div className="mb-2 flex items-baseline justify-between gap-3">
+                    <h2 id="health-title" className="text-[17px] font-bold">
+                      {tr("Santé du système", "صحة النظام")}
+                    </h2>
+                    {h?.score != null && (
+                      <span className="text-[13px] font-bold">Score {h.score} / 100</span>
+                    )}
+                  </div>
+                  {healthRows.map((r) => (
+                    <div key={r.label} className="flex items-center gap-2.5 border-b py-2.5">
+                      <span
+                        aria-hidden="true"
+                        className={cn("h-2.5 w-2.5 shrink-0 rounded-full", TONE_DOT[r.tone])}
+                      />
+                      <span className="flex-1 text-sm">{r.label}</span>
+                      <span className="text-[13px] font-semibold">{r.value}</span>
+                    </div>
+                  ))}
+                  <Link
+                    to="/admin/system"
+                    className="mt-3 flex h-11 items-center justify-center rounded-lg border border-input text-sm font-bold hover:bg-muted"
+                  >
+                    {tr("Ouvrir l'espace Système", "فتح فضاء النظام")}
+                  </Link>
+                </section>
+              )}
+            </div>
+          </div>
         </>
       )}
     </div>

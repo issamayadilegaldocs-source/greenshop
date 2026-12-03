@@ -6533,6 +6533,10 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      add_order_delivery_note: {
+        Args: { _note: string; _order_id: string }
+        Returns: undefined
+      }
       adjust_inventory:
         | {
             Args: {
@@ -7390,6 +7394,13 @@ export type Database = {
           _unassign?: boolean
         }
         Returns: undefined
+      }
+      team_mfa_status: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          enrolled: boolean
+          user_id: string
+        }[]
       }
       track_order: {
         Args: { _phone: string; _reference: string }

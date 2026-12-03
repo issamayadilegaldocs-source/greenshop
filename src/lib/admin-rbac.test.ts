@@ -105,4 +105,15 @@ describe("admin-rbac", () => {
     expect(canAccessAdminPath("/admin/imports", purchasing)).toBe(true);
     expect(canAccessAdminPath("/admin/finances", purchasing)).toBe(false);
   });
+
+  it("opens the call queue, the system hub and the home redirect to the right roles", () => {
+    const agent = makeAuth(false, ["orders.manage"]);
+    expect(canAccessAdminPath("/admin/queue", agent)).toBe(true);
+    expect(canAccessAdminPath("/admin", agent)).toBe(true);
+    expect(canAccessAdminPath("/admin/system", agent)).toBe(false);
+    expect(canAccessAdminPath("/admin/queue", makeAuth(false, ["orders.view"]))).toBe(false);
+    for (const perm of ["settings.manage", "rbac.manage", "audit.view", "automations.manage"]) {
+      expect(canAccessAdminPath("/admin/system", makeAuth(false, [perm])), perm).toBe(true);
+    }
+  });
 });

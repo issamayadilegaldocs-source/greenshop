@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Carousel, CarouselContent, CarouselItem } from "@/components/ui/carousel";
 import type { CarouselApi } from "@/components/ui/carousel";
 import { cn } from "@/lib/utils";
+import { useI18n } from "@/lib/i18n";
 import { PhotoBanner } from "./PhotoBanner";
 
 export type HeroSlide = {
@@ -23,6 +24,7 @@ const AUTOPLAY_MS = 5000;
 export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
   const [api, setApi] = useState<CarouselApi>();
   const [index, setIndex] = useState(0);
+  const { locale } = useI18n();
 
   useEffect(() => {
     if (!api) return;
@@ -39,7 +41,12 @@ export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
 
   return (
     <section className="group/hero relative overflow-x-clip" aria-roledescription="carousel">
-      <Carousel setApi={setApi} opts={{ loop: true, align: "center" }} className="w-full">
+      {/* Embla must be told the direction, or every slide is translated off screen in Arabic. */}
+      <Carousel
+        setApi={setApi}
+        opts={{ loop: true, align: "center", direction: locale === "ar" ? "rtl" : "ltr" }}
+        className="w-full"
+      >
         <CarouselContent className="ms-0">
           {slides.map((s, i) => (
             <CarouselItem key={s.title} className="basis-full ps-0">
@@ -55,7 +62,7 @@ export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
                 <Link
                   to={s.to}
                   search={s.search as never}
-                  className="btn-animation absolute bottom-8 end-8 inline-flex h-11 items-center rounded-full bg-white px-7 text-sm font-semibold uppercase tracking-wide text-ink shadow-md transition hover:bg-white/95"
+                  className="btn-animation absolute bottom-8 end-8 inline-flex h-12 items-center bg-white px-7 text-sm font-semibold uppercase tracking-wide text-ink shadow-md transition hover:bg-white/95"
                 >
                   {s.cta}
                 </Link>

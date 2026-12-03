@@ -5,46 +5,39 @@ import { toast } from "sonner";
 import {
   BarChart3,
   Bell,
-  BookOpen,
-  Boxes,
-  Brain,
-  Building2,
-  ChevronDown,
-  ChevronRight,
-  ClipboardList,
   ExternalLink,
-  Factory,
-  FolderTree,
-  Instagram,
+  Inbox,
   LayoutDashboard,
-  Headset,
   Loader2,
+  Languages,
   LogOut,
-  Megaphone,
   Menu,
-  MessageSquareText,
   Moon,
-  Package,
+  MoreHorizontal,
   Plus,
-  RotateCcw,
   Search,
-  Settings,
   ShieldAlert,
-  Ship,
   ShoppingBag,
-  Sparkles,
-  Store,
   Sun,
-  Tag,
-  Target,
-  Truck,
-  Users,
-  Wallet,
-  Workflow,
   Zap,
 } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  ALL_NAV,
+  NAV,
+  SYSTEM_ITEM,
+  isPathIn,
+  type AdminPath,
+  type BadgeKey,
+  type NavItem,
+} from "@/components/admin/admin-nav";
 import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
+import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { Logo } from "@/components/store/Logo";
 import { LanguageToggle } from "@/components/store/LanguageToggle";
 import { useSignOut } from "@/components/store/AccountMenu";
@@ -58,200 +51,6 @@ import { dbErrorMessage } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
-type AdminPath =
-  | "/admin/dashboard"
-  | "/admin/audit-total"
-  | "/admin/analytics"
-  | "/admin/ai-center"
-  | "/admin/automations"
-  | "/admin/categories"
-  | "/admin/products"
-  | "/admin/inventory"
-  | "/admin/warehouses"
-  | "/admin/pos"
-  | "/admin/suppliers"
-  | "/admin/purchases"
-  | "/admin/imports"
-  | "/admin/ai-writer"
-  | "/admin/social-studio"
-  | "/admin/marketing"
-  | "/admin/promos"
-  | "/admin/blog"
-  | "/admin/influencers"
-  | "/admin/settings"
-  | "/admin/orders"
-  | "/admin/delivery"
-  | "/admin/customers"
-  | "/admin/support"
-  | "/admin/returns"
-  | "/admin/reviews"
-  | "/admin/finances"
-  | "/admin/notifications";
-
-type BadgeKey = "pendingOrders" | "pendingReturns" | "lowStock" | "pendingReviews";
-
-type NavItem = {
-  to: AdminPath;
-  icon: typeof LayoutDashboard;
-  fr: string;
-  ar: string;
-  badgeKey?: BadgeKey;
-};
-
-type NavSection = {
-  id: string;
-  group: [string, string];
-  defaultOpen?: boolean;
-  items: NavItem[];
-};
-
-const NAV: NavSection[] = [
-  {
-    id: "ops",
-    group: ["Opérations du jour", "العمليات اليومية"],
-    defaultOpen: true,
-    items: [
-      { to: "/admin/dashboard", icon: LayoutDashboard, fr: "Tableau de bord", ar: "لوحة القيادة" },
-      {
-        to: "/admin/orders",
-        icon: ShoppingBag,
-        fr: "Commandes",
-        ar: "الطلبات",
-        badgeKey: "pendingOrders",
-      },
-      { to: "/admin/delivery", icon: Truck, fr: "Livraison & COD", ar: "التوصيل والتحصيل" },
-      {
-        to: "/admin/returns",
-        icon: RotateCcw,
-        fr: "Retours",
-        ar: "الإرجاع",
-        badgeKey: "pendingReturns",
-      },
-      { to: "/admin/pos", icon: Store, fr: "Caisse Magasin (POS)", ar: "نقطة البيع POS" },
-    ],
-  },
-  {
-    id: "catalog",
-    group: ["Catalogue & Stock", "الكتالوج والمخزون"],
-    defaultOpen: true,
-    items: [
-      { to: "/admin/products", icon: Package, fr: "Produits", ar: "المنتجات" },
-      {
-        to: "/admin/categories",
-        icon: FolderTree,
-        fr: "Catégories & attributs",
-        ar: "الأقسام والخصائص",
-      },
-      {
-        to: "/admin/inventory",
-        icon: Boxes,
-        fr: "Stock",
-        ar: "المخزون",
-        badgeKey: "lowStock",
-      },
-      {
-        to: "/admin/warehouses",
-        icon: Building2,
-        fr: "Entrepôts & Retrait",
-        ar: "المستودعات والسحب",
-      },
-    ],
-  },
-  {
-    id: "crm",
-    group: ["Clients & Relation", "الحرفاء والعلاقات"],
-    defaultOpen: false,
-    items: [
-      { to: "/admin/customers", icon: Users, fr: "Clients & CRM", ar: "الحرفاء وCRM" },
-      { to: "/admin/support", icon: Headset, fr: "Service client", ar: "خدمة الحرفاء" },
-      {
-        to: "/admin/reviews",
-        icon: MessageSquareText,
-        fr: "Avis clients",
-        ar: "تقييمات الحرفاء",
-        badgeKey: "pendingReviews",
-      },
-      { to: "/admin/notifications", icon: Bell, fr: "Notifications", ar: "الإشعارات" },
-    ],
-  },
-  {
-    id: "marketing",
-    group: ["Marketing & Contenu", "التسويق والمحتوى"],
-    defaultOpen: false,
-    items: [
-      {
-        to: "/admin/promos",
-        icon: Tag,
-        fr: "Promos, Flash & Fidélité",
-        ar: "العروض والولاء والدفع",
-      },
-      { to: "/admin/marketing", icon: Target, fr: "Marketing & Meta", ar: "التسويق وMeta" },
-      {
-        to: "/admin/influencers",
-        icon: Instagram,
-        fr: "Influenceurs & Affiliation",
-        ar: "المؤثرون والعمولات",
-      },
-      { to: "/admin/blog", icon: BookOpen, fr: "Blog SEO & CMS", ar: "المدونة وCMS" },
-      { to: "/admin/ai-writer", icon: Sparkles, fr: "Rédaction IA", ar: "التحرير بالذكاء" },
-      {
-        to: "/admin/social-studio",
-        icon: Megaphone,
-        fr: "Studio Social & Vidéo",
-        ar: "استوديو الإعلانات",
-      },
-    ],
-  },
-  {
-    id: "erp",
-    group: ["Finances & ERP", "المالية والتزويد"],
-    defaultOpen: false,
-    items: [
-      { to: "/admin/finances", icon: Wallet, fr: "Finances & P&L", ar: "المالية والأرباح" },
-      { to: "/admin/analytics", icon: BarChart3, fr: "Analytics & BI", ar: "التحليلات وBI" },
-      {
-        to: "/admin/suppliers",
-        icon: Factory,
-        fr: "Fournisseurs & Paiements",
-        ar: "الموردون والمدفوعات",
-      },
-      {
-        to: "/admin/purchases",
-        icon: ClipboardList,
-        fr: "Achats (PO) & Réappro",
-        ar: "أوامر الشراء والتموين",
-      },
-      {
-        to: "/admin/imports",
-        icon: Ship,
-        fr: "Imports & Landed Cost",
-        ar: "الشحنات وتكلفة الهبوط",
-      },
-    ],
-  },
-  {
-    id: "system",
-    group: ["IA & Système", "الذكاء والنظام"],
-    defaultOpen: false,
-    items: [
-      {
-        to: "/admin/ai-center",
-        icon: Brain,
-        fr: "Centre IA & Approbations",
-        ar: "مركز الذكاء والموافقات",
-      },
-      { to: "/admin/automations", icon: Workflow, fr: "Automatisations", ar: "الأتمتة الآلية" },
-      { to: "/admin/audit-total", icon: ShieldAlert, fr: "Audit Total", ar: "التدقيق الشامل" },
-      {
-        to: "/admin/settings",
-        icon: Settings,
-        fr: "Paramètres & Sécurité",
-        ar: "الإعدادات والأمان",
-      },
-    ],
-  },
-];
-
 function useAdminNavBadges(enabled: boolean) {
   return useQuery({
     queryKey: ["admin", "nav-badges"],
@@ -259,13 +58,16 @@ function useAdminNavBadges(enabled: boolean) {
     staleTime: 45_000,
     refetchInterval: 90_000,
     queryFn: async (): Promise<Record<BadgeKey, number>> => {
-      const [pendingOrders, pendingReturns, invRes, pendingReviews] = await Promise.all([
+      const orderCount = (status: string) =>
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         (supabase as any)
           .from("orders")
           .select("id", { count: "exact", head: true })
           .is("archived_at", null)
-          .eq("status", "pending"),
+          .eq("status", status);
+      const [pending, unreachable, pendingReturns, invRes, pendingReviews] = await Promise.all([
+        orderCount("pending"),
+        orderCount("unreachable"),
         supabase
           .from("returns")
           .select("id", { count: "exact", head: true })
@@ -276,17 +78,80 @@ function useAdminNavBadges(enabled: boolean) {
           .select("id", { count: "exact", head: true })
           .eq("status", "hidden"),
       ]);
-      const lowStock = (invRes.data ?? []).filter(
-        (i) => i.available <= i.low_stock_threshold,
-      ).length;
       return {
-        pendingOrders: pendingOrders.count ?? 0,
+        queue: (pending.count ?? 0) + (unreachable.count ?? 0),
+        pendingOrders: pending.count ?? 0,
         pendingReturns: pendingReturns.count ?? 0,
-        lowStock,
+        lowStock: (invRes.data ?? []).filter((i) => i.available <= i.low_stock_threshold).length,
         pendingReviews: pendingReviews.count ?? 0,
       };
     },
   });
+}
+
+function useUnreadCount(userId: string | undefined) {
+  return useQuery({
+    queryKey: ["ops", "notifications", "unread", userId],
+    enabled: Boolean(userId),
+    refetchInterval: 90_000,
+    queryFn: async () => {
+      const { count } = await supabase
+        .from("notifications")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", userId!)
+        .is("read_at", null);
+      return count ?? 0;
+    },
+  });
+}
+
+function NavLink({
+  item,
+  badges,
+  onNavigate,
+  nested,
+}: {
+  item: NavItem;
+  badges?: Record<BadgeKey, number> | undefined;
+  onNavigate?: (() => void) | undefined;
+  nested?: boolean;
+}) {
+  const { tr } = useI18n();
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const active = isPathIn(pathname, item.to);
+  const count = item.badgeKey ? (badges?.[item.badgeKey] ?? 0) : 0;
+  const Icon = item.icon;
+  return (
+    <Link
+      to={item.to as string}
+      onClick={onNavigate}
+      aria-current={active ? "page" : undefined}
+      className={cn(
+        "flex min-h-10 items-center gap-2.5 rounded-lg px-2.5 text-sm font-semibold transition-colors",
+        nested && "min-h-9 ps-8 text-[13px]",
+        active
+          ? "bg-sidebar-primary text-sidebar-primary-foreground"
+          : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+      )}
+    >
+      <Icon className="h-[18px] w-[18px] shrink-0" />
+      <span className="min-w-0 flex-1 truncate">{tr(item.fr, item.ar)}</span>
+      {count > 0 && (
+        <span
+          className={cn(
+            "min-w-[22px] shrink-0 rounded-full px-1.5 text-center text-[11px] font-bold leading-5 tabular-nums",
+            active
+              ? "bg-sidebar text-sidebar-accent-foreground"
+              : item.urgent
+                ? "bg-destructive/10 text-destructive"
+                : "bg-sidebar-accent text-sidebar-accent-foreground",
+          )}
+        >
+          {count > 99 ? "99+" : count}
+        </span>
+      )}
+    </Link>
+  );
 }
 
 function SidebarNav({
@@ -300,168 +165,167 @@ function SidebarNav({
   const auth = useAuth();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
 
-  const visibleSections = useMemo(
-    () =>
-      NAV.map((section) => ({
-        ...section,
-        items: section.items.filter((item) => canAccessAdminPath(item.to, auth)),
-      })).filter((section) => section.items.length > 0),
-    [auth],
-  );
+  // A child the role can open stays listed even when its parent page is not allowed.
+  const visible = (item: NavItem): NavItem[] => {
+    const children = (item.children ?? []).filter((c) => canAccessAdminPath(c.to, auth));
+    if (!canAccessAdminPath(item.to, auth)) return children;
+    return [{ ...item, children }];
+  };
 
-  const activeSectionId = useMemo(
-    () => visibleSections.find((s) => s.items.some((i) => pathname.startsWith(i.to)))?.id ?? "ops",
-    [visibleSections, pathname],
-  );
+  const renderItem = (item: NavItem) => {
+    const family = [item, ...(item.children ?? [])];
+    const open = family.some((i) => isPathIn(pathname, i.to));
+    return (
+      <li key={item.to}>
+        <NavLink item={item} badges={badges} onNavigate={onNavigate} />
+        {open && item.children && item.children.length > 0 && (
+          <ul className="mt-0.5 space-y-0.5">
+            {item.children.map((c) => (
+              <li key={c.to}>
+                <NavLink item={c} badges={badges} onNavigate={onNavigate} nested />
+              </li>
+            ))}
+          </ul>
+        )}
+      </li>
+    );
+  };
 
-  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => {
-    const initial: Record<string, boolean> = {};
-    for (const s of NAV) {
-      initial[s.id] = Boolean(s.defaultOpen);
-    }
-    return initial;
-  });
-
-  useEffect(() => {
-    setOpenGroups((prev) => (prev[activeSectionId] ? prev : { ...prev, [activeSectionId]: true }));
-  }, [activeSectionId]);
-
-  const toggleGroup = (id: string) => setOpenGroups((prev) => ({ ...prev, [id]: !prev[id] }));
+  const system = visible(SYSTEM_ITEM);
 
   return (
-    <nav className="admin-sidebar-scroll flex flex-1 flex-col gap-3 overflow-y-auto px-3 py-3">
-      {visibleSections.map((section) => {
-        const isOpen = openGroups[section.id] ?? true;
-        const sectionBadgeCount = section.items.reduce(
-          (sum, item) => sum + (item.badgeKey ? (badges?.[item.badgeKey] ?? 0) : 0),
-          0,
-        );
-        return (
-          <div key={section.id} className="space-y-1">
-            <button
-              type="button"
-              onClick={() => toggleGroup(section.id)}
-              className="flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-sidebar-foreground/55 transition-colors hover:bg-sidebar-accent/40 hover:text-sidebar-foreground"
-            >
-              <span className="truncate">{tr(section.group[0], section.group[1])}</span>
-              <span className="flex items-center gap-1.5">
-                {!isOpen && sectionBadgeCount > 0 && (
-                  <span className="rounded-full bg-amber-400/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-300 tabular-nums">
-                    {sectionBadgeCount}
-                  </span>
-                )}
-                <ChevronDown
-                  className={cn(
-                    "h-3.5 w-3.5 transition-transform duration-200",
-                    !isOpen && "-rotate-90",
-                  )}
-                />
-              </span>
-            </button>
-
-            {isOpen && (
-              <ul className="space-y-0.5">
-                {section.items.map((item) => {
-                  const Icon = item.icon;
-                  const label = tr(item.fr, item.ar);
-                  const active =
-                    item.to === "/admin/orders"
-                      ? pathname.startsWith("/admin/orders")
-                      : item.to === "/admin/products"
-                        ? pathname.startsWith("/admin/products")
-                        : pathname === item.to || pathname.startsWith(`${item.to}/`);
-                  const count = item.badgeKey ? (badges?.[item.badgeKey] ?? 0) : 0;
-                  const badgeTone =
-                    item.badgeKey === "pendingOrders"
-                      ? "bg-amber-400 text-slate-950"
-                      : item.badgeKey === "lowStock"
-                        ? "bg-orange-400/90 text-slate-950"
-                        : "bg-sidebar-primary/25 text-sidebar-primary";
-                  return (
-                    <li key={item.to}>
-                      <Link
-                        to={item.to}
-                        onClick={onNavigate}
-                        className={cn(
-                          "group relative flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] transition-all",
-                          active
-                            ? "bg-sidebar-accent font-semibold text-sidebar-accent-foreground shadow-xs"
-                            : "text-sidebar-foreground hover:bg-sidebar-accent/55 hover:text-sidebar-accent-foreground",
-                        )}
-                      >
-                        {active && (
-                          <span
-                            className="absolute inset-y-1.5 start-0 w-1 rounded-e-full bg-sidebar-primary"
-                            aria-hidden="true"
-                          />
-                        )}
-                        <Icon
-                          className={cn(
-                            "h-4 w-4 shrink-0 transition-colors",
-                            active
-                              ? "text-sidebar-primary"
-                              : "text-sidebar-foreground/70 group-hover:text-sidebar-accent-foreground",
-                          )}
-                        />
-                        <span className="min-w-0 flex-1 truncate">{label}</span>
-                        {count > 0 && (
-                          <span
-                            className={cn(
-                              "shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none tabular-nums",
-                              badgeTone,
-                            )}
-                          >
-                            {count > 99 ? "99+" : count}
-                          </span>
-                        )}
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </div>
-        );
-      })}
-    </nav>
+    <>
+      <nav
+        aria-label={tr("Navigation principale", "التنقل الرئيسي")}
+        className="admin-sidebar-scroll flex flex-1 flex-col gap-3.5 overflow-y-auto px-3 py-3"
+      >
+        {NAV.map((section) => {
+          const items = section.items.flatMap(visible);
+          if (!items.length) return null;
+          return (
+            <div key={section.id}>
+              <p className="px-2.5 pb-1 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                {tr(section.group[0], section.group[1])}
+              </p>
+              <ul className="space-y-0.5">{items.map(renderItem)}</ul>
+            </div>
+          );
+        })}
+      </nav>
+      {system.length > 0 && <ul className="space-y-0.5 px-3 pb-2">{system.map(renderItem)}</ul>}
+    </>
   );
 }
 
-function SidebarFooter() {
-  const { user, isAdmin } = useAuth();
+function SidebarBrand() {
   const { tr } = useI18n();
-  const signOut = useSignOut();
   return (
-    <div className="border-t border-sidebar-border p-3">
-      <div className="flex items-center gap-2.5 rounded-lg bg-sidebar-accent/40 px-2.5 py-2">
-        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-sidebar-primary text-xs font-bold text-sidebar-primary-foreground">
-          {(user?.email ?? "?").charAt(0).toUpperCase()}
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-xs font-semibold text-sidebar-accent-foreground">
-            {user?.email}
-          </p>
-          <p className="text-[11px] text-sidebar-foreground/65">
-            {isAdmin ? tr("Administrateur", "مسؤول") : tr("Équipe", "فريق")}
-          </p>
-        </div>
-        <Button
-          size="icon"
-          variant="ghost"
-          className="h-8 w-8 shrink-0 text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
-          onClick={signOut}
-          aria-label={tr("Déconnexion", "تسجيل الخروج")}
-          title={tr("Déconnexion", "تسجيل الخروج")}
-        >
-          <LogOut className="h-4 w-4" />
-        </Button>
-      </div>
+    <div className="flex h-16 shrink-0 flex-col justify-center px-5">
+      <Logo className="text-base text-sidebar-accent-foreground sm:text-base" />
+      <span className="text-xs text-muted-foreground">{tr("Administration", "الإدارة")}</span>
     </div>
   );
 }
 
+function SidebarFooter() {
+  const { user, isAdmin, can } = useAuth();
+  const { tr } = useI18n();
+  const signOut = useSignOut();
+  const name =
+    (user?.user_metadata?.["full_name"] as string | undefined) || user?.email?.split("@")[0] || "?";
+  const role = isAdmin
+    ? tr("Accès complet", "صلاحيات كاملة")
+    : can("orders.manage")
+      ? tr("Agent commandes", "عون الطلبات")
+      : tr("Équipe", "فريق");
+  return (
+    <div className="flex items-center gap-2.5 border-t border-sidebar-border px-4 py-3">
+      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-sidebar-accent text-[13px] font-bold uppercase text-sidebar-accent-foreground">
+        {name.slice(0, 2)}
+      </span>
+      <div className="min-w-0 flex-1">
+        <p
+          className="truncate text-[13px] font-bold text-sidebar-accent-foreground"
+          title={user?.email}
+        >
+          {name}
+        </p>
+        <p className="truncate text-xs text-muted-foreground">{role}</p>
+      </div>
+      <Button
+        size="icon"
+        variant="ghost"
+        className="h-9 w-9 shrink-0 text-muted-foreground"
+        onClick={signOut}
+        aria-label={tr("Déconnexion", "تسجيل الخروج")}
+        title={tr("Déconnexion", "تسجيل الخروج")}
+      >
+        <LogOut className="h-[18px] w-[18px] rtl:rotate-180" />
+      </Button>
+    </div>
+  );
+}
+
+const MOBILE_TABS: Array<{
+  to: AdminPath;
+  icon: typeof Menu;
+  fr: string;
+  ar: string;
+  badgeKey?: BadgeKey;
+}> = [
+  { to: "/admin/dashboard", icon: LayoutDashboard, fr: "Accueil", ar: "الرئيسية" },
+  { to: "/admin/queue", icon: Inbox, fr: "Ma file", ar: "قائمتي", badgeKey: "queue" },
+  { to: "/admin/orders", icon: ShoppingBag, fr: "Commandes", ar: "الطلبات" },
+];
+
+function MobileTabBar({
+  badges,
+  onMenu,
+}: {
+  badges?: Record<BadgeKey, number> | undefined;
+  onMenu: () => void;
+}) {
+  const { tr } = useI18n();
+  const auth = useAuth();
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const cell =
+    "relative flex h-14 flex-1 flex-col items-center justify-center gap-1 text-[11px] font-bold";
+  return (
+    <nav
+      aria-label={tr("Navigation mobile", "التنقل")}
+      className="fixed inset-x-0 bottom-0 z-30 flex border-t border-border bg-card px-2 pb-[env(safe-area-inset-bottom)] lg:hidden"
+    >
+      {MOBILE_TABS.filter((t) => canAccessAdminPath(t.to, auth)).map((t) => {
+        const count = t.badgeKey ? (badges?.[t.badgeKey] ?? 0) : 0;
+        return (
+          <Link
+            key={t.to}
+            to={t.to as string}
+            className={cn(
+              cell,
+              isPathIn(pathname, t.to) ? "text-foreground" : "text-muted-foreground",
+            )}
+          >
+            <t.icon className="h-[22px] w-[22px]" />
+            {tr(t.fr, t.ar)}
+            {count > 0 && (
+              <span className="absolute start-1/2 top-1 ms-1.5 min-w-[18px] rounded-full bg-destructive px-1 text-center text-[10px] leading-[18px] text-destructive-foreground">
+                {count > 99 ? "99+" : count}
+              </span>
+            )}
+          </Link>
+        );
+      })}
+      <button type="button" onClick={onMenu} className={cn(cell, "text-muted-foreground")}>
+        <Menu className="h-[22px] w-[22px]" />
+        {tr("Menu", "القائمة")}
+      </button>
+    </nav>
+  );
+}
+
 export function AdminShell({ children }: { children: ReactNode }) {
-  const { tr, locale } = useI18n();
+  const { tr, locale, setLocale } = useI18n();
   const auth = useAuth();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const canViewRoute = canAccessAdminPath(pathname, auth);
@@ -501,49 +365,39 @@ export function AdminShell({ children }: { children: ReactNode }) {
   }, [adminDark]);
 
   const badgesQ = useAdminNavBadges(!auth.loading && canViewRoute);
+  const unread = useUnreadCount(auth.user?.id).data ?? 0;
 
-  const flatNavItems = useMemo<CommandNavEntry[]>(() => {
-    const out: CommandNavEntry[] = [];
-    for (const s of NAV) {
-      for (const i of s.items) {
-        if (canAccessAdminPath(i.to, auth)) {
-          out.push({
-            to: i.to,
-            fr: i.fr,
-            ar: i.ar,
-            groupFr: s.group[0],
-            groupAr: s.group[1],
-            icon: i.icon,
-          });
-        }
-      }
-    }
-    return out;
-  }, [auth]);
+  const flatNavItems = useMemo<CommandNavEntry[]>(
+    () =>
+      ALL_NAV.filter((i) => canAccessAdminPath(i.to, auth)).map((i) => ({
+        to: i.to,
+        fr: i.fr,
+        ar: i.ar,
+        groupFr: i.group[0],
+        groupAr: i.group[1],
+        icon: i.icon,
+      })),
+    [auth],
+  );
 
   const activeBreadcrumb = useMemo(() => {
-    for (const s of NAV) {
-      for (const i of s.items) {
-        if (pathname === i.to || pathname.startsWith(`${i.to}/`)) {
-          const isDetail = pathname.length > i.to.length + 1;
-          return {
-            group: tr(s.group[0], s.group[1]),
-            page: tr(i.fr, i.ar),
-            to: i.to,
-            detail: isDetail
-              ? i.to === "/admin/orders"
-                ? tr("Détail commande", "تفاصيل الطلب")
-                : i.to === "/admin/products"
-                  ? pathname.endsWith("/new")
-                    ? tr("Nouveau produit", "منتج جديد")
-                    : tr("Fiche produit", "بطاقة المنتج")
-                  : tr("Détail", "تفاصيل")
-              : null,
-          };
-        }
-      }
-    }
-    return null;
+    const i = ALL_NAV.find((n) => isPathIn(pathname, n.to));
+    if (!i) return null;
+    const isDetail = pathname.length > i.to.length + 1;
+    return {
+      group: tr(i.group[0], i.group[1]),
+      page: tr(i.fr, i.ar),
+      to: i.to as string,
+      detail: isDetail
+        ? i.to === "/admin/orders"
+          ? tr("Détail commande", "تفاصيل الطلب")
+          : i.to === "/admin/products"
+            ? pathname.endsWith("/new")
+              ? tr("Nouveau produit", "منتج جديد")
+              : tr("Fiche produit", "بطاقة المنتج")
+            : tr("Détail", "تفاصيل")
+        : null,
+    };
   }, [pathname, tr]);
 
   const purgeMut = useMutation({
@@ -576,159 +430,151 @@ export function AdminShell({ children }: { children: ReactNode }) {
       />
       {canCreateOrder && <DraftOrderDialog open={draftOpen} onOpenChange={setDraftOpen} />}
 
-      <aside className="fixed inset-y-0 start-0 z-30 hidden w-64 flex-col border-e border-sidebar-border bg-sidebar lg:flex">
-        <div className="flex h-16 items-center justify-between border-b border-sidebar-border/80 px-4">
-          <Logo inverted className="text-lg sm:text-xl" />
-          <span className="rounded-md bg-sidebar-primary/15 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-sidebar-primary">
-            Admin
-          </span>
-        </div>
+      <aside className="fixed inset-y-0 start-0 z-30 hidden w-62 flex-col border-e border-sidebar-border bg-sidebar lg:flex">
+        <SidebarBrand />
         <SidebarNav badges={badgesQ.data} />
         <SidebarFooter />
       </aside>
 
-      <div className="min-w-0 lg:ps-64">
-        <header className="sticky top-0 z-20 flex h-16 items-center gap-2.5 border-b border-border bg-card/95 px-4 backdrop-blur supports-[backdrop-filter]:bg-card/85 md:px-6">
+      <div className="min-w-0 lg:ps-62">
+        <header className="sticky top-0 z-20 flex h-17 items-center gap-2 border-b border-border bg-card px-4 md:px-8">
           <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
-            <SheetTrigger asChild>
-              <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Menu">
-                <Menu className="h-5 w-5" />
-              </Button>
-            </SheetTrigger>
             <SheetContent
               side={locale === "ar" ? "right" : "left"}
               className="flex w-72 flex-col border-0 bg-sidebar p-0"
             >
-              <div className="flex h-16 items-center justify-between border-b border-sidebar-border px-4">
-                <Logo inverted className="text-lg" />
-                <span className="rounded-md bg-sidebar-primary/15 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-sidebar-primary">
-                  Admin
-                </span>
-              </div>
+              <SidebarBrand />
               <SidebarNav badges={badgesQ.data} onNavigate={() => setMobileNavOpen(false)} />
               <SidebarFooter />
             </SheetContent>
           </Sheet>
 
-          {/* Dynamic breadcrumb */}
-          <div className="hidden min-w-0 items-center gap-1.5 text-sm sm:flex">
-            {activeBreadcrumb ? (
-              <>
-                <span className="truncate text-xs font-medium text-muted-foreground">
-                  {activeBreadcrumb.group}
-                </span>
-                <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground/60 rtl:rotate-180" />
-                {activeBreadcrumb.detail ? (
-                  <>
-                    <Link
-                      to={activeBreadcrumb.to}
-                      className="truncate text-xs font-medium text-muted-foreground hover:text-primary"
-                    >
-                      {activeBreadcrumb.page}
-                    </Link>
-                    <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground/60 rtl:rotate-180" />
-                    <span className="truncate text-xs font-semibold text-foreground">
-                      {activeBreadcrumb.detail}
-                    </span>
-                  </>
-                ) : (
-                  <span className="truncate text-xs font-semibold text-foreground">
-                    {activeBreadcrumb.page}
-                  </span>
-                )}
-              </>
-            ) : (
-              <span className="text-xs font-medium text-muted-foreground">
-                {tr("Espace administration", "فضاء الإدارة")}
-              </span>
-            )}
-          </div>
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary text-xs font-extrabold text-primary-foreground sm:hidden">
+            MN
+          </span>
 
-          <div className="ms-auto flex items-center gap-2">
-            {/* Global Command Search Ctrl+K */}
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setCmdOpen(true)}
-              className="h-8 gap-2 border-border bg-muted/40 px-2.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground md:w-56 md:justify-between"
-            >
-              <span className="flex items-center gap-1.5 truncate">
-                <Search className="h-3.5 w-3.5 shrink-0" />
-                <span className="hidden sm:inline truncate">{tr("Rechercher…", "بحث سريع…")}</span>
-              </span>
-              <kbd className="hidden rounded border bg-card px-1.5 py-0.5 font-mono text-[10px] font-medium text-muted-foreground md:inline-block">
-                Ctrl K
-              </kbd>
-            </Button>
+          {/* Global search (Ctrl+K): orders, customers, products, pages */}
+          <button
+            type="button"
+            onClick={() => setCmdOpen(true)}
+            aria-label={tr("Rechercher", "بحث")}
+            className="ms-auto flex h-11 w-11 shrink-0 items-center justify-center gap-2.5 rounded-lg border border-border bg-background text-sm text-muted-foreground transition-colors hover:border-input sm:ms-0 sm:w-auto sm:min-w-0 sm:max-w-xl sm:flex-1 sm:justify-start sm:px-3.5"
+          >
+            <Search className="h-[18px] w-[18px] shrink-0" />
+            <span className="hidden min-w-0 flex-1 truncate text-start sm:inline">
+              {tr("Commande, client, produit, page…", "طلبية، حريف، منتج، صفحة…")}
+            </span>
+            <kbd className="hidden rounded-md border border-input bg-card px-2 py-0.5 text-xs font-semibold md:inline-block">
+              Ctrl K
+            </kbd>
+          </button>
 
-            {canCreateOrder && (
+          <div className="flex items-center gap-2 sm:ms-auto">
+            {canCreateOrder && !["/admin/dashboard", "/admin/orders"].includes(pathname) && (
               <Button
                 type="button"
-                size="sm"
-                className="h-8 gap-1.5 px-2.5 text-xs"
+                className="h-11 gap-2 px-3 font-bold md:px-4"
                 onClick={() => setDraftOpen(true)}
-                title={tr("Nouvelle commande (WhatsApp / Tél)", "طلبية جديدة (واتساب / هاتف)")}
+                aria-label={tr("Nouvelle commande", "طلبية جديدة")}
               >
-                <Plus className="h-3.5 w-3.5" />
-                <span className="hidden xl:inline">{tr("Commande", "طلبية")}</span>
+                <Plus className="h-[18px] w-[18px]" />
+                <span className="hidden xl:inline">{tr("Nouvelle commande", "طلبية جديدة")}</span>
               </Button>
             )}
 
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-8 px-2.5 text-xs"
-              disabled={purgeMut.isPending}
-              onClick={() => purgeMut.mutate()}
-              title={tr(
-                "Vider le cache serveur et actualiser la boutique",
-                "مسح الذاكرة المؤقتة وتحديث المتجر",
-              )}
-            >
-              {purgeMut.isPending ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Zap className="h-3.5 w-3.5 text-amber-500" />
-              )}
-              <span className="hidden 2xl:inline">{tr("Cache", "الكاش")}</span>
-            </Button>
+            <div className="hidden sm:block">
+              <LanguageToggle />
+            </div>
 
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              className="h-8 w-8"
-              onClick={() => setAdminDark((d) => !d)}
-              aria-label={
-                adminDark
-                  ? tr("Activer le mode clair", "تفعيل الوضع الفاتح")
-                  : tr("Activer le mode sombre", "تفعيل الوضع الداكن")
-              }
-              title={
-                adminDark ? tr("Mode clair", "الوضع الفاتح") : tr("Mode sombre", "الوضع الداكن")
-              }
-            >
-              {adminDark ? (
-                <Sun className="h-3.5 w-3.5 text-amber-400" />
-              ) : (
-                <Moon className="h-3.5 w-3.5" />
-              )}
-            </Button>
+            {canAccessAdminPath("/admin/notifications", auth) && (
+              <Button asChild variant="outline" size="icon" className="h-11 w-11">
+                <Link
+                  to="/admin/notifications"
+                  className="relative"
+                  aria-label={
+                    unread
+                      ? tr(`Notifications, ${unread} non lues`, `الإشعارات، ${unread} غير مقروءة`)
+                      : tr("Notifications", "الإشعارات")
+                  }
+                >
+                  <Bell className="h-[18px] w-[18px]" />
+                  {unread > 0 && (
+                    <span className="absolute end-1 top-1 min-w-4 rounded-full bg-destructive px-1 text-[10px] font-bold leading-4 text-destructive-foreground">
+                      {unread > 99 ? "99+" : unread}
+                    </span>
+                  )}
+                </Link>
+              </Button>
+            )}
 
-            <LanguageToggle />
-
-            <Button asChild variant="outline" size="sm" className="h-8 px-2.5 text-xs">
-              <a href="/" target="_blank" rel="noreferrer">
-                <ExternalLink className="h-3.5 w-3.5" />
-                <span className="hidden md:inline">{tr("Boutique", "المتجر")}</span>
-              </a>
-            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  className="h-11 w-11"
+                  aria-label={tr("Plus d'actions", "المزيد")}
+                >
+                  <MoreHorizontal className="h-[18px] w-[18px]" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-56">
+                <DropdownMenuItem
+                  className="sm:hidden"
+                  onSelect={() => setLocale(locale === "fr" ? "ar" : "fr")}
+                >
+                  <Languages className="h-4 w-4" />
+                  {locale === "fr" ? "العربية" : "Français"}
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <a href="/" target="_blank" rel="noreferrer">
+                    <ExternalLink className="h-4 w-4" />
+                    {tr("Voir la boutique", "عرض المتجر")}
+                  </a>
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setAdminDark((d) => !d)}>
+                  {adminDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+                  {adminDark ? tr("Mode clair", "الوضع الفاتح") : tr("Mode sombre", "الوضع الداكن")}
+                </DropdownMenuItem>
+                <DropdownMenuItem disabled={purgeMut.isPending} onSelect={() => purgeMut.mutate()}>
+                  {purgeMut.isPending ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Zap className="h-4 w-4" />
+                  )}
+                  {tr("Vider le cache boutique", "مسح ذاكرة المتجر")}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </header>
 
-        <main className="mx-auto max-w-[1400px] overflow-x-clip p-4 md:p-6">
+        <main className="mx-auto max-w-7xl overflow-x-clip px-4 pb-24 pt-5 md:px-8 lg:pb-14 lg:pt-7">
+          {activeBreadcrumb &&
+            !["/admin/dashboard", "/admin/queue", "/admin/system"].includes(pathname) && (
+              <nav
+                aria-label={tr("Fil d'Ariane", "مسار التنقل")}
+                className="mb-3 flex min-w-0 flex-wrap items-center gap-1.5 text-[13px] text-muted-foreground"
+              >
+                <Link to="/admin" className="hover:text-foreground">
+                  {tr("Accueil", "الرئيسية")}
+                </Link>
+                <span aria-hidden="true">/</span>
+                <span>{activeBreadcrumb.group}</span>
+                <span aria-hidden="true">/</span>
+                {activeBreadcrumb.detail ? (
+                  <>
+                    <Link to={activeBreadcrumb.to} className="hover:text-foreground">
+                      {activeBreadcrumb.page}
+                    </Link>
+                    <span aria-hidden="true">/</span>
+                    <span className="font-semibold text-foreground">{activeBreadcrumb.detail}</span>
+                  </>
+                ) : (
+                  <span className="font-semibold text-foreground">{activeBreadcrumb.page}</span>
+                )}
+              </nav>
+            )}
           {auth.loading ? (
             <div className="flex min-h-[40vh] items-center justify-center">
               <Loader2 className="h-6 w-6 animate-spin text-primary" />
@@ -743,9 +589,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
               )}
               action={
                 <Button asChild variant="outline">
-                  <Link to="/admin/dashboard">
-                    {tr("Retour au tableau de bord", "العودة إلى لوحة القيادة")}
-                  </Link>
+                  <Link to="/admin">{tr("Retour à l'accueil", "العودة إلى الرئيسية")}</Link>
                 </Button>
               }
             />
@@ -754,6 +598,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
           )}
         </main>
       </div>
+      <MobileTabBar badges={badgesQ.data} onMenu={() => setMobileNavOpen(true)} />
     </div>
   );
 }

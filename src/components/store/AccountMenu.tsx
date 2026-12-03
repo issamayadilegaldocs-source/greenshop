@@ -80,7 +80,7 @@ export function AccountMenu() {
         </DropdownMenuItem>
         {isStaff && (
           <DropdownMenuItem asChild>
-            <Link to="/admin/dashboard">
+            <Link to="/admin">
               <LayoutDashboard /> {t("nav.admin")}
             </Link>
           </DropdownMenuItem>

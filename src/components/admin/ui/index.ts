@@ -11,3 +11,4 @@ export {
   type AdminTone,
 } from "./AdminPrimitives";
 export { AdminCommandPalette, type CommandNavEntry } from "./AdminCommandPalette";
+export { TONE, TONE_DOT, PANEL, type Tone } from "./tones";

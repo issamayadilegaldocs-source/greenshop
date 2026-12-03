@@ -146,3 +146,13 @@ export function dbErrorMessage(error: unknown): string {
   if (raw.includes("check constraint")) return "Valeur invalide.";
   return raw;
 }
+
+/** Compact "waiting since" label: 40 min, 3 h, 2 j. */
+export function formatAge(iso: string, locale: "fr" | "ar" = "fr") {
+  const min = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
+  if (min < 60) return locale === "ar" ? `${min} د` : `${min} min`;
+  const h = Math.floor(min / 60);
+  if (h < 24) return locale === "ar" ? `${h} س` : `${h} h`;
+  const d = Math.floor(h / 24);
+  return locale === "ar" ? `${d} يوم` : `${d} j`;
+}

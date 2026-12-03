@@ -1,7 +1,13 @@
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute, Navigate } from "@tanstack/react-router";
+import { useAuth } from "@/hooks/use-auth";
 
 export const Route = createFileRoute("/_authenticated/admin/")({
-  beforeLoad: () => {
-    throw redirect({ to: "/admin/dashboard" });
-  },
+  component: AdminHome,
 });
+
+/** Role-based home: owners land on the dashboard, order agents on their call queue. */
+function AdminHome() {
+  const { can, loading } = useAuth();
+  if (loading) return null;
+  return <Navigate to={can("dashboard.view") ? "/admin/dashboard" : "/admin/queue"} replace />;
+}

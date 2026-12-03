@@ -149,51 +149,51 @@
 /* Dedicated Admin Back-Office Theme (scoped — storefront stays untouched) */
 .admin-theme {
   --radius: 0.625rem;
-  --background: #f4f6f5;
-  --foreground: #0f172a;
+  --background: #f6f5f1;
+  --foreground: #141414;
   --card: #ffffff;
-  --card-foreground: #0f172a;
+  --card-foreground: #141414;
   --popover: #ffffff;
-  --popover-foreground: #0f172a;
-  --primary: #154734;
+  --popover-foreground: #141414;
+  --primary: #141414;
   --primary-foreground: #ffffff;
-  --primary-soft: #e8f3ee;
-  --secondary: #edf2f0;
-  --secondary-foreground: #154734;
-  --muted: #eef2f0;
-  --muted-foreground: #52606d;
-  --accent: #e8f3ee;
-  --accent-foreground: #154734;
-  --ink: #0f1f1a;
+  --primary-soft: #efeee9;
+  --secondary: #efeee9;
+  --secondary-foreground: #141414;
+  --muted: #efeee9;
+  --muted-foreground: #5e5e58;
+  --accent: #efeee9;
+  --accent-foreground: #141414;
+  --ink: #141414;
   --ink-foreground: #ffffff;
   --highlight: #c2410c;
   --highlight-foreground: #ffffff;
   --brass: #b45309;
-  --success: #059669;
+  --success: #1c7348;
   --success-foreground: #ffffff;
-  --warning: #d97706;
-  --warning-foreground: #78350f;
-  --info: #0284c7;
+  --warning: #8f5200;
+  --warning-foreground: #ffffff;
+  --info: #1f55c4;
   --info-foreground: #ffffff;
-  --destructive: #dc2626;
+  --destructive: #b42318;
   --destructive-foreground: #ffffff;
-  --border: #e2e8e5;
-  --input: #cbd5d1;
-  --ring: #154734;
-  --chart-1: #154734;
-  --chart-2: #0284c7;
-  --chart-3: #d97706;
+  --border: #e6e5e0;
+  --input: #d9d8d2;
+  --ring: #141414;
+  --chart-1: #141414;
+  --chart-2: #1f55c4;
+  --chart-3: #c77700;
   --chart-4: #7c3aed;
   --chart-5: #e11d48;
-  --sidebar: #0e1f19;
-  --sidebar-foreground: #c7d4cf;
-  --sidebar-primary: #34d399;
-  --sidebar-primary-foreground: #06281c;
-  --sidebar-accent: #18342a;
-  --sidebar-accent-foreground: #f8fafc;
-  --sidebar-border: #1e3b31;
-  --sidebar-ring: #34d399;
-  --shadow-card: 0 1px 2px rgba(14, 31, 25, 0.04), 0 6px 20px -10px rgba(14, 31, 25, 0.08);
+  --sidebar: #ffffff;
+  --sidebar-foreground: #2b2b27;
+  --sidebar-primary: #141414;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #efeee9;
+  --sidebar-accent-foreground: #141414;
+  --sidebar-border: #e6e5e0;
+  --sidebar-ring: #141414;
+  --shadow-card: 0 1px 2px rgba(20, 20, 20, 0.04);
 }
 
 .admin-theme .admin-sidebar-scroll::-webkit-scrollbar {
@@ -203,26 +203,26 @@
   background: transparent;
 }
 .admin-theme .admin-sidebar-scroll::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.14);
+  background: var(--input);
   border-radius: 9999px;
 }
 .admin-theme .admin-sidebar-scroll::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.25);
+  background: var(--muted-foreground);
 }
 
 /* Harmonized Admin tabs, tables, and focus ergonomics across all 29 admin pages */
 .admin-theme [role="tablist"]:not(.bg-transparent) {
-  background-color: #ffffff;
+  background-color: var(--card);
   border: 1px solid var(--border);
   border-radius: 0.75rem;
   padding: 0.25rem;
-  box-shadow: 0 1px 2px rgba(14, 31, 25, 0.03);
+  box-shadow: var(--shadow-card);
 }
 
 .admin-theme [role="tablist"] [role="tab"][data-state="active"] {
   background-color: var(--primary);
   color: var(--primary-foreground);
-  box-shadow: 0 1px 2px rgba(21, 71, 52, 0.2);
+  box-shadow: var(--shadow-card);
 }
 
 .admin-theme table th {
@@ -235,27 +235,42 @@
 
 /* Optional Admin Dark Mode (scoped — never affects the public storefront) */
 .admin-theme.admin-dark {
-  --background: #0b1411;
-  --foreground: #f1f5f9;
-  --card: #12201b;
-  --card-foreground: #f1f5f9;
-  --popover: #12201b;
-  --popover-foreground: #f1f5f9;
-  --primary: #34d399;
-  --primary-foreground: #06281c;
-  --primary-soft: #132d24;
-  --secondary: #192b24;
-  --secondary-foreground: #e2e8f0;
-  --muted: #162620;
-  --muted-foreground: #94a3b8;
-  --accent: #1a332a;
-  --accent-foreground: #f8fafc;
-  --border: #223830;
-  --input: #2b443b;
-  --ring: #34d399;
-  --sidebar: #08100d;
-  --sidebar-border: #182b24;
+  --background: #121211;
+  --foreground: #f4f3ef;
+  --card: #1b1b19;
+  --card-foreground: #f4f3ef;
+  --popover: #1b1b19;
+  --popover-foreground: #f4f3ef;
+  --primary: #f4f3ef;
+  --primary-foreground: #141414;
+  --primary-soft: #2a2a27;
+  --secondary: #2a2a27;
+  --secondary-foreground: #f4f3ef;
+  --muted: #262623;
+  --muted-foreground: #a8a8a0;
+  --accent: #2a2a27;
+  --accent-foreground: #f4f3ef;
+  --border: #31312d;
+  --input: #43433e;
+  --ring: #f4f3ef;
+  --sidebar: #1b1b19;
+  --sidebar-border: #31312d;
   --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35), 0 8px 24px -10px rgba(0, 0, 0, 0.5);
+  --success: #5cc48e;
+  --success-foreground: #08210f;
+  --warning: #f0ab4a;
+  --warning-foreground: #241500;
+  --info: #8fb0f5;
+  --info-foreground: #0a1530;
+  --destructive: #f58a80;
+  --destructive-foreground: #2b0805;
+  --chart-1: #f4f3ef;
+  --chart-2: #8fb0f5;
+  --sidebar-foreground: #d8d7d0;
+  --sidebar-primary: #f4f3ef;
+  --sidebar-primary-foreground: #141414;
+  --sidebar-accent: #2a2a27;
+  --sidebar-accent-foreground: #f4f3ef;
 }
 
 .admin-theme.admin-dark [role="tablist"]:not(.bg-transparent) {

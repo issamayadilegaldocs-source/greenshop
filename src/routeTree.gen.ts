@@ -57,12 +57,14 @@ import { Route as AuthenticatedAdminNotificationsRouteImport } from './routes/_a
 import { Route as AuthenticatedAdminPosRouteImport } from './routes/_authenticated/admin/pos'
 import { Route as AuthenticatedAdminPromosRouteImport } from './routes/_authenticated/admin/promos'
 import { Route as AuthenticatedAdminPurchasesRouteImport } from './routes/_authenticated/admin/purchases'
+import { Route as AuthenticatedAdminQueueRouteImport } from './routes/_authenticated/admin/queue'
 import { Route as AuthenticatedAdminReturnsRouteImport } from './routes/_authenticated/admin/returns'
 import { Route as AuthenticatedAdminReviewsRouteImport } from './routes/_authenticated/admin/reviews'
 import { Route as AuthenticatedAdminSettingsRouteImport } from './routes/_authenticated/admin/settings'
 import { Route as AuthenticatedAdminSocialStudioRouteImport } from './routes/_authenticated/admin/social-studio'
 import { Route as AuthenticatedAdminSuppliersRouteImport } from './routes/_authenticated/admin/suppliers'
 import { Route as AuthenticatedAdminSupportRouteImport } from './routes/_authenticated/admin/support'
+import { Route as AuthenticatedAdminSystemRouteImport } from './routes/_authenticated/admin/system'
 import { Route as AuthenticatedAdminWarehousesRouteImport } from './routes/_authenticated/admin/warehouses'
 import { Route as ApiCronDailyOpsRouteImport } from './routes/api/cron/daily-ops'
 import { Route as ApiCronNotificationsRouteImport } from './routes/api/cron/notifications'
@@ -328,6 +330,11 @@ const AuthenticatedAdminPurchasesRoute =
     path: '/purchases',
     getParentRoute: () => AuthenticatedAdminRouteRoute,
   } as any)
+const AuthenticatedAdminQueueRoute = AuthenticatedAdminQueueRouteImport.update({
+  id: '/queue',
+  path: '/queue',
+  getParentRoute: () => AuthenticatedAdminRouteRoute,
+} as any)
 const AuthenticatedAdminReturnsRoute =
   AuthenticatedAdminReturnsRouteImport.update({
     id: '/returns',
@@ -362,6 +369,12 @@ const AuthenticatedAdminSupportRoute =
   AuthenticatedAdminSupportRouteImport.update({
     id: '/support',
     path: '/support',
+    getParentRoute: () => AuthenticatedAdminRouteRoute,
+  } as any)
+const AuthenticatedAdminSystemRoute =
+  AuthenticatedAdminSystemRouteImport.update({
+    id: '/system',
+    path: '/system',
     getParentRoute: () => AuthenticatedAdminRouteRoute,
   } as any)
 const AuthenticatedAdminWarehousesRoute =
@@ -452,12 +465,14 @@ export interface FileRoutesByFullPath {
   '/admin/pos': typeof AuthenticatedAdminPosRoute
   '/admin/promos': typeof AuthenticatedAdminPromosRoute
   '/admin/purchases': typeof AuthenticatedAdminPurchasesRoute
+  '/admin/queue': typeof AuthenticatedAdminQueueRoute
   '/admin/returns': typeof AuthenticatedAdminReturnsRoute
   '/admin/reviews': typeof AuthenticatedAdminReviewsRoute
   '/admin/settings': typeof AuthenticatedAdminSettingsRoute
   '/admin/social-studio': typeof AuthenticatedAdminSocialStudioRoute
   '/admin/suppliers': typeof AuthenticatedAdminSuppliersRoute
   '/admin/support': typeof AuthenticatedAdminSupportRoute
+  '/admin/system': typeof AuthenticatedAdminSystemRoute
   '/admin/warehouses': typeof AuthenticatedAdminWarehousesRoute
   '/api/cron/daily-ops': typeof ApiCronDailyOpsRoute
   '/api/cron/notifications': typeof ApiCronNotificationsRoute
@@ -513,12 +528,14 @@ export interface FileRoutesByTo {
   '/admin/pos': typeof AuthenticatedAdminPosRoute
   '/admin/promos': typeof AuthenticatedAdminPromosRoute
   '/admin/purchases': typeof AuthenticatedAdminPurchasesRoute
+  '/admin/queue': typeof AuthenticatedAdminQueueRoute
   '/admin/returns': typeof AuthenticatedAdminReturnsRoute
   '/admin/reviews': typeof AuthenticatedAdminReviewsRoute
   '/admin/settings': typeof AuthenticatedAdminSettingsRoute
   '/admin/social-studio': typeof AuthenticatedAdminSocialStudioRoute
   '/admin/suppliers': typeof AuthenticatedAdminSuppliersRoute
   '/admin/support': typeof AuthenticatedAdminSupportRoute
+  '/admin/system': typeof AuthenticatedAdminSystemRoute
   '/admin/warehouses': typeof AuthenticatedAdminWarehousesRoute
   '/api/cron/daily-ops': typeof ApiCronDailyOpsRoute
   '/api/cron/notifications': typeof ApiCronNotificationsRoute
@@ -577,12 +594,14 @@ export interface FileRoutesById {
   '/_authenticated/admin/pos': typeof AuthenticatedAdminPosRoute
   '/_authenticated/admin/promos': typeof AuthenticatedAdminPromosRoute
   '/_authenticated/admin/purchases': typeof AuthenticatedAdminPurchasesRoute
+  '/_authenticated/admin/queue': typeof AuthenticatedAdminQueueRoute
   '/_authenticated/admin/returns': typeof AuthenticatedAdminReturnsRoute
   '/_authenticated/admin/reviews': typeof AuthenticatedAdminReviewsRoute
   '/_authenticated/admin/settings': typeof AuthenticatedAdminSettingsRoute
   '/_authenticated/admin/social-studio': typeof AuthenticatedAdminSocialStudioRoute
   '/_authenticated/admin/suppliers': typeof AuthenticatedAdminSuppliersRoute
   '/_authenticated/admin/support': typeof AuthenticatedAdminSupportRoute
+  '/_authenticated/admin/system': typeof AuthenticatedAdminSystemRoute
   '/_authenticated/admin/warehouses': typeof AuthenticatedAdminWarehousesRoute
   '/api/cron/daily-ops': typeof ApiCronDailyOpsRoute
   '/api/cron/notifications': typeof ApiCronNotificationsRoute
@@ -641,12 +660,14 @@ export interface FileRouteTypes {
     | '/admin/pos'
     | '/admin/promos'
     | '/admin/purchases'
+    | '/admin/queue'
     | '/admin/returns'
     | '/admin/reviews'
     | '/admin/settings'
     | '/admin/social-studio'
     | '/admin/suppliers'
     | '/admin/support'
+    | '/admin/system'
     | '/admin/warehouses'
     | '/api/cron/daily-ops'
     | '/api/cron/notifications'
@@ -702,12 +723,14 @@ export interface FileRouteTypes {
     | '/admin/pos'
     | '/admin/promos'
     | '/admin/purchases'
+    | '/admin/queue'
     | '/admin/returns'
     | '/admin/reviews'
     | '/admin/settings'
     | '/admin/social-studio'
     | '/admin/suppliers'
     | '/admin/support'
+    | '/admin/system'
     | '/admin/warehouses'
     | '/api/cron/daily-ops'
     | '/api/cron/notifications'
@@ -765,12 +788,14 @@ export interface FileRouteTypes {
     | '/_authenticated/admin/pos'
     | '/_authenticated/admin/promos'
     | '/_authenticated/admin/purchases'
+    | '/_authenticated/admin/queue'
     | '/_authenticated/admin/returns'
     | '/_authenticated/admin/reviews'
     | '/_authenticated/admin/settings'
     | '/_authenticated/admin/social-studio'
     | '/_authenticated/admin/suppliers'
     | '/_authenticated/admin/support'
+    | '/_authenticated/admin/system'
     | '/_authenticated/admin/warehouses'
     | '/api/cron/daily-ops'
     | '/api/cron/notifications'
@@ -1147,6 +1172,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAdminPurchasesRouteImport
       parentRoute: typeof AuthenticatedAdminRouteRoute
     }
+    '/_authenticated/admin/queue': {
+      id: '/_authenticated/admin/queue'
+      path: '/queue'
+      fullPath: '/admin/queue'
+      preLoaderRoute: typeof AuthenticatedAdminQueueRouteImport
+      parentRoute: typeof AuthenticatedAdminRouteRoute
+    }
     '/_authenticated/admin/returns': {
       id: '/_authenticated/admin/returns'
       path: '/returns'
@@ -1187,6 +1219,13 @@ declare module '@tanstack/react-router' {
       path: '/support'
       fullPath: '/admin/support'
       preLoaderRoute: typeof AuthenticatedAdminSupportRouteImport
+      parentRoute: typeof AuthenticatedAdminRouteRoute
+    }
+    '/_authenticated/admin/system': {
+      id: '/_authenticated/admin/system'
+      path: '/system'
+      fullPath: '/admin/system'
+      preLoaderRoute: typeof AuthenticatedAdminSystemRouteImport
       parentRoute: typeof AuthenticatedAdminRouteRoute
     }
     '/_authenticated/admin/warehouses': {
@@ -1261,12 +1300,14 @@ interface AuthenticatedAdminRouteRouteChildren {
   AuthenticatedAdminPosRoute: typeof AuthenticatedAdminPosRoute
   AuthenticatedAdminPromosRoute: typeof AuthenticatedAdminPromosRoute
   AuthenticatedAdminPurchasesRoute: typeof AuthenticatedAdminPurchasesRoute
+  AuthenticatedAdminQueueRoute: typeof AuthenticatedAdminQueueRoute
   AuthenticatedAdminReturnsRoute: typeof AuthenticatedAdminReturnsRoute
   AuthenticatedAdminReviewsRoute: typeof AuthenticatedAdminReviewsRoute
   AuthenticatedAdminSettingsRoute: typeof AuthenticatedAdminSettingsRoute
   AuthenticatedAdminSocialStudioRoute: typeof AuthenticatedAdminSocialStudioRoute
   AuthenticatedAdminSuppliersRoute: typeof AuthenticatedAdminSuppliersRoute
   AuthenticatedAdminSupportRoute: typeof AuthenticatedAdminSupportRoute
+  AuthenticatedAdminSystemRoute: typeof AuthenticatedAdminSystemRoute
   AuthenticatedAdminWarehousesRoute: typeof AuthenticatedAdminWarehousesRoute
   AuthenticatedAdminIndexRoute: typeof AuthenticatedAdminIndexRoute
   AuthenticatedAdminOrdersOrderIdRoute: typeof AuthenticatedAdminOrdersOrderIdRoute
@@ -1296,12 +1337,14 @@ const AuthenticatedAdminRouteRouteChildren: AuthenticatedAdminRouteRouteChildren
     AuthenticatedAdminPosRoute: AuthenticatedAdminPosRoute,
     AuthenticatedAdminPromosRoute: AuthenticatedAdminPromosRoute,
     AuthenticatedAdminPurchasesRoute: AuthenticatedAdminPurchasesRoute,
+    AuthenticatedAdminQueueRoute: AuthenticatedAdminQueueRoute,
     AuthenticatedAdminReturnsRoute: AuthenticatedAdminReturnsRoute,
     AuthenticatedAdminReviewsRoute: AuthenticatedAdminReviewsRoute,
     AuthenticatedAdminSettingsRoute: AuthenticatedAdminSettingsRoute,
     AuthenticatedAdminSocialStudioRoute: AuthenticatedAdminSocialStudioRoute,
     AuthenticatedAdminSuppliersRoute: AuthenticatedAdminSuppliersRoute,
     AuthenticatedAdminSupportRoute: AuthenticatedAdminSupportRoute,
+    AuthenticatedAdminSystemRoute: AuthenticatedAdminSystemRoute,
     AuthenticatedAdminWarehousesRoute: AuthenticatedAdminWarehousesRoute,
     AuthenticatedAdminIndexRoute: AuthenticatedAdminIndexRoute,
     AuthenticatedAdminOrdersOrderIdRoute: AuthenticatedAdminOrdersOrderIdRoute,

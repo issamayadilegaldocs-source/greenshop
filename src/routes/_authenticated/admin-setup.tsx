@@ -51,7 +51,7 @@ function AdminSetupPage() {
       }
       toast.success(t("setup.done"));
       await qc.invalidateQueries({ queryKey: ["my-roles"] });
-      navigate({ to: "/admin/dashboard" });
+      navigate({ to: "/admin" });
     },
     onError: (e) => toast.error(e.message),
   });
@@ -65,7 +65,7 @@ function AdminSetupPage() {
             <ShieldCheck className="mx-auto h-10 w-10 text-success" />
             <p className="mt-4 font-medium">{t("setup.done")}</p>
             <Button asChild className="mt-6">
-              <Link to="/admin/dashboard">{t("nav.admin")}</Link>
+              <Link to="/admin">{t("nav.admin")}</Link>
             </Button>
           </>
         ) : exists.isLoading ? (

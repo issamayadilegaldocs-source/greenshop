@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
@@ -57,12 +57,17 @@ export const Route = createFileRoute("/_authenticated/admin/settings")({
       { name: "robots", content: "noindex" },
     ],
   }),
+  // ?tab=rbac etc.: lets the Système hub open a given section.
+  validateSearch: (search: Record<string, unknown>): { tab?: string } =>
+    typeof search["tab"] === "string" ? { tab: search["tab"] } : {},
   component: SettingsPage,
 });
 
 function SettingsPage() {
   const { tr } = useI18n();
   const { isAdmin, can } = useAuth();
+  const { tab } = Route.useSearch();
+  const navigate = useNavigate({ from: Route.fullPath });
   return (
     <div className="space-y-6">
       <PageHeader
@@ -75,7 +80,8 @@ function SettingsPage() {
       />
       {isAdmin ? (
         <Tabs
-          defaultValue="store"
+          value={tab ?? "store"}
+          onValueChange={(next) => void navigate({ search: { tab: next }, replace: true })}
           orientation="vertical"
           className="grid items-start gap-6 lg:grid-cols-[240px_1fr]"
         >

@@ -127,7 +127,7 @@ export function AdminMorningBriefing() {
   }
 
   return (
-    <section className="rounded-2xl border bg-card p-4 shadow-card sm:p-5">
+    <section className="rounded-xl border bg-card p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <span className="grid h-8 w-8 place-items-center rounded-lg bg-primary/10 text-primary">
@@ -159,7 +159,7 @@ export function AdminMorningBriefing() {
       </div>
 
       {briefingQ.isLoading ? (
-        <div className="mt-3 grid gap-2.5 md:grid-cols-2">
+        <div className="mt-3 grid gap-2.5">
           <Skeleton className="h-24 rounded-xl" />
           <Skeleton className="h-24 rounded-xl" />
         </div>
@@ -174,7 +174,7 @@ export function AdminMorningBriefing() {
           </span>
         </div>
       ) : (
-        <ul className="mt-3.5 grid gap-3 lg:grid-cols-2">
+        <ul className="mt-3.5 grid gap-3">
           {visibleInsights.map((ins) => {
             const style = SEVERITY_STYLES[ins.severity];
             const Icon = style.icon;

@@ -20,6 +20,8 @@ import { StoreLayout } from "@/components/store/StoreLayout";
 import { FlashSaleBanner } from "@/components/store/FlashSaleBanner";
 import { HeroCarousel } from "@/components/store/HeroCarousel";
 import { CategoryTile } from "@/components/store/CategoryTile";
+import { Showcase3D } from "@/components/store/Showcase3D";
+import { UNIVERSE_SLUGS, UniverseTiles } from "@/components/store/UniverseTiles";
 import { JsonLd } from "@/components/store/JsonLd";
 import { buildOrganizationJsonLd, buildWebsiteSearchJsonLd, canonicalUrl } from "@/lib/growth/seo";
 import {
@@ -43,6 +45,7 @@ import {
 import { useRecentlyViewed } from "@/lib/wishlist";
 import { pickLocale, useI18n } from "@/lib/i18n";
 import { dbErrorMessage } from "@/lib/format";
+import { discountPercent } from "@/components/store/PriceTag";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -122,6 +125,9 @@ function Index() {
         .filter((b): b is string => !!b),
     ),
   ].slice(0, 12);
+  const universes = UNIVERSE_SLUGS.flatMap((slug) => roots.filter((c) => c.slug === slug));
+  const maxOff = Math.max(0, ...allPromo.map((p) => discountPercent(p.price, p.promo_price)));
+  const trendImage = home.newest.find((p) => p.image)?.image;
   const orderedKeys =
     cmsSections && cmsSections.length > 0
       ? cmsSections.filter((s) => s.is_enabled).map((s) => s.section_key)
@@ -150,103 +156,152 @@ function Index() {
       />
       {isSectionOn("hero_banner") && (
         <>
-          <HeroCarousel
-            slides={[
-              {
-                eyebrow: tr("La nouvelle collection", "تشكيلة الموسم"),
-                title: sectionTitle(
-                  "hero_banner",
-                  t("home.hero.title"),
-                  "أساسيات الأناقة والمنزل لكل يوم",
-                ),
-                subtitle: sectionSub(
-                  "hero_banner",
-                  t("home.hero.subtitle"),
-                  "أزياء، صوتيات، أجهزة منزلية وديكور بتوصيل إلى 24 ولاية",
-                ),
-                cta: tr("Découvrir la collection", "اكتشف التشكيلة"),
-                to: "/shop",
-                image: "/demo/banners/hero-1-text.svg",
-                photoId: 5868738,
-                extraIds: [5868278, 5868275],
-              },
-              {
-                eyebrow: tr("Offres du moment", "عروض الموسم"),
-                title: tr("Les meilleures offres", "أفضل العروض"),
-                subtitle: tr("Profitez de nos remises du moment", "استفد من تخفيضاتنا الحالية"),
-                cta: tr("Voir les offres", "عرض العروض"),
-                to: "/shop",
-                search: { sort: "price_asc" },
-                image: "/demo/banners/hero-2-text.svg",
-                photoId: 15591723,
-                extraIds: [10497369, 4339598],
-              },
-              {
-                eyebrow: tr("Nouveautés", "وصل حديثاً"),
-                title: tr("Derniers arrivages", "أحدث المنتجات"),
-                subtitle: tr("Prêts à expédier partout en Tunisie", "جاهزة للشحن في كامل تونس"),
-                cta: tr("Voir les nouveautés", "عرض الجديد"),
-                to: "/shop",
-                search: { sort: "new" },
-                image: "/demo/banners/hero-3-text.svg",
-                photoId: 4108801,
-                extraIds: [14715785, 30981355],
-              },
-            ]}
-          />
+          <div className="grid lg:grid-cols-[2fr_1fr]">
+            <div className="min-w-0 [&_section]:h-full">
+              <HeroCarousel
+                slides={[
+                  {
+                    eyebrow: tr("La nouvelle collection", "تشكيلة الموسم"),
+                    title: sectionTitle(
+                      "hero_banner",
+                      t("home.hero.title"),
+                      "أساسيات الأناقة والمنزل لكل يوم",
+                    ),
+                    subtitle: sectionSub(
+                      "hero_banner",
+                      t("home.hero.subtitle"),
+                      "أزياء، صوتيات، أجهزة منزلية وديكور بتوصيل إلى 24 ولاية",
+                    ),
+                    cta: tr("Découvrir la collection", "اكتشف التشكيلة"),
+                    to: "/shop",
+                    image: "/demo/banners/hero-1-text.svg",
+                    photoId: 5868738,
+                    extraIds: [5868278, 5868275],
+                  },
+                  {
+                    eyebrow: tr("Offres du moment", "عروض الموسم"),
+                    title: tr("Les meilleures offres", "أفضل العروض"),
+                    subtitle: tr("Profitez de nos remises du moment", "استفد من تخفيضاتنا الحالية"),
+                    cta: tr("Voir les offres", "عرض العروض"),
+                    to: "/shop",
+                    search: { sort: "price_asc" },
+                    image: "/demo/banners/hero-2-text.svg",
+                    photoId: 15591723,
+                    extraIds: [10497369, 4339598],
+                  },
+                  {
+                    eyebrow: tr("Nouveautés", "وصل حديثاً"),
+                    title: tr("Derniers arrivages", "أحدث المنتجات"),
+                    subtitle: tr("Prêts à expédier partout en Tunisie", "جاهزة للشحن في كامل تونس"),
+                    cta: tr("Voir les nouveautés", "عرض الجديد"),
+                    to: "/shop",
+                    search: { sort: "new" },
+                    image: "/demo/banners/hero-3-text.svg",
+                    photoId: 4108801,
+                    extraIds: [14715785, 30981355],
+                  },
+                ]}
+              />
+            </div>
+            <div className="grid grid-cols-2 lg:grid-cols-1 lg:grid-rows-2">
+              <Link
+                to="/shop"
+                search={{ sort: "new" }}
+                className="relative flex min-h-[200px] flex-col justify-end overflow-hidden bg-[#ededed] p-6"
+              >
+                {trendImage && (
+                  <img
+                    src={trendImage}
+                    alt=""
+                    referrerPolicy="no-referrer"
+                    className="absolute inset-0 h-full w-full object-cover"
+                  />
+                )}
+                <span className="relative flex flex-col gap-1 self-start bg-white px-4 py-3 text-black">
+                  <span className="text-[11px] font-bold uppercase tracking-[0.14em]">
+                    {tr("Tendance", "الأكثر رواجاً")}
+                  </span>
+                  <span className="text-lg font-extrabold">{tr("Nouveautés", "وصل حديثاً")}</span>
+                  <span className="text-xs underline">
+                    {tr("Voir la sélection", "عرض التشكيلة")}
+                  </span>
+                </span>
+              </Link>
+              <Link
+                to="/shop"
+                search={{ sale: true, sort: "price_asc" }}
+                className="flex min-h-[200px] flex-col justify-end gap-2 bg-[#c42020] p-6 text-white"
+              >
+                <span className="text-[11px] font-bold uppercase tracking-[0.14em]">
+                  {tr("Soldes", "تخفيضات")}
+                </span>
+                <span className="text-3xl font-extrabold leading-none lg:text-5xl">
+                  {maxOff > 0
+                    ? tr(`Jusqu'à -${maxOff}%`, `حتى -${maxOff}%`)
+                    : tr("Les promos", "العروض")}
+                </span>
+                <span className="text-sm font-semibold underline">
+                  {tr("Acheter les soldes", "تسوق التخفيضات")}
+                </span>
+              </Link>
+            </div>
+          </div>
           <FlashSaleBanner />
           {/* 4-Pillar COD & Delivery Reassurance Strip */}
-          <section className="border-b border-[#e5e5e5] bg-[#f8faf9]">
+          <section className="border-b border-[#e5e5e5] bg-white">
             <div className="mx-auto grid max-w-[1400px] grid-cols-2 gap-3 px-4 py-4 md:grid-cols-4 md:gap-6 md:px-6">
               <div className="flex items-center gap-2.5 text-xs">
-                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#e8f3ee] text-[#154734]">
+                <span className="grid h-9 w-9 shrink-0 place-items-center bg-[#f3f3f3] text-black">
                   <Banknote className="h-4 w-4" />
                 </span>
                 <div>
                   <p className="font-semibold text-black">
                     {tr("Paiement à la livraison", "الدفع عند الاستلام")}
                   </p>
-                  <p className="text-[11px] text-[#52606d]">
+                  <p className="text-[11px] text-[#666666]">
                     {tr("Espèces au livreur (COD)", "نقداً عند استلام الطرد")}
                   </p>
                 </div>
               </div>
               <div className="flex items-center gap-2.5 text-xs">
-                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#e8f3ee] text-[#154734]">
+                <span className="grid h-9 w-9 shrink-0 place-items-center bg-[#f3f3f3] text-black">
                   <Truck className="h-4 w-4" />
                 </span>
                 <div>
                   <p className="font-semibold text-black">
                     {tr("Livraison 24–72h", "توصيل 24–72 ساعة")}
                   </p>
-                  <p className="text-[11px] text-[#52606d]">
+                  <p className="text-[11px] text-[#666666]">
                     {tr("Partout sur les 24 gouvernorats", "لكامل الـ 24 ولاية")}
                   </p>
                 </div>
               </div>
               <div className="flex items-center gap-2.5 text-xs">
-                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#e8f3ee] text-[#154734]">
+                <span className="grid h-9 w-9 shrink-0 place-items-center bg-[#f3f3f3] text-black">
                   <RotateCcw className="h-4 w-4" />
                 </span>
                 <div>
                   <p className="font-semibold text-black">
                     {tr("Échange & Retour faciles", "إرجاع واستبدال سهل")}
                   </p>
-                  <p className="text-[11px] text-[#52606d]">
-                    {tr("Sous 14 jours sans stress", "خلال 14 يوماً بكل راحة")}
+                  <p className="text-[11px] text-[#666666]">
+                    {tr(
+                      `Sous ${settings.return_window_days ?? 14} jours`,
+                      `خلال ${settings.return_window_days ?? 14} يوماً`,
+                    )}
                   </p>
                 </div>
               </div>
               <div className="flex items-center gap-2.5 text-xs">
-                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#e8f3ee] text-[#154734]">
+                <span className="grid h-9 w-9 shrink-0 place-items-center bg-[#f3f3f3] text-black">
                   <PackageCheck className="h-4 w-4" />
                 </span>
                 <div>
                   <p className="font-semibold text-black">
                     {tr("Suivi colis en direct", "تتبع مباشر للطرد")}
                   </p>
-                  <p className="text-[11px] text-[#52606d]">
-                    <Link to="/track-order" className="font-medium text-[#154734] underline">
+                  <p className="text-[11px] text-[#666666]">
+                    <Link to="/track-order" className="font-medium text-black underline">
                       {tr("Suivre ma commande →", "تتبع طلبي ←")}
                     </Link>
                   </p>
@@ -261,6 +316,17 @@ function Index() {
         .filter((k) => k !== "hero_banner")
         .map((key) => {
           if (key === "featured_categories") {
+            if (universes.length >= 2)
+              return (
+                <div key={key}>
+                  <UniverseTiles
+                    universes={universes}
+                    categories={categories}
+                    title={sectionTitle("featured_categories", "Acheter par catégorie", "أقسامنا")}
+                  />
+                  <BrandsStrip brands={brands} />
+                </div>
+              );
             return (
               <section key={key} className="mx-auto max-w-7xl px-4 pt-16">
                 <div className="flex items-end justify-between gap-4">
@@ -331,6 +397,10 @@ function Index() {
           if (key === "new_arrivals") {
             return (
               <div key={key}>
+                <Showcase3D
+                  products={home.newest}
+                  title={tr("Nouvelle collection", "التشكيلة الجديدة")}
+                />
                 <PromoBanners brands={brands} />
                 <ProductSection
                   title={sectionTitle("new_arrivals", "Nouveautés", "وصل حديثاً")}
@@ -505,7 +575,7 @@ function Index() {
       />
       <CategoryRow title={tr("Parfums", "عطور")} slug="parfums-femme" />
       <CategoryRow title={tr("Enfants", "الأطفال")} slug="enfants" />
-      <BrandsStrip brands={brands} />
+      {universes.length < 2 && <BrandsStrip brands={brands} />}
       <SeoBlock storeName={settings.store_name || "Maison Noura"} />
     </StoreLayout>
   );

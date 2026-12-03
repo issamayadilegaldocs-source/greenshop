@@ -502,7 +502,7 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
                     </span>
                   )}
                   {off > 0 && (
-                    <span className="absolute start-3 top-3 rounded-full bg-white px-3 py-1 text-[11px] font-bold uppercase text-[#c42020]">
+                    <span className="absolute start-0 top-3 bg-[#c42020] px-2.5 py-1 text-[11px] font-bold uppercase text-white">
                       -{off}%
                     </span>
                   )}
@@ -511,7 +511,7 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
                       type="button"
                       onClick={() => setLightboxOpen(true)}
                       aria-label={tr("Agrandir l'image", "تكبير الصورة")}
-                      className="absolute end-3 top-3 grid h-9 w-9 place-items-center rounded-full bg-white/90 text-black shadow-sm transition hover:bg-black hover:text-white"
+                      className="absolute end-3 top-3 grid h-11 w-11 place-items-center bg-white/90 text-black shadow-sm transition hover:bg-black hover:text-white"
                     >
                       <ZoomIn className="h-4 w-4" />
                     </button>
@@ -606,7 +606,7 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
                     <span className="text-sm text-[#666666] line-through">
                       {formatTND(price, locale)}
                     </span>
-                    <span className="rounded-full bg-[#c42020] px-2.5 py-0.5 text-xs font-bold text-white">
+                    <span className="bg-[#c42020] px-2.5 py-1 text-xs font-bold text-white">
                       -{off}%
                     </span>
                   </>
@@ -660,7 +660,7 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
                             <span>{(locale === "ar" && o.label_ar) || o.label_fr || o.value}</span>
                             {stock <= 0 ? (
                               <span className="text-[10px]">{tr("Me prévenir", "نبّهني")}</span>
-                            ) : stock <= 2 ? (
+                            ) : stock <= 5 ? (
                               <span className="text-[10px] text-[#c42020]">
                                 {tr(`Plus que ${stock}`, `بقي ${stock}`)}
                               </span>

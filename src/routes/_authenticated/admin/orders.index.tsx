@@ -1,12 +1,16 @@
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { MoreHorizontal } from "lucide-react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import {
   CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
   ClipboardList,
-  Clock,
   Download,
   Eye,
   ExternalLink,
@@ -15,7 +19,6 @@ import {
   Phone,
   Plus,
   Printer,
-  RotateCcw,
   ScanBarcode,
   Search,
   ShieldAlert,
@@ -45,7 +48,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { EmptyState, ErrorState, PageHeader } from "@/components/admin/AdminShell";
+import { EmptyState, ErrorState } from "@/components/admin/AdminShell";
 import { AdminFilterBar, AdminStatusPill, useAdminConfirm } from "@/components/admin/ui";
 import {
   OrderStatusBadge,
@@ -57,7 +60,11 @@ import { storeSettingsQuery } from "@/lib/catalog.functions";
 import { useI18n } from "@/lib/i18n";
 import { dbErrorMessage, formatDate, formatTND } from "@/lib/format";
 import { ORDER_STATUS_LABELS, type OrderStatus, type PaymentStatus } from "@/lib/orders";
-import { fetchCodBlacklist } from "@/lib/ops/ops-api";
+import {
+  createDeliveryShipment,
+  fetchCodBlacklist,
+  fetchDeliveryProviders,
+} from "@/lib/ops/ops-api";
 import { buildCarrierExportCsv } from "@/lib/ops/delivery-crm";
 import {
   buildBatchThermalLabelsHtml,
@@ -77,6 +84,9 @@ export const Route = createFileRoute("/_authenticated/admin/orders/")({
       { name: "robots", content: "noindex" },
     ],
   }),
+  // ?view=unreachable etc.: lets the home page open a given saved view.
+  validateSearch: (search: Record<string, unknown>): { view?: string } =>
+    typeof search["view"] === "string" ? { view: search["view"] } : {},
   component: AdminOrdersPage,
 });
 
@@ -84,6 +94,29 @@ const PAGE = 20;
 const ALL = "__all__";
 const IN_TRANSIT_GROUP = "__in_transit__";
 const CLOSED_ISSUES_GROUP = "__issues__";
+const SAVED_VIEWS_KEY = "maison-noura.admin.order-views.v1";
+
+type SavedView = {
+  name: string;
+  filters: {
+    status: string;
+    paymentFilter: string;
+    period: "all" | "today" | "7d" | "30d";
+    cityFilter: string;
+    carrierFilter: string;
+    channelFilter: string;
+    methodFilter: string;
+  };
+};
+
+function loadSavedViews(): SavedView[] {
+  try {
+    const raw = JSON.parse(window.localStorage.getItem(SAVED_VIEWS_KEY) ?? "[]");
+    return Array.isArray(raw) ? (raw as SavedView[]) : [];
+  } catch {
+    return [];
+  }
+}
 
 const TUNISIA_GOVERNORATES = [
   "Tunis",
@@ -192,7 +225,18 @@ function AdminOrdersPage() {
   const [q, setQ] = useState("");
   const [scanCode, setScanCode] = useState("");
   const [debounced, setDebounced] = useState("");
-  const [status, setStatus] = useState(ALL);
+  const { view } = Route.useSearch();
+  const [status, setStatus] = useState(view ?? ALL);
+  useEffect(() => {
+    if (view) setStatus(view);
+  }, [view]);
+  const [carrierFilter, setCarrierFilter] = useState(ALL);
+  const [savedViews, setSavedViews] = useState<SavedView[]>([]);
+  useEffect(() => setSavedViews(loadSavedViews()), []);
+  const providersQ = useQuery({
+    queryKey: ["ops", "delivery-providers"],
+    queryFn: fetchDeliveryProviders,
+  });
   const [paymentFilter, setPaymentFilter] = useState(ALL);
   const [period, setPeriod] = useState<"all" | "today" | "7d" | "30d">("all");
   const [cityFilter, setCityFilter] = useState(ALL);
@@ -225,6 +269,7 @@ function AdminOrdersPage() {
     paymentFilter,
     period,
     cityFilter,
+    carrierFilter,
     channelFilter,
     methodFilter,
     originFilter,
@@ -250,17 +295,21 @@ function AdminOrdersPage() {
       const map = {
         all: rows.length,
         pending: 0,
+        unreachable: 0,
         confirmed: 0,
         preparing: 0,
+        ready: 0,
         in_transit: 0,
         delivered: 0,
         issues: 0,
       };
       for (const r of rows) {
         const st = r.status as OrderStatus;
-        if (st === "pending" || st === "unreachable") map.pending++;
+        if (st === "pending") map.pending++;
+        else if (st === "unreachable") map.unreachable++;
+        else if (st === "ready_to_ship") map.ready++;
         else if (st === "confirmed") map.confirmed++;
-        else if (st === "preparing" || st === "ready_to_ship") map.preparing++;
+        else if (st === "preparing") map.preparing++;
         else if (st === "shipped" || st === "out_for_delivery") map.in_transit++;
         else if (st === "delivered") map.delivered++;
         else map.issues++; // cancelled, refused, return_in_progress, returned
@@ -279,6 +328,7 @@ function AdminOrdersPage() {
         paymentFilter,
         period,
         cityFilter,
+        carrierFilter,
         channelFilter,
         methodFilter,
         originFilter,
@@ -298,7 +348,7 @@ function AdminOrdersPage() {
           `id, reference, customer_name, phone, city, address, instructions, status, payment_status, payment_method, channel,
            total, subtotal, delivery_fee, discount_total, created_at,
            order_items(id, sku, product_name, variant_label, quantity, unit_price, line_total, image_url),
-           delivery_shipments(id, tracking_number, status, delivery_providers(name)),
+           delivery_shipments${carrierFilter !== ALL ? "!inner" : ""}(id, tracking_number, status, provider_id, delivery_providers(name)),
            order_batch_allocations(origin_type, released_at)`,
           { count: "exact" },
         )
@@ -320,6 +370,10 @@ function AdminOrdersPage() {
 
       if (cityFilter !== ALL) {
         query = query.ilike("city", `%${cityFilter}%`);
+      }
+
+      if (carrierFilter !== ALL) {
+        query = query.eq("delivery_shipments.provider_id", carrierFilter);
       }
 
       if (channelFilter !== ALL) {
@@ -400,6 +454,48 @@ function AdminOrdersPage() {
     onError: (e) => toast.error(dbErrorMessage(e)),
   });
 
+  const assignMut = useMutation({
+    mutationFn: async ({ orders, providerId }: { orders: OrderRow[]; providerId: string }) => {
+      const provider = providersQ.data?.find((p) => p.id === providerId);
+      if (!provider) return 0;
+      for (const o of orders) {
+        await createDeliveryShipment({
+          order_id: o.id,
+          order_reference: o.reference,
+          customer_name: o.customer_name,
+          customer_phone: o.phone,
+          city: o.city,
+          address: o.address,
+          provider,
+          cod_amount_tnd: Number(o.total),
+        });
+      }
+      return orders.length;
+    },
+    onSuccess: (n) => {
+      toast.success(tr(`${n} colis assigné(s)`, `تم تعيين ${n} طرد`));
+      setSelectedIds([]);
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
+    // A partial failure still created some shipments: always refresh.
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: ["admin", "orders"] });
+      qc.invalidateQueries({ queryKey: ["ops", "delivery-shipments"] });
+    },
+  });
+
+  const moveMut = useMutation({
+    mutationFn: async ({ id, to }: { id: string; to: OrderStatus }) => {
+      const { error } = await supabase.rpc("update_order_status", { _order_id: id, _status: to });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      toast.success(tr("Statut mis à jour", "تم تحديث الحالة"));
+      qc.invalidateQueries({ queryKey: ["admin"] });
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
+  });
+
   const blacklistMap = useMemo(() => {
     const m = new Map<string, "blocked" | "caution">();
     for (const b of blacklistQ.data ?? []) {
@@ -415,6 +511,11 @@ function AdminOrdersPage() {
     [rows, selectedIds],
   );
   const selectedPending = selectedOrders.filter((r) => r.status === "pending");
+  const assignable = selectedOrders.filter(
+    (r) =>
+      !r.delivery_shipments?.length &&
+      ["confirmed", "preparing", "ready_to_ship"].includes(r.status),
+  );
 
   const hasFilters =
     Boolean(debounced) ||
@@ -422,6 +523,7 @@ function AdminOrdersPage() {
     paymentFilter !== ALL ||
     period !== "all" ||
     cityFilter !== ALL ||
+    carrierFilter !== ALL ||
     channelFilter !== ALL ||
     methodFilter !== ALL ||
     originFilter !== "ALL" ||
@@ -430,57 +532,115 @@ function AdminOrdersPage() {
     Boolean(minTotal) ||
     Boolean(maxTotal);
 
-  const pipelineItems = [
-    {
-      key: ALL,
-      label: tr("Toutes", "الكل"),
-      count: countsQ.data?.all ?? 0,
-      tone: "neutral" as const,
-      icon: ShoppingBag,
-    },
-    {
-      key: "pending",
-      label: tr("À confirmer", "للتأكيد"),
-      count: countsQ.data?.pending ?? 0,
-      tone: "warning" as const,
-      icon: Clock,
-    },
-    {
-      key: "confirmed",
-      label: tr("Confirmées", "مؤكدة"),
-      count: countsQ.data?.confirmed ?? 0,
-      tone: "info" as const,
-      icon: CheckCircle2,
-    },
-    {
-      key: "preparing",
-      label: tr("En préparation", "قيد التحضير"),
-      count: countsQ.data?.preparing ?? 0,
-      tone: "violet" as const,
-      icon: Package,
-    },
-    {
-      key: IN_TRANSIT_GROUP,
-      label: tr("En livraison", "في الطريق"),
-      count: countsQ.data?.in_transit ?? 0,
-      tone: "primary" as const,
-      icon: Truck,
-    },
-    {
-      key: "delivered",
-      label: tr("Livrées", "تم التسليم"),
-      count: countsQ.data?.delivered ?? 0,
-      tone: "success" as const,
-      icon: CheckCircle2,
-    },
+  const c = countsQ.data;
+  const views = [
+    { key: ALL, label: tr("Toutes", "الكل"), count: c?.all },
+    { key: "pending", label: tr("À confirmer", "للتأكيد"), count: c?.pending },
+    { key: "unreachable", label: tr("Injoignables", "غير متاحين"), count: c?.unreachable },
+    { key: "confirmed", label: tr("Confirmées", "مؤكدة"), count: c?.confirmed },
+    { key: "preparing", label: tr("En préparation", "قيد التحضير"), count: c?.preparing },
+    { key: "ready_to_ship", label: tr("Prêtes à expédier", "جاهزة للشحن"), count: c?.ready },
+    { key: IN_TRANSIT_GROUP, label: tr("En livraison", "في الطريق"), count: c?.in_transit },
+    { key: "delivered", label: tr("Livrées", "تم التسليم"), count: c?.delivered },
     {
       key: CLOSED_ISSUES_GROUP,
-      label: tr("Annulées / Retours", "ملغاة / مرتجعة"),
-      count: countsQ.data?.issues ?? 0,
-      tone: "danger" as const,
-      icon: RotateCcw,
+      label: tr("Retours & annulées", "مرتجعة وملغاة"),
+      count: c?.issues,
     },
   ];
+
+  function persistViews(next: SavedView[]) {
+    setSavedViews(next);
+    window.localStorage.setItem(SAVED_VIEWS_KEY, JSON.stringify(next));
+  }
+
+  function saveCurrentView() {
+    const base = views.find((v) => v.key === status)?.label ?? tr("Vue", "عرض");
+    const city = cityFilter !== ALL ? ` · ${cityFilter}` : "";
+    persistViews([
+      ...savedViews,
+      {
+        name: `${base}${city} ${savedViews.length + 1}`,
+        filters: {
+          status,
+          paymentFilter,
+          period,
+          cityFilter,
+          carrierFilter,
+          channelFilter,
+          methodFilter,
+        },
+      },
+    ]);
+  }
+
+  function applyView(v: SavedView) {
+    setStatus(v.filters.status);
+    setPaymentFilter(v.filters.paymentFilter);
+    setPeriod(v.filters.period);
+    setCityFilter(v.filters.cityFilter);
+    setCarrierFilter(v.filters.carrierFilter);
+    setChannelFilter(v.filters.channelFilter);
+    setMethodFilter(v.filters.methodFilter);
+  }
+
+  function resetFilters() {
+    setQ("");
+    setStatus(ALL);
+    setPaymentFilter(ALL);
+    setPeriod("all");
+    setCityFilter(ALL);
+    setCarrierFilter(ALL);
+    setChannelFilter(ALL);
+    setMethodFilter(ALL);
+    setOriginFilter("ALL");
+    setDateFrom("");
+    setDateTo("");
+    setMinTotal("");
+    setMaxTotal("");
+  }
+
+  /** The one next step staff usually take from each status. */
+  function nextStep(o: OrderRow) {
+    const move = (to: OrderStatus) => () => moveMut.mutate({ id: o.id, to });
+    const open = () => void navigate({ to: "/admin/orders/$orderId", params: { orderId: o.id } });
+    const call = () => {
+      window.location.href = `tel:+216${o.phone.replace(/\D/g, "").replace(/^216/, "")}`;
+    };
+    switch (o.status) {
+      case "pending":
+        return { label: tr("Appeler", "اتصال"), run: call };
+      case "unreachable":
+        return { label: tr("Rappeler", "معاودة الاتصال"), run: call };
+      case "confirmed":
+        return { label: tr("Préparer", "تحضير"), run: move("preparing") };
+      case "preparing":
+        return { label: tr("Prête", "جاهزة"), run: move("ready_to_ship") };
+      case "ready_to_ship":
+        return {
+          label: tr("Remettre", "تسليم للناقل"),
+          run: () =>
+            confirm({
+              title: tr(`Remettre ${o.reference} au livreur ?`, `تسليم ${o.reference} للناقل؟`),
+              description: tr(
+                "La commande passe à Expédiée. Ce statut ne peut pas être annulé.",
+                "تتحول الطلبية إلى مشحونة ولا يمكن التراجع.",
+              ),
+              confirmLabel: tr("Expédier", "شحن"),
+              onConfirm: move("shipped"),
+            }),
+        };
+      case "shipped":
+      case "out_for_delivery":
+        return { label: tr("Suivre", "تتبع"), run: open };
+      case "delivered":
+        return o.payment_status === "unpaid"
+          ? { label: tr("Encaisser", "تحصيل"), run: open }
+          : { label: tr("Voir", "عرض"), run: open };
+      default:
+        return { label: tr("Voir", "عرض"), run: open };
+    }
+  }
 
   function toggleRow(id: string, checked: boolean) {
     setSelectedIds((prev) =>
@@ -524,156 +684,96 @@ function AdminOrdersPage() {
     <div>
       {confirmDialog}
 
-      <PageHeader
-        icon={ShoppingBag}
-        title={tr("Commandes", "الطلبات")}
-        description={tr(
-          "Suivez le pipeline en temps réel, confirmez rapidement et expédiez vos colis COD.",
-          "تابعوا مسار الطلبات لحظة بلحظة، أكّدوا بسرعة واشحنوا طرود الدفع عند الاستلام.",
-        )}
-        actions={
-          <div className="flex flex-wrap gap-2">
-            <Button asChild variant="outline" size="sm">
-              <Link to="/admin/delivery">
-                <Truck className="h-4 w-4" />
-                {tr("Suivi transporteurs", "تتبع شركات التوصيل")}
-              </Link>
-            </Button>
-            <Button size="sm" onClick={() => setDraftOpen(true)}>
-              <Plus className="h-4 w-4" />
-              {tr("Nouvelle commande", "طلبية جديدة")}
-            </Button>
-          </div>
-        }
-      />
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-[26px] font-extrabold tracking-tight">{tr("Commandes", "الطلبات")}</h1>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="outline"
+            className="h-11 font-semibold"
+            disabled={!rows.length}
+            onClick={() => exportSelectedCsv(selectedOrders.length ? selectedOrders : rows)}
+          >
+            <Download className="h-4 w-4" />
+            {tr("Exporter", "تصدير")}
+          </Button>
+          <Button className="h-11 font-bold" onClick={() => setDraftOpen(true)}>
+            <Plus className="h-4 w-4" />
+            {tr("Nouvelle commande", "طلبية جديدة")}
+          </Button>
+        </div>
+      </div>
       <DraftOrderDialog open={draftOpen} onOpenChange={setDraftOpen} />
 
-      {/* Interactive Status Pipeline Strip */}
-      <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7">
-        {pipelineItems.map((item) => {
-          const active = status === item.key;
-          const Icon = item.icon;
-          const isUrgentPending = item.key === "pending" && item.count > 0;
+      <div
+        aria-label={tr("Vues enregistrées", "العروض المحفوظة")}
+        className="mb-4 flex gap-1 overflow-x-auto border-b"
+      >
+        {views.map((v) => {
+          const active = status === v.key;
           return (
             <button
-              key={item.key}
+              key={v.key}
               type="button"
-              onClick={() => setStatus(item.key)}
+              aria-pressed={active}
+              onClick={() => setStatus(v.key)}
               className={cn(
-                "flex flex-col justify-between rounded-xl border bg-card px-3.5 py-2.5 text-start shadow-xs transition-all hover:border-primary/40",
-                active && "border-primary bg-primary-soft/50 ring-2 ring-primary/20",
-                isUrgentPending && !active && "border-amber-300/90 bg-amber-50/40",
+                "-mb-px flex h-11 shrink-0 items-center gap-2 border-b-2 px-3.5 text-sm",
+                active
+                  ? "border-primary font-bold"
+                  : "border-transparent font-semibold text-muted-foreground hover:text-foreground",
               )}
             >
-              <div className="flex items-center justify-between gap-1.5">
-                <span
-                  className={cn(
-                    "truncate text-[11px] font-semibold",
-                    active
-                      ? "text-primary"
-                      : isUrgentPending
-                        ? "text-amber-900"
-                        : "text-muted-foreground",
-                  )}
-                >
-                  {item.label}
-                </span>
-                <Icon
-                  className={cn(
-                    "h-3.5 w-3.5 shrink-0",
-                    active
-                      ? "text-primary"
-                      : isUrgentPending
-                        ? "text-amber-600"
-                        : "text-muted-foreground/70",
-                  )}
-                />
-              </div>
-              <p
+              {v.label}
+              <span
                 className={cn(
-                  "mt-1 font-display text-xl font-bold tabular-nums",
-                  isUrgentPending ? "text-amber-800" : "text-foreground",
+                  "min-w-[22px] rounded-full px-1.5 text-[11px] font-bold leading-5 tabular-nums",
+                  active ? "bg-primary text-primary-foreground" : "bg-muted text-foreground",
                 )}
               >
-                {countsQ.isLoading ? "…" : item.count}
-              </p>
+                {v.count ?? "…"}
+              </span>
             </button>
           );
         })}
+        {savedViews.map((v) => (
+          <span key={v.name} className="flex shrink-0 items-center">
+            <button
+              type="button"
+              onClick={() => applyView(v)}
+              className="h-11 ps-3 text-sm font-semibold text-muted-foreground hover:text-foreground"
+            >
+              {v.name}
+            </button>
+            <button
+              type="button"
+              aria-label={tr(`Supprimer la vue ${v.name}`, `حذف العرض ${v.name}`)}
+              onClick={() => persistViews(savedViews.filter((x) => x.name !== v.name))}
+              className="grid h-8 w-8 place-items-center text-muted-foreground hover:text-destructive"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </span>
+        ))}
+        <button
+          type="button"
+          onClick={saveCurrentView}
+          className="h-11 shrink-0 px-3 text-sm font-semibold text-muted-foreground hover:text-foreground"
+        >
+          + {tr("Enregistrer la vue", "حفظ العرض")}
+        </button>
       </div>
 
       {/* Filter & Barcode Scan Toolbar */}
       <AdminFilterBar>
-        <form
-          className="relative w-full sm:w-56"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            const code = scanCode.trim();
-            if (!code) return;
-            const { data } = await supabase
-              .from("orders")
-              .select("id")
-              .ilike("reference", code)
-              .maybeSingle();
-            if (data?.id) {
-              setScanCode("");
-              void navigate({ to: "/admin/orders/$orderId", params: { orderId: data.id } });
-            } else {
-              setQ(code);
-              toast.info(tr("Recherche filtrée par code scanné", "تمت التصفية حسب الرمز"));
-            }
-          }}
-        >
-          <ScanBarcode className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-primary" />
-          <Input
-            value={scanCode}
-            onChange={(e) => setScanCode(e.target.value)}
-            placeholder={tr("Scan douchette + Entrée", "مسح الباركود + Enter")}
-            className="h-9 border-primary/35 bg-primary-soft/20 ps-9 text-xs"
-          />
-        </form>
-
         <div className="relative min-w-[200px] flex-1">
           <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder={tr("Réf., client, téléphone, ville…", "مرجع، حريف، هاتف، مدينة…")}
+            placeholder={tr("N°, nom ou téléphone", "الرقم، الاسم أو الهاتف")}
             className="h-9 ps-9 text-sm"
           />
         </div>
-
-        <Select value={status} onValueChange={setStatus}>
-          <SelectTrigger className="h-9 w-44 text-xs">
-            <SelectValue placeholder={tr("Statut", "الحالة")} />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ALL}>{tr("Tous les statuts", "كل الحالات")}</SelectItem>
-            <SelectItem value={IN_TRANSIT_GROUP}>
-              {tr("Expédiées & En livraison", "تم الشحن وقيد التوصيل")}
-            </SelectItem>
-            <SelectItem value={CLOSED_ISSUES_GROUP}>
-              {tr("Annulées, refusées & retours", "الملغاة والمرفوضة والمرتجعة")}
-            </SelectItem>
-            {(Object.keys(ORDER_STATUS_LABELS) as OrderStatus[]).map((s) => (
-              <SelectItem key={s} value={s}>
-                {tr(ORDER_STATUS_LABELS[s][0], ORDER_STATUS_LABELS[s][1])}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-
-        <Select value={paymentFilter} onValueChange={setPaymentFilter}>
-          <SelectTrigger className="h-9 w-36 text-xs">
-            <SelectValue placeholder={tr("Paiement", "الدفع")} />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ALL}>{tr("Tous paiements", "كل حالات الدفع")}</SelectItem>
-            <SelectItem value="unpaid">{tr("Non encaissé", "غير محصّل")}</SelectItem>
-            <SelectItem value="paid">{tr("Encaissé", "محصّل")}</SelectItem>
-            <SelectItem value="refunded">{tr("Remboursé", "مسترد")}</SelectItem>
-          </SelectContent>
-        </Select>
 
         <Select value={period} onValueChange={(v) => setPeriod(v as typeof period)}>
           <SelectTrigger className="h-9 w-32 text-xs">
@@ -687,6 +787,34 @@ function AdminOrdersPage() {
           </SelectContent>
         </Select>
 
+        <Select value={cityFilter} onValueChange={setCityFilter}>
+          <SelectTrigger className="h-9 w-36 text-xs">
+            <SelectValue placeholder={tr("Ville", "المدينة")} />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL}>{tr("Toutes les villes", "كل المدن")}</SelectItem>
+            {TUNISIA_GOVERNORATES.map((g) => (
+              <SelectItem key={g} value={g}>
+                {g}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+
+        <Select value={carrierFilter} onValueChange={setCarrierFilter}>
+          <SelectTrigger className="h-9 w-36 text-xs">
+            <SelectValue placeholder={tr("Livreur", "الناقل")} />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL}>{tr("Tous livreurs", "كل الناقلين")}</SelectItem>
+            {(providersQ.data ?? []).map((p) => (
+              <SelectItem key={p.id} value={p.id}>
+                {p.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+
         <Button
           type="button"
           variant={showAdvancedFilters ? "secondary" : "outline"}
@@ -695,8 +823,50 @@ function AdminOrdersPage() {
           onClick={() => setShowAdvancedFilters((v) => !v)}
         >
           <SlidersHorizontal className="h-3.5 w-3.5" />
-          {tr("Filtres avancés", "فلاتر متقدمة")}
+          {tr("Plus de filtres", "فلاتر أخرى")}
         </Button>
+
+        {[
+          paymentFilter !== ALL && {
+            key: "payment",
+            label: `${tr("Paiement", "الدفع")} : ${paymentFilter}`,
+            clear: () => setPaymentFilter(ALL),
+          },
+          cityFilter !== ALL && { key: "city", label: cityFilter, clear: () => setCityFilter(ALL) },
+          carrierFilter !== ALL && {
+            key: "carrier",
+            label: providersQ.data?.find((p) => p.id === carrierFilter)?.name ?? "…",
+            clear: () => setCarrierFilter(ALL),
+          },
+          channelFilter !== ALL && {
+            key: "channel",
+            label: channelFilter,
+            clear: () => setChannelFilter(ALL),
+          },
+          methodFilter !== ALL && {
+            key: "method",
+            label: methodFilter,
+            clear: () => setMethodFilter(ALL),
+          },
+        ].map(
+          (chip) =>
+            chip && (
+              <span
+                key={chip.key}
+                className="flex h-8 items-center gap-1 rounded-full bg-muted ps-3 pe-1 text-[13px] font-semibold"
+              >
+                {chip.label}
+                <button
+                  type="button"
+                  onClick={chip.clear}
+                  aria-label={tr(`Retirer le filtre ${chip.label}`, `إزالة ${chip.label}`)}
+                  className="grid h-6 w-6 place-items-center rounded-full hover:bg-card"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </span>
+            ),
+        )}
 
         {hasFilters && (
           <Button
@@ -704,40 +874,74 @@ function AdminOrdersPage() {
             variant="ghost"
             size="sm"
             className="h-9 px-2.5 text-xs text-muted-foreground hover:text-foreground"
-            onClick={() => {
-              setQ("");
-              setStatus(ALL);
-              setPaymentFilter(ALL);
-              setPeriod("all");
-              setCityFilter(ALL);
-              setChannelFilter(ALL);
-              setMethodFilter(ALL);
-              setOriginFilter("ALL");
-              setDateFrom("");
-              setDateTo("");
-              setMinTotal("");
-              setMaxTotal("");
-            }}
+            onClick={resetFilters}
           >
             <X className="h-3.5 w-3.5" />
-            {tr("Réinitialiser", "إعادة ضبط")}
+            {tr("Effacer", "مسح")}
           </Button>
         )}
       </AdminFilterBar>
 
       {showAdvancedFilters && (
-        <div className="mb-4 grid gap-2.5 rounded-xl border bg-card p-3 shadow-xs sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-8">
-          <Select value={cityFilter} onValueChange={setCityFilter}>
+        <div className="mb-4 grid gap-2.5 rounded-xl border bg-card p-3 shadow-xs sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-6">
+          <form
+            className="relative sm:col-span-2"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const code = scanCode.trim();
+              if (!code) return;
+              const { data } = await supabase
+                .from("orders")
+                .select("id")
+                .ilike("reference", code)
+                .maybeSingle();
+              if (data?.id) {
+                setScanCode("");
+                void navigate({ to: "/admin/orders/$orderId", params: { orderId: data.id } });
+              } else {
+                setQ(code);
+                toast.info(tr("Recherche filtrée par code scanné", "تمت التصفية حسب الرمز"));
+              }
+            }}
+          >
+            <ScanBarcode className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-primary" />
+            <Input
+              value={scanCode}
+              onChange={(e) => setScanCode(e.target.value)}
+              placeholder={tr("Scan douchette + Entrée", "مسح الباركود + Enter")}
+              className="h-9 border-primary/35 bg-primary-soft/20 ps-9 text-xs"
+            />
+          </form>
+
+          <Select value={status} onValueChange={setStatus}>
             <SelectTrigger className="h-8 text-xs">
-              <SelectValue placeholder={tr("Gouvernorat", "الولاية")} />
+              <SelectValue placeholder={tr("Statut", "الحالة")} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value={ALL}>{tr("Tous gouvernorats", "كل الولايات")}</SelectItem>
-              {TUNISIA_GOVERNORATES.map((g) => (
-                <SelectItem key={g} value={g}>
-                  {g}
+              <SelectItem value={ALL}>{tr("Tous les statuts", "كل الحالات")}</SelectItem>
+              <SelectItem value={IN_TRANSIT_GROUP}>
+                {tr("Expédiées & En livraison", "تم الشحن وقيد التوصيل")}
+              </SelectItem>
+              <SelectItem value={CLOSED_ISSUES_GROUP}>
+                {tr("Annulées, refusées & retours", "الملغاة والمرفوضة والمرتجعة")}
+              </SelectItem>
+              {(Object.keys(ORDER_STATUS_LABELS) as OrderStatus[]).map((s) => (
+                <SelectItem key={s} value={s}>
+                  {tr(ORDER_STATUS_LABELS[s][0], ORDER_STATUS_LABELS[s][1])}
                 </SelectItem>
               ))}
+            </SelectContent>
+          </Select>
+
+          <Select value={paymentFilter} onValueChange={setPaymentFilter}>
+            <SelectTrigger className="h-8 text-xs">
+              <SelectValue placeholder={tr("Paiement", "الدفع")} />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>{tr("Tous paiements", "كل حالات الدفع")}</SelectItem>
+              <SelectItem value="unpaid">{tr("Non encaissé", "غير محصّل")}</SelectItem>
+              <SelectItem value="paid">{tr("Encaissé", "محصّل")}</SelectItem>
+              <SelectItem value="refunded">{tr("Remboursé", "مسترد")}</SelectItem>
             </SelectContent>
           </Select>
 
@@ -824,9 +1028,13 @@ function AdminOrdersPage() {
 
       {/* Bulk Action Bar */}
       {selectedIds.length > 0 && (
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary-soft/60 px-4 py-2.5 text-sm">
-          <div className="flex items-center gap-2 font-semibold text-primary">
-            <span className="grid h-6 min-w-6 place-items-center rounded-full bg-primary px-1.5 text-xs text-primary-foreground tabular-nums">
+        <div
+          role="region"
+          aria-label={tr("Actions groupées", "إجراءات جماعية")}
+          className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-primary px-3 py-2.5 text-sm text-primary-foreground"
+        >
+          <div className="flex items-center gap-2 font-bold">
+            <span className="grid h-6 min-w-6 place-items-center rounded-full bg-primary-foreground px-1.5 text-xs text-primary tabular-nums">
               {selectedIds.length}
             </span>
             <span>{tr("commande(s) sélectionnée(s)", "طلبية محددة")}</span>
@@ -835,6 +1043,7 @@ function AdminOrdersPage() {
             {selectedPending.length > 0 && (
               <Button
                 size="sm"
+                variant="secondary"
                 disabled={quickConfirmMut.isPending}
                 onClick={() =>
                   confirm({
@@ -855,10 +1064,42 @@ function AdminOrdersPage() {
                 {tr(`Confirmer (${selectedPending.length})`, `تأكيد (${selectedPending.length})`)}
               </Button>
             )}
+            <Select
+              value=""
+              disabled={assignMut.isPending || assignable.length === 0}
+              onValueChange={(id) => {
+                const name = providersQ.data?.find((p) => p.id === id)?.name ?? "";
+                confirm({
+                  title: tr(
+                    `Assigner ${assignable.length} colis à ${name} ?`,
+                    `تعيين ${assignable.length} طرد إلى ${name}؟`,
+                  ),
+                  description: tr(
+                    "Un colis est créé pour chaque commande confirmée ou prête sans livreur.",
+                    "يُنشأ طرد لكل طلبية مؤكدة أو جاهزة دون ناقل.",
+                  ),
+                  confirmLabel: tr("Assigner", "تعيين"),
+                  onConfirm: () => assignMut.mutate({ orders: assignable, providerId: id }),
+                });
+              }}
+            >
+              <SelectTrigger className="h-8 w-48 bg-card text-xs text-foreground">
+                <SelectValue placeholder={tr("Assigner un livreur", "تعيين ناقل")} />
+              </SelectTrigger>
+              <SelectContent>
+                {(providersQ.data ?? [])
+                  .filter((p) => p.is_active)
+                  .map((p) => (
+                    <SelectItem key={p.id} value={p.id}>
+                      {p.name}
+                    </SelectItem>
+                  ))}
+              </SelectContent>
+            </Select>
             <Button
               size="sm"
               variant="outline"
-              className="bg-card"
+              className="bg-card text-foreground"
               onClick={() =>
                 openPrintableWindow(
                   buildPickingSlipHtml(
@@ -889,7 +1130,7 @@ function AdminOrdersPage() {
             <Button
               size="sm"
               variant="outline"
-              className="bg-card"
+              className="bg-card text-foreground"
               onClick={() =>
                 openPrintableWindow(
                   buildBatchLabelsHtml(selectedOrders, storeSettings?.store_name || "Maison Noura"),
@@ -897,19 +1138,24 @@ function AdminOrdersPage() {
               }
             >
               <Printer className="h-3.5 w-3.5" />
-              {tr("Étiquettes 10×15 (lot)", "ملصقات 10×15")}
+              {tr("Imprimer les étiquettes", "طباعة الملصقات")}
             </Button>
             <Button
               size="sm"
               variant="outline"
-              className="bg-card"
+              className="bg-card text-foreground"
               onClick={() => exportSelectedCsv(selectedOrders)}
             >
               <Download className="h-3.5 w-3.5" />
-              {tr("Exporter CSV", "تصدير CSV")}
+              {tr("Exporter", "تصدير")}
             </Button>
-            <Button size="sm" variant="ghost" onClick={() => setSelectedIds([])}>
-              {tr("Effacer", "إلغاء")}
+            <Button
+              size="sm"
+              variant="ghost"
+              className="underline hover:bg-transparent hover:text-primary-foreground"
+              onClick={() => setSelectedIds([])}
+            >
+              {tr("Désélectionner", "إلغاء التحديد")}
             </Button>
           </div>
         </div>
@@ -941,15 +1187,7 @@ function AdminOrdersPage() {
           }
           action={
             hasFilters ? (
-              <Button
-                variant="outline"
-                onClick={() => {
-                  setQ("");
-                  setStatus(ALL);
-                  setPaymentFilter(ALL);
-                  setPeriod("all");
-                }}
-              >
+              <Button variant="outline" onClick={resetFilters}>
                 {tr("Réinitialiser les filtres", "إعادة ضبط التصفية")}
               </Button>
             ) : undefined
@@ -970,17 +1208,17 @@ function AdminOrdersPage() {
                   </th>
                   <th className="px-3 py-3 text-start">{tr("Commande", "الطلب")}</th>
                   <th className="hidden px-3 py-3 text-start md:table-cell">
-                    {tr("Client & Risque COD", "الحريف وموثوقية COD")}
+                    {tr("Client", "الحريف")}
                   </th>
-                  <th className="hidden px-3 py-3 text-start xl:table-cell">
-                    {tr("Articles", "المنتجات")}
+                  <th className="hidden px-3 py-3 text-start lg:table-cell">
+                    {tr("Ville", "المدينة")}
                   </th>
-                  <th className="px-3 py-3 text-start">{tr("Suivi & Statut", "التتبع والحالة")}</th>
+                  <th className="px-3 py-3 text-start">{tr("Statut", "الحالة")}</th>
                   <th className="hidden px-3 py-3 text-start sm:table-cell">
-                    {tr("Paiement", "الدفع")}
+                    {tr("Livreur", "الناقل")}
                   </th>
-                  <th className="px-3 py-3 text-end">{tr("Total", "المجموع")}</th>
-                  <th className="px-3 py-3 text-end">{tr("Actions", "إجراءات")}</th>
+                  <th className="px-3 py-3 text-end">{tr("Montant COD", "المبلغ")}</th>
+                  <th className="px-3 py-3 text-end">{tr("Action", "إجراء")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y">
@@ -1064,61 +1302,46 @@ function AdminOrdersPage() {
                         >
                           <Phone className="h-3 w-3 shrink-0" />
                           <span>{o.phone}</span>
-                          <span>·</span>
-                          <span className="truncate">{o.city}</span>
+                        </p>
+                        <p className="mt-0.5 max-w-[220px] truncate text-xs text-muted-foreground">
+                          {firstItem
+                            ? `${totalQty} × ${firstItem.product_name}${items.length > 1 ? ` (+${items.length - 1})` : ""}`
+                            : "—"}
                         </p>
                       </td>
 
-                      {/* Items Preview */}
-                      <td className="hidden px-3 py-3.5 xl:table-cell">
-                        <div className="flex items-center gap-2.5">
-                          {firstItem?.image_url ? (
-                            <img
-                              src={firstItem.image_url}
-                              alt=""
-                              className="h-9 w-9 shrink-0 rounded-lg border object-cover"
-                            />
-                          ) : (
-                            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border bg-muted text-muted-foreground">
-                              <Package className="h-4 w-4" />
-                            </span>
-                          )}
-                          <div className="min-w-0 max-w-[200px]">
-                            <p className="truncate text-xs font-medium text-foreground">
-                              {firstItem?.product_name ?? tr("Articles", "منتجات")}
-                            </p>
-                            <p className="text-[11px] text-muted-foreground tabular-nums">
-                              {totalQty} {tr(totalQty > 1 ? "articles" : "article", "منتج")}
-                              {items.length > 1 ? ` (+${items.length - 1})` : ""}
-                            </p>
-                          </div>
-                        </div>
+                      <td className="hidden px-3 py-3.5 text-muted-foreground lg:table-cell">
+                        {o.city}
                       </td>
 
                       {/* Status & Carrier Tracking */}
                       <td className="px-3 py-3.5">
                         <div className="flex flex-col items-start gap-1">
                           <OrderStatusBadge status={o.status} />
-                          {shipment?.tracking_number && (
-                            <span className="inline-flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
-                              <Truck className="h-2.5 w-2.5 shrink-0 text-primary" />
-                              {shipment.delivery_providers?.name
-                                ? `${shipment.delivery_providers.name} · `
-                                : ""}
-                              {shipment.tracking_number}
-                            </span>
-                          )}
                         </div>
                       </td>
 
-                      {/* Payment */}
-                      <td className="hidden px-3 py-3.5 sm:table-cell">
-                        <PaymentStatusBadge status={o.payment_status} />
+                      <td className="hidden px-3 py-3.5 text-xs text-muted-foreground sm:table-cell">
+                        {shipment ? (
+                          <>
+                            <span className="block font-semibold">
+                              {shipment.delivery_providers?.name ?? "—"}
+                            </span>
+                            <span className="font-mono text-[10px]">
+                              {shipment.tracking_number}
+                            </span>
+                          </>
+                        ) : (
+                          "—"
+                        )}
                       </td>
 
                       {/* Total */}
                       <td className="px-3 py-3.5 text-end font-semibold tabular-nums text-foreground">
                         {formatTND(o.total, locale)}
+                        <span className="mt-1 block">
+                          <PaymentStatusBadge status={o.payment_status} />
+                        </span>
                       </td>
 
                       {/* Quick Actions */}
@@ -1126,49 +1349,59 @@ function AdminOrdersPage() {
                         <div className="inline-flex items-center justify-end gap-1">
                           <Button
                             type="button"
-                            size="icon"
-                            variant="ghost"
-                            className="h-8 w-8 text-muted-foreground hover:text-primary"
-                            title={tr("Aperçu rapide", "معاينة سريعة")}
-                            onClick={() => setQuickOrder(o)}
+                            size="sm"
+                            variant="outline"
+                            className="h-9 font-bold"
+                            disabled={moveMut.isPending}
+                            onClick={nextStep(o).run}
                           >
-                            <Eye className="h-4 w-4" />
+                            {nextStep(o).label}
                           </Button>
-                          <Button
-                            asChild
-                            size="icon"
-                            variant="ghost"
-                            className="h-8 w-8 text-muted-foreground hover:text-emerald-700"
-                            title="WhatsApp"
-                          >
-                            <a href={waUrl(o)} target="_blank" rel="noreferrer">
-                              <MessageCircle className="h-4 w-4" />
-                            </a>
-                          </Button>
-                          <Button
-                            type="button"
-                            size="icon"
-                            variant="ghost"
-                            className="hidden h-8 w-8 text-muted-foreground hover:text-foreground sm:inline-flex"
-                            title={tr("Imprimer étiquette 10×15", "طباعة ملصق 10×15")}
-                            onClick={() =>
-                              openPrintableWindow(
-                                buildThermalLabelHtml({
-                                  storeName: storeSettings?.store_name || "Maison Noura",
-                                  orderReference: o.reference,
-                                  trackingNumber: shipment?.tracking_number ?? null,
-                                  carrierName: shipment?.delivery_providers?.name ?? null,
-                                  customerName: o.customer_name,
-                                  phone: o.phone,
-                                  city: o.city,
-                                  address: o.address,
-                                  codAmountTnd: Number(o.total),
-                                }),
-                              )
-                            }
-                          >
-                            <Printer className="h-4 w-4" />
-                          </Button>
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button
+                                type="button"
+                                size="icon"
+                                variant="ghost"
+                                className="h-9 w-9 text-muted-foreground"
+                                aria-label={tr("Plus d'actions", "المزيد")}
+                              >
+                                <MoreHorizontal className="h-4 w-4" />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              <DropdownMenuItem onSelect={() => setQuickOrder(o)}>
+                                <Eye className="h-4 w-4" />
+                                {tr("Aperçu rapide", "معاينة سريعة")}
+                              </DropdownMenuItem>
+                              <DropdownMenuItem asChild>
+                                <a href={waUrl(o)} target="_blank" rel="noreferrer">
+                                  <MessageCircle className="h-4 w-4" />
+                                  WhatsApp
+                                </a>
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                onSelect={() =>
+                                  openPrintableWindow(
+                                    buildThermalLabelHtml({
+                                      storeName: storeSettings?.store_name || "Maison Noura",
+                                      orderReference: o.reference,
+                                      trackingNumber: shipment?.tracking_number ?? null,
+                                      carrierName: shipment?.delivery_providers?.name ?? null,
+                                      customerName: o.customer_name,
+                                      phone: o.phone,
+                                      city: o.city,
+                                      address: o.address,
+                                      codAmountTnd: Number(o.total),
+                                    }),
+                                  )
+                                }
+                              >
+                                <Printer className="h-4 w-4" />
+                                {tr("Imprimer étiquette 10×15", "طباعة ملصق 10×15")}
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
                         </div>
                       </td>
                     </tr>
@@ -1181,31 +1414,31 @@ function AdminOrdersPage() {
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
             <p className="text-xs font-medium text-muted-foreground tabular-nums">
               {tr(
-                `${list.data?.total ?? 0} commande(s) · Page ${page + 1} sur ${totalPages}`,
-                `${list.data?.total ?? 0} طلب · الصفحة ${page + 1} من ${totalPages}`,
+                `${page * PAGE + 1}–${page * PAGE + rows.length} sur ${list.data?.total ?? 0} commandes`,
+                `${page * PAGE + 1}–${page * PAGE + rows.length} من ${list.data?.total ?? 0} طلبية`,
               )}
             </p>
             <div className="flex items-center gap-2">
               <Button
-                size="icon"
+                size="sm"
                 variant="outline"
-                className="h-8 w-8 bg-card"
+                className="h-9 bg-card font-semibold"
                 disabled={page === 0}
                 onClick={() => setPage((p) => p - 1)}
               >
-                <ChevronLeft className="h-4 w-4" />
+                {tr("Précédent", "السابق")}
               </Button>
               <span className="px-2 text-xs font-semibold tabular-nums">
                 {page + 1} / {totalPages}
               </span>
               <Button
-                size="icon"
+                size="sm"
                 variant="outline"
-                className="h-8 w-8 bg-card"
+                className="h-9 bg-card font-semibold"
                 disabled={page + 1 >= totalPages}
                 onClick={() => setPage((p) => p + 1)}
               >
-                <ChevronRight className="h-4 w-4" />
+                {tr("Suivant", "التالي")}
               </Button>
             </div>
           </div>

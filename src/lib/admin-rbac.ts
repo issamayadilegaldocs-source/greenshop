@@ -43,6 +43,7 @@ const ROUTE_PERMISSION_RULES: ReadonlyArray<{
   { prefix: "/admin/imports", anyOf: ["imports.manage"] },
 
   // Ventes & Operations
+  { prefix: "/admin/queue", anyOf: ["orders.manage"] },
   { prefix: "/admin/orders", anyOf: ["orders.view", "orders.manage"] },
   { prefix: "/admin/pos", anyOf: ["orders.manage"] },
   { prefix: "/admin/delivery", anyOf: ["delivery.manage"] },
@@ -54,12 +55,16 @@ const ROUTE_PERMISSION_RULES: ReadonlyArray<{
   { prefix: "/admin/notifications", anyOf: ["dashboard.view"] },
 
   // Parametres & Securite
+  {
+    prefix: "/admin/system",
+    anyOf: ["settings.manage", "rbac.manage", "audit.view", "automations.manage"],
+  },
   { prefix: "/admin/settings", anyOf: ["settings.manage", "rbac.manage", "audit.view"] },
 ];
 
 export function requiredPermissionsForAdminPath(pathname: string): readonly string[] | null {
   const normalized = pathname.replace(/\/+$/, "") || "/";
-  if (normalized === "/admin") return ["dashboard.view"];
+  if (normalized === "/admin") return ["dashboard.view", "orders.manage"];
 
   for (const rule of ROUTE_PERMISSION_RULES) {
     if (rule.exact) {

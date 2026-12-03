@@ -117,29 +117,26 @@ export function WideBanner({ photoId, to }: { photoId: number; to: string }) {
   );
 }
 
-/** Grey "Les marques à la une" marquee strip with brand cards (pauses on hover). */
+/** Bordered brand grid. */
 export function BrandsStrip({ brands }: { brands: string[] }) {
   const { tr } = useI18n();
   if (brands.length === 0) return null;
-  const loop = [...brands, ...brands];
   return (
-    <section className="mt-16 overflow-hidden bg-[#f6f6f6] py-12">
-      <h3 className="text-center text-xs font-semibold uppercase tracking-[0.2em] text-black">
-        {tr("Les marques à la une", "العلامات المميزة")}
-      </h3>
-      <div className="brands-marquee mt-8 overflow-hidden">
-        <div className="brands-marquee-track gap-4 px-4">
-          {loop.map((b, idx) => (
-            <Link
-              key={`${b}-${idx}`}
-              to="/brands/$slug"
-              params={{ slug: slugifyBrand(b) }}
-              className="grid h-24 min-w-[190px] shrink-0 place-items-center bg-white px-5 text-center text-sm font-extrabold uppercase tracking-wide text-black shadow-xs transition duration-300 hover:-translate-y-0.5 hover:shadow-md"
-            >
-              {b}
-            </Link>
-          ))}
-        </div>
+    <section className="mx-auto mt-16 w-full max-w-[1360px] px-4 md:px-8">
+      <h2 className="mb-5 text-xl font-extrabold tracking-tight text-black md:text-[26px]">
+        {tr("Marques populaires", "العلامات المميزة")}
+      </h2>
+      <div className="grid grid-cols-3 border-s border-t border-[#e5e5e5] md:grid-cols-4 lg:grid-cols-6">
+        {brands.map((b) => (
+          <Link
+            key={b}
+            to="/brands/$slug"
+            params={{ slug: slugifyBrand(b) }}
+            className="grid h-20 place-items-center border-b border-e border-[#e5e5e5] px-3 text-center text-xs font-extrabold uppercase tracking-wider text-black hover:bg-black hover:text-white md:h-24 md:text-sm"
+          >
+            {b}
+          </Link>
+        ))}
       </div>
     </section>
   );

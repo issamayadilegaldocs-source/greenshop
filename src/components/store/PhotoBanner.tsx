@@ -22,8 +22,9 @@ export function PhotoBanner({
 }) {
   const collage = extraIds.length > 0;
   const ids = [photoId, ...extraIds].slice(0, 3);
+  // The artwork is drawn left-to-right: mirroring it in Arabic puts the photos over the text.
   return (
-    <div className={cn("relative isolate overflow-hidden bg-[#141414]", className)}>
+    <div dir="ltr" className={cn("relative isolate overflow-hidden bg-[#141414]", className)}>
       <div
         aria-hidden
         className="absolute inset-0 bg-[radial-gradient(circle_at_5%_15%,oklch(0.5_0.22_25/0.85),transparent_40%),radial-gradient(circle_at_55%_105%,oklch(0.5_0.22_25/0.7),transparent_40%)]"
