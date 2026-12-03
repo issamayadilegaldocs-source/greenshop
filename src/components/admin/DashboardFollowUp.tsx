@@ -17,9 +17,10 @@ export function DashboardFollowUp() {
       const soon = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10);
       const open = ["SENT", "CONFIRMED", "PARTIALLY_RECEIVED"];
       const orders = () => supabase.from("purchase_orders").select("id", head).in("status", open);
-      const [imports, local, due, tickets] = await Promise.all([
+      const [imports, local, receipts, due, tickets] = await Promise.all([
         orders().eq("origin_type", "IMPORT"),
         orders().eq("origin_type", "LOCAL"),
+        orders().lte("expected_at", soon),
         supabase
           .from("supplier_invoices")
           .select("id", head)
@@ -29,7 +30,13 @@ export function DashboardFollowUp() {
       ]);
       // A role without access to one area simply does not see its figure.
       const n = (r: { count: number | null; error: unknown }) => (r.error ? null : r.count);
-      return { imports: n(imports), local: n(local), due: n(due), tickets: n(tickets) };
+      return {
+        imports: n(imports),
+        local: n(local),
+        receipts: n(receipts),
+        due: n(due),
+        tickets: n(tickets),
+      };
     },
   });
   const d = q.data;
@@ -37,7 +44,16 @@ export function DashboardFollowUp() {
   const rows = [
     ["/admin/purchases", d.imports, tr("Achats import en cours", "مشتريات استيراد جارية")],
     ["/admin/purchases", d.local, tr("Achats locaux en cours", "مشتريات محلية جارية")],
-    ["/admin/suppliers", d.due, tr("Factures dues sous 7 jours", "فواتير مستحقة خلال 7 أيام")],
+    [
+      "/admin/purchases",
+      d.receipts,
+      tr("Réceptions attendues sous 7 jours", "استلامات خلال 7 أيام"),
+    ],
+    [
+      "/admin/suppliers",
+      d.due,
+      tr("Factures échues ou dues sous 7 j", "فواتير مستحقة خلال 7 أيام"),
+    ],
     ["/admin/support", d.tickets, tr("Réclamations ouvertes", "شكاوى مفتوحة")],
   ] as const;
   const visible = rows.filter(([to, n]) => n !== null && canAccessAdminPath(to, auth));

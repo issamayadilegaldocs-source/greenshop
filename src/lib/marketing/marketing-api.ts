@@ -1,3 +1,4 @@
+import { fetchAllRows } from "@/lib/fetch-all";
 import { supabase } from "@/integrations/supabase/client";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -176,11 +177,14 @@ export async function fetchMetaEventsLog(): Promise<MetaEventLogRow[]> {
 }
 
 export async function fetchNewsletterSubscribers(): Promise<NewsletterSubRow[]> {
-  const { data, error } = await sb()
-    .from("newsletter_subscribers")
-    .select("*")
-    .order("subscribed_at", { ascending: false })
-    .limit(500);
+  const { data, error } = await fetchAllRows<NewsletterSubRow, Error>((from, to) =>
+    sb()
+      .from("newsletter_subscribers")
+      .select("*")
+      .order("subscribed_at", { ascending: false })
+      .order("id")
+      .range(from, to),
+  );
   if (error) throw error;
-  return (data ?? []) as NewsletterSubRow[];
+  return data;
 }

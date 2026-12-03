@@ -1,3 +1,4 @@
+import { downloadCsv, toCsv } from "@/lib/csv";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -342,19 +343,17 @@ function MarketingCenterPage() {
       ? `${window.location.origin}/api/google-merchant.xml`
       : "https://greenshop-drab.vercel.app/api/google-merchant.xml";
 
+  // Unsubscribed addresses never leave the shop (cahier des charges §9).
   function exportNewsletterCsv() {
-    const subs = newsQ.data ?? [];
+    const subs = (newsQ.data ?? []).filter((s) => s.is_subscribed);
     if (!subs.length) return;
-    const csv =
-      "\uFEFFEmail,Locale,Date\n" +
-      subs.map((s) => `"${s.email}","${s.locale}","${s.subscribed_at}"`).join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `newsletter-maison-noura-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadCsv(
+      "newsletter-maison-noura",
+      toCsv(
+        ["Email", "Locale", "Date"],
+        subs.map((s) => [s.email, s.locale, s.subscribed_at]),
+      ),
+    );
   }
 
   return (
@@ -969,6 +968,11 @@ function MarketingCenterPage() {
                   <tr key={s.id}>
                     <td className="px-4 py-2.5 font-medium" dir="ltr">
                       {s.email}
+                      {!s.is_subscribed && (
+                        <span className="ms-2 text-xs font-normal text-destructive">
+                          {tr("désinscrit", "ألغى الاشتراك")}
+                        </span>
+                      )}
                     </td>
                     <td className="px-4 py-2.5 uppercase text-xs">{s.locale}</td>
                     <td className="px-4 py-2.5 text-xs text-muted-foreground">

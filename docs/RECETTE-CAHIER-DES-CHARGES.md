@@ -19,7 +19,8 @@ d'administration n'ont pas été parcourus. « Non vérifié » : preuve insuffi
 | 5.4 | Retours et avoirs fournisseur | Absent | avoirs côté client seulement |
 | 10 | Prix promotionnels planifiés | Absent | les coupons ont une période, pas le prix produit |
 | 10 | Attribution des campagnes | Partiel | liens UTM des influenceurs seulement |
-| 11.1 | Tableau de bord : marge estimée et réalisée, réceptions attendues | Partiel | marges dans Finances ; achats en cours comptés |
+| 5.3 | Comparaison estimé / réel | Partiel | écart sur le total des frais ; ni détail par composante ni explication |
+| 11.1 | Tableau de bord : marge estimée et réalisée | Partiel | marges dans Finances |
 | 18 | Surveillance des erreurs et logs centralisés | Absent | journaux Vercel uniquement |
 | 3.5 / 6 | Précommande (optionnelle) | Absent | la vente sans stock est bloquée, ce qui satisfait la règle |
 
@@ -60,11 +61,10 @@ d'administration n'ont pas été parcourus. « Non vérifié » : preuve insuffi
 | 22 | export complet des commandes, clients et stock, daté |
 | 25 | `DICTIONNAIRE-DES-DONNEES.md` généré depuis le schéma |
 | 5.2 | demandes de prix et devis fournisseur, séparés des bons de commande (`0090`, non appliquée) |
-| 5.3 | frais d'import estimés et réels avec écart (déjà en place) |
 | 5.6 | marge réalisée lot par lot dans Finances |
 | 7 | paiements non rapprochés ou en double signalés par l'audit (déjà en place) |
 | 9 | rappels datés, sur la commande et la file (`0090`, non appliquée) ; page de désinscription (`0090`, non appliquée) |
-| 11.1 | période au choix, nombre de commandes, panier moyen, achats, échéances et réclamations |
+| 11.1 | période au choix, nombre de commandes, panier moyen, achats, réceptions attendues, échéances et réclamations |
 
 ## Non vérifié
 
