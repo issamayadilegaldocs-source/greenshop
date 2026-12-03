@@ -1,3 +1,4 @@
+import { originOf } from "./origin";
 import { abandonmentRatePct } from "@/lib/bi/abandonment";
 import { biScope } from "@/lib/bi/scope";
 import { processingKpis } from "@/lib/bi/processing";
@@ -376,7 +377,7 @@ export async function fetchBiAnalyticsSnapshot(
     const q = (supabase as any)
       .from("order_items")
       .select(
-        "id, order_id, quantity, line_total, unit_cost, product_id, orders!inner(status, archived_at, channel, city, created_at), products(origin_type, categories(name_fr))",
+        "id, order_id, quantity, line_total, unit_cost, product_id, orders!inner(status, archived_at, channel, city, created_at), order_batch_allocations(origin_type), products(categories(name_fr))",
       )
       .is("orders.archived_at", null)
       .order("id")
@@ -433,7 +434,7 @@ export async function fetchBiAnalyticsSnapshot(
       supabase
         .from("product_variants")
         .select(
-          "id, price, inventory(available), variant_costs(cost), products(landed_cost, origin_type)",
+          "id, price, inventory(available), variant_costs(cost), products(landed_cost), stock_batches(origin_type)",
         )
         .eq("is_active", true)
         .order("id")
@@ -539,8 +540,9 @@ export async function fetchBiAnalyticsSnapshot(
       continue;
     }
     const prod = Array.isArray(raw.products) ? raw.products[0] : raw.products;
-    const prodOrigin = (prod as { origin_type?: string | null } | null)?.origin_type ?? "LOCAL";
-    if (filters.originType && filters.originType !== "all" && prodOrigin !== filters.originType) {
+    // The lots this line was served from.
+    const lineOrigin = originOf(raw.order_batch_allocations);
+    if (filters.originType && filters.originType !== "all" && lineOrigin !== filters.originType) {
       continue;
     }
     const cat = prod && "categories" in prod ? prod.categories : null;
@@ -564,8 +566,8 @@ export async function fetchBiAnalyticsSnapshot(
     const inv = Array.isArray(v.inventory) ? v.inventory[0] : v.inventory;
     const vc = Array.isArray(v.variant_costs) ? v.variant_costs[0] : v.variant_costs;
     const prod = Array.isArray(v.products) ? v.products[0] : v.products;
-    const prodOrigin = (prod as { origin_type?: string | null } | null)?.origin_type ?? "LOCAL";
-    if (filters.originType && filters.originType !== "all" && prodOrigin !== filters.originType) {
+    const stockOrigin = originOf(v.stock_batches);
+    if (filters.originType && filters.originType !== "all" && stockOrigin !== filters.originType) {
       continue;
     }
     const avail = Number(inv?.available ?? 0);
