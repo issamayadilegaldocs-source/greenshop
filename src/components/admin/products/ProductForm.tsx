@@ -755,8 +755,11 @@ export function ProductForm({
                   value={videoUrl}
                   onChange={(e) => setVideoUrl(e.target.value)}
                   maxLength={400}
-                  placeholder="https://..."
+                  placeholder="https://www.youtube.com/watch?v=…"
                 />
+                <p className="text-xs text-muted-foreground">
+                  {tr("Lien YouTube ou Vimeo uniquement.", "رابط يوتيوب أو فيميو فقط.")}
+                </p>
               </Field>
             </div>
           </Section>

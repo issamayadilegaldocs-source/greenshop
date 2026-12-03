@@ -1273,6 +1273,7 @@ export type ProductDetailProduct = {
   brand: string | null;
   model: string | null;
   warranty: string | null;
+  video_url?: string | null;
   price: number;
   promo_price: number | null;
   rating_avg: number;
@@ -1700,7 +1701,7 @@ export const getProductBySlug = createServerFn({ method: "GET" })
         const { data: p, error } = await sb
           .from("products")
           .select(
-            "id, category_id, name_fr, name_ar, slug, sku, description_fr, description_ar, seo_title_fr, seo_description_fr, brand, model, price, promo_price, warranty, has_variants, rating_avg, rating_count, published_at, product_images(id, url, alt, position)",
+            "id, category_id, name_fr, name_ar, slug, sku, description_fr, description_ar, seo_title_fr, seo_description_fr, brand, model, price, promo_price, warranty, video_url, has_variants, rating_avg, rating_count, published_at, product_images(id, url, alt, position)",
           )
           .in("category_id", activeCategoryIds)
           .eq("slug", data.slug)
@@ -1873,6 +1874,7 @@ export const getProductBySlug = createServerFn({ method: "GET" })
             brand: p.brand,
             model: p.model,
             warranty: p.warranty,
+            video_url: p.video_url,
             price: Number(p.price),
             promo_price: p.promo_price == null ? null : Number(p.promo_price),
             rating_avg: Number(p.rating_avg),

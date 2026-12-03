@@ -1,3 +1,4 @@
+import { videoEmbedUrl } from "@/lib/video-embed";
 import { useExperimentLabel } from "@/lib/marketing/experiment";
 import { PreorderOffer } from "@/components/store/PreorderOffer";
 import { createFileRoute, Link, notFound, useNavigate } from "@tanstack/react-router";
@@ -1033,6 +1034,17 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
                 </>
               }
             />
+
+            {videoEmbedUrl(product.video_url) && (
+              <iframe
+                src={videoEmbedUrl(product.video_url)!}
+                title={tr(`Vidéo : ${name}`, `فيديو: ${name}`)}
+                loading="lazy"
+                allow="encrypted-media; picture-in-picture; fullscreen"
+                referrerPolicy="strict-origin-when-cross-origin"
+                className="aspect-video w-full rounded-lg border-0"
+              />
+            )}
 
             <div className="space-y-5 border-t pt-5 text-[13px]">
               <div>
