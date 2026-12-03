@@ -48,3 +48,10 @@ en staging se fait avant le commit.
   `git revert` du commit fautif.
 - **Base** : pas de retour arrière automatique. Corriger par une nouvelle migration. En cas de
   perte de données, restaurer la sauvegarde (`MISE-EN-SERVICE-ET-EXPLOITATION.md`, section 6).
+
+## Appliquer une migration en production
+
+`npm run db:push` échoue sur ce projet : l'historique distant utilise des versions horodatées. Ne pas lancer
+`supabase migration repair`. Appliquer chaque nouveau fichier avec
+`npx supabase db query --linked -f supabase/migrations/<fichier>.sql`, vérifier, puis `npm run db:types`.
+Depuis `0101`, les migrations appliquées ainsi ne figurent pas dans l'historique distant.

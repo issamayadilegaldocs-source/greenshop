@@ -328,6 +328,7 @@ describe("integrity & invariants", () => {
 describe("R5 fixes: POS, returns, loyalty, contact, click & collect", () => {
   it("create_pos_sale works for pos_cash and pos_card, updates stock_state='consumed', history & finance", async () => {
     const before = await stock();
+    await as("staff", () => db.query(`select public.open_cash_session(0)`));
     const cashSale = await as("staff", () =>
       one<{ r: { order_id: string; reference: string; total: number; payment_method: string } }>(
         `select public.create_pos_sale('Client Comptoir','20111222','Tunis','pos_cash',$1::jsonb,'Ticket caisse') as r`,

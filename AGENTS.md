@@ -1,7 +1,7 @@
 # Project rules (weshop)
 
 - The Supabase project is user-managed (project ref `msjlwxjsmijwnyywhknf`). The schema lives in
-  `supabase/migrations/*.sql`; apply it with `npm run db:push` (Supabase CLI) or paste
+  `supabase/migrations/*.sql`; apply a new migration with `npx supabase db query --linked -f <file>` (see docs/STAGING-ET-DEPLOIEMENT.md; `db push` fails on this project) or paste
   `supabase/bootstrap.sql` into the Supabase SQL editor. Never edit migrations that were already
   applied — add a new numbered file instead. Why: the database must be reproducible from git.
 - `src/integrations/supabase/types.ts` is generated from the live database; regenerate it with
