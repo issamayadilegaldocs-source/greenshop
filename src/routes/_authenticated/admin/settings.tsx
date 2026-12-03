@@ -270,7 +270,13 @@ function StoreSettingsCard({ readOnly }: { readOnly: boolean }) {
         }
       )
         .from("store_settings")
-        .update({ ...ext, unconfirmed_alert_hours: hours })
+        // The column arrives with migration 0086; saving must keep working before it is applied.
+        .update({
+          ...ext,
+          ...(q.data && "unconfirmed_alert_hours" in q.data
+            ? { unconfirmed_alert_hours: hours }
+            : {}),
+        })
         .eq("id", true);
       if (extError) throw new Error(extError.message);
     },
