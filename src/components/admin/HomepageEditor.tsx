@@ -189,6 +189,15 @@ function SectionCard({
       toast.error(tr("Ajoutez une image à chaque élément", "أضف صورة لكل عنصر"));
       return;
     }
+    if ([...slides, ...tiles, ...items].some((e) => !e["title_fr"]?.trim())) {
+      toast.error(
+        tr(
+          "Ajoutez un titre à chaque image (texte alternatif)",
+          "أضف عنواناً لكل صورة (النص البديل)",
+        ),
+      );
+      return;
+    }
     const clean = (list: Entry[]) => list.map((e) => ({ ...e, link: safeHref(e["link"]) }));
     const config = hero
       ? { slides: clean(slides), tiles: clean(tiles) }

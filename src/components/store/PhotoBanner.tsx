@@ -11,12 +11,15 @@ export function PhotoBanner({
   photoId,
   extraIds = [],
   text,
+  alt = "",
   className,
   eager = false,
 }: {
   photoId: number;
   extraIds?: number[];
   text: string;
+  /** Wording drawn in the text layer; leave empty when the page already says it. */
+  alt?: string;
   className?: string;
   eager?: boolean;
 }) {
@@ -64,7 +67,7 @@ export function PhotoBanner({
       )}
       <img
         src={text}
-        alt=""
+        alt={alt}
         className="relative h-full w-full object-contain object-left rtl:object-right"
       />
     </div>

@@ -108,9 +108,9 @@ export function ImageBanners({ items }: { items: HomeImage[] }) {
 /** Three brand banners side by side with subtle hover zoom. */
 export function TriBanners() {
   const tiles = [
-    { name: "tri-1", photoId: 30981355, q: "Maison" },
-    { name: "tri-2", photoId: 4339598, q: "Atelier Soleil" },
-    { name: "tri-3", photoId: 4108801, q: "Maison Noura Maison" },
+    { name: "tri-1", photoId: 30981355, q: "Maison", alt: "Cook Art, jusqu'à -40%" },
+    { name: "tri-2", photoId: 4339598, q: "Atelier Soleil", alt: "Travel Bag, jusqu'à -45%" },
+    { name: "tri-3", photoId: 4108801, q: "Maison Noura Maison", alt: "Linjolie, jusqu'à -50%" },
   ];
   return (
     <section className={WRAP}>
@@ -120,6 +120,7 @@ export function TriBanners() {
             <PhotoBanner
               photoId={t.photoId}
               text={`/demo/banners/${t.name}-text.svg`}
+              alt={t.alt}
               className="aspect-[600/340] transition-transform duration-500 group-hover:scale-[1.02]"
             />
           </Link>
@@ -136,6 +137,7 @@ export function WideBanner({ photoId, to }: { photoId: number; to: string }) {
         <PhotoBanner
           photoId={photoId}
           text="/demo/banners/wide-1-text.svg"
+          alt="Seaside, jusqu'à -60% sur les chaussures et accessoires"
           className="aspect-[1600/400] transition-transform duration-500 group-hover:scale-[1.01]"
         />
       </Link>

@@ -655,10 +655,10 @@ function HeroTile({ item }: { item: HomeImage }) {
 /** Promo banner images (demo artwork in /demo/banners): 2x2 brand tiles + wide flash-sale strip. */
 function PromoBanners({ brands }: { brands: string[] }) {
   const tiles = [
-    { name: "promo-1", photoId: 10497369 },
-    { name: "promo-2", photoId: 4339598 },
-    { name: "promo-3", photoId: 34043977 },
-    { name: "promo-4", photoId: 6636262 },
+    { name: "promo-1", photoId: 10497369, alt: "Atelier Soleil, profitez des meilleures offres" },
+    { name: "promo-2", photoId: 4339598, alt: "Urban Lab, jusqu'à -50%" },
+    { name: "promo-3", photoId: 34043977, alt: "Petit Nuage, essentiels" },
+    { name: "promo-4", photoId: 6636262, alt: "Maison Noura, jusqu'à -50%" },
   ];
   return (
     <section className="mx-auto w-full px-4 pt-14 lg:w-4/5">
@@ -668,6 +668,7 @@ function PromoBanners({ brands }: { brands: string[] }) {
             <PhotoBanner
               photoId={t.photoId}
               text={`/demo/banners/${t.name}-text.svg`}
+              alt={t.alt}
               className="aspect-[2/1]"
             />
           </Link>
