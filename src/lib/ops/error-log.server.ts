@@ -12,7 +12,7 @@ export function scrubErrorMessage(error: unknown): string {
 
 /**
  * Journals a server failure (cahier des charges §18). Never throws: logging must not replace the
- * original error. Browser errors are not collected.
+ * original error. Browser errors arrive through client-error.functions.ts.
  */
 export async function recordServerError(error: unknown, url: string): Promise<void> {
   try {

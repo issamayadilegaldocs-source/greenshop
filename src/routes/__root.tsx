@@ -1,3 +1,4 @@
+import { reportBrowserError, watchBrowserErrors } from "@/lib/ops/report-browser-error";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   Outlet,
@@ -41,6 +42,7 @@ function NotFoundComponent() {
 
 function ErrorComponent({ error, reset }: ErrorComponentProps) {
   console.error(error);
+  useEffect(() => reportBrowserError(error), [error]);
   const router = useRouter();
   const msg = error instanceof Error ? error.message : String(error);
   const isSchemaError =
@@ -151,6 +153,7 @@ function RootShell({ children }: { children: ReactNode }) {
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const router = useRouter();
+  useEffect(watchBrowserErrors, []);
 
   useEffect(() => {
     const { data } = supabase.auth.onAuthStateChange((event) => {

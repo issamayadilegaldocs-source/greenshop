@@ -81,7 +81,7 @@ export function OperationsSettings() {
       </label>
       <div>
         <p className="font-semibold">
-          {tr("Erreurs serveur récentes (30 jours conservés)", "أخطاء الخادم الأخيرة")}
+          {tr("Erreurs récentes, serveur et navigateur (30 jours)", "الأخطاء الأخيرة")}
         </p>
         {q.data.errors.length === 0 && (
           <p className="text-muted-foreground">{tr("Aucune erreur enregistrée.", "لا أخطاء.")}</p>

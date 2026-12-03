@@ -1,3 +1,4 @@
+import { useMeasureVisits } from "@/lib/marketing/visits";
 import { useActiveExperiment } from "@/lib/marketing/experiment";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -43,7 +44,13 @@ export function TrackingConsentBanner() {
     staleTime: 10 * 60_000,
   });
   const experiment = useActiveExperiment();
-  const enabled = !!(meta.data?.pixel_enabled || google.data?.google_enabled || experiment);
+  const measuring = useMeasureVisits();
+  const enabled = !!(
+    meta.data?.pixel_enabled ||
+    google.data?.google_enabled ||
+    experiment ||
+    measuring
+  );
   if (!enabled || choice) return null;
   return (
     <div

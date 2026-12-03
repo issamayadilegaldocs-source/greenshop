@@ -1,3 +1,4 @@
+import { useVisitBeacon } from "@/lib/marketing/visits";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -587,6 +588,7 @@ function MobileBottomNav() {
 
 export function StoreLayout({ children }: { children: ReactNode }) {
   useEffect(rememberCampaign, []);
+  useVisitBeacon();
   const { t, tr, locale } = useI18n();
   const categoriesQuery = useQuery(publicCategoriesQuery());
   const categories = categoriesQuery.data ?? [];

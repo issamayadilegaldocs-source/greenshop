@@ -1,3 +1,4 @@
+import { recallVisitor } from "@/lib/marketing/visits";
 import { recallEnrolment } from "@/lib/marketing/experiment";
 import { recallCampaign } from "@/lib/marketing/attribution";
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -648,6 +649,7 @@ function CartPage() {
           idempotencyKey: idempotencyKey.current,
           attribution: recallCampaign() ?? undefined,
           experiment: recallEnrolment() ?? undefined,
+          visitor: recallVisitor() ?? undefined,
           loyaltyPoints,
           giftCardCode: giftCode.trim() || null,
           otpToken: requireOtp ? otp.token : null,

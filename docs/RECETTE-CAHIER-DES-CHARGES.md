@@ -8,7 +8,7 @@ d'administration n'ont pas été parcourus. « Non vérifié » : preuve insuffi
 
 | § | Exigence | État | Constat |
 |---|---|---|---|
-| 10, 15.1 | Conversion, coût d'acquisition | Absent | pas de mesure de fréquentation ; abandon estimé sur les paniers identifiables |
+| 10, 15.1 | Trafic total | Partiel | conversion mesurée sur les seuls visiteurs consentants (`0098`) ; le trafic complet demande l'accès à GA4 |
 
 ## Couvert dans le code
 
@@ -58,12 +58,13 @@ d'administration n'ont pas été parcourus. « Non vérifié » : preuve insuffi
 | 5.3 | estimation et explication de l'écart par frais d'import (`0092`) |
 | 5.4, 6 | retour au fournisseur depuis le stock endommagé, avoir attendu suivi ; rebut par ajustement de stock (`0092`) |
 | 10 | prix promotionnels programmés (`0092`) |
-| 18 | journal des erreurs serveur sans données personnelles, 30 jours (`0092`) ; erreurs du navigateur non collectées |
+| 18 | journal des erreurs serveur et navigateur sans données personnelles, 30 jours (`0092`) |
 | 10 | coupons limités à une catégorie ou à des produits, limite par client ; un seul code par commande (`0093`) |
 | 10 | campagne (UTM) enregistrée sur la commande en ligne et ventes par campagne dans Analytics (`0094`) |
 | 8 | supplément de livraison au poids, désactivé tant qu'aucun prix par kg n'est saisi (`0095`) ; pas de tarif par volume ni par campagne |
 | 3.5, 6 | précommande par variante, désactivée par défaut, plafonnée à l'arrivage ; demande sans réservation de stock, convertie en commande par le personnel (`0096`). Les articles épuisés masqués des listes le restent même précommandables |
 | 10 | test A/B du texte du bouton « Acheter maintenant », visiteurs consentants seulement (`0097`) |
+| 10, 15.1 | taux de conversion et coût d'acquisition par campagne (dépense saisie, nouveaux clients via `utm_campaign`) ; mesure désactivée par défaut (`0098`) |
 
 ## Non vérifié
 

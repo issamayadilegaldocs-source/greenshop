@@ -97,6 +97,8 @@ function MarketingCenterPage() {
     target_segment: "all",
     budget_tnd: "200",
     spend_tnd: "0",
+    // Undefined until migration 0098 adds the column.
+    utm_campaign: undefined as string | undefined,
     revenue_tnd: "0",
     starts_at: new Date().toISOString().slice(0, 10),
     ends_at: "",
@@ -203,6 +205,9 @@ function MarketingCenterPage() {
           target_segment: campForm.target_segment,
           budget_tnd: Number(campForm.budget_tnd || 0),
           spend_tnd: Number(campForm.spend_tnd || 0),
+          ...(campForm.utm_campaign !== undefined && {
+            utm_campaign: campForm.utm_campaign.trim() || null,
+          }),
           revenue_tnd: Number(campForm.revenue_tnd || 0),
           notes: campForm.notes.trim() || null,
         });
@@ -498,6 +503,10 @@ function MarketingCenterPage() {
                                     target_segment: c.target_segment ?? "all",
                                     budget_tnd: String(c.budget_tnd),
                                     spend_tnd: String(c.spend_tnd),
+                                    utm_campaign:
+                                      c.utm_campaign === undefined
+                                        ? undefined
+                                        : (c.utm_campaign ?? ""),
                                     revenue_tnd: String(c.revenue_tnd),
                                     starts_at: c.starts_at ?? "",
                                     ends_at: c.ends_at ?? "",
@@ -1113,6 +1122,17 @@ function MarketingCenterPage() {
                     onChange={(e) => setCampForm({ ...campForm, spend_tnd: e.target.value })}
                   />
                 </div>
+                {campForm.utm_campaign !== undefined && (
+                  <div className="space-y-1">
+                    <Label>{tr("Code utm_campaign des liens", "رمز utm_campaign")}</Label>
+                    <Input
+                      maxLength={100}
+                      placeholder="ete_2026"
+                      value={campForm.utm_campaign}
+                      onChange={(e) => setCampForm({ ...campForm, utm_campaign: e.target.value })}
+                    />
+                  </div>
+                )}
                 <div className="space-y-1">
                   <Label>{tr("Revenu attribué (DT)", "العائد (د.ت)")}</Label>
                   <Input

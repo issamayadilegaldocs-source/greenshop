@@ -21,6 +21,7 @@ export type MarketingCampaignRow = {
   starts_at: string | null;
   ends_at: string | null;
   notes: string | null;
+  utm_campaign?: string | null;
   created_at: string;
 };
 
@@ -104,6 +105,7 @@ export async function updateCampaignMetricsOrStatus(
       | "target_segment"
       | "status"
       | "spend_tnd"
+      | "utm_campaign"
       | "impressions"
       | "clicks"
       | "conversions"

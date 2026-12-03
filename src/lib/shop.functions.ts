@@ -2061,6 +2061,7 @@ const createOrderInput = z.object({
   delegation: z.string().trim().max(80).nullable().default(null),
   idempotencyKey: z.string().uuid().nullable().default(null),
   experiment: z.object({ id: z.string().uuid(), visitor: z.string().uuid() }).optional(),
+  visitor: z.string().uuid().optional(),
   attribution: z
     .object({
       source: z.string().min(1).max(100),
@@ -2185,6 +2186,22 @@ async function recordAttribution(
   }
 }
 
+/** Marks today's visit as converted, for the conversion rate. Never blocks an order. */
+async function recordVisitOrder(orderId: string, visitor: string) {
+  try {
+    // Not in the generated types until migration 0098 is applied.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    await (serviceClient() as any)
+      ?.from("site_visits")
+      .update({ order_id: orderId })
+      .eq("visitor", visitor)
+      .eq("day", new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Tunis" }))
+      .is("order_id", null);
+  } catch {
+    // Server key not configured.
+  }
+}
+
 /** Credits the visitor's first order to the running test. Never blocks an order. */
 async function recordExperimentOrder(orderId: string, e: { id: string; visitor: string }) {
   try {
@@ -2234,6 +2251,7 @@ export const createStoreOrder = createServerFn({ method: "POST" })
     const parsed = createOrderResult.parse(result);
     if (data.attribution) await recordAttribution(parsed.order_id, data.attribution);
     if (data.experiment) await recordExperimentOrder(parsed.order_id, data.experiment);
+    if (data.visitor) await recordVisitOrder(parsed.order_id, data.visitor);
     // Confirmation e-mail / SMS / WhatsApp are queued by the database (notification_outbox) in the same
     // transaction as the order; flush opportunistically, the cron retries anything left.
     void processOutbox(serviceClient(), 10).catch(() => {});
