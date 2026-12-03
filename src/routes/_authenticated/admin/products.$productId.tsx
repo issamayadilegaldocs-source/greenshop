@@ -1,3 +1,4 @@
+import { ScheduledPrices } from "@/components/admin/products/ScheduledPrices";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Loader2, Megaphone, Package, ShieldAlert } from "lucide-react";
@@ -143,6 +144,7 @@ function ProductEditPage() {
         categories={categories.data}
         initial={isNew ? null : (product.data ?? null)}
       />
+      {!isNew && <ScheduledPrices productId={productId} />}
     </div>
   );
 }

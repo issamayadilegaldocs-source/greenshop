@@ -137,6 +137,8 @@ function ImportsPage() {
     currency: "TND" as CurrencyCode,
     exchange_rate: "1",
     amount_foreign: "",
+    estimated_tnd: "",
+    variance_note: "",
   });
   const [method, setMethod] = useState<AllocationMethod>("value");
   const [manualShares, setManualShares] = useState<Record<string, string>>({});
@@ -242,10 +244,18 @@ function ImportsPage() {
         exchange_rate: rate,
         amount_foreign: amtForeign,
         amount_tnd: roundTnd(amtForeign * rate),
+        estimated_tnd: expForm.estimated_tnd ? Number(expForm.estimated_tnd) : null,
+        variance_note: expForm.variance_note,
       });
     },
     onSuccess: () => {
-      setExpForm({ ...expForm, label: "", amount_foreign: "" });
+      setExpForm({
+        ...expForm,
+        label: "",
+        amount_foreign: "",
+        estimated_tnd: "",
+        variance_note: "",
+      });
       toast.success(tr("Frais d'import ajouté", "تمت إضافة المصروف"));
       qc.invalidateQueries({ queryKey: ["erp", "import-shipments"] });
     },
@@ -356,6 +366,8 @@ function ImportsPage() {
           currency: first.currency,
           exchange_rate: String(rateMap[first.currency] ?? 1),
           amount_foreign: String(first.amountForeign),
+          estimated_tnd: "",
+          variance_note: "",
         });
         toast.success(
           tr(
@@ -902,13 +914,39 @@ function ImportsPage() {
                       <Plus className="h-4 w-4" /> {tr("Ajouter", "إضافة")}
                     </Button>
                   </div>
+                  <div className="flex gap-2">
+                    <Input
+                      type="number"
+                      step="0.001"
+                      min="0"
+                      placeholder={tr("Estimé (TND, facultatif)", "التقدير (اختياري)")}
+                      value={expForm.estimated_tnd}
+                      onChange={(e) => setExpForm({ ...expForm, estimated_tnd: e.target.value })}
+                    />
+                    <Input
+                      maxLength={300}
+                      placeholder={tr("Explication de l'écart", "تفسير الفارق")}
+                      value={expForm.variance_note}
+                      onChange={(e) => setExpForm({ ...expForm, variance_note: e.target.value })}
+                    />
+                  </div>
                 </div>
 
                 {(activeShipment.import_expenses ?? []).length > 0 && (
                   <ul className="divide-y rounded-lg border bg-background text-xs">
                     {(activeShipment.import_expenses ?? []).map((e) => (
                       <li key={e.id} className="flex items-center justify-between gap-2 px-3 py-2">
-                        <span className="font-medium">{e.label}</span>
+                        <span className="font-medium">
+                          {e.label}
+                          {e.estimated_tnd != null && (
+                            <span className="block font-normal text-muted-foreground">
+                              {tr("Estimé", "التقدير")} {formatTND(Number(e.estimated_tnd), locale)}{" "}
+                              · {tr("écart", "الفارق")}{" "}
+                              {formatTND(Number(e.amount_tnd) - Number(e.estimated_tnd), locale)}
+                              {e.variance_note ? ` · ${e.variance_note}` : ""}
+                            </span>
+                          )}
+                        </span>
                         <div className="flex items-center gap-2">
                           <span className="font-semibold tabular-nums">
                             {formatTND(Number(e.amount_tnd), locale)}

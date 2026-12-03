@@ -1,3 +1,4 @@
+import { runScheduledPrices } from "@/lib/ops/scheduled-prices.server";
 import { APP_VERSION } from "@/lib/app-version";
 import { createFileRoute } from "@tanstack/react-router";
 import { createClient } from "@supabase/supabase-js";
@@ -49,6 +50,12 @@ async function handleDailyOps({ request }: { request: Request }) {
   const nowIso = new Date().toISOString();
   // Also run by the frequent notifications cron; this is the once-a-day safety net.
   await expireUnpaidOnlineOrders(admin);
+  await runScheduledPrices(admin);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  await (admin as any)
+    .from("error_events")
+    .delete()
+    .lt("created_at", new Date(Date.now() - 30 * 86_400_000).toISOString());
 
   const [expiredSalesRes, abandonedRes, lowStockRes] = await Promise.all([
     admin

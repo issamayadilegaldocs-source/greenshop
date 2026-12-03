@@ -8,17 +8,11 @@ d'administration n'ont pas été parcourus. « Non vérifié » : preuve insuffi
 
 | § | Exigence | État | Constat |
 |---|---|---|---|
-| 3.3 | Produits indisponibles : masquer / épuisé / alerte, au choix | Partiel | alerte de retour présente ; aucun réglage de comportement |
-| 6 | Retours : sort « fournisseur » ou « rebut » | Partiel | états : revendable, endommagé, invendable ; « à contrôler » compté |
 | 8 | Frais par poids, volume ou campagne | Partiel | gouvernorat, délégation, seuil de gratuité |
 | 10 | Coupons par catégorie ou produit, limite par client, cumul | Partiel | `promotions` : code, valeur, minimum, période, nombre total |
 | 10 | A/B tests (P1) | Absent | |
 | 10, 15.1 | Conversion, coût d'acquisition | Absent | pas de mesure de fréquentation ; abandon estimé sur les paniers identifiables |
-| 5.4 | Retours et avoirs fournisseur | Absent | avoirs côté client seulement |
-| 10 | Prix promotionnels planifiés | Absent | les coupons ont une période, pas le prix produit |
 | 10 | Attribution des campagnes | Partiel | liens UTM des influenceurs seulement |
-| 5.3 | Comparaison estimé / réel | Partiel | écart sur le total des frais ; ni détail par composante ni explication |
-| 18 | Surveillance des erreurs et logs centralisés | Absent | journaux Vercel uniquement |
 | 3.5 / 6 | Précommande (optionnelle) | Absent | la vente sans stock est bloquée, ce qui satisfait la règle |
 
 ## Couvert dans le code
@@ -65,6 +59,11 @@ d'administration n'ont pas été parcourus. « Non vérifié » : preuve insuffi
 | 15.3 | filtres Analytics par transporteur et fournisseur ; export avec date et filtres |
 | 22 | contrôle avant import : lignes rejetées listées, aucune valeur inventée |
 | 15.4 | analyses exportables en CSV et XLSX avec date et filtres, PDF par impression |
+| 3.3 | produits épuisés : alerte, sans alerte ou masqués des listes (`0092`) |
+| 5.3 | estimation et explication de l'écart par frais d'import (`0092`) |
+| 5.4, 6 | retour au fournisseur depuis le stock endommagé, avoir attendu suivi ; rebut par ajustement de stock (`0092`) |
+| 10 | prix promotionnels programmés (`0092`) |
+| 18 | journal des erreurs serveur sans données personnelles, 30 jours (`0092`) ; erreurs du navigateur non collectées |
 
 ## Non vérifié
 

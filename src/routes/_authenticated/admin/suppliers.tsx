@@ -1,3 +1,4 @@
+import { SupplierReturns } from "@/components/admin/suppliers/SupplierReturns";
 import { SupplierQuotes } from "@/components/admin/suppliers/SupplierQuotes";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -404,6 +405,9 @@ function SuppliersPage() {
             {tr("Paiements (TND)", "المدفوعات (د.ت)")} ({paymentsQ.data?.length ?? 0})
           </TabsTrigger>
           <TabsTrigger value="quotes">{tr("Demandes de prix", "طلبات الأسعار")}</TabsTrigger>
+          <TabsTrigger value="returns">
+            {tr("Retours et avoirs", "الإرجاعات والإشعارات")}
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="suppliers" className="space-y-4">
@@ -737,6 +741,10 @@ function SuppliersPage() {
               </table>
             </div>
           </div>
+        </TabsContent>
+
+        <TabsContent value="returns">
+          <SupplierReturns />
         </TabsContent>
 
         <TabsContent value="quotes">

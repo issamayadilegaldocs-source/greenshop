@@ -1,3 +1,4 @@
+import { runScheduledPrices } from "@/lib/ops/scheduled-prices.server";
 import { createFileRoute } from "@tanstack/react-router";
 import { safeEqual } from "@/lib/secure-compare.server";
 import { processOutbox, serviceClient } from "@/lib/notifications/outbox.server";
@@ -27,6 +28,7 @@ async function handle({ request }: { request: Request }) {
   }
   const result = await processOutbox(admin, 50);
   const expiredOrders = await expireUnpaidOnlineOrders(admin);
+  await runScheduledPrices(admin);
   return new Response(JSON.stringify({ ok: true, ...result, expiredOrders }), {
     status: 200,
     headers,

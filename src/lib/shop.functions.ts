@@ -682,7 +682,7 @@ export const listShopProducts = createServerFn({ method: "GET" })
         const extra = args as Record<string, unknown>;
         if (data.brands?.length) extra["_brands"] = data.brands;
         if (data.sale) extra["_on_sale"] = true;
-        if (data.inStock) extra["_in_stock"] = true;
+        if (data.inStock || (await hidesSoldOut(sb))) extra["_in_stock"] = true;
         const [{ data: rows, error }, filterMeta] = await Promise.all([
           sb.rpc("search_products", args),
           getShopFilterMeta(sb, category, activeCategories),
@@ -1197,7 +1197,7 @@ export const getBrandPage = createServerFn({ method: "GET" })
         const extra = args as Record<string, unknown>;
         extra["_brands"] = [brandName];
         if (data.sale) extra["_on_sale"] = true;
-        if (data.inStock) extra["_in_stock"] = true;
+        if (data.inStock || (await hidesSoldOut(sb))) extra["_in_stock"] = true;
 
         const { data: rows, error: searchErr } = await sb.rpc("search_products", args);
         if (searchErr) throw new Error(searchErr.message);
@@ -1997,6 +1997,13 @@ export const getCartLines = createServerFn({ method: "POST" })
       };
     });
   });
+
+/** Owner's choice (migration 0092); anything unreadable keeps sold-out products visible. */
+// ponytail: listings only; home page sections still show them, the product page stays reachable.
+async function hidesSoldOut(sb: ReturnType<typeof publicClient>): Promise<boolean> {
+  const { data } = await sb.from("store_settings").select("*").maybeSingle();
+  return (data as { out_of_stock_mode?: string } | null)?.out_of_stock_mode === "hide";
+}
 
 const checkPromoInput = z.object({
   code: z.string().trim().min(1).max(80),

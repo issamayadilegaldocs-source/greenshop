@@ -1,3 +1,4 @@
+import { OperationsSettings } from "@/components/admin/OperationsSettings";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type FormEvent } from "react";
@@ -553,6 +554,7 @@ function StoreSettingsCard({ readOnly }: { readOnly: boolean }) {
         </div>
       </fieldset>
       <LastSettingsChange />
+      <OperationsSettings />
       {!readOnly && (
         <div className="flex justify-end border-t px-5 py-4">
           <Button disabled={save.isPending}>

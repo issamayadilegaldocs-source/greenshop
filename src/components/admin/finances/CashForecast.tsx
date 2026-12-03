@@ -34,6 +34,17 @@ export function CashForecast() {
       return data as unknown as Forecast;
     },
   });
+  // Separate call: absent rather than blocking before migration 0092.
+  const credits = useQuery({
+    queryKey: ["admin", "finances", "supplier-credits"],
+    retry: false,
+    queryFn: async () => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { data, error } = await (supabase as any).rpc("open_supplier_credits");
+      if (error) throw error;
+      return Number(data);
+    },
+  });
   if (q.error) return <p className="text-sm text-destructive">{dbErrorMessage(q.error)}</p>;
   if (!q.data) return null;
 
@@ -68,6 +79,15 @@ export function CashForecast() {
           </tbody>
         </table>
       </div>
+      {!!credits.data && (
+        <p>
+          {tr(
+            "Avoirs fournisseur attendus (non déduits des dettes ci-dessus)",
+            "إشعارات دائنة منتظرة",
+          )}{" "}
+          : <b>{formatTND(credits.data, locale)}</b>
+        </p>
+      )}
       <p>
         {tr("Réel sur 30 jours — payé aux fournisseurs", "الفعلي خلال 30 يوماً — المدفوع للموردين")}{" "}
         : <b>{formatTND(q.data.actual_30d.paid_suppliers, locale)}</b> ·{" "}

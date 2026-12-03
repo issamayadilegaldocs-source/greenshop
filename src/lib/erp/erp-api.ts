@@ -161,6 +161,8 @@ export type ImportExpenseRow = {
   currency: CurrencyCode;
   exchange_rate: number;
   amount_tnd: number;
+  estimated_tnd?: number | null;
+  variance_note?: string | null;
   created_at: string;
 };
 
@@ -555,6 +557,8 @@ export async function addImportExpense(input: {
   amount_foreign?: number;
   currency?: CurrencyCode;
   exchange_rate?: number;
+  estimated_tnd?: number | null;
+  variance_note?: string;
 }) {
   const currency: CurrencyCode = input.currency ?? "TND";
   const exchange_rate = currency === "TND" ? 1 : Math.max(0.0001, Number(input.exchange_rate ?? 1));
@@ -570,15 +574,20 @@ export async function addImportExpense(input: {
             ? Number(input.amount_tnd)
             : amount_foreign * exchange_rate,
         );
-  const { error } = await sb().from("import_expenses").insert({
-    shipment_id: input.shipment_id,
-    expense_type: input.expense_type,
-    label: input.label.trim(),
-    amount_foreign,
-    currency,
-    exchange_rate,
-    amount_tnd,
-  });
+  const { error } = await sb()
+    .from("import_expenses")
+    .insert({
+      shipment_id: input.shipment_id,
+      expense_type: input.expense_type,
+      label: input.label.trim(),
+      amount_foreign,
+      currency,
+      exchange_rate,
+      amount_tnd,
+      // Sent only when filled, so adding an expense works before migration 0092.
+      ...(input.estimated_tnd != null && { estimated_tnd: roundTnd(input.estimated_tnd) }),
+      ...(input.variance_note?.trim() && { variance_note: input.variance_note.trim() }),
+    });
   if (error) throw error;
 }
 
