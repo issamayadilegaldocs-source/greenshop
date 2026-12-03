@@ -47,6 +47,7 @@ import { dbErrorMessage, formatTND } from "@/lib/format";
 import { buildWhatsappDirectUrl } from "@/lib/commerce/conversion";
 import { pickLocale, useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { rememberCampaign } from "@/lib/marketing/attribution";
 import { Logo } from "./Logo";
 import { LanguageToggle } from "./LanguageToggle";
 import { AccountMenu } from "./AccountMenu";
@@ -585,6 +586,7 @@ function MobileBottomNav() {
 }
 
 export function StoreLayout({ children }: { children: ReactNode }) {
+  useEffect(rememberCampaign, []);
   const { t, tr, locale } = useI18n();
   const categoriesQuery = useQuery(publicCategoriesQuery());
   const categories = categoriesQuery.data ?? [];

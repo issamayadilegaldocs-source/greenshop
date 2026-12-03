@@ -11,7 +11,6 @@ d'administration n'ont pas été parcourus. « Non vérifié » : preuve insuffi
 | 8 | Frais par poids, volume ou campagne | Partiel | gouvernorat, délégation, seuil de gratuité |
 | 10 | A/B tests (P1) | Absent | |
 | 10, 15.1 | Conversion, coût d'acquisition | Absent | pas de mesure de fréquentation ; abandon estimé sur les paniers identifiables |
-| 10 | Attribution des campagnes | Partiel | liens UTM des influenceurs seulement |
 | 3.5 / 6 | Précommande (optionnelle) | Absent | la vente sans stock est bloquée, ce qui satisfait la règle |
 
 ## Couvert dans le code
@@ -64,6 +63,7 @@ d'administration n'ont pas été parcourus. « Non vérifié » : preuve insuffi
 | 10 | prix promotionnels programmés (`0092`) |
 | 18 | journal des erreurs serveur sans données personnelles, 30 jours (`0092`) ; erreurs du navigateur non collectées |
 | 10 | coupons limités à une catégorie ou à des produits, limite par client ; un seul code par commande (`0093`) |
+| 10 | campagne (UTM) enregistrée sur la commande en ligne et ventes par campagne dans Analytics (`0094`) |
 
 ## Non vérifié
 

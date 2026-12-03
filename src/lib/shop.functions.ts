@@ -2061,6 +2061,13 @@ const createOrderInput = z.object({
   paymentMethod: z.enum(["cod", ...ONLINE_METHODS]).default("cod"),
   delegation: z.string().trim().max(80).nullable().default(null),
   idempotencyKey: z.string().uuid().nullable().default(null),
+  attribution: z
+    .object({
+      source: z.string().min(1).max(100),
+      medium: z.string().max(100).optional(),
+      campaign: z.string().max(100).optional(),
+    })
+    .optional(),
   loyaltyPoints: z.number().int().min(0).max(100000).default(0),
   giftCardCode: z.string().trim().max(60).nullable().default(null),
   otpToken: z.string().uuid().nullable().default(null),
@@ -2154,6 +2161,21 @@ const createOrderResult = z.object({
     .optional(),
 });
 
+/** Never blocks an order; silent before migration 0094. A replayed checkout keeps the first tag. */
+async function recordAttribution(
+  orderId: string,
+  a: { source: string; medium?: string | undefined; campaign?: string | undefined },
+) {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    await (serviceClient() as any)
+      .from("order_attribution")
+      .upsert({ order_id: orderId, ...a }, { onConflict: "order_id", ignoreDuplicates: true });
+  } catch {
+    // Server key not configured.
+  }
+}
+
 export const createStoreOrder = createServerFn({ method: "POST" })
   .inputValidator((input: z.input<typeof createOrderInput>) => createOrderInput.parse(input))
   .handler(async ({ data }) => {
@@ -2187,6 +2209,7 @@ export const createStoreOrder = createServerFn({ method: "POST" })
     });
     if (error) throw new Error(error.message);
     const parsed = createOrderResult.parse(result);
+    if (data.attribution) await recordAttribution(parsed.order_id, data.attribution);
     // Confirmation e-mail / SMS / WhatsApp are queued by the database (notification_outbox) in the same
     // transaction as the order; flush opportunistically, the cron retries anything left.
     void processOutbox(serviceClient(), 10).catch(() => {});

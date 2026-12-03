@@ -1,3 +1,4 @@
+import { CampaignAttribution } from "@/components/admin/CampaignAttribution";
 import { downloadCsv, downloadXlsx, toCsv } from "@/lib/csv";
 import { supabase } from "@/integrations/supabase/client";
 import { createFileRoute } from "@tanstack/react-router";
@@ -470,6 +471,7 @@ function AdminAnalyticsPage() {
                 </div>
               </CardContent>
             </Card>
+            <CampaignAttribution days={days === "all" ? null : Number(days)} />
           </div>
         </>
       )}

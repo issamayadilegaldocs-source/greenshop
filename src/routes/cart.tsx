@@ -1,3 +1,4 @@
+import { recallCampaign } from "@/lib/marketing/attribution";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -643,6 +644,7 @@ function CartPage() {
           pickupWarehouseId: isPickup ? pickupWarehouseId : null,
           paymentMethod: paymentChoice,
           idempotencyKey: idempotencyKey.current,
+          attribution: recallCampaign() ?? undefined,
           loyaltyPoints,
           giftCardCode: giftCode.trim() || null,
           otpToken: requireOtp ? otp.token : null,
