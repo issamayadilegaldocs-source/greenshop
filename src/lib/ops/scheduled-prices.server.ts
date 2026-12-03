@@ -7,5 +7,6 @@ export async function runScheduledPrices(admin: unknown): Promise<void> {
   const { data } = await (admin as any as ReturnType<typeof serviceClient> & { rpc: any }).rpc(
     "apply_scheduled_prices",
   );
-  if (Number(data) > 0) await invalidateServerCache(["promos", "home"]);
+  if (Number(data) > 0)
+    await invalidateServerCache(["catalog", "shop", "product", "home", "promos"]);
 }

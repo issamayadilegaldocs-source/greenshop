@@ -1,3 +1,5 @@
+import { purgeStorefrontCache } from "@/lib/cache/cache.functions";
+import { useServerFn } from "@tanstack/react-start";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -30,8 +32,11 @@ export function ScheduledPrices({ productId }: { productId: string }) {
   const [form, setForm] = useState({ price: "", from: "", to: "" });
   const key = ["admin", "scheduled-prices", productId];
 
+  const purge = useServerFn(purgeStorefrontCache);
+
   const q = useQuery({
     queryKey: key,
+    retry: false,
     queryFn: async () => {
       const { data, error } = await db
         .from("scheduled_prices")
@@ -47,6 +52,10 @@ export function ScheduledPrices({ productId }: { productId: string }) {
     mutationFn: async ([fn, args]: [string, Record<string, unknown>]) => {
       const { error } = await db.rpc(fn, args);
       if (error) throw error;
+      // Shoppers must not see a price that checkout no longer applies.
+      await purge({ data: { tags: ["catalog", "shop", "product", "home", "promos"] } }).catch(
+        () => {},
+      );
     },
     onSuccess: () => {
       setForm({ price: "", from: "", to: "" });
@@ -55,8 +64,8 @@ export function ScheduledPrices({ productId }: { productId: string }) {
     onError: (e) => toast.error(dbErrorMessage(e)),
   });
 
-  if (!isAdmin && !can("products.manage")) return null;
-  if (q.error) return <p className="text-sm text-destructive">{dbErrorMessage(q.error)}</p>;
+  // Absent rather than an error before migration 0092.
+  if ((!isAdmin && !can("products.manage")) || q.error) return null;
 
   const state = (r: Row) =>
     r.cancelled

@@ -131,4 +131,48 @@ describe("0093: scoped coupons", () => {
     );
     expect([Number(sum.s), Number(sum.m)]).toEqual([15, 7.5]);
   });
+
+  it("keeps line, order and group discounts equal with loyalty points and a gift card", async () => {
+    const c = await category("cp-mix");
+    const a = await variant("cp-mix-a", c);
+    const b = await variant("cp-mix-b", await category("cp-mix-out"));
+    const user = "00000000-0000-0000-0000-0000000000d1";
+    await db.query(`insert into auth.users(id, email) values ($1, 'mix@e2e.test')`, [user]);
+    await db.query(
+      `insert into loyalty_accounts(user_id, points_balance, referral_code) values ($1, 500, 'REF-MIX')
+       on conflict (user_id) do update set points_balance = 500`,
+      [user],
+    );
+    await db.query(
+      `insert into promotions(code, type, value, category_id) values ('MIX50', 'percent', 50, $1)`,
+      [c],
+    );
+    await db.exec(
+      `insert into gift_cards(code, initial_balance_tnd, remaining_balance_tnd) values ('GIFT-MIX', 30, 30)`,
+    );
+    await db.query(`select set_config('request.jwt.claim.sub', $1, false)`, [user]);
+    const r = (
+      await one<{ r: { order_id: string } }>(
+        `select create_order(_customer_name => 'Test Client', _phone => '20777888', _city => 'Tunis',
+           _address => '1 rue du test', _instructions => '', _email => null, _items => $1::jsonb,
+           _promo_code => 'MIX50', _loyalty_points => 500, _gift_card_code => 'GIFT-MIX') r`,
+        [JSON.stringify([a, b].map((id) => ({ variant_id: id, quantity: 1 })))],
+      )
+    ).r;
+    await db.query(`select set_config('request.jwt.claim.sub', '', false)`);
+    const t = await one<Record<string, string>>(
+      `select o.discount_total, o.total, o.delivery_fee, o.subtotal,
+         (select sum(discount_amount) from order_items where order_id = o.id) lines,
+         (select sum(discount_total) from seller_order_groups where order_id = o.id) groups,
+         (select min(line_total - discount_amount) from order_items where order_id = o.id) lowest
+       from orders o where o.id = $1`,
+      [r.order_id],
+    );
+    // 50 % of the covered line plus 500 points (50 TND) spread over what is left to pay.
+    expect(Number(t["discount_total"])).toBe(100);
+    expect(Number(t["lines"])).toBe(100);
+    expect(Number(t["groups"])).toBe(100);
+    expect(Number(t["lowest"])).toBeGreaterThanOrEqual(0);
+    expect(Number(t["total"])).toBe(Number(t["subtotal"]) - 100 + Number(t["delivery_fee"]) - 30);
+  });
 });
