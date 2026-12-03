@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { EmptyState, ErrorState, PageHeader } from "@/components/admin/AdminShell";
 import { AdminStatusPill, type AdminTone } from "@/components/admin/ui";
+import { DeletionRequests } from "@/components/admin/DeletionRequests";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
 import { useI18n } from "@/lib/i18n";
@@ -145,6 +146,7 @@ function AdminSupportPage() {
           "طلبات نموذج الاتصال والمكالمات / واتساب: تذكرة لكل طلب مع أجل للرد.",
         )}
       />
+      <DeletionRequests />
       <div className="mb-4 flex flex-wrap gap-2">
         {[
           ["active", tr("À traiter", "للمعالجة")],

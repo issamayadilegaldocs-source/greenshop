@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { MapPin, Plus, Star, Trash2, User } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { DataRightsCard } from "@/components/store/DataRightsCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -77,7 +78,11 @@ function MyAccountPage() {
             </Button>
           </div>
         </div>
-        <Tabs value={tab} onValueChange={(v) => setTab(v as "profile" | "addresses")} className="space-y-5">
+        <Tabs
+          value={tab}
+          onValueChange={(v) => setTab(v as "profile" | "addresses")}
+          className="space-y-5"
+        >
           <TabsList className="grid w-full max-w-md grid-cols-2">
             <TabsTrigger value="profile" className="gap-1.5 text-xs">
               <User className="h-3.5 w-3.5" />
@@ -90,6 +95,7 @@ function MyAccountPage() {
           </TabsList>
           <TabsContent value="profile" className="mt-0">
             <ProfileCard />
+            <DataRightsCard />
           </TabsContent>
           <TabsContent value="addresses" className="mt-0">
             <AddressesCard />

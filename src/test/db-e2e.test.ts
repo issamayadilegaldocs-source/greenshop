@@ -2377,3 +2377,48 @@ describe("0080: staff sign-in and price journal", () => {
     await db.query(`update product_variants set price = price - 1 where id = $1`, [variantId]);
   });
 });
+
+describe("0081: customer data rights", () => {
+  it("export holds own data without costs; approval anonymizes but keeps orders", async () => {
+    await placeOrder("client", 1);
+    await db.query(
+      `insert into addresses(user_id, full_name, phone, city, address_line)
+      values ($1,'Cl','20000000','Tunis','Rue 1')`,
+      [ids.client],
+    );
+    const data = await as("client", () =>
+      one<{ d: string }>(`select public.export_my_data()::text as d`),
+    );
+    expect(data.d).toContain('"orders"');
+    expect(data.d).not.toContain("unit_cost");
+    await fails(
+      as(null, () => db.query(`select public.export_my_data()`)),
+      /permission denied|unauthenticated/,
+    );
+
+    await as("client", () => db.query(`select public.request_account_deletion('merci')`));
+    await as("client", () => db.query(`select public.request_account_deletion('encore')`));
+    const req = await one<{ id: string; n: number }>(
+      `select (array_agg(id))[1] as id, count(*)::int as n from data_requests where kind = 'deletion'`,
+    );
+    expect(req.n).toBe(1);
+    const approve = () => db.query(`select public.process_deletion_request($1, true)`, [req.id]);
+    await fails(as("client", approve), /forbidden/);
+    await fails(as("admin", approve), /customer_has_open_orders/);
+    await db.query(
+      `update orders set status = 'cancelled' where user_id = $1
+      and status::text not in ('delivered','cancelled','returned')`,
+      [ids.client],
+    );
+    const orders = () =>
+      one<{ n: number }>(`select count(*)::int n from orders where user_id = $1`, [ids.client]);
+    const before = (await orders()).n;
+    await as("admin", approve);
+    expect((await orders()).n).toBe(before);
+    const left = await one<{ n: number; phone: string | null }>(
+      `select (select count(*)::int from addresses where user_id = $1) as n, phone from profiles where id = $1`,
+      [ids.client],
+    );
+    expect(left).toEqual({ n: 0, phone: null });
+  });
+});
