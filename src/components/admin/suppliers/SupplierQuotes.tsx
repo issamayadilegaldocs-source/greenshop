@@ -27,10 +27,6 @@ const STATUS = {
 
 const EMPTY = { supplier_id: "", title: "", amount: "", currency: "TND", lead: "" };
 
-// Not in the generated types until migration 0090 is applied.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const db = supabase as any;
-
 /** Price requests and quotes (cahier des charges §5.2). Accepting one commits nothing. */
 export function SupplierQuotes() {
   const { tr, locale } = useI18n();
@@ -39,7 +35,7 @@ export function SupplierQuotes() {
   const q = useQuery({
     queryKey: ["admin", "supplier-quotes"],
     queryFn: async () => {
-      const { data, error } = await db
+      const { data, error } = await supabase
         .from("supplier_quotes")
         .select("id, title, amount, currency, lead_time_days, status, created_at, suppliers(name)")
         .order("created_at", { ascending: false })
@@ -60,7 +56,7 @@ export function SupplierQuotes() {
   const onError = (e: unknown) => toast.error(dbErrorMessage(e));
   const add = useMutation({
     mutationFn: async () => {
-      const { error } = await db.from("supplier_quotes").insert({
+      const { error } = await supabase.from("supplier_quotes").insert({
         supplier_id: form.supplier_id,
         title: form.title,
         amount: form.amount ? Number(form.amount) : null,
@@ -78,7 +74,7 @@ export function SupplierQuotes() {
   });
   const setStatus = useMutation({
     mutationFn: async (v: { id: string; status: string }) => {
-      const { error } = await db
+      const { error } = await supabase
         .from("supplier_quotes")
         .update({ status: v.status })
         .eq("id", v.id);

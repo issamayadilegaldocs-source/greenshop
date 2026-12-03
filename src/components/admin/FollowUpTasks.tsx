@@ -15,10 +15,6 @@ type Task = {
   orders: { reference: string } | null;
 };
 
-// Not in the generated types until migration 0090 is applied.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const db = supabase as any;
-
 /** Dated call-backs (cahier des charges §9), for one order or for the whole team. */
 export function FollowUpTasks({ orderId }: { orderId?: string }) {
   const { tr, locale } = useI18n();
@@ -29,7 +25,7 @@ export function FollowUpTasks({ orderId }: { orderId?: string }) {
   const q = useQuery({
     queryKey: key,
     queryFn: async () => {
-      let query = db
+      let query = supabase
         .from("follow_up_tasks")
         .select("id, title, due_at, assigned_to, orders(reference)")
         .is("done_at", null)
@@ -45,7 +41,7 @@ export function FollowUpTasks({ orderId }: { orderId?: string }) {
   const onError = (e: unknown) => toast.error(dbErrorMessage(e));
   const add = useMutation({
     mutationFn: async () => {
-      const { error } = await db
+      const { error } = await supabase
         .from("follow_up_tasks")
         .insert({ title, due_at: new Date(due).toISOString(), order_id: orderId ?? null });
       if (error) throw error;
@@ -59,7 +55,7 @@ export function FollowUpTasks({ orderId }: { orderId?: string }) {
   });
   const close = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await db
+      const { error } = await supabase
         .from("follow_up_tasks")
         .update({ done_at: new Date().toISOString() })
         .eq("id", id);

@@ -20,8 +20,7 @@ function UnsubscribePage() {
   const [email, setEmail] = useState("");
   const run = useMutation({
     mutationFn: async () => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const { error } = await (supabase as any).rpc("unsubscribe_newsletter", { _email: email });
+      const { error } = await supabase.rpc("unsubscribe_newsletter", { _email: email });
       if (error) throw error;
     },
   });

@@ -2021,6 +2021,48 @@ export type Database = {
         }
         Relationships: []
       }
+      follow_up_tasks: {
+        Row: {
+          assigned_to: string | null
+          created_at: string
+          created_by: string | null
+          done_at: string | null
+          due_at: string
+          id: string
+          order_id: string | null
+          title: string
+        }
+        ComputedFields: never
+        Insert: {
+          assigned_to?: string | null
+          created_at?: string
+          created_by?: string | null
+          done_at?: string | null
+          due_at: string
+          id?: string
+          order_id?: string | null
+          title: string
+        }
+        Update: {
+          assigned_to?: string | null
+          created_at?: string
+          created_by?: string | null
+          done_at?: string | null
+          due_at?: string
+          id?: string
+          order_id?: string | null
+          title?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "follow_up_tasks_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       gift_cards: {
         Row: {
           code: string
@@ -4538,12 +4580,14 @@ export type Database = {
           author_name: string | null
           comment: string | null
           created_at: string
+          fit: number | null
           id: string
           is_verified: boolean
           photo_urls: string[]
           product_id: string
           rating: number
           seller_id: string | null
+          size_label: string | null
           status: Database["public"]["Enums"]["review_status"]
           title: string | null
           updated_at: string
@@ -4554,12 +4598,14 @@ export type Database = {
           author_name?: string | null
           comment?: string | null
           created_at?: string
+          fit?: number | null
           id?: string
           is_verified?: boolean
           photo_urls?: string[]
           product_id: string
           rating: number
           seller_id?: string | null
+          size_label?: string | null
           status?: Database["public"]["Enums"]["review_status"]
           title?: string | null
           updated_at?: string
@@ -4569,12 +4615,14 @@ export type Database = {
           author_name?: string | null
           comment?: string | null
           created_at?: string
+          fit?: number | null
           id?: string
           is_verified?: boolean
           photo_urls?: string[]
           product_id?: string
           rating?: number
           seller_id?: string | null
+          size_label?: string | null
           status?: Database["public"]["Enums"]["review_status"]
           title?: string | null
           updated_at?: string
@@ -5640,6 +5688,60 @@ export type Database = {
           },
           {
             foreignKeyName: "supplier_payments_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "suppliers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      supplier_quotes: {
+        Row: {
+          amount: number | null
+          created_at: string
+          created_by: string | null
+          currency: string
+          details: string | null
+          id: string
+          lead_time_days: number | null
+          status: string
+          supplier_id: string
+          title: string
+          updated_at: string
+          valid_until: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          amount?: number | null
+          created_at?: string
+          created_by?: string | null
+          currency?: string
+          details?: string | null
+          id?: string
+          lead_time_days?: number | null
+          status?: string
+          supplier_id: string
+          title: string
+          updated_at?: string
+          valid_until?: string | null
+        }
+        Update: {
+          amount?: number | null
+          created_at?: string
+          created_by?: string | null
+          currency?: string
+          details?: string | null
+          id?: string
+          lead_time_days?: number | null
+          status?: string
+          supplier_id?: string
+          title?: string
+          updated_at?: string
+          valid_until?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "supplier_quotes_supplier_id_fkey"
             columns: ["supplier_id"]
             isOneToOne: false
             referencedRelation: "suppliers"
@@ -7062,6 +7164,10 @@ export type Database = {
         Returns: undefined
       }
       delete_product: { Args: { _product_id: string }; Returns: string }
+      expire_unpaid_online_orders: {
+        Args: { _minutes?: number }
+        Returns: number
+      }
       export_my_data: { Args: Record<PropertyKey, never>; Returns: Json }
       get_ai_monthly_spend_usd: {
         Args: Record<PropertyKey, never>
@@ -7542,6 +7648,7 @@ export type Database = {
         Args: { _phone: string; _reference: string }
         Returns: Json
       }
+      unsubscribe_newsletter: { Args: { _email: string }; Returns: undefined }
       update_order_status: {
         Args: {
           _note?: string

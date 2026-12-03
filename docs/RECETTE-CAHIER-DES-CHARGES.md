@@ -59,10 +59,10 @@ d'administration n'ont pas été parcourus. « Non vérifié » : preuve insuffi
 | 15.1 | taux de confirmation et délai moyen jusqu'à expédition |
 | 22 | export complet des commandes, clients et stock, daté |
 | 25 | `DICTIONNAIRE-DES-DONNEES.md` généré depuis le schéma |
-| 5.2 | demandes de prix et devis fournisseur, séparés des bons de commande (`0090`, non appliquée) |
+| 5.2 | demandes de prix et devis fournisseur, séparés des bons de commande (`0090`) |
 | 5.6 | marge réalisée lot par lot dans Finances |
 | 7 | paiements non rapprochés ou en double signalés par l'audit (déjà en place) |
-| 9 | rappels datés, sur la commande et la file (`0090`, non appliquée) ; page de désinscription (`0090`, non appliquée) |
+| 9 | rappels datés, sur la commande et la file (`0090`) ; page de désinscription (`0090`) |
 | 11.1 | période au choix, nombre de commandes, panier moyen, achats, réceptions attendues, échéances et réclamations |
 | 15.3 | filtres Analytics par transporteur et fournisseur ; export avec date et filtres |
 | 22 | contrôle avant import : lignes rejetées listées, aucune valeur inventée |

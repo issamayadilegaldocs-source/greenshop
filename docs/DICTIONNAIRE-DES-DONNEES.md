@@ -675,6 +675,19 @@ Les règles d'accès et les contraintes sont dans `supabase/migrations/`.
 | `title_ar` | string |
 | `title_fr` | string |
 
+### `follow_up_tasks`
+
+| Colonne | Type |
+|---|---|
+| `assigned_to` | string? |
+| `created_at` | string |
+| `created_by` | string? |
+| `done_at` | string? |
+| `due_at` | string |
+| `id` | string |
+| `order_id` | string? |
+| `title` | string |
+
 ### `gift_cards`
 
 | Colonne | Type |
@@ -1459,12 +1472,14 @@ Les règles d'accès et les contraintes sont dans `supabase/migrations/`.
 | `author_name` | string? |
 | `comment` | string? |
 | `created_at` | string |
+| `fit` | number? |
 | `id` | string |
 | `is_verified` | boolean |
 | `photo_urls` | string[] |
 | `product_id` | string |
 | `rating` | number |
 | `seller_id` | string? |
+| `size_label` | string? |
 | `status` | review_status |
 | `title` | string? |
 | `updated_at` | string |
@@ -1762,6 +1777,23 @@ Les règles d'accès et les contraintes sont dans `supabase/migrations/`.
 | `purchase_order_id` | string? |
 | `reference` | string? |
 | `supplier_id` | string |
+
+### `supplier_quotes`
+
+| Colonne | Type |
+|---|---|
+| `amount` | number? |
+| `created_at` | string |
+| `created_by` | string? |
+| `currency` | string |
+| `details` | string? |
+| `id` | string |
+| `lead_time_days` | number? |
+| `status` | string |
+| `supplier_id` | string |
+| `title` | string |
+| `updated_at` | string |
+| `valid_until` | string? |
 
 ### `suppliers`
 
