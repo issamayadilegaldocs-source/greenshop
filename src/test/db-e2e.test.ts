@@ -2478,3 +2478,41 @@ describe("0083: stock corrections need an authorization", () => {
     );
   });
 });
+
+describe("0084: cash forecast", () => {
+  it("counts the unpaid part of a purchase order once, and stays private", async () => {
+    type F = { lines: { direction: string; bucket: string; amount: number }[] };
+    const read = async () =>
+      (await as("admin", () => one<{ f: F }>(`select public.cash_forecast() f`))).f;
+    const overdue = async () =>
+      Number(
+        (await read()).lines
+          .filter((l) => l.direction === "out" && l.bucket === "overdue")
+          .reduce((s, l) => s + Number(l.amount), 0),
+      );
+    const before = await overdue();
+    const { id: supplier } = await one<{ id: string }>(
+      `insert into suppliers(name, company_name, origin_type) values ('CF','CF','LOCAL') returning id`,
+    );
+    const { id: po } = await one<{ id: string }>(
+      `insert into purchase_orders(po_number, supplier_id, origin_type, status, currency, exchange_rate, total_tnd, due_date)
+       values ('PO-CF-1', $1, 'LOCAL', 'CONFIRMED', 'TND', 1, 1000, current_date - 3) returning id`,
+      [supplier],
+    );
+    await db.query(
+      `insert into supplier_invoices(invoice_number, supplier_id, purchase_order_id, amount_tnd, due_date)
+       values ('F-CF-1', $1, $2, 1000, current_date - 2)`,
+      [supplier, po],
+    );
+    await db.query(
+      `insert into supplier_payments(supplier_id, purchase_order_id, amount_foreign, currency, exchange_rate, amount_tnd)
+       values ($1, $2, 400, 'TND', 1, 400)`,
+      [supplier, po],
+    );
+    expect(await overdue()).toBe(before + 600);
+    await fails(
+      as("client", () => db.query(`select public.cash_forecast()`)),
+      /forbidden/,
+    );
+  });
+});

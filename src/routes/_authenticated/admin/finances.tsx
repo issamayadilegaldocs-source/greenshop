@@ -1,4 +1,5 @@
 import { useAdminConfirm } from "@/components/admin/ui";
+import { CashForecast } from "@/components/admin/finances/CashForecast";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
@@ -539,61 +540,17 @@ function AdminFinancesPage() {
             <Card>
               <CardHeader>
                 <CardTitle>
-                  {tr(
-                    "Trésorerie prévisionnelle — Échéances fournisseurs",
-                    "توقعات السيولة — استحقاقات الموردين",
-                  )}
+                  {tr("Prévision de trésorerie", "توقعات السيولة — استحقاقات الموردين")}
                 </CardTitle>
                 <CardDescription>
                   {tr(
-                    "Bons de commande non soldés séparés par circuit (IMPORT / LOCAL) et devise.",
+                    "Montants attendus selon les échéances connues, séparés des paiements réels.",
                     "أوامر الشراء غير المسددة مفصولة حسب المسار والعملة.",
                   )}
                 </CardDescription>
               </CardHeader>
               <CardContent>
-                {!(payablesQ.data?.length ?? 0) ? (
-                  <p className="text-sm text-muted-foreground">
-                    {tr("Aucune échéance fournisseur ouverte.", "لا توجد استحقاقات مفتوحة.")}
-                  </p>
-                ) : (
-                  <div className="divide-y text-sm">
-                    {payablesQ.data?.map((po) => {
-                      const overdue = po.due_date && new Date(po.due_date).getTime() < Date.now();
-                      return (
-                        <div
-                          key={po.id}
-                          className="flex flex-wrap items-center justify-between gap-2 py-2.5"
-                        >
-                          <div className="flex items-center gap-2">
-                            <Badge variant={po.origin_type === "IMPORT" ? "default" : "secondary"}>
-                              {po.origin_type}
-                            </Badge>
-                            <span className="font-mono font-medium">{po.po_number}</span>
-                            <span className="text-muted-foreground">{po.suppliers?.name}</span>
-                            <Badge variant="outline">{po.currency}</Badge>
-                          </div>
-                          <div className="flex items-center gap-3">
-                            <span
-                              className={
-                                overdue
-                                  ? "text-xs font-semibold text-destructive"
-                                  : "text-xs text-muted-foreground"
-                              }
-                            >
-                              {po.due_date
-                                ? formatDate(po.due_date, locale)
-                                : tr("Sans échéance", "بدون تاريخ")}
-                            </span>
-                            <span className="font-mono font-semibold">
-                              {formatTND(po.total_tnd, locale)}
-                            </span>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
+                <CashForecast />
               </CardContent>
             </Card>
           </TabsContent>

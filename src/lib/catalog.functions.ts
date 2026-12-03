@@ -418,6 +418,15 @@ export const searchCatalogSuggestions = createServerFn({ method: "GET" })
       async () => {
         const sb = publicClient();
         const intent = parseSmartSearchQuery(term);
+        // A reference may belong to a variant only.
+        const { data: bySku } = await sb
+          .from("product_variants")
+          .select("product_id")
+          .ilike("sku", `%${term}%`)
+          .limit(12);
+        const skuFilter = bySku?.length
+          ? `,id.in.(${bySku.map((v) => v.product_id).join(",")})`
+          : "";
         const { data: exactRows } = await sb
           .from("products")
           .select(
@@ -425,7 +434,7 @@ export const searchCatalogSuggestions = createServerFn({ method: "GET" })
           )
           .eq("status", "published")
           .or(
-            `name_fr.ilike.%${term}%,name_ar.ilike.%${term}%,sku.ilike.%${term}%,brand.ilike.%${term}%`,
+            `name_fr.ilike.%${term}%,name_ar.ilike.%${term}%,sku.ilike.%${term}%,brand.ilike.%${term}%${skuFilter}`,
           )
           .order("is_featured", { ascending: false })
           .limit(6);
