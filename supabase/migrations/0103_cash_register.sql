@@ -27,8 +27,8 @@ create table if not exists public.cash_movements (
   kind text not null check (kind in ('sale', 'refund', 'in', 'out')),
   amount numeric(12,3) not null check (case when kind in ('sale', 'in') then amount > 0 else amount < 0 end),
   reason text,
-  order_id uuid references public.orders(id) on delete cascade,
-  return_id uuid references public.returns(id) on delete cascade,
+  order_id uuid references public.orders(id) on delete restrict,
+  return_id uuid references public.returns(id) on delete restrict,
   created_by uuid references auth.users(id) on delete set null,
   created_at timestamptz not null default now()
 );
