@@ -985,6 +985,121 @@ export type Database = {
           },
         ]
       }
+      cash_movements: {
+        Row: {
+          amount: number
+          created_at: string
+          created_by: string | null
+          id: string
+          kind: string
+          order_id: string | null
+          reason: string | null
+          return_id: string | null
+          session_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          kind: string
+          order_id?: string | null
+          reason?: string | null
+          return_id?: string | null
+          session_id: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          kind?: string
+          order_id?: string | null
+          reason?: string | null
+          return_id?: string | null
+          session_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cash_movements_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "cash_movements_return_id_fkey"
+            columns: ["return_id"]
+            isOneToOne: false
+            referencedRelation: "returns"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "cash_movements_return_id_fkey"
+            columns: ["return_id"]
+            isOneToOne: false
+            referencedRelation: "seller_returns_view"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "cash_movements_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
+            referencedRelation: "cash_sessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      cash_sessions: {
+        Row: {
+          closed_at: string | null
+          closed_by: string | null
+          counted_amount: number | null
+          expected_amount: number | null
+          id: string
+          opened_at: string
+          opened_by: string | null
+          opening_float: number
+          status: string
+          validated_at: string | null
+          validated_by: string | null
+          variance: number | null
+          variance_reason: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          closed_at?: string | null
+          closed_by?: string | null
+          counted_amount?: number | null
+          expected_amount?: number | null
+          id?: string
+          opened_at?: string
+          opened_by?: string | null
+          opening_float: number
+          status?: string
+          validated_at?: string | null
+          validated_by?: string | null
+          variance?: never
+          variance_reason?: string | null
+        }
+        Update: {
+          closed_at?: string | null
+          closed_by?: string | null
+          counted_amount?: number | null
+          expected_amount?: number | null
+          id?: string
+          opened_at?: string
+          opened_by?: string | null
+          opening_float?: number
+          status?: string
+          validated_at?: string | null
+          validated_by?: string | null
+          variance?: never
+          variance_reason?: string | null
+        }
+        Relationships: []
+      }
       categories: {
         Row: {
           allows_condition: boolean
@@ -7037,6 +7152,7 @@ export type Database = {
         Args: { _approved_by: string; _total_tnd: number }
         Returns: boolean
       }
+      _pos_cash_session: { Args: Record<PropertyKey, never>; Returns: string }
       _preorder_remaining: { Args: { _variant_id: string }; Returns: number }
       _promo_covers: {
         Args: {
@@ -7153,6 +7269,10 @@ export type Database = {
         }
       }
       active_experiment: { Args: Record<PropertyKey, never>; Returns: Json }
+      add_cash_movement: {
+        Args: { _amount: number; _kind: string; _reason: string }
+        Returns: undefined
+      }
       add_order_delivery_note: {
         Args: { _note: string; _order_id: string }
         Returns: undefined
@@ -7518,6 +7638,7 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      close_cash_session: { Args: { _counted: number }; Returns: Json }
       collect_cod_payment: {
         Args: {
           _amount: number
@@ -7728,12 +7849,17 @@ export type Database = {
       my_admin_access: { Args: Record<PropertyKey, never>; Returns: Json }
       my_seller_id: { Args: Record<PropertyKey, never>; Returns: string }
       normalize_phone: { Args: { _phone: string }; Returns: string }
+      open_cash_session: { Args: { _opening_float: number }; Returns: string }
       open_supplier_credits: {
         Args: Record<PropertyKey, never>
         Returns: number
       }
       otp_issue: { Args: { _code: string; _phone: string }; Returns: string }
       otp_verify: { Args: { _code: string; _phone: string }; Returns: Json }
+      pos_refund: {
+        Args: { _items: Json; _reason: string; _reference: string }
+        Returns: Json
+      }
       preorder_info: { Args: { _variant_id: string }; Returns: Json }
       process_deletion_request: {
         Args: { _approve: boolean; _request_id: string }
@@ -8173,6 +8299,10 @@ export type Database = {
             }
             Returns: undefined
           }
+      validate_cash_session: {
+        Args: { _reason: string; _session_id: string }
+        Returns: undefined
+      }
       validate_inventory_count: { Args: { _count_id: string }; Returns: number }
     }
     Enums: {

@@ -17,6 +17,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { PageHeader } from "@/components/admin/AdminShell";
+import { CashRegisterPanel } from "@/components/admin/pos/CashRegisterPanel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -162,7 +163,7 @@ function PosPage() {
           `تم تسجيل البيع ${res.reference} بنجاح`,
         ),
       );
-      qc.invalidateQueries({ queryKey: ["pos", "variants"] });
+      qc.invalidateQueries({ queryKey: ["pos"] });
       qc.invalidateQueries({ queryKey: ["admin", "finances"] });
       qc.invalidateQueries({ queryKey: ["admin", "orders"] });
       qc.invalidateQueries({ queryKey: ["admin", "dashboard"] });
@@ -234,6 +235,8 @@ function PosPage() {
           "نقطة بيع فورية بالدينار التونسي مع مسح الباركود ومزامنة المخزون والمالية.",
         )}
       />
+
+      <CashRegisterPanel />
 
       <div className="grid gap-6 lg:grid-cols-3">
         {/* Left: Product Grid + Barcode Scan */}
