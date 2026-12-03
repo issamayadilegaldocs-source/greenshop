@@ -3,9 +3,6 @@ import { supabase } from "@/integrations/supabase/client";
 import { useI18n } from "@/lib/i18n";
 import { dbErrorMessage, formatTND } from "@/lib/format";
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const db = supabase as any; // 0084 objects are not in the generated types yet
-
 type Forecast = {
   lines: {
     direction: "in" | "out";
@@ -32,9 +29,9 @@ export function CashForecast() {
   const q = useQuery({
     queryKey: ["admin", "finances", "cash-forecast"],
     queryFn: async () => {
-      const { data, error } = await db.rpc("cash_forecast");
+      const { data, error } = await supabase.rpc("cash_forecast");
       if (error) throw error;
-      return data as Forecast;
+      return data as unknown as Forecast;
     },
   });
   if (q.error) return <p className="text-sm text-destructive">{dbErrorMessage(q.error)}</p>;

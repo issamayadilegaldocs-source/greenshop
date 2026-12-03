@@ -6,9 +6,6 @@ import { supabase } from "@/integrations/supabase/client";
 import { useI18n } from "@/lib/i18n";
 import { dbErrorMessage, formatDate } from "@/lib/format";
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const db = supabase as any; // 0083 objects are not in the generated types yet
-
 type Pending = {
   id: string;
   action: string;
@@ -34,18 +31,18 @@ export function StockRequests({
   const q = useQuery({
     queryKey: ["admin", "stock-requests"],
     queryFn: async () => {
-      const { data, error } = await db
+      const { data, error } = await supabase
         .from("stock_adjustment_requests")
         .select("*, product_variants(sku, products(name_fr))")
         .eq("status", "pending")
         .order("requested_at");
       if (error) throw error;
-      return data as Pending[];
+      return data as unknown as Pending[];
     },
   });
   const decide = useMutation({
     mutationFn: async (a: { id: string; approve: boolean }) => {
-      const { error } = await db.rpc("decide_stock_adjustment", {
+      const { error } = await supabase.rpc("decide_stock_adjustment", {
         _request_id: a.id,
         _approve: a.approve,
       });

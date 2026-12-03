@@ -5248,6 +5248,69 @@ export type Database = {
           },
         ]
       }
+      stock_adjustment_requests: {
+        Row: {
+          action: string
+          available_then: number | null
+          damaged_then: number | null
+          decided_at: string | null
+          decided_by: string | null
+          id: string
+          origin_type: string | null
+          quantity: number
+          reason: string
+          requested_at: string
+          requested_by: string
+          requested_email: string | null
+          status: string
+          unit_cost: number | null
+          variant_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          available_then?: number | null
+          damaged_then?: number | null
+          decided_at?: string | null
+          decided_by?: string | null
+          id?: string
+          origin_type?: string | null
+          quantity: number
+          reason: string
+          requested_at?: string
+          requested_by: string
+          requested_email?: string | null
+          status?: string
+          unit_cost?: number | null
+          variant_id: string
+        }
+        Update: {
+          action?: string
+          available_then?: number | null
+          damaged_then?: number | null
+          decided_at?: string | null
+          decided_by?: string | null
+          id?: string
+          origin_type?: string | null
+          quantity?: number
+          reason?: string
+          requested_at?: string
+          requested_by?: string
+          requested_email?: string | null
+          status?: string
+          unit_cost?: number | null
+          variant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "stock_adjustment_requests_variant_id_fkey"
+            columns: ["variant_id"]
+            isOneToOne: false
+            referencedRelation: "product_variants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       stock_batches: {
         Row: {
           batch_code: string
@@ -6344,6 +6407,17 @@ export type Database = {
         }
         Returns: undefined
       }
+      _apply_inventory_adjustment: {
+        Args: {
+          _action: string
+          _origin_type: string
+          _quantity: number
+          _reason: string
+          _unit_cost: number
+          _variant_id: string
+        }
+        Returns: undefined
+      }
       _apply_order_status: {
         Args: {
           _actor: string
@@ -6888,6 +6962,7 @@ export type Database = {
         }
         Returns: boolean
       }
+      cash_forecast: { Args: Record<PropertyKey, never>; Returns: Json }
       check_promo: { Args: { _code: string; _subtotal: number }; Returns: Json }
       claim_first_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       claim_notifications: {
@@ -6979,6 +7054,10 @@ export type Database = {
         Returns: Json
       }
       current_seller_id: { Args: Record<PropertyKey, never>; Returns: string }
+      decide_stock_adjustment: {
+        Args: { _approve: boolean; _request_id: string }
+        Returns: undefined
+      }
       delete_product: { Args: { _product_id: string }; Returns: string }
       export_my_data: { Args: Record<PropertyKey, never>; Returns: Json }
       get_ai_monthly_spend_usd: {
@@ -7394,6 +7473,17 @@ export type Database = {
         Returns: Json
       }
       submit_seller_application: { Args: { _payload: Json }; Returns: Json }
+      submit_stock_adjustment: {
+        Args: {
+          _action: string
+          _origin_type?: string
+          _quantity: number
+          _reason: string
+          _unit_cost?: number
+          _variant_id: string
+        }
+        Returns: string
+      }
       subscribe_back_in_stock: {
         Args: {
           _email?: string
