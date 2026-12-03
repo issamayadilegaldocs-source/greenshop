@@ -39,15 +39,18 @@ export function CartReminderConsent({
         localStorage.setItem(KEY, session);
       }
       saved.current = true;
-      void supabase.rpc("upsert_abandoned_cart", {
-        _session_key: session,
-        _customer_name: name,
-        _customer_phone: phone,
-        _customer_email: email.trim(),
-        _items: JSON.parse(itemsJson),
-        _subtotal_tnd: subtotal,
-        _marketing_consent: consent,
-      });
+      // then() is required: a supabase query is only sent once it is awaited.
+      void supabase
+        .rpc("upsert_abandoned_cart", {
+          _session_key: session,
+          _customer_name: name,
+          _customer_phone: phone,
+          _customer_email: email.trim(),
+          _items: JSON.parse(itemsJson),
+          _subtotal_tnd: subtotal,
+          _marketing_consent: consent,
+        })
+        .then(() => {});
     }, 1500);
     return () => clearTimeout(timer);
   }, [consent, name, phone, email, itemsJson, subtotal]);
