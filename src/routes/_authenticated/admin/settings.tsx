@@ -215,9 +215,7 @@ function StoreSettingsCard({ readOnly }: { readOnly: boolean }) {
       support_phone: q.data.support_phone ?? "",
       support_email: q.data.support_email ?? "",
       default_low_stock_threshold: String(q.data.default_low_stock_threshold),
-      unconfirmed_alert_hours: String(
-        (q.data as unknown as { unconfirmed_alert_hours?: number }).unconfirmed_alert_hours ?? 24,
-      ),
+      unconfirmed_alert_hours: String(q.data.unconfirmed_alert_hours),
       return_window_days: String(q.data.return_window_days),
       announcement_fr: q.data.announcement_fr ?? "",
       announcement_ar: q.data.announcement_ar ?? "",
@@ -270,13 +268,7 @@ function StoreSettingsCard({ readOnly }: { readOnly: boolean }) {
         }
       )
         .from("store_settings")
-        // The column arrives with migration 0086; saving must keep working before it is applied.
-        .update({
-          ...ext,
-          ...(q.data && "unconfirmed_alert_hours" in q.data
-            ? { unconfirmed_alert_hours: hours }
-            : {}),
-        })
+        .update({ ...ext, unconfirmed_alert_hours: hours })
         .eq("id", true);
       if (extError) throw new Error(extError.message);
     },

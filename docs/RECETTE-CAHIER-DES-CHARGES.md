@@ -31,7 +31,7 @@ d'administration n'ont pas été parcourus. « Non vérifié » : preuve insuffi
 
 | § | Domaine |
 |---|---|
-| 1.2, 2 | TND, boutique mono-vendeur (accès vendeur fermé par `0085`, non appliquée), journal des actions, rôles, validation à deux niveaux |
+| 1.2, 2 | TND, boutique mono-vendeur (accès vendeur fermé par `0085`), journal des actions, rôles, validation à deux niveaux |
 | 3.4–3.6 | variantes, zoom, avis modérés, panier, délégation, doublons de commande, COD, suivi `/track-order`, compte, retours, favoris |
 | 4 | cycle de vie, fractionnement, tentatives de contact, impressions, rapprochement COD et ancienneté |
 | 5 | deux circuits, lots avec origine et coût, devises, frais et clé de répartition, pièces jointes, méthode de valorisation réglable |
@@ -44,7 +44,7 @@ d'administration n'ont pas été parcourus. « Non vérifié » : preuve insuffi
 | 19 | sitemap, données structurées, redirections 301 |
 | 23, 25 | tests automatisés base et application, guides, API, architecture, déploiement, reprise |
 
-## Traité après la relecture (code commité, `0086` non appliquée)
+## Traité après la relecture (`0086` appliquée en production)
 
 | § | Élément |
 |---|---|

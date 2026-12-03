@@ -307,6 +307,7 @@ const FALLBACK_SETTINGS: Database["public"]["Tables"]["store_settings"]["Row"] =
   announcement_fr: "Livraison offerte dès 220 DT — paiement à la livraison",
   announcement_ar: "توصيل مجاني ابتداءً من 220 د.ت — الدفع عند الاستلام",
   default_low_stock_threshold: 5,
+  unconfirmed_alert_hours: 24,
   return_window_days: 14,
   cod_reconcile_alert_days: 7,
   stock_valuation_method: "FIFO",

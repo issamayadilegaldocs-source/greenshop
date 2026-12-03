@@ -5431,6 +5431,7 @@ export type Database = {
           store_name: string
           support_email: string | null
           support_phone: string | null
+          unconfirmed_alert_hours: number
           updated_at: string
         }
         ComputedFields: never
@@ -5461,6 +5462,7 @@ export type Database = {
           store_name?: string
           support_email?: string | null
           support_phone?: string | null
+          unconfirmed_alert_hours?: number
           updated_at?: string
         }
         Update: {
@@ -5490,6 +5492,7 @@ export type Database = {
           store_name?: string
           support_email?: string | null
           support_phone?: string | null
+          unconfirmed_alert_hours?: number
           updated_at?: string
         }
         Relationships: []
