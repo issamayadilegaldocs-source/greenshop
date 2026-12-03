@@ -38,6 +38,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { StoreLayout } from "@/components/store/StoreLayout";
 import { JsonLd } from "@/components/store/JsonLd";
 import { discountPercent } from "@/components/store/PriceTag";
+import { FitInfo } from "@/components/store/FitInfo";
 import { MIN_SPIN_FRAMES, Spin360 } from "@/components/store/Spin360";
 import { isSizeAxis, readSizes, writeSizes } from "@/lib/size-memory";
 import { ProductCard, ProductGrid } from "@/components/store/ProductCard";
@@ -750,6 +751,8 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
                 <Ruler className="h-3.5 w-3.5" /> {tr("Guide des tailles", "دليل المقاسات")}
               </button>
             </div>
+
+            <FitInfo specs={specs} />
 
             {isVariantOutOfStock &&
               (otherInStockVariants.length > 0 || oosAlternatives.length > 0) && (

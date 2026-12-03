@@ -73,7 +73,7 @@ function CategoryNavItem({
       <Link
         to="/shop"
         search={{ c: category.slug }}
-        className="relative inline-flex h-10 items-center whitespace-nowrap px-2.5 text-[14px] font-medium text-[#222222] transition hover:text-black after:absolute after:inset-x-2.5 after:bottom-1 after:h-[2px] after:origin-center after:scale-x-0 after:bg-black after:transition-transform group-hover:after:scale-x-100 2xl:px-3 2xl:text-[15px]"
+        className="relative inline-flex h-10 items-center whitespace-nowrap px-1.5 text-[13px] xl:px-2.5 xl:text-[14px] font-medium text-[#222222] transition hover:text-black after:absolute after:inset-x-2.5 after:bottom-1 after:h-[2px] after:origin-center after:scale-x-0 after:bg-black after:transition-transform group-hover:after:scale-x-100 2xl:px-3 2xl:text-[15px]"
       >
         {name}
       </Link>
@@ -759,7 +759,7 @@ export function StoreLayout({ children }: { children: ReactNode }) {
                 to="/"
                 activeOptions={{ exact: true }}
                 activeProps={{ className: "text-black font-semibold" }}
-                className="inline-flex h-10 items-center whitespace-nowrap px-2.5 text-[14px] font-medium text-[#222222] transition hover:text-black 2xl:px-3 2xl:text-[15px]"
+                className="inline-flex h-10 items-center whitespace-nowrap px-1.5 text-[13px] xl:px-2.5 xl:text-[14px] font-medium text-[#222222] transition hover:text-black 2xl:px-3 2xl:text-[15px]"
               >
                 {t("nav.home")}
               </Link>
@@ -776,7 +776,7 @@ export function StoreLayout({ children }: { children: ReactNode }) {
             <Logo label={settings?.store_name || "Maison Noura"} />
           </div>
           <div className="flex shrink-0 items-center justify-end gap-0.5 sm:gap-1.5">
-            <SearchBox className="me-2 hidden w-48 lg:block xl:w-56" />
+            <SearchBox className="me-2 hidden w-36 lg:block xl:w-56" />
             <AccountMenu />
             <WishlistButton />
             <CartButton />
