@@ -7,10 +7,11 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { EmptyState, ErrorState } from "@/components/admin/AdminShell";
-import { HomeSwitch } from "@/components/admin/dashboard/HomeSwitch";
 import { PANEL, TONE, TONE_DOT, useAdminConfirm } from "@/components/admin/ui";
+import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
 import { storeSettingsQuery } from "@/lib/catalog.functions";
+import { canAccessAdminPath } from "@/lib/admin-rbac";
 import { dbErrorMessage, formatAge, formatDate, formatTND } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import type { OrderStatus } from "@/lib/orders";
@@ -63,6 +64,7 @@ const localPhone = (phone: string) => phone.replace(/\D/g, "").replace(/^216/, "
 
 function QueuePage() {
   const { tr, locale } = useI18n();
+  const auth = useAuth();
   const qc = useQueryClient();
   const { confirm, dialog } = useAdminConfirm();
   const [selected, setSelected] = useState<string | null>(null);
@@ -247,7 +249,11 @@ function QueuePage() {
             <span className="block h-1.5 bg-success" style={{ width: `${progress}%` }} />
           </span>
         </div>
-        <HomeSwitch current="agent" />
+        {canAccessAdminPath("/admin/dashboard", auth) && (
+          <Button asChild variant="outline" className="h-10 font-semibold">
+            <Link to="/admin/dashboard">{tr("Vue gérante", "عرض المسيّرة")}</Link>
+          </Button>
+        )}
       </div>
 
       {queue.isLoading ? (

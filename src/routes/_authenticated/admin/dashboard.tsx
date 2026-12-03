@@ -341,17 +341,17 @@ function DashboardPage() {
 
   return (
     <div className="space-y-7">
-      <div className="flex flex-wrap items-end justify-between gap-4">
+      <div className="hidden flex-wrap items-end justify-between gap-4 sm:flex">
         <div className="space-y-1.5">
-          <p className="text-[13px] font-semibold text-muted-foreground">
+          <p className="hidden text-[13px] font-semibold text-muted-foreground sm:block">
             {new Intl.DateTimeFormat(locale === "ar" ? "ar-TN" : "fr-FR", {
               dateStyle: "full",
             }).format(new Date())}
           </p>
-          <h1 className="text-3xl font-extrabold leading-tight tracking-tight">
+          <h1 className="hidden text-3xl font-extrabold leading-tight tracking-tight sm:block">
             {tr(`Bonjour ${name}`, `مرحباً ${name}`)}
           </h1>
-          <p className="text-[15px] text-muted-foreground">
+          <p className="hidden text-[15px] text-muted-foreground sm:block">
             {!d
               ? "…"
               : taskTotal

@@ -13,7 +13,6 @@ import {
   LogOut,
   Menu,
   Moon,
-  MoreHorizontal,
   Plus,
   Search,
   ShieldAlert,
@@ -39,7 +38,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { Logo } from "@/components/store/Logo";
-import { LanguageToggle } from "@/components/store/LanguageToggle";
 import { useSignOut } from "@/components/store/AccountMenu";
 import { DraftOrderDialog } from "@/components/admin/orders/DraftOrderDialog";
 import { AdminCommandPalette, type CommandNavEntry } from "@/components/admin/ui";
@@ -227,7 +225,7 @@ function SidebarBrand() {
   );
 }
 
-function SidebarFooter() {
+function SidebarFooter({ menu }: { menu: ReactNode }) {
   const { user, isAdmin, can } = useAuth();
   const { tr } = useI18n();
   const signOut = useSignOut();
@@ -240,18 +238,25 @@ function SidebarFooter() {
       : tr("Équipe", "فريق");
   return (
     <div className="flex items-center gap-2.5 border-t border-sidebar-border px-4 py-3">
-      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-sidebar-accent text-[13px] font-bold uppercase text-sidebar-accent-foreground">
-        {name.slice(0, 2)}
-      </span>
-      <div className="min-w-0 flex-1">
-        <p
-          className="truncate text-[13px] font-bold text-sidebar-accent-foreground"
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg text-start hover:bg-sidebar-accent"
           title={user?.email}
         >
-          {name}
-        </p>
-        <p className="truncate text-xs text-muted-foreground">{role}</p>
-      </div>
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-sidebar-accent text-[13px] font-bold uppercase text-sidebar-accent-foreground">
+            {name.slice(0, 2)}
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[13px] font-bold text-sidebar-accent-foreground">
+              {name}
+            </span>
+            <span className="block truncate text-xs text-muted-foreground">{role}</span>
+          </span>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent side="top" align="start" className="w-56">
+          {menu}
+        </DropdownMenuContent>
+      </DropdownMenu>
       <Button
         size="icon"
         variant="ghost"
@@ -414,6 +419,39 @@ export function AdminShell({ children }: { children: ReactNode }) {
     onError: (e) => toast.error(dbErrorMessage(e)),
   });
 
+  const accountMenu = (
+    <>
+      <DropdownMenuItem onSelect={() => setLocale(locale === "fr" ? "ar" : "fr")}>
+        <Languages className="h-4 w-4" />
+        {locale === "fr" ? "العربية" : "Français"}
+      </DropdownMenuItem>
+      <DropdownMenuItem asChild>
+        <a href="/" target="_blank" rel="noreferrer">
+          <ExternalLink className="h-4 w-4" />
+          {tr("Voir la boutique", "عرض المتجر")}
+        </a>
+      </DropdownMenuItem>
+      <DropdownMenuItem onSelect={() => setAdminDark((d) => !d)}>
+        {adminDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+        {adminDark ? tr("Mode clair", "الوضع الفاتح") : tr("Mode sombre", "الوضع الداكن")}
+      </DropdownMenuItem>
+      <DropdownMenuItem disabled={purgeMut.isPending} onSelect={() => purgeMut.mutate()}>
+        {purgeMut.isPending ? (
+          <Loader2 className="h-4 w-4 animate-spin" />
+        ) : (
+          <Zap className="h-4 w-4" />
+        )}
+        {tr("Vider le cache boutique", "مسح ذاكرة المتجر")}
+      </DropdownMenuItem>
+    </>
+  );
+
+  const mobileHome = pathname === "/admin/dashboard";
+  const firstName =
+    (auth.user?.user_metadata?.["full_name"] as string | undefined)?.split(" ")[0] ||
+    auth.user?.email?.split("@")[0] ||
+    "";
+
   return (
     <div
       className={cn(
@@ -433,11 +471,17 @@ export function AdminShell({ children }: { children: ReactNode }) {
       <aside className="fixed inset-y-0 start-0 z-30 hidden w-62 flex-col border-e border-sidebar-border bg-sidebar lg:flex">
         <SidebarBrand />
         <SidebarNav badges={badgesQ.data} />
-        <SidebarFooter />
+        <SidebarFooter menu={accountMenu} />
       </aside>
 
       <div className="min-w-0 lg:ps-62">
-        <header className="sticky top-0 z-20 flex h-17 items-center gap-2 border-b border-border bg-card px-4 md:px-8">
+        <header
+          className={cn(
+            "sticky top-0 z-20 flex h-17 items-center gap-2 border-b border-border bg-card px-4 md:px-8",
+            // These screens carry their own title bar on desktop; Ctrl+K still opens search.
+            ["/admin/queue", "/admin/orders", "/admin/system"].includes(pathname) && "lg:hidden",
+          )}
+        >
           <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
             <SheetContent
               side={locale === "ar" ? "right" : "left"}
@@ -445,7 +489,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
             >
               <SidebarBrand />
               <SidebarNav badges={badgesQ.data} onNavigate={() => setMobileNavOpen(false)} />
-              <SidebarFooter />
+              <SidebarFooter menu={accountMenu} />
             </SheetContent>
           </Sheet>
 
@@ -453,12 +497,30 @@ export function AdminShell({ children }: { children: ReactNode }) {
             MN
           </span>
 
+          {mobileHome && (
+            <div className="min-w-0 flex-1 sm:hidden">
+              <p className="truncate text-base font-extrabold">
+                {tr(`Bonjour ${firstName}`, `مرحباً ${firstName}`)}
+              </p>
+              <p className="truncate text-xs text-muted-foreground">
+                {new Intl.DateTimeFormat(locale === "ar" ? "ar-TN" : "fr-FR", {
+                  weekday: "long",
+                  day: "numeric",
+                  month: "long",
+                }).format(new Date())}
+              </p>
+            </div>
+          )}
+
           {/* Global search (Ctrl+K): orders, customers, products, pages */}
           <button
             type="button"
             onClick={() => setCmdOpen(true)}
             aria-label={tr("Rechercher", "بحث")}
-            className="ms-auto flex h-11 w-11 shrink-0 items-center justify-center gap-2.5 rounded-lg border border-border bg-background text-sm text-muted-foreground transition-colors hover:border-input sm:ms-0 sm:w-auto sm:min-w-0 sm:max-w-xl sm:flex-1 sm:justify-start sm:px-3.5"
+            className={cn(
+              "flex h-11 w-11 shrink-0 items-center justify-center gap-2.5 rounded-lg border border-border bg-background text-sm text-muted-foreground transition-colors hover:border-input sm:ms-0 sm:w-auto sm:min-w-0 sm:max-w-xl sm:flex-1 sm:justify-start sm:px-3.5",
+              !mobileHome && "ms-auto",
+            )}
           >
             <Search className="h-[18px] w-[18px] shrink-0" />
             <span className="hidden min-w-0 flex-1 truncate text-start sm:inline">
@@ -482,9 +544,14 @@ export function AdminShell({ children }: { children: ReactNode }) {
               </Button>
             )}
 
-            <div className="hidden sm:block">
-              <LanguageToggle />
-            </div>
+            <Button
+              variant="outline"
+              className="hidden h-11 px-3.5 font-semibold sm:inline-flex"
+              onClick={() => setLocale(locale === "fr" ? "ar" : "fr")}
+              aria-label={locale === "fr" ? "العربية" : "Français"}
+            >
+              FR · عربي
+            </Button>
 
             {canAccessAdminPath("/admin/notifications", auth) && (
               <Button asChild variant="outline" size="icon" className="h-11 w-11">
@@ -506,46 +573,6 @@ export function AdminShell({ children }: { children: ReactNode }) {
                 </Link>
               </Button>
             )}
-
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="outline"
-                  size="icon"
-                  className="h-11 w-11"
-                  aria-label={tr("Plus d'actions", "المزيد")}
-                >
-                  <MoreHorizontal className="h-[18px] w-[18px]" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-56">
-                <DropdownMenuItem
-                  className="sm:hidden"
-                  onSelect={() => setLocale(locale === "fr" ? "ar" : "fr")}
-                >
-                  <Languages className="h-4 w-4" />
-                  {locale === "fr" ? "العربية" : "Français"}
-                </DropdownMenuItem>
-                <DropdownMenuItem asChild>
-                  <a href="/" target="_blank" rel="noreferrer">
-                    <ExternalLink className="h-4 w-4" />
-                    {tr("Voir la boutique", "عرض المتجر")}
-                  </a>
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => setAdminDark((d) => !d)}>
-                  {adminDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-                  {adminDark ? tr("Mode clair", "الوضع الفاتح") : tr("Mode sombre", "الوضع الداكن")}
-                </DropdownMenuItem>
-                <DropdownMenuItem disabled={purgeMut.isPending} onSelect={() => purgeMut.mutate()}>
-                  {purgeMut.isPending ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <Zap className="h-4 w-4" />
-                  )}
-                  {tr("Vider le cache boutique", "مسح ذاكرة المتجر")}
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
           </div>
         </header>
 

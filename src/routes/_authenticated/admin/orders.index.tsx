@@ -75,6 +75,18 @@ import {
 } from "@/lib/ops/tunisia-ops";
 import { cn } from "@/lib/utils";
 
+type Period = "all" | "today" | "7d" | "30d";
+
+/** ISO start of the period, null for "all". */
+function periodStart(period: Period): string | null {
+  if (period === "all") return null;
+  const now = new Date();
+  if (period === "today") {
+    return new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString();
+  }
+  return new Date(Date.now() - (period === "7d" ? 7 : 30) * 86400_000).toISOString();
+}
+
 export const Route = createFileRoute("/_authenticated/admin/orders/")({
   head: () => ({
     meta: [
@@ -228,7 +240,9 @@ function AdminOrdersPage() {
   const { view } = Route.useSearch();
   const [status, setStatus] = useState(view ?? ALL);
   useEffect(() => {
-    if (view) setStatus(view);
+    if (!view) return;
+    setStatus(view);
+    setPeriod("all");
   }, [view]);
   const [carrierFilter, setCarrierFilter] = useState(ALL);
   const [savedViews, setSavedViews] = useState<SavedView[]>([]);
@@ -238,7 +252,7 @@ function AdminOrdersPage() {
     queryFn: fetchDeliveryProviders,
   });
   const [paymentFilter, setPaymentFilter] = useState(ALL);
-  const [period, setPeriod] = useState<"all" | "today" | "7d" | "30d">("all");
+  const [period, setPeriod] = useState<"all" | "today" | "7d" | "30d">(view ? "all" : "30d");
   const [cityFilter, setCityFilter] = useState(ALL);
   const [channelFilter, setChannelFilter] = useState(ALL);
   const [methodFilter, setMethodFilter] = useState(ALL);
@@ -281,15 +295,14 @@ function AdminOrdersPage() {
 
   // Live pipeline counts across all non-archived orders
   const countsQ = useQuery({
-    queryKey: ["admin", "orders", "pipeline-counts"],
+    queryKey: ["admin", "orders", "pipeline-counts", period],
     staleTime: 20_000,
     queryFn: async () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const { data, error } = await (supabase as any)
-        .from("orders")
-        .select("status")
-        .is("archived_at", null)
-        .limit(3000);
+      let counts = (supabase as any).from("orders").select("status").is("archived_at", null);
+      const from = periodStart(period);
+      if (from) counts = counts.gte("created_at", from);
+      const { data, error } = await counts.limit(3000);
       if (error) throw error;
       const rows = (data ?? []) as { status: OrderStatus }[];
       const map = {
@@ -386,17 +399,9 @@ function AdminOrdersPage() {
 
       if (dateFrom) {
         query = query.gte("created_at", `${dateFrom}T00:00:00`);
-      } else if (period !== "all") {
-        const now = new Date();
-        let since: Date;
-        if (period === "today") {
-          since = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-        } else if (period === "7d") {
-          since = new Date(Date.now() - 7 * 86400_000);
-        } else {
-          since = new Date(Date.now() - 30 * 86400_000);
-        }
-        query = query.gte("created_at", since.toISOString());
+      } else if (period !== "all" && !debounced) {
+        // A search looks through every order, whatever its age.
+        query = query.gte("created_at", periodStart(period)!);
       }
 
       if (dateTo) {
@@ -521,7 +526,7 @@ function AdminOrdersPage() {
     Boolean(debounced) ||
     status !== ALL ||
     paymentFilter !== ALL ||
-    period !== "all" ||
+    period !== "30d" ||
     cityFilter !== ALL ||
     carrierFilter !== ALL ||
     channelFilter !== ALL ||
@@ -588,7 +593,7 @@ function AdminOrdersPage() {
     setQ("");
     setStatus(ALL);
     setPaymentFilter(ALL);
-    setPeriod("all");
+    setPeriod("30d");
     setCityFilter(ALL);
     setCarrierFilter(ALL);
     setChannelFilter(ALL);
@@ -776,7 +781,7 @@ function AdminOrdersPage() {
         </div>
 
         <Select value={period} onValueChange={(v) => setPeriod(v as typeof period)}>
-          <SelectTrigger className="h-9 w-32 text-xs">
+          <SelectTrigger className="h-9 w-40 text-xs">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -1031,133 +1036,139 @@ function AdminOrdersPage() {
         <div
           role="region"
           aria-label={tr("Actions groupées", "إجراءات جماعية")}
-          className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-primary px-3 py-2.5 text-sm text-primary-foreground"
+          className="mb-4 flex flex-wrap items-center gap-2 rounded-xl bg-primary px-3 py-2.5 text-sm text-primary-foreground"
         >
-          <div className="flex items-center gap-2 font-bold">
-            <span className="grid h-6 min-w-6 place-items-center rounded-full bg-primary-foreground px-1.5 text-xs text-primary tabular-nums">
-              {selectedIds.length}
-            </span>
-            <span>{tr("commande(s) sélectionnée(s)", "طلبية محددة")}</span>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {selectedPending.length > 0 && (
-              <Button
-                size="sm"
-                variant="secondary"
-                disabled={quickConfirmMut.isPending}
-                onClick={() =>
-                  confirm({
-                    title: tr(
-                      `Confirmer ${selectedPending.length} commande(s) en attente ?`,
-                      `تأكيد ${selectedPending.length} طلبية قيد الانتظار؟`,
-                    ),
-                    description: tr(
-                      "Le statut passera à Confirmée via la procédure sécurisée. Le stock reste réservé jusqu'à l'expédition.",
-                      "ستتحول الحالة إلى مؤكدة وسيبقى المخزون محجوزاً حتى الشحن.",
-                    ),
-                    confirmLabel: tr("Confirmer la sélection", "تأكيد المحدد"),
-                    onConfirm: () => quickConfirmMut.mutate(selectedPending.map((o) => o.id)),
-                  })
-                }
-              >
-                <CheckCircle2 className="h-3.5 w-3.5" />
-                {tr(`Confirmer (${selectedPending.length})`, `تأكيد (${selectedPending.length})`)}
-              </Button>
-            )}
-            <Select
-              value=""
-              disabled={assignMut.isPending || assignable.length === 0}
-              onValueChange={(id) => {
-                const name = providersQ.data?.find((p) => p.id === id)?.name ?? "";
+          <span className="me-2 font-bold tabular-nums">
+            {tr(`${selectedIds.length} sélectionnée(s)`, `${selectedIds.length} محددة`)}
+          </span>
+          {selectedPending.length > 0 && (
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={quickConfirmMut.isPending}
+              onClick={() =>
                 confirm({
                   title: tr(
-                    `Assigner ${assignable.length} colis à ${name} ?`,
-                    `تعيين ${assignable.length} طرد إلى ${name}؟`,
+                    `Confirmer ${selectedPending.length} commande(s) en attente ?`,
+                    `تأكيد ${selectedPending.length} طلبية قيد الانتظار؟`,
                   ),
                   description: tr(
-                    "Un colis est créé pour chaque commande confirmée ou prête sans livreur.",
-                    "يُنشأ طرد لكل طلبية مؤكدة أو جاهزة دون ناقل.",
+                    "Le statut passera à Confirmée via la procédure sécurisée. Le stock reste réservé jusqu'à l'expédition.",
+                    "ستتحول الحالة إلى مؤكدة وسيبقى المخزون محجوزاً حتى الشحن.",
                   ),
-                  confirmLabel: tr("Assigner", "تعيين"),
-                  onConfirm: () => assignMut.mutate({ orders: assignable, providerId: id }),
-                });
-              }}
+                  confirmLabel: tr("Confirmer la sélection", "تأكيد المحدد"),
+                  onConfirm: () => quickConfirmMut.mutate(selectedPending.map((o) => o.id)),
+                })
+              }
             >
-              <SelectTrigger className="h-8 w-48 bg-card text-xs text-foreground">
-                <SelectValue placeholder={tr("Assigner un livreur", "تعيين ناقل")} />
-              </SelectTrigger>
-              <SelectContent>
-                {(providersQ.data ?? [])
-                  .filter((p) => p.is_active)
-                  .map((p) => (
-                    <SelectItem key={p.id} value={p.id}>
-                      {p.name}
-                    </SelectItem>
-                  ))}
-              </SelectContent>
-            </Select>
-            <Button
-              size="sm"
-              variant="outline"
-              className="bg-card text-foreground"
-              onClick={() =>
-                openPrintableWindow(
-                  buildPickingSlipHtml(
-                    selectedOrders.map((o) => ({
-                      storeName: storeSettings?.store_name || "Maison Noura",
-                      orderReference: o.reference,
-                      orderDate: formatDate(o.created_at, "fr", true),
-                      channel: o.channel ?? null,
-                      customerName: o.customer_name,
-                      phone: o.phone,
-                      city: o.city,
-                      address: o.address,
-                      instructions: o.instructions,
-                      items: (o.order_items ?? []).map((i) => ({
-                        sku: i.sku ?? null,
-                        name: i.product_name,
-                        variant: i.variant_label,
-                        qty: i.quantity,
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              {tr(`Confirmer (${selectedPending.length})`, `تأكيد (${selectedPending.length})`)}
+            </Button>
+          )}
+          <Select
+            value=""
+            disabled={assignMut.isPending || assignable.length === 0}
+            onValueChange={(id) => {
+              const name = providersQ.data?.find((p) => p.id === id)?.name ?? "";
+              confirm({
+                title: tr(
+                  `Assigner ${assignable.length} colis à ${name} ?`,
+                  `تعيين ${assignable.length} طرد إلى ${name}؟`,
+                ),
+                description: tr(
+                  "Un colis est créé pour chaque commande confirmée ou prête sans livreur.",
+                  "يُنشأ طرد لكل طلبية مؤكدة أو جاهزة دون ناقل.",
+                ),
+                confirmLabel: tr("Assigner", "تعيين"),
+                onConfirm: () => assignMut.mutate({ orders: assignable, providerId: id }),
+              });
+            }}
+          >
+            <SelectTrigger className="h-8 w-48 bg-card text-xs text-foreground">
+              <SelectValue placeholder={tr("Assigner un livreur", "تعيين ناقل")} />
+            </SelectTrigger>
+            <SelectContent>
+              {(providersQ.data ?? [])
+                .filter((p) => p.is_active)
+                .map((p) => (
+                  <SelectItem key={p.id} value={p.id}>
+                    {p.name}
+                  </SelectItem>
+                ))}
+            </SelectContent>
+          </Select>
+          <Button
+            size="sm"
+            variant="outline"
+            className="bg-card text-foreground"
+            onClick={() =>
+              openPrintableWindow(
+                buildBatchLabelsHtml(selectedOrders, storeSettings?.store_name || "Maison Noura"),
+              )
+            }
+          >
+            <Printer className="h-3.5 w-3.5" />
+            {tr("Imprimer les étiquettes", "طباعة الملصقات")}
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            className="bg-card text-foreground"
+            onClick={() => exportSelectedCsv(selectedOrders)}
+          >
+            <Download className="h-3.5 w-3.5" />
+            {tr("Exporter", "تصدير")}
+          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                size="sm"
+                variant="outline"
+                className="bg-card text-foreground"
+                aria-label={tr("Plus d'actions", "المزيد")}
+              >
+                <MoreHorizontal className="h-3.5 w-3.5" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+              <DropdownMenuItem
+                onSelect={() =>
+                  openPrintableWindow(
+                    buildPickingSlipHtml(
+                      selectedOrders.map((o) => ({
+                        storeName: storeSettings?.store_name || "Maison Noura",
+                        orderReference: o.reference,
+                        orderDate: formatDate(o.created_at, "fr", true),
+                        channel: o.channel ?? null,
+                        customerName: o.customer_name,
+                        phone: o.phone,
+                        city: o.city,
+                        address: o.address,
+                        instructions: o.instructions,
+                        items: (o.order_items ?? []).map((i) => ({
+                          sku: i.sku ?? null,
+                          name: i.product_name,
+                          variant: i.variant_label,
+                          qty: i.quantity,
+                        })),
                       })),
-                    })),
-                  ),
-                )
-              }
-            >
-              <ClipboardList className="h-3.5 w-3.5" />
-              {tr("Bons de préparation", "أوراق التحضير")}
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              className="bg-card text-foreground"
-              onClick={() =>
-                openPrintableWindow(
-                  buildBatchLabelsHtml(selectedOrders, storeSettings?.store_name || "Maison Noura"),
-                )
-              }
-            >
-              <Printer className="h-3.5 w-3.5" />
-              {tr("Imprimer les étiquettes", "طباعة الملصقات")}
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              className="bg-card text-foreground"
-              onClick={() => exportSelectedCsv(selectedOrders)}
-            >
-              <Download className="h-3.5 w-3.5" />
-              {tr("Exporter", "تصدير")}
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              className="underline hover:bg-transparent hover:text-primary-foreground"
-              onClick={() => setSelectedIds([])}
-            >
-              {tr("Désélectionner", "إلغاء التحديد")}
-            </Button>
-          </div>
+                    ),
+                  )
+                }
+              >
+                <ClipboardList className="h-4 w-4" />
+                {tr("Bons de préparation", "أوراق التحضير")}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="ms-auto underline hover:bg-transparent hover:text-primary-foreground"
+            onClick={() => setSelectedIds([])}
+          >
+            {tr("Désélectionner", "إلغاء التحديد")}
+          </Button>
         </div>
       )}
 

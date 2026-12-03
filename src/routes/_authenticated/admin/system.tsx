@@ -22,7 +22,7 @@ import { PANEL, TONE, TONE_DOT, type Tone } from "@/components/admin/ui";
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
 import { canAccessAdminPath } from "@/lib/admin-rbac";
-import { formatDate } from "@/lib/format";
+import { formatDate, formatAge } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { fetchRbacMatrix } from "@/lib/rbac.functions";
 import { cn } from "@/lib/utils";
@@ -96,7 +96,7 @@ function useTeam(enabled: boolean) {
     queryKey: ["admin", "system-team"],
     enabled,
     queryFn: async () => {
-      const [matrix, legacy, logs] = await Promise.all([
+      const [matrix, legacy, logs, recent] = await Promise.all([
         fetchRbacMatrix(),
         supabase.from("user_roles").select("user_id, role"),
         db
@@ -104,6 +104,12 @@ function useTeam(enabled: boolean) {
           .select("id, actor_id, actor_email, action, entity, summary, created_at")
           .order("created_at", { ascending: false })
           .limit(6),
+        // ponytail: "last active" = last audited action in the newest 1000 rows
+        db
+          .from("audit_logs")
+          .select("actor_id, created_at")
+          .order("created_at", { ascending: false })
+          .limit(1000),
       ]);
       if (legacy.error) throw legacy.error;
       const staff = legacy.data.filter((r) => ["admin", "staff"].includes(r.role as string));
@@ -131,7 +137,18 @@ function useTeam(enabled: boolean) {
         ];
         const full =
           legacyRole === "admin" || codes.includes("super_admin") || codes.includes("admin");
-        return { id, name: nameOf(id) ?? id.slice(0, 8), roles, legacyRole, modules, full };
+        const lastSeen = (
+          (recent.data ?? []) as { actor_id: string | null; created_at: string }[]
+        ).find((l) => l.actor_id === id)?.created_at;
+        return {
+          id,
+          name: nameOf(id) ?? id.slice(0, 8),
+          roles,
+          legacyRole,
+          modules,
+          full,
+          lastSeen,
+        };
       });
       return {
         members,
@@ -528,7 +545,19 @@ function SystemPage() {
                                 .slice(0, 2)
                                 .join("")}
                             </span>
-                            {m.name}
+                            <span className="flex flex-col gap-0.5">
+                              {m.name}
+                              <span className="text-xs font-normal text-muted-foreground">
+                                {m.id === auth.user?.id
+                                  ? tr("Actif maintenant", "نشط الآن")
+                                  : m.lastSeen
+                                    ? tr(
+                                        `Actif il y a ${formatAge(m.lastSeen)}`,
+                                        `نشط منذ ${formatAge(m.lastSeen, "ar")}`,
+                                      )
+                                    : "—"}
+                              </span>
+                            </span>
                           </span>
                         </td>
                         <td className="px-3 py-3">
@@ -589,7 +618,9 @@ function SystemPage() {
               <div key={l.id} className="border-b py-2.5">
                 <p className="text-sm">
                   <strong>{l.who ?? tr("Système", "النظام")}</strong>{" "}
-                  {l.summary || describeAction(l.action, l.entity, tr)}
+                  {l.action === "login"
+                    ? tr("s'est connecté au back-office", "سجّل الدخول إلى الإدارة")
+                    : l.summary || describeAction(l.action, l.entity, tr)}
                 </p>
                 <p className="text-xs text-muted-foreground">
                   {formatDate(l.created_at, locale, true)}

@@ -9,7 +9,7 @@ export function HomeSwitch({ current }: { current: "owner" | "agent" }) {
   const { tr } = useI18n();
   const auth = useAuth();
   const views = [
-    { id: "owner", to: "/admin/dashboard", label: tr("Gérant", "المسيّر") },
+    { id: "owner", to: "/admin/dashboard", label: tr("Gérante", "المسيّرة") },
     { id: "agent", to: "/admin/queue", label: tr("Agent commandes", "عون الطلبات") },
   ].filter((v) => canAccessAdminPath(v.to, auth));
   if (views.length < 2) return null;
