@@ -38,11 +38,20 @@ import { ROW_ITEM, ScrollRow } from "@/components/store/ScrollRow";
 import {
   BrandsStrip,
   CategoryRow,
+  ImageBanners,
   SeoBlock,
   TriBanners,
   WideBanner,
 } from "@/components/store/HomeSections";
 import { useRecentlyViewed } from "@/lib/wishlist";
+import {
+  categoryRow,
+  homeImages,
+  homeOrder,
+  homeSlides,
+  imageFor,
+  type HomeImage,
+} from "@/lib/home-config";
 import { pickLocale, useI18n } from "@/lib/i18n";
 import { dbErrorMessage } from "@/lib/format";
 import { discountPercent } from "@/components/store/PriceTag";
@@ -96,6 +105,9 @@ function Index() {
   const sectionMap = new Map<string, PublicHomepageSection>(
     (cmsSections ?? []).map((s) => [s.section_key, s]),
   );
+  const heroConfig = sectionMap.get("hero_banner")?.config;
+  const customSlides = homeSlides(heroConfig);
+  const tiles = homeImages(heroConfig, "tiles");
   const isSectionOn = (key: string) => sectionMap.get(key)?.is_enabled ?? true;
   const sectionTitle = (key: string, fallbackFr: string, fallbackAr: string) => {
     const s = sectionMap.get(key);
@@ -128,19 +140,7 @@ function Index() {
   const universes = UNIVERSE_SLUGS.flatMap((slug) => roots.filter((c) => c.slug === slug));
   const maxOff = Math.max(0, ...allPromo.map((p) => discountPercent(p.price, p.promo_price)));
   const trendImage = home.newest.find((p) => p.image)?.image;
-  const orderedKeys =
-    cmsSections && cmsSections.length > 0
-      ? cmsSections.filter((s) => s.is_enabled).map((s) => s.section_key)
-      : [
-          "hero_banner",
-          "best_sellers",
-          "special_offers",
-          "featured_categories",
-          "new_arrivals",
-          "recently_viewed",
-          "testimonials",
-          "newsletter",
-        ];
+  const sections = homeOrder(cmsSections ?? []);
 
   return (
     <StoreLayout>
@@ -159,91 +159,131 @@ function Index() {
           <div className="grid lg:grid-cols-[2fr_1fr]">
             <div className="min-w-0 [&_section]:h-full">
               <HeroCarousel
-                slides={[
-                  {
-                    eyebrow: tr("La nouvelle collection", "تشكيلة الموسم"),
-                    title: sectionTitle(
-                      "hero_banner",
-                      t("home.hero.title"),
-                      "أساسيات الأناقة والمنزل لكل يوم",
-                    ),
-                    subtitle: sectionSub(
-                      "hero_banner",
-                      t("home.hero.subtitle"),
-                      "أزياء، صوتيات، أجهزة منزلية وديكور بتوصيل إلى 24 ولاية",
-                    ),
-                    cta: tr("Découvrir la collection", "اكتشف التشكيلة"),
-                    to: "/shop",
-                    image: tr("/demo/banners/hero-1-text.svg", "/demo/banners/hero-1-text-ar.svg"),
-                    photoId: 5868738,
-                    extraIds: [5868278, 5868275],
-                  },
-                  {
-                    eyebrow: tr("Offres du moment", "عروض الموسم"),
-                    title: tr("Les meilleures offres", "أفضل العروض"),
-                    subtitle: tr("Profitez de nos remises du moment", "استفد من تخفيضاتنا الحالية"),
-                    cta: tr("Voir les offres", "عرض العروض"),
-                    to: "/shop",
-                    search: { sort: "price_asc" },
-                    image: tr("/demo/banners/hero-2-text.svg", "/demo/banners/hero-2-text-ar.svg"),
-                    photoId: 15591723,
-                    extraIds: [10497369, 4339598],
-                  },
-                  {
-                    eyebrow: tr("Nouveautés", "وصل حديثاً"),
-                    title: tr("Derniers arrivages", "أحدث المنتجات"),
-                    subtitle: tr("Prêts à expédier partout en Tunisie", "جاهزة للشحن في كامل تونس"),
-                    cta: tr("Voir les nouveautés", "عرض الجديد"),
-                    to: "/shop",
-                    search: { sort: "new" },
-                    image: tr("/demo/banners/hero-3-text.svg", "/demo/banners/hero-3-text-ar.svg"),
-                    photoId: 4108801,
-                    extraIds: [14715785, 30981355],
-                  },
-                ]}
+                slides={
+                  customSlides.length
+                    ? customSlides.map((s) => ({
+                        eyebrow: "",
+                        title: pickLocale(s, "title", locale),
+                        subtitle: pickLocale(s, "subtitle", locale),
+                        cta: pickLocale(s, "cta", locale),
+                        to: "/shop" as const,
+                        image: "",
+                        photoId: 0,
+                        custom: {
+                          src: imageFor(s, locale),
+                          href: s.link,
+                          eyebrow: pickLocale(s, "eyebrow", locale),
+                        },
+                      }))
+                    : [
+                        {
+                          eyebrow: tr("La nouvelle collection", "تشكيلة الموسم"),
+                          title: sectionTitle(
+                            "hero_banner",
+                            t("home.hero.title"),
+                            "أساسيات الأناقة والمنزل لكل يوم",
+                          ),
+                          subtitle: sectionSub(
+                            "hero_banner",
+                            t("home.hero.subtitle"),
+                            "أزياء، صوتيات، أجهزة منزلية وديكور بتوصيل إلى 24 ولاية",
+                          ),
+                          cta: tr("Découvrir la collection", "اكتشف التشكيلة"),
+                          to: "/shop",
+                          image: tr(
+                            "/demo/banners/hero-1-text.svg",
+                            "/demo/banners/hero-1-text-ar.svg",
+                          ),
+                          photoId: 5868738,
+                          extraIds: [5868278, 5868275],
+                        },
+                        {
+                          eyebrow: tr("Offres du moment", "عروض الموسم"),
+                          title: tr("Les meilleures offres", "أفضل العروض"),
+                          subtitle: tr(
+                            "Profitez de nos remises du moment",
+                            "استفد من تخفيضاتنا الحالية",
+                          ),
+                          cta: tr("Voir les offres", "عرض العروض"),
+                          to: "/shop",
+                          search: { sort: "price_asc" },
+                          image: tr(
+                            "/demo/banners/hero-2-text.svg",
+                            "/demo/banners/hero-2-text-ar.svg",
+                          ),
+                          photoId: 15591723,
+                          extraIds: [10497369, 4339598],
+                        },
+                        {
+                          eyebrow: tr("Nouveautés", "وصل حديثاً"),
+                          title: tr("Derniers arrivages", "أحدث المنتجات"),
+                          subtitle: tr(
+                            "Prêts à expédier partout en Tunisie",
+                            "جاهزة للشحن في كامل تونس",
+                          ),
+                          cta: tr("Voir les nouveautés", "عرض الجديد"),
+                          to: "/shop",
+                          search: { sort: "new" },
+                          image: tr(
+                            "/demo/banners/hero-3-text.svg",
+                            "/demo/banners/hero-3-text-ar.svg",
+                          ),
+                          photoId: 4108801,
+                          extraIds: [14715785, 30981355],
+                        },
+                      ]
+                }
               />
             </div>
             <div className="grid grid-cols-2 lg:grid-cols-1 lg:grid-rows-2">
-              <Link
-                to="/shop"
-                search={{ sort: "new" }}
-                className="relative flex min-h-[200px] flex-col justify-end overflow-hidden bg-[#ededed] p-6"
-              >
-                {trendImage && (
-                  <img
-                    src={trendImage}
-                    alt=""
-                    referrerPolicy="no-referrer"
-                    className="absolute inset-0 h-full w-full object-cover"
-                  />
-                )}
-                <span className="relative flex flex-col gap-1 self-start bg-white px-4 py-3 text-black">
+              {tiles[0] ? (
+                <HeroTile item={tiles[0]} />
+              ) : (
+                <Link
+                  to="/shop"
+                  search={{ sort: "new" }}
+                  className="relative flex min-h-[200px] flex-col justify-end overflow-hidden bg-[#ededed] p-6"
+                >
+                  {trendImage && (
+                    <img
+                      src={trendImage}
+                      alt=""
+                      referrerPolicy="no-referrer"
+                      className="absolute inset-0 h-full w-full object-cover"
+                    />
+                  )}
+                  <span className="relative flex flex-col gap-1 self-start bg-white px-4 py-3 text-black">
+                    <span className="text-[11px] font-bold uppercase tracking-[0.14em]">
+                      {tr("Tendance", "الأكثر رواجاً")}
+                    </span>
+                    <span className="text-lg font-extrabold">{tr("Nouveautés", "وصل حديثاً")}</span>
+                    <span className="text-xs underline">
+                      {tr("Voir la sélection", "عرض التشكيلة")}
+                    </span>
+                  </span>
+                </Link>
+              )}
+              {tiles[1] ? (
+                <HeroTile item={tiles[1]} />
+              ) : (
+                <Link
+                  to="/shop"
+                  search={{ sale: true, sort: "price_asc" }}
+                  className="flex min-h-[200px] flex-col justify-end gap-2 bg-[#c42020] p-6 text-white"
+                >
                   <span className="text-[11px] font-bold uppercase tracking-[0.14em]">
-                    {tr("Tendance", "الأكثر رواجاً")}
+                    {tr("Soldes", "تخفيضات")}
                   </span>
-                  <span className="text-lg font-extrabold">{tr("Nouveautés", "وصل حديثاً")}</span>
-                  <span className="text-xs underline">
-                    {tr("Voir la sélection", "عرض التشكيلة")}
+                  <span className="text-3xl font-extrabold leading-none lg:text-5xl">
+                    {maxOff > 0
+                      ? tr(`Jusqu'à -${maxOff}%`, `حتى -${maxOff}%`)
+                      : tr("Les promos", "العروض")}
                   </span>
-                </span>
-              </Link>
-              <Link
-                to="/shop"
-                search={{ sale: true, sort: "price_asc" }}
-                className="flex min-h-[200px] flex-col justify-end gap-2 bg-[#c42020] p-6 text-white"
-              >
-                <span className="text-[11px] font-bold uppercase tracking-[0.14em]">
-                  {tr("Soldes", "تخفيضات")}
-                </span>
-                <span className="text-3xl font-extrabold leading-none lg:text-5xl">
-                  {maxOff > 0
-                    ? tr(`Jusqu'à -${maxOff}%`, `حتى -${maxOff}%`)
-                    : tr("Les promos", "العروض")}
-                </span>
-                <span className="text-sm font-semibold underline">
-                  {tr("Acheter les soldes", "تسوق التخفيضات")}
-                </span>
-              </Link>
+                  <span className="text-sm font-semibold underline">
+                    {tr("Acheter les soldes", "تسوق التخفيضات")}
+                  </span>
+                </Link>
+              )}
             </div>
           </div>
           <FlashSaleBanner />
@@ -312,9 +352,30 @@ function Index() {
         </>
       )}
 
-      {orderedKeys
-        .filter((k) => k !== "hero_banner")
-        .map((key) => {
+      {sections
+        .filter((s) => s.section_key !== "hero_banner")
+        .map((section) => {
+          const key = section.section_key;
+          if (key.startsWith("row_")) {
+            const row = categoryRow(section.config);
+            return (
+              <CategoryRow
+                key={key}
+                title={pickLocale(section as Record<string, unknown>, "title", locale)}
+                {...(row.slug ? { slug: row.slug } : {})}
+                sort={row.sort}
+                sale={row.sale}
+              />
+            );
+          }
+          if (key.startsWith("banner_")) {
+            const items = homeImages(section.config);
+            if (items.length) return <ImageBanners key={key} items={items} />;
+            if (key === "banner_tri") return <TriBanners key={key} />;
+            if (key === "banner_wide")
+              return <WideBanner key={key} photoId={20752060} to="Urban Lab" />;
+            return null;
+          }
           if (key === "featured_categories") {
             if (universes.length >= 2)
               return (
@@ -406,7 +467,11 @@ function Index() {
                   products={home.newest}
                   title={tr("Nouvelle collection", "التشكيلة الجديدة")}
                 />
-                <PromoBanners brands={brands} />
+                {homeImages(sectionMap.get("new_arrivals")?.config).length ? (
+                  <ImageBanners items={homeImages(sectionMap.get("new_arrivals")?.config)} />
+                ) : (
+                  <PromoBanners brands={brands} />
+                )}
                 <ProductSection
                   title={sectionTitle("new_arrivals", "Nouveautés", "وصل حديثاً")}
                   subtitle={sectionSub(
@@ -557,32 +622,33 @@ function Index() {
           return null;
         })}
 
-      <CategoryRow
-        title={tr("Beauty Deals à Prix Fous ! 💄", "عروض الجمال بأسعار مذهلة!")}
-        slug="beaute"
-      />
-      <TriBanners />
-      <CategoryRow
-        title={tr("Votre Maison Mérite le Meilleur Prix ! 🏠", "منزلك يستحق أفضل سعر!")}
-        slug="maison"
-      />
-      <WideBanner photoId={20752060} to="Urban Lab" />
-      <CategoryRow
-        title={tr("Des Promos Qui Ont du Style ! 🔥", "عروض بأناقة!")}
-        slug="femme"
-        sort="price_asc"
-        sale
-      />
-      <CategoryRow title={tr("Mode Homme", "أزياء الرجال")} slug="homme" />
-      <CategoryRow
-        title={tr("Votre Prochaine Montre Vous Attend ! ⌚", "ساعتك القادمة بانتظارك!")}
-        slug="montres-homme"
-      />
-      <CategoryRow title={tr("Parfums", "عطور")} slug="parfums-femme" />
-      <CategoryRow title={tr("Enfants", "الأطفال")} slug="enfants" />
       {universes.length < 2 && <BrandsStrip brands={brands} />}
       <SeoBlock storeName={settings.store_name || "Maison Noura"} />
     </StoreLayout>
+  );
+}
+
+/** One of the two tiles beside the carousel, with a picture uploaded in the admin. */
+function HeroTile({ item }: { item: HomeImage }) {
+  const { locale } = useI18n();
+  const title = pickLocale(item, "title", locale);
+  return (
+    <a
+      href={item.link}
+      className="relative flex min-h-[200px] flex-col justify-end overflow-hidden bg-[#ededed] p-6"
+    >
+      <img
+        src={imageFor(item, locale)}
+        alt={title}
+        referrerPolicy="no-referrer"
+        className="absolute inset-0 h-full w-full object-cover"
+      />
+      {title && (
+        <span className="relative self-start bg-white px-4 py-3 text-lg font-extrabold text-black">
+          {title}
+        </span>
+      )}
+    </a>
   );
 }
 

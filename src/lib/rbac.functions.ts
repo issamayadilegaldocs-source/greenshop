@@ -1,3 +1,4 @@
+import type { Json } from "@/integrations/supabase/types";
 import { supabase } from "@/integrations/supabase/client";
 
 export type RbacRole = {
@@ -31,6 +32,7 @@ export type AuditLogRow = {
 };
 
 export type HomepageSectionRow = {
+  config?: Json;
   id: string;
   section_key: string;
   title_fr: string;
@@ -193,18 +195,35 @@ export async function fetchHomepageSections() {
   return (data ?? []) as HomepageSectionRow[];
 }
 
-export async function updateHomepageSection(
-  id: string,
-  patch: Partial<
-    Pick<
-      HomepageSectionRow,
-      "title_fr" | "title_ar" | "subtitle_fr" | "subtitle_ar" | "is_enabled" | "display_order"
-    >
-  >,
-) {
+export type HomepageSectionPatch = Partial<
+  Pick<
+    HomepageSectionRow,
+    | "title_fr"
+    | "title_ar"
+    | "subtitle_fr"
+    | "subtitle_ar"
+    | "is_enabled"
+    | "display_order"
+    | "config"
+  >
+>;
+
+export async function updateHomepageSection(id: string, patch: HomepageSectionPatch) {
   const { error } = await sbAny()
     .from("homepage_sections")
     .update({ ...patch, updated_at: new Date().toISOString() })
     .eq("id", id);
+  if (error) throw error;
+}
+
+export async function createHomepageSection(
+  section: Pick<HomepageSectionRow, "section_key" | "title_fr" | "title_ar" | "display_order">,
+) {
+  const { error } = await sbAny().from("homepage_sections").insert(section);
+  if (error) throw error;
+}
+
+export async function deleteHomepageSection(id: string) {
+  const { error } = await sbAny().from("homepage_sections").delete().eq("id", id);
   if (error) throw error;
 }

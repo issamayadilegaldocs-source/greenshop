@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PGlite } from "@electric-sql/pglite";
 import fs from "node:fs";
 import path from "node:path";
+import { categoryRow, DEFAULT_TAIL } from "@/lib/home-config";
 
 const db = new PGlite();
 const client = "00000000-0000-0000-0000-0000000000c1";
@@ -146,5 +147,18 @@ describe("the server key can do its work", () => {
       `select has_table_privilege('service_role', 'public.later_probe', 'select') ok`,
     );
     expect(ok).toBe(true);
+  });
+});
+
+describe("0099: home page blocks", () => {
+  it("seeds exactly the blocks the page showed before, after the existing sections", async () => {
+    const { rows } = await db.query<{ section_key: string; config: unknown }>(
+      `select section_key, config from homepage_sections
+       where display_order > 8 order by display_order`,
+    );
+    expect(rows.map((r) => r.section_key)).toEqual(DEFAULT_TAIL.map((s) => s.section_key));
+    rows.forEach((r, i) =>
+      expect(categoryRow(r.config)).toEqual(categoryRow(DEFAULT_TAIL[i]!.config)),
+    );
   });
 });

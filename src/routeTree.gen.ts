@@ -50,6 +50,7 @@ import { Route as AuthenticatedAdminCustomersRouteImport } from './routes/_authe
 import { Route as AuthenticatedAdminDashboardRouteImport } from './routes/_authenticated/admin/dashboard'
 import { Route as AuthenticatedAdminDeliveryRouteImport } from './routes/_authenticated/admin/delivery'
 import { Route as AuthenticatedAdminFinancesRouteImport } from './routes/_authenticated/admin/finances'
+import { Route as AuthenticatedAdminHomepageRouteImport } from './routes/_authenticated/admin/homepage'
 import { Route as AuthenticatedAdminImportsRouteImport } from './routes/_authenticated/admin/imports'
 import { Route as AuthenticatedAdminInfluencersRouteImport } from './routes/_authenticated/admin/influencers'
 import { Route as AuthenticatedAdminInventoryRouteImport } from './routes/_authenticated/admin/inventory'
@@ -289,6 +290,12 @@ const AuthenticatedAdminFinancesRoute =
     path: '/finances',
     getParentRoute: () => AuthenticatedAdminRouteRoute,
   } as any)
+const AuthenticatedAdminHomepageRoute =
+  AuthenticatedAdminHomepageRouteImport.update({
+    id: '/homepage',
+    path: '/homepage',
+    getParentRoute: () => AuthenticatedAdminRouteRoute,
+  } as any)
 const AuthenticatedAdminImportsRoute =
   AuthenticatedAdminImportsRouteImport.update({
     id: '/imports',
@@ -464,6 +471,7 @@ export interface FileRoutesByFullPath {
   '/admin/dashboard': typeof AuthenticatedAdminDashboardRoute
   '/admin/delivery': typeof AuthenticatedAdminDeliveryRoute
   '/admin/finances': typeof AuthenticatedAdminFinancesRoute
+  '/admin/homepage': typeof AuthenticatedAdminHomepageRoute
   '/admin/imports': typeof AuthenticatedAdminImportsRoute
   '/admin/influencers': typeof AuthenticatedAdminInfluencersRoute
   '/admin/inventory': typeof AuthenticatedAdminInventoryRoute
@@ -528,6 +536,7 @@ export interface FileRoutesByTo {
   '/admin/dashboard': typeof AuthenticatedAdminDashboardRoute
   '/admin/delivery': typeof AuthenticatedAdminDeliveryRoute
   '/admin/finances': typeof AuthenticatedAdminFinancesRoute
+  '/admin/homepage': typeof AuthenticatedAdminHomepageRoute
   '/admin/imports': typeof AuthenticatedAdminImportsRoute
   '/admin/influencers': typeof AuthenticatedAdminInfluencersRoute
   '/admin/inventory': typeof AuthenticatedAdminInventoryRoute
@@ -595,6 +604,7 @@ export interface FileRoutesById {
   '/_authenticated/admin/dashboard': typeof AuthenticatedAdminDashboardRoute
   '/_authenticated/admin/delivery': typeof AuthenticatedAdminDeliveryRoute
   '/_authenticated/admin/finances': typeof AuthenticatedAdminFinancesRoute
+  '/_authenticated/admin/homepage': typeof AuthenticatedAdminHomepageRoute
   '/_authenticated/admin/imports': typeof AuthenticatedAdminImportsRoute
   '/_authenticated/admin/influencers': typeof AuthenticatedAdminInfluencersRoute
   '/_authenticated/admin/inventory': typeof AuthenticatedAdminInventoryRoute
@@ -662,6 +672,7 @@ export interface FileRouteTypes {
     | '/admin/dashboard'
     | '/admin/delivery'
     | '/admin/finances'
+    | '/admin/homepage'
     | '/admin/imports'
     | '/admin/influencers'
     | '/admin/inventory'
@@ -726,6 +737,7 @@ export interface FileRouteTypes {
     | '/admin/dashboard'
     | '/admin/delivery'
     | '/admin/finances'
+    | '/admin/homepage'
     | '/admin/imports'
     | '/admin/influencers'
     | '/admin/inventory'
@@ -792,6 +804,7 @@ export interface FileRouteTypes {
     | '/_authenticated/admin/dashboard'
     | '/_authenticated/admin/delivery'
     | '/_authenticated/admin/finances'
+    | '/_authenticated/admin/homepage'
     | '/_authenticated/admin/imports'
     | '/_authenticated/admin/influencers'
     | '/_authenticated/admin/inventory'
@@ -1136,6 +1149,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAdminFinancesRouteImport
       parentRoute: typeof AuthenticatedAdminRouteRoute
     }
+    '/_authenticated/admin/homepage': {
+      id: '/_authenticated/admin/homepage'
+      path: '/homepage'
+      fullPath: '/admin/homepage'
+      preLoaderRoute: typeof AuthenticatedAdminHomepageRouteImport
+      parentRoute: typeof AuthenticatedAdminRouteRoute
+    }
     '/_authenticated/admin/imports': {
       id: '/_authenticated/admin/imports'
       path: '/imports'
@@ -1312,6 +1332,7 @@ interface AuthenticatedAdminRouteRouteChildren {
   AuthenticatedAdminDashboardRoute: typeof AuthenticatedAdminDashboardRoute
   AuthenticatedAdminDeliveryRoute: typeof AuthenticatedAdminDeliveryRoute
   AuthenticatedAdminFinancesRoute: typeof AuthenticatedAdminFinancesRoute
+  AuthenticatedAdminHomepageRoute: typeof AuthenticatedAdminHomepageRoute
   AuthenticatedAdminImportsRoute: typeof AuthenticatedAdminImportsRoute
   AuthenticatedAdminInfluencersRoute: typeof AuthenticatedAdminInfluencersRoute
   AuthenticatedAdminInventoryRoute: typeof AuthenticatedAdminInventoryRoute
@@ -1349,6 +1370,7 @@ const AuthenticatedAdminRouteRouteChildren: AuthenticatedAdminRouteRouteChildren
     AuthenticatedAdminDashboardRoute: AuthenticatedAdminDashboardRoute,
     AuthenticatedAdminDeliveryRoute: AuthenticatedAdminDeliveryRoute,
     AuthenticatedAdminFinancesRoute: AuthenticatedAdminFinancesRoute,
+    AuthenticatedAdminHomepageRoute: AuthenticatedAdminHomepageRoute,
     AuthenticatedAdminImportsRoute: AuthenticatedAdminImportsRoute,
     AuthenticatedAdminInfluencersRoute: AuthenticatedAdminInfluencersRoute,
     AuthenticatedAdminInventoryRoute: AuthenticatedAdminInventoryRoute,

@@ -17,6 +17,8 @@ export type HeroSlide = {
   image: string;
   photoId: number;
   extraIds?: number[];
+  /** Picture uploaded in the admin: replaces the built-in artwork. */
+  custom?: { src: string; href: string; eyebrow: string };
 };
 
 const AUTOPLAY_MS = 5000;
@@ -49,23 +51,29 @@ export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
       >
         <CarouselContent className="ms-0">
           {slides.map((s, i) => (
-            <CarouselItem key={s.title} className="basis-full ps-0">
+            <CarouselItem key={i} className="basis-full ps-0">
               <div className="relative isolate flex min-h-[320px] items-center overflow-hidden bg-ink md:min-h-[475px]">
-                <PhotoBanner
-                  photoId={s.photoId}
-                  {...(s.extraIds ? { extraIds: s.extraIds } : {})}
-                  text={s.image}
-                  eager={i === 0}
-                  className="absolute inset-0"
-                />
-                <h2 className="sr-only">{s.title}</h2>
-                <Link
-                  to={s.to}
-                  search={s.search as never}
-                  className="btn-animation absolute bottom-8 end-8 inline-flex h-12 items-center bg-white px-7 text-sm font-semibold uppercase tracking-wide text-ink shadow-md transition hover:bg-white/95"
-                >
-                  {s.cta}
-                </Link>
+                {s.custom ? (
+                  <CustomSlide slide={s} eager={i === 0} />
+                ) : (
+                  <>
+                    <PhotoBanner
+                      photoId={s.photoId}
+                      {...(s.extraIds ? { extraIds: s.extraIds } : {})}
+                      text={s.image}
+                      eager={i === 0}
+                      className="absolute inset-0"
+                    />
+                    <h2 className="sr-only">{s.title}</h2>
+                    <Link
+                      to={s.to}
+                      search={s.search as never}
+                      className="btn-animation absolute bottom-8 end-8 inline-flex h-12 items-center bg-white px-7 text-sm font-semibold uppercase tracking-wide text-ink shadow-md transition hover:bg-white/95"
+                    >
+                      {s.cta}
+                    </Link>
+                  </>
+                )}
               </div>
             </CarouselItem>
           ))}
@@ -94,7 +102,7 @@ export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
       <div className="absolute inset-x-0 bottom-3 flex justify-center gap-2">
         {slides.map((s, i) => (
           <button
-            key={s.title}
+            key={i}
             type="button"
             aria-label={`${i + 1} / ${slides.length}`}
             aria-current={i === index}
@@ -107,5 +115,37 @@ export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
         ))}
       </div>
     </section>
+  );
+}
+
+function CustomSlide({ slide, eager }: { slide: HeroSlide; eager: boolean }) {
+  const { src, href, eyebrow } = slide.custom!;
+  const hasText = Boolean(eyebrow || slide.title || slide.subtitle || slide.cta);
+  return (
+    <a href={href} className="absolute inset-0 block">
+      <img
+        src={src}
+        alt={slide.title}
+        loading={eager ? "eager" : "lazy"}
+        referrerPolicy="no-referrer"
+        className="absolute inset-0 h-full w-full object-cover"
+      />
+      {hasText && (
+        <span className="absolute inset-0 flex flex-col items-start justify-end gap-2 bg-gradient-to-t from-black/70 to-transparent p-8 pb-12 text-white md:p-12">
+          {eyebrow && (
+            <span className="text-xs font-bold uppercase tracking-[0.16em]">{eyebrow}</span>
+          )}
+          {slide.title && (
+            <span className="text-2xl font-extrabold md:text-4xl">{slide.title}</span>
+          )}
+          {slide.subtitle && <span className="max-w-xl text-sm">{slide.subtitle}</span>}
+          {slide.cta && (
+            <span className="mt-2 inline-flex h-11 items-center bg-white px-6 text-sm font-semibold uppercase tracking-wide text-black">
+              {slide.cta}
+            </span>
+          )}
+        </span>
+      )}
+    </a>
   );
 }

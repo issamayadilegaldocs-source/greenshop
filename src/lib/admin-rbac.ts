@@ -37,6 +37,7 @@ const ROUTE_PERMISSION_RULES: ReadonlyArray<{
   { prefix: "/admin/ai-writer", anyOf: ["ai.use", "ai.approve"] },
   { prefix: "/admin/marketing", anyOf: ["marketing.manage"] },
   { prefix: "/admin/promos", anyOf: ["marketing.manage"] },
+  { prefix: "/admin/homepage", anyOf: ["settings.manage"] },
   { prefix: "/admin/influencers", anyOf: ["marketing.manage"] },
   { prefix: "/admin/blog", anyOf: ["marketing.manage", "settings.manage"] },
   { prefix: "/admin/social-studio", anyOf: ["marketing.manage"] },

@@ -1,20 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
-import {
-  ArrowDown,
-  ArrowUp,
-  History,
-  LayoutTemplate,
-  Loader2,
-  ShieldCheck,
-  Trash2,
-  UserPlus,
-} from "lucide-react";
+import { History, Loader2, ShieldCheck, Trash2, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Switch } from "@/components/ui/switch";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -32,11 +22,8 @@ import { dbErrorMessage, formatDate } from "@/lib/format";
 import {
   assignRbacRoleToUser,
   fetchAuditLogs,
-  fetchHomepageSections,
   fetchRbacMatrix,
   toggleRolePermission,
-  updateHomepageSection,
-  type HomepageSectionRow,
 } from "@/lib/rbac.functions";
 
 export function RbacRolesPanel() {
@@ -286,209 +273,6 @@ export function RbacRolesPanel() {
           ))}
         </div>
       </div>
-    </div>
-  );
-}
-
-export function HomepageCmsPanel() {
-  const { tr } = useI18n();
-  const qc = useQueryClient();
-
-  const q = useQuery({
-    queryKey: ["admin", "homepage-sections"],
-    queryFn: fetchHomepageSections,
-  });
-
-  const saveSection = useMutation({
-    mutationFn: ({
-      id,
-      patch,
-    }: {
-      id: string;
-      patch: Partial<
-        Pick<
-          HomepageSectionRow,
-          "title_fr" | "title_ar" | "subtitle_fr" | "subtitle_ar" | "is_enabled" | "display_order"
-        >
-      >;
-    }) => updateHomepageSection(id, patch),
-    onSuccess: () => {
-      toast.success(tr("Section enregistrée", "تم حفظ القسم"));
-      qc.invalidateQueries({ queryKey: ["admin", "homepage-sections"] });
-      qc.invalidateQueries({ queryKey: ["public", "homepage-sections"] });
-    },
-    onError: (e) => toast.error(dbErrorMessage(e)),
-  });
-
-  if (q.error) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
-  if (q.isLoading || !q.data) return <Skeleton className="h-96 rounded-2xl" />;
-
-  const sections = q.data;
-
-  async function move(idx: number, dir: -1 | 1) {
-    const a = sections[idx];
-    const b = sections[idx + dir];
-    if (!a || !b) return;
-    await Promise.all([
-      updateHomepageSection(a.id, { display_order: b.display_order }),
-      updateHomepageSection(b.id, { display_order: a.display_order }),
-    ]);
-    qc.invalidateQueries({ queryKey: ["admin", "homepage-sections"] });
-    qc.invalidateQueries({ queryKey: ["public", "homepage-sections"] });
-    toast.success(tr("Ordre mis à jour", "تم تحديث الترتيب"));
-  }
-
-  return (
-    <div className="rounded-2xl border bg-card shadow-card">
-      <div className="border-b px-5 py-4">
-        <p className="flex items-center gap-2 font-semibold">
-          <LayoutTemplate className="h-4 w-4 text-primary" />
-          {tr("Sections de la page d'accueil (CMS)", "أقسام الصفحة الرئيسية (CMS)")}
-        </p>
-        <p className="text-xs text-muted-foreground">
-          {tr(
-            "Activez, désactivez, réordonnez et personnalisez les titres FR/AR affichés sur la page d'accueil de la boutique.",
-            "فعّل أو عطّل أو أعد ترتيب الأقسام وعدّل العناوين المعروضة في الصفحة الرئيسية.",
-          )}
-        </p>
-      </div>
-      <div className="divide-y">
-        {sections.map((s, idx) => (
-          <HomepageSectionRowEditor
-            key={s.id}
-            section={s}
-            isFirst={idx === 0}
-            isLast={idx === sections.length - 1}
-            saving={saveSection.isPending}
-            onMove={(dir) => move(idx, dir)}
-            onSave={(patch) => saveSection.mutate({ id: s.id, patch })}
-          />
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function HomepageSectionRowEditor({
-  section,
-  isFirst,
-  isLast,
-  saving,
-  onMove,
-  onSave,
-}: {
-  section: HomepageSectionRow;
-  isFirst: boolean;
-  isLast: boolean;
-  saving: boolean;
-  onMove: (dir: -1 | 1) => void;
-  onSave: (
-    patch: Partial<
-      Pick<
-        HomepageSectionRow,
-        "title_fr" | "title_ar" | "subtitle_fr" | "subtitle_ar" | "is_enabled"
-      >
-    >,
-  ) => void;
-}) {
-  const { tr } = useI18n();
-  const [titleFr, setTitleFr] = useState(section.title_fr);
-  const [titleAr, setTitleAr] = useState(section.title_ar);
-  const [subFr, setSubFr] = useState(section.subtitle_fr ?? "");
-  const [subAr, setSubAr] = useState(section.subtitle_ar ?? "");
-  const dirty =
-    titleFr !== section.title_fr ||
-    titleAr !== section.title_ar ||
-    subFr !== (section.subtitle_fr ?? "") ||
-    subAr !== (section.subtitle_ar ?? "");
-
-  return (
-    <div className="space-y-3 p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Badge variant="outline" className="font-mono text-[11px]">
-            {section.section_key}
-          </Badge>
-          <span className="text-xs text-muted-foreground">#{section.display_order}</span>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button
-            type="button"
-            size="icon"
-            variant="ghost"
-            className="h-7 w-7"
-            disabled={isFirst}
-            onClick={() => onMove(-1)}
-            aria-label={tr("Monter", "أعلى")}
-          >
-            <ArrowUp className="h-3.5 w-3.5" />
-          </Button>
-          <Button
-            type="button"
-            size="icon"
-            variant="ghost"
-            className="h-7 w-7"
-            disabled={isLast}
-            onClick={() => onMove(1)}
-            aria-label={tr("Descendre", "أسفل")}
-          >
-            <ArrowDown className="h-3.5 w-3.5" />
-          </Button>
-          <Switch
-            checked={section.is_enabled}
-            onCheckedChange={(checked) => onSave({ is_enabled: checked })}
-          />
-        </div>
-      </div>
-
-      <div className="grid gap-2 md:grid-cols-2">
-        <Input
-          value={titleFr}
-          onChange={(e) => setTitleFr(e.target.value)}
-          placeholder={tr("Titre (FR)", "العنوان (فرنسية)")}
-          className="h-8 text-sm"
-        />
-        <Input
-          dir="rtl"
-          value={titleAr}
-          onChange={(e) => setTitleAr(e.target.value)}
-          placeholder={tr("Titre (AR)", "العنوان (عربية)")}
-          className="h-8 text-sm"
-        />
-        <Input
-          value={subFr}
-          onChange={(e) => setSubFr(e.target.value)}
-          placeholder={tr("Sous-titre (FR)", "العنوان الفرعي (فرنسية)")}
-          className="h-8 text-xs text-muted-foreground"
-        />
-        <Input
-          dir="rtl"
-          value={subAr}
-          onChange={(e) => setSubAr(e.target.value)}
-          placeholder={tr("Sous-titre (AR)", "العنوان الفرعي (عربية)")}
-          className="h-8 text-xs text-muted-foreground"
-        />
-      </div>
-
-      {dirty && (
-        <div className="flex justify-end">
-          <Button
-            type="button"
-            size="sm"
-            disabled={saving}
-            onClick={() =>
-              onSave({
-                title_fr: titleFr.trim() || section.title_fr,
-                title_ar: titleAr.trim() || section.title_ar,
-                subtitle_fr: subFr.trim() || null,
-                subtitle_ar: subAr.trim() || null,
-              })
-            }
-          >
-            {tr("Enregistrer le texte", "حفظ النص")}
-          </Button>
-        </div>
-      )}
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import type { Json } from "@/integrations/supabase/types";
 import { enforceRateLimit } from "./rate-limit.server";
 import { createServerFn, createServerOnlyFn } from "@tanstack/react-start";
 import { queryOptions } from "@tanstack/react-query";
@@ -368,6 +369,7 @@ export type PublicHomepageSection = {
   subtitle_ar: string | null;
   is_enabled: boolean;
   display_order: number;
+  config?: Json;
 };
 
 export const getHomepageSections = createServerFn({ method: "GET" }).handler(
@@ -381,7 +383,7 @@ export const getHomepageSections = createServerFn({ method: "GET" }).handler(
         const { data, error } = await (sb as any)
           .from("homepage_sections")
           .select(
-            "id, section_key, title_fr, title_ar, subtitle_fr, subtitle_ar, is_enabled, display_order",
+            "id, section_key, title_fr, title_ar, subtitle_fr, subtitle_ar, is_enabled, display_order, config",
           )
           .order("display_order");
         if (error) return [];

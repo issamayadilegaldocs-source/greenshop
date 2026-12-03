@@ -27,6 +27,7 @@ import {
   Users,
   Wallet,
   Workflow,
+  LayoutTemplate,
   type LucideIcon,
 } from "lucide-react";
 
@@ -50,6 +51,7 @@ export type AdminPath =
   | "/admin/social-studio"
   | "/admin/marketing"
   | "/admin/promos"
+  | "/admin/homepage"
   | "/admin/blog"
   | "/admin/influencers"
   | "/admin/settings"
@@ -139,6 +141,7 @@ export const NAV: NavSection[] = [
         badgeKey: "pendingReviews",
       },
       { to: "/admin/promos", icon: Tag, fr: "Promos & fidélité", ar: "العروض والولاء" },
+      { to: "/admin/homepage", icon: LayoutTemplate, fr: "Page d'accueil", ar: "الصفحة الرئيسية" },
       {
         to: "/admin/marketing",
         icon: Target,

@@ -1,3 +1,4 @@
+import { HomepageCmsPanel } from "@/components/admin/HomepageEditor";
 import { WeightFeeSettings } from "@/components/admin/WeightFeeSettings";
 import { OperationsSettings } from "@/components/admin/OperationsSettings";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
@@ -36,11 +37,7 @@ import {
 } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ErrorState, PageHeader } from "@/components/admin/AdminShell";
-import {
-  AuditLogsPanel,
-  HomepageCmsPanel,
-  RbacRolesPanel,
-} from "@/components/admin/settings/RbacAuditCmsPanels";
+import { AuditLogsPanel, RbacRolesPanel } from "@/components/admin/settings/RbacAuditCmsPanels";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { useI18n } from "@/lib/i18n";

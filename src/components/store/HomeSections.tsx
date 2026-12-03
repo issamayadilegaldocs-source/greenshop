@@ -2,7 +2,8 @@ import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { shopQuery } from "@/lib/shop.functions";
-import { useI18n } from "@/lib/i18n";
+import { pickLocale, useI18n } from "@/lib/i18n";
+import { imageFor, type HomeImage } from "@/lib/home-config";
 import { slugifyBrand } from "@/lib/brand-slug";
 import { ProductCard } from "./ProductCard";
 import { PhotoBanner } from "./PhotoBanner";
@@ -75,6 +76,31 @@ export function CategoryRow({
               </div>
             ))}
       </ScrollRow>
+    </section>
+  );
+}
+
+const GRID = ["", "grid-cols-1", "md:grid-cols-2", "md:grid-cols-3", "md:grid-cols-2"];
+
+/** Banners uploaded in the admin: one full width, or a grid of two to four. */
+export function ImageBanners({ items }: { items: HomeImage[] }) {
+  const { locale } = useI18n();
+  if (items.length === 0) return null;
+  return (
+    <section className={WRAP}>
+      <div className={`grid gap-3.5 ${GRID[Math.min(items.length, 4)]}`}>
+        {items.map((item, i) => (
+          <a key={i} href={item.link} className="group block overflow-hidden">
+            <img
+              src={imageFor(item, locale)}
+              alt={pickLocale(item, "title", locale)}
+              loading="lazy"
+              referrerPolicy="no-referrer"
+              className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.02]"
+            />
+          </a>
+        ))}
+      </div>
     </section>
   );
 }

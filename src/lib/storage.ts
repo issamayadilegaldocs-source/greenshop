@@ -10,7 +10,7 @@ const MAX_BYTES = 5 * 1024 * 1024;
  */
 export async function uploadCatalogImage(
   file: File,
-  folder: "categories" | "products",
+  folder: "categories" | "products" | "home",
 ): Promise<{ path: string; url: string }> {
   if (!ALLOWED.includes(file.type)) throw new Error("Format accepté : JPG, PNG, WEBP ou AVIF.");
   if (file.size > MAX_BYTES) throw new Error("Image trop lourde (5 Mo maximum).");
