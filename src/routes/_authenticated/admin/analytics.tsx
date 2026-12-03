@@ -1,4 +1,4 @@
-import { downloadCsv, toCsv } from "@/lib/csv";
+import { downloadCsv, downloadXlsx, toCsv } from "@/lib/csv";
 import { supabase } from "@/integrations/supabase/client";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -74,28 +74,13 @@ function AdminAnalyticsPage() {
       }),
   });
 
-  function exportBiCsv() {
+  function exportBi(format: "csv" | "xlsx") {
     if (!biQ.data) return;
     const rows = [
       ["Section", "Dimension", "Valeur_TND", "Volume"],
-      ...biQ.data.salesByDate.map((d) => [
-        "Ventes_Jour",
-        d.date,
-        d.revenueTnd.toFixed(3),
-        String(d.orders),
-      ]),
-      ...biQ.data.salesByCity.map((c) => [
-        "Ventes_Region",
-        c.city,
-        c.revenueTnd.toFixed(3),
-        String(c.orders),
-      ]),
-      ...biQ.data.salesByCategory.map((c) => [
-        "Ventes_Categorie",
-        c.category,
-        c.revenueTnd.toFixed(3),
-        String(c.qty),
-      ]),
+      ...biQ.data.salesByDate.map((d) => ["Ventes_Jour", d.date, d.revenueTnd, d.orders]),
+      ...biQ.data.salesByCity.map((c) => ["Ventes_Region", c.city, c.revenueTnd, c.orders]),
+      ...biQ.data.salesByCategory.map((c) => ["Ventes_Categorie", c.category, c.revenueTnd, c.qty]),
     ];
     // The extract says which filters produced it (cahier des charges §15.4).
     const applied = [
@@ -106,8 +91,10 @@ function AdminAnalyticsPage() {
       `transporteur=${options.data?.providers.find((p) => p.id === providerId)?.name ?? "all"}`,
       `fournisseur=${options.data?.suppliers.find((p) => p.id === supplierId)?.name ?? "all"}`,
     ].join(" ");
-    const [header, ...body] = rows;
-    downloadCsv("bi-analytics", toCsv(header!, [["Filtres", applied, "", ""], ...body]));
+    const [header, ...body] = rows as [string[], ...(string | number)[][]];
+    const filtered = [["Filtres", applied, "", ""], ...body];
+    if (format === "xlsx") void downloadXlsx("bi-analytics", [header, ...filtered]);
+    else downloadCsv("bi-analytics", toCsv(header, filtered));
   }
 
   return (
@@ -128,9 +115,13 @@ function AdminAnalyticsPage() {
               <BookOpen className="h-4 w-4" />
               {tr("Définitions KPI", "تعريفات المؤشرات")}
             </Button>
-            <Button variant="outline" onClick={exportBiCsv} disabled={!biQ.data}>
+            <Button variant="outline" onClick={() => exportBi("csv")} disabled={!biQ.data}>
               <Download className="h-4 w-4" />
               {tr("Exporter CSV", "تصدير CSV")}
+            </Button>
+            <Button variant="outline" onClick={() => exportBi("xlsx")} disabled={!biQ.data}>
+              <Download className="h-4 w-4" />
+              XLSX
             </Button>
             <Button variant="outline" onClick={() => window.print()}>
               <Printer className="h-4 w-4" />
@@ -324,6 +315,13 @@ function AdminAnalyticsPage() {
                 {biQ.data.kpis.avgProcessingHours === null
                   ? "—"
                   : `${biQ.data.kpis.avgProcessingHours} h`}
+                {biQ.data.kpis.cartAbandonmentPct !== null && (
+                  <>
+                    {" · "}
+                    {tr("Paniers abandonnés (estim.) :", "السلات المتروكة (تقدير):")}{" "}
+                    {biQ.data.kpis.cartAbandonmentPct}%
+                  </>
+                )}
               </CardContent>
             </Card>
 

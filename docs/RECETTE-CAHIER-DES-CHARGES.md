@@ -13,8 +13,7 @@ d'administration n'ont pas été parcourus. « Non vérifié » : preuve insuffi
 | 8 | Frais par poids, volume ou campagne | Partiel | gouvernorat, délégation, seuil de gratuité |
 | 10 | Coupons par catégorie ou produit, limite par client, cumul | Partiel | `promotions` : code, valeur, minimum, période, nombre total |
 | 10 | A/B tests (P1) | Absent | |
-| 10, 15.1 | Conversion, abandon, coût d'acquisition | Absent | pas de mesure de fréquentation |
-| 15.4 | Exports XLSX/PDF avec date et filtres | Partiel | CSV daté avec filtres, PDF par impression ; pas de XLSX pour les analyses |
+| 10, 15.1 | Conversion, coût d'acquisition | Absent | pas de mesure de fréquentation ; abandon estimé sur les paniers identifiables |
 | 5.4 | Retours et avoirs fournisseur | Absent | avoirs côté client seulement |
 | 10 | Prix promotionnels planifiés | Absent | les coupons ont une période, pas le prix produit |
 | 10 | Attribution des campagnes | Partiel | liens UTM des influenceurs seulement |
@@ -65,6 +64,7 @@ d'administration n'ont pas été parcourus. « Non vérifié » : preuve insuffi
 | 11.1 | période au choix, nombre de commandes, panier moyen, achats, réceptions attendues, échéances et réclamations, marges estimée et réalisée avec leur complétude |
 | 15.3 | filtres Analytics par transporteur et fournisseur ; export avec date et filtres |
 | 22 | contrôle avant import : lignes rejetées listées, aucune valeur inventée |
+| 15.4 | analyses exportables en CSV et XLSX avec date et filtres, PDF par impression |
 
 ## Non vérifié
 

@@ -1,3 +1,4 @@
+import { abandonmentRatePct } from "@/lib/bi/abandonment";
 import { biScope } from "@/lib/bi/scope";
 import { processingKpis } from "@/lib/bi/processing";
 import { fetchAllRows } from "@/lib/fetch-all";
@@ -340,6 +341,7 @@ export type BiAnalyticsSnapshot = {
     refusalRatePct: number;
     confirmationRatePct: number;
     avgProcessingHours: number | null;
+    cartAbandonmentPct: number | null;
     avgOrderValueTnd: number;
     inventoryValuationTnd: number;
     totalUnitsInStock: number;
@@ -361,7 +363,7 @@ export async function fetchBiAnalyticsSnapshot(
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const q = (supabase as any)
       .from("orders")
-      .select("id, total, status, city, channel, created_at")
+      .select("id, total, status, city, channel, created_at, user_id, phone, email")
       .is("archived_at", null)
       .order("created_at", { ascending: false })
       .order("id")
@@ -442,6 +444,16 @@ export async function fetchBiAnalyticsSnapshot(
     fetchAllRows(eventsPage),
   ]);
 
+  // Roles without marketing access simply see no abandonment figure.
+  const cartsRes = await fetchAllRows((from, to) => {
+    const q = supabase
+      .from("abandoned_carts")
+      .select("created_at, updated_at, status, user_id, customer_phone, customer_email")
+      .order("id")
+      .range(from, to);
+    return cutoffIso ? q.gte("created_at", cutoffIso) : q;
+  });
+
   if (ordersRes.error) throw ordersRes.error;
   if (itemsRes.error) throw itemsRes.error;
   if (variantsRes.error) throw variantsRes.error;
@@ -454,6 +466,9 @@ export async function fetchBiAnalyticsSnapshot(
     city: string | null;
     channel: string | null;
     created_at: string;
+    user_id: string | null;
+    phone: string | null;
+    email: string | null;
   }[];
 
   const availableCities = [
@@ -593,6 +608,7 @@ export async function fetchBiAnalyticsSnapshot(
       returnRatePct:
         orders.length > 0 ? Math.round((returned.length / orders.length) * 1000) / 10 : 0,
       ...processingKpis(orders, eventsRes.data),
+      cartAbandonmentPct: cartsRes.error ? null : abandonmentRatePct(cartsRes.data, allOrders),
       refusalRatePct:
         orders.length > 0 ? Math.round((refused.length / orders.length) * 1000) / 10 : 0,
       avgOrderValueTnd: validOrders.length > 0 ? roundTnd(totalRevenueTnd / validOrders.length) : 0,
