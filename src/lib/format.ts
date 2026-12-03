@@ -85,6 +85,8 @@ export function dbErrorMessage(error: unknown): string {
     split_not_allowed_shipment:
       "Une expédition transporteur existe déjà : le montant à encaisser ne peut plus changer.",
     split_would_empty_order: "Gardez au moins un article sur la commande d'origine.",
+    wrong_purchase_circuit:
+      "Circuit non autorisé : votre rôle couvre uniquement l'import ou uniquement les achats locaux.",
     po_approval_required:
       "Ce bon de commande dépasse le plafond : il doit être validé par une 2e personne avant envoi, réception ou paiement.",
     approval_fields_locked:

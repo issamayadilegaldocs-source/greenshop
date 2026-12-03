@@ -2200,3 +2200,58 @@ describe("0074: stock states and split orders", () => {
     expect((await stock()).reserved).toBe(before.reserved - 3);
   });
 });
+
+describe("0075: missing roles", () => {
+  const withRole = async (role: string, run: () => Promise<void>) => {
+    const saved = (
+      await db.query<{ role_code: string }>(
+        "select role_code from user_rbac_roles where user_id=$1",
+        [ids.staff],
+      )
+    ).rows;
+    await db.query("delete from user_rbac_roles where user_id=$1", [ids.staff]);
+    await db.query("insert into user_rbac_roles(user_id, role_code) values ($1,$2)", [
+      ids.staff,
+      role,
+    ]);
+    try {
+      await run();
+    } finally {
+      await db.query("delete from user_rbac_roles where user_id=$1", [ids.staff]);
+      for (const r of saved)
+        await db.query("insert into user_rbac_roles(user_id, role_code) values ($1,$2)", [
+          ids.staff,
+          r.role_code,
+        ]);
+    }
+  };
+
+  it("picker only prepares; purchase circuits stay separate", async () => {
+    await db.query("update inventory set available = available + 5 where variant_id=$1", [
+      variantId,
+    ]);
+    const o = await placeOrder("client", 1);
+    await setStatus(o.order_id, "confirmed");
+    await withRole("picker", async () => {
+      await setStatus(o.order_id, "preparing");
+      await setStatus(o.order_id, "ready_to_ship");
+      await fails(setStatus(o.order_id, "shipped"), /forbidden/);
+      await fails(setStatus(o.order_id, "cancelled"), /forbidden/);
+    });
+    const supplier = (origin: string) =>
+      as("staff", () =>
+        db.query("insert into suppliers(name, company_name, origin_type) values ($1,$1,$2)", [
+          `Circuit ${origin} ${Math.random()}`,
+          origin,
+        ]),
+      );
+    await withRole("local_purchasing_manager", async () => {
+      await supplier("LOCAL");
+      await fails(supplier("IMPORT"), /wrong_purchase_circuit/);
+    });
+    await withRole("import_manager", async () => {
+      await supplier("IMPORT");
+      await fails(supplier("LOCAL"), /wrong_purchase_circuit/);
+    });
+  });
+});

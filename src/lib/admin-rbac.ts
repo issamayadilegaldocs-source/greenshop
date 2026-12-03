@@ -39,7 +39,7 @@ const ROUTE_PERMISSION_RULES: ReadonlyArray<{
 
   // Achats & Import (ERP)
   { prefix: "/admin/suppliers", anyOf: ["suppliers.manage"] },
-  { prefix: "/admin/purchases", anyOf: ["purchases.manage"] },
+  { prefix: "/admin/purchases", anyOf: ["purchases.manage", "purchases.approve"] },
   { prefix: "/admin/imports", anyOf: ["imports.manage"] },
 
   // Ventes & Operations
