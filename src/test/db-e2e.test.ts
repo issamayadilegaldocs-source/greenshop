@@ -66,6 +66,7 @@ beforeAll(async () => {
     create schema auth; create schema extensions; create schema storage;
     create table auth.users(id uuid primary key default gen_random_uuid(), email text, raw_user_meta_data jsonb default '{}'::jsonb);
     create table auth.mfa_factors(id uuid primary key default gen_random_uuid(), user_id uuid, status text);
+    create table auth.sessions(id uuid primary key default gen_random_uuid(), user_id uuid, ip inet, user_agent text, created_at timestamptz default now());
     create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true),'')::uuid $$;
     create function auth.role() returns text language sql stable as $$ select coalesce(nullif(current_setting('request.jwt.claim.role', true),''),'anon') $$;
     create table storage.buckets(id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
@@ -2352,3 +2353,27 @@ const runScheduled = () =>
   as("admin", () =>
     one<{ id: string }>(`select public.run_audit_total('scheduled-daily','test') as id`),
   );
+
+describe("0080: staff sign-in and price journal", () => {
+  const count = async (action: string) =>
+    (await one<{ n: number }>(`select count(*)::int n from audit_logs where action = $1`, [action]))
+      .n;
+
+  it("records staff sign-ins only", async () => {
+    const before = await count("login");
+    await db.query(
+      `insert into auth.sessions(user_id, ip, user_agent) values ($1,'10.0.0.1','ua')`,
+      [ids.admin],
+    );
+    await db.query(`insert into auth.sessions(user_id) values ($1)`, [ids.client]);
+    expect(await count("login")).toBe(before + 1);
+  });
+
+  it("records a price change once, with or without a signed-in user", async () => {
+    const before = await count("price.changed");
+    await db.query(`update product_variants set price = price + 1 where id = $1`, [variantId]);
+    await db.query(`update product_variants set price = price where id = $1`, [variantId]);
+    expect(await count("price.changed")).toBe(before + 1);
+    await db.query(`update product_variants set price = price - 1 where id = $1`, [variantId]);
+  });
+});
