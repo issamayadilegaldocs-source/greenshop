@@ -189,11 +189,11 @@ function SectionCard({
       toast.error(tr("Ajoutez une image à chaque élément", "أضف صورة لكل عنصر"));
       return;
     }
-    if ([...slides, ...tiles, ...items].some((e) => !e["title_fr"]?.trim())) {
+    if ([...slides, ...tiles, ...items].some((e) => !(e["alt_fr"] || e["title_fr"])?.trim())) {
       toast.error(
         tr(
-          "Ajoutez un titre à chaque image (texte alternatif)",
-          "أضف عنواناً لكل صورة (النص البديل)",
+          "Chaque image doit avoir un texte alternatif ou un titre",
+          "أضف نصاً بديلاً أو عنواناً لكل صورة",
         ),
       );
       return;
@@ -485,6 +485,8 @@ function EntryList({
             </select>
             {field(i, "title_fr", tr("Titre (FR)", "العنوان (فرنسية)"))}
             {field(i, "title_ar", tr("Titre (AR)", "العنوان (عربية)"))}
+            {field(i, "alt_fr", tr("Texte alternatif de l'image (FR)", "النص البديل (فرنسية)"))}
+            {field(i, "alt_ar", tr("Texte alternatif de l'image (AR)", "النص البديل (عربية)"))}
             {withText && (
               <>
                 {field(i, "eyebrow_fr", tr("Surtitre (FR)", "عنوان صغير (فرنسية)"))}

@@ -93,7 +93,7 @@ export function ImageBanners({ items }: { items: HomeImage[] }) {
           <a key={i} href={item.link} className="group block overflow-hidden">
             <img
               src={imageFor(item, locale)}
-              alt={pickLocale(item, "title", locale)}
+              alt={pickLocale(item, "alt", locale) || pickLocale(item, "title", locale)}
               loading="lazy"
               referrerPolicy="no-referrer"
               className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.02]"

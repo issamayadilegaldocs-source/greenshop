@@ -173,6 +173,7 @@ function Index() {
                           src: imageFor(s, locale),
                           href: s.link,
                           eyebrow: pickLocale(s, "eyebrow", locale),
+                          alt: pickLocale(s, "alt", locale),
                         },
                       }))
                     : [
@@ -639,7 +640,7 @@ function HeroTile({ item }: { item: HomeImage }) {
     >
       <img
         src={imageFor(item, locale)}
-        alt={title}
+        alt={pickLocale(item, "alt", locale) || title}
         referrerPolicy="no-referrer"
         className="absolute inset-0 h-full w-full object-cover"
       />

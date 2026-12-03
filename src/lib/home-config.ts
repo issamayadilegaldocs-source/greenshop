@@ -18,6 +18,8 @@ const imageSchema = z.object({
   link: z.unknown().transform((v) => safeHref(v)),
   title_fr: text,
   title_ar: text,
+  alt_fr: text,
+  alt_ar: text,
 });
 
 const slideSchema = imageSchema.extend({

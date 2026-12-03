@@ -18,7 +18,7 @@ export type HeroSlide = {
   photoId: number;
   extraIds?: number[];
   /** Picture uploaded in the admin: replaces the built-in artwork. */
-  custom?: { src: string; href: string; eyebrow: string };
+  custom?: { src: string; href: string; eyebrow: string; alt: string };
 };
 
 const AUTOPLAY_MS = 5000;
@@ -125,7 +125,7 @@ function CustomSlide({ slide, eager }: { slide: HeroSlide; eager: boolean }) {
     <a href={href} className="absolute inset-0 block">
       <img
         src={src}
-        alt={slide.title}
+        alt={slide.custom!.alt || slide.title}
         loading={eager ? "eager" : "lazy"}
         referrerPolicy="no-referrer"
         className="absolute inset-0 h-full w-full object-cover"
