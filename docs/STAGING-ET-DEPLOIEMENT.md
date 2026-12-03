@@ -11,9 +11,8 @@ Le staging **n'existe pas encore** : les étapes 1 à 3 demandent le compte du p
 ## Créer le staging
 
 1. Supabase : créer un second projet, sans copier de données clients réelles.
-2. Appliquer le schéma : coller `supabase/bootstrap.sql` dans son éditeur SQL. Avec
-   `supabase link` puis `npm run db:push`, **relier à nouveau le projet de production ensuite** :
-   les commandes CLI agissent sur le dernier projet relié.
+2. Appliquer le schéma : coller `supabase/bootstrap.sql` dans son éditeur SQL. En ligne de commande,
+   viser le staging sans changer le projet relié : `npx supabase db query --remote=<ref-staging> -f <fichier>`.
 3. Vercel > Settings > Environment Variables, portée **Preview** : URL et clés du projet de
    staging. Ne jamais mettre de clé de production en Preview. Paiement et transporteurs en sandbox.
 4. Créer le premier administrateur via `/admin-setup`.

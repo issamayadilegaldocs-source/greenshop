@@ -88,6 +88,8 @@ begin
   if v_phone is null then raise exception 'invalid_phone'; end if;
   if _quantity is null or _quantity < 1 or _quantity > 10 then raise exception 'invalid_quantity'; end if;
   if not public.rate_limit_hit('form:preorder:' || v_phone, 5, 3600) then raise exception 'too_many_requests'; end if;
+  -- Per variant too: invented phone numbers must not fill the incoming stock in a burst.
+  if not public.rate_limit_hit('form:preorder:v:' || _variant_id::text, 30, 3600) then raise exception 'too_many_requests'; end if;
   -- The inventory row serialises competing requests for the last incoming units.
   perform 1 from public.inventory where variant_id = _variant_id for update;
   if public.preorder_info(_variant_id) is null then raise exception 'preorder_unavailable'; end if;
