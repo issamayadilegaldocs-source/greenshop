@@ -2435,6 +2435,10 @@ describe("0083: stock corrections need an authorization", () => {
       );
     const start = (await stock()).available;
     expect((await submit("staff")).r).toBe("applied");
+    await fails(
+      as("staff", () => db.query(`select public.validate_inventory_count(gen_random_uuid())`)),
+      /forbidden/,
+    );
 
     await db.query(
       `insert into user_roles(user_id, role) values ($1,'staff') on conflict do nothing`,
@@ -2446,6 +2450,10 @@ describe("0083: stock corrections need an authorization", () => {
     );
     try {
       expect((await submit("other")).r).toBe("pending");
+      await fails(
+        as("other", () => db.query(`select public.validate_inventory_count(gen_random_uuid())`)),
+        /forbidden/,
+      );
       expect((await stock()).available).toBe(start + 2);
       await fails(
         as("other", () =>

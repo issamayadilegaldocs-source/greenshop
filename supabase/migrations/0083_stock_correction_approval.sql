@@ -1,6 +1,7 @@
 -- 0083: stock corrections need an authorization (cahier des charges §5.5, §16 separation of duties).
 -- * inventory.approve is required to apply a correction or validate a count; it is granted to
---   super_admin, admin and direction. Staff without RBAC roles keep every right, as before.
+--   super_admin, admin and direction. Staff without RBAC roles still adjust stock directly;
+--   validating a count keeps requiring an explicit permission, as before.
 -- * Others submit a request that somebody else approves.
 
 insert into public.rbac_permissions (code, module, label_fr, label_ar, display_order)
@@ -186,7 +187,7 @@ declare
   v_line record;
   v_applied integer := 0;
 begin
-  if not public.has_staff_permission('inventory.approve') then
+  if not public.has_permission('inventory.approve') then
     raise exception 'forbidden';
   end if;
 
