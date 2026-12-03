@@ -524,6 +524,19 @@ Les règles d'accès et les contraintes sont dans `supabase/migrations/`.
 | `user_email` | string? |
 | `user_id` | string |
 
+### `delivery_campaigns`
+
+| Colonne | Type |
+|---|---|
+| `created_at` | string |
+| `ends_at` | string |
+| `fee` | number? |
+| `free_threshold` | number? |
+| `id` | string |
+| `is_active` | boolean |
+| `name` | string |
+| `starts_at` | string |
+
 ### `delivery_providers`
 
 | Colonne | Type |

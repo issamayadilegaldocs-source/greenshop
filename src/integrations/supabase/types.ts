@@ -1541,6 +1541,40 @@ export type Database = {
         }
         Relationships: []
       }
+      delivery_campaigns: {
+        Row: {
+          created_at: string
+          ends_at: string
+          fee: number | null
+          free_threshold: number | null
+          id: string
+          is_active: boolean
+          name: string
+          starts_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          ends_at: string
+          fee?: number | null
+          free_threshold?: number | null
+          id?: string
+          is_active?: boolean
+          name: string
+          starts_at: string
+        }
+        Update: {
+          created_at?: string
+          ends_at?: string
+          fee?: number | null
+          free_threshold?: number | null
+          id?: string
+          is_active?: boolean
+          name?: string
+          starts_at?: string
+        }
+        Relationships: []
+      }
       delivery_providers: {
         Row: {
           adapter_type: string
@@ -7091,6 +7125,7 @@ export type Database = {
           variant_id: string
         }[]
       }
+      _volumetric_grams: { Args: { _dimensions: string }; Returns: number }
       abandoned_carts_due_for_reminder: {
         Args: { _limit?: number }
         Returns: {

@@ -11,8 +11,6 @@ const tables = new Map<string, Set<string>>();
 for (const m of types.matchAll(/^ {6}(\w+): \{\n {8}Row: \{(.*?)\n {8}\}/gms)) {
   tables.set(m[1]!, new Set([...m[2]!.matchAll(/^\s+(\w+)\??:/gm)].map((c) => c[1]!)));
 }
-// Tables whose migration is written but not applied yet: remove once the types are regenerated.
-const PENDING = new Set(["delivery_campaigns"]);
 
 function split(select: string): string[] {
   const out = [""];
@@ -69,7 +67,6 @@ describe("literal queries match the database", () => {
       for (const m of source.matchAll(/\.from\(\s*["'](\w+)["']\s*\)/g)) {
         if (/storage\s*$/.test(source.slice(Math.max(0, m.index - 20), m.index))) continue;
         const table = m[1]!;
-        if (PENDING.has(table)) continue;
         if (!tables.has(table)) {
           bad.push(`${file}: unknown table ${table}`);
           continue;

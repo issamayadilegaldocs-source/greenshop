@@ -8,10 +8,6 @@ import { supabase } from "@/integrations/supabase/client";
 import { dbErrorMessage, formatDate, formatTND } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 
-// Not in the generated types until migration 0100 is applied.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const db = supabase as any;
-
 type Row = {
   id: string;
   name: string;
@@ -37,7 +33,7 @@ export function DeliveryCampaigns() {
     enabled: isAdmin,
     retry: false,
     queryFn: async () => {
-      const { data, error } = await db
+      const { data, error } = await supabase
         .from("delivery_campaigns")
         .select("*")
         .order("starts_at", { ascending: false })
@@ -55,7 +51,7 @@ export function DeliveryCampaigns() {
       if (fee === null && threshold === null) {
         throw new Error(tr("Indiquez un tarif ou un seuil.", "أدخل التعريفة أو العتبة."));
       }
-      const { error } = await db.from("delivery_campaigns").insert({
+      const { error } = await supabase.from("delivery_campaigns").insert({
         name: form.name,
         starts_at: new Date(form.from).toISOString(),
         ends_at: new Date(form.to).toISOString(),
@@ -72,7 +68,7 @@ export function DeliveryCampaigns() {
   });
   const stop = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await db
+      const { error } = await supabase
         .from("delivery_campaigns")
         .update({ is_active: false })
         .eq("id", id);
