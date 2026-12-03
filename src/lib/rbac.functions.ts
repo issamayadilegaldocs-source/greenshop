@@ -217,7 +217,10 @@ export async function updateHomepageSection(id: string, patch: HomepageSectionPa
 }
 
 export async function createHomepageSection(
-  section: Pick<HomepageSectionRow, "section_key" | "title_fr" | "title_ar" | "display_order">,
+  section: Pick<
+    HomepageSectionRow,
+    "section_key" | "title_fr" | "title_ar" | "display_order" | "is_enabled"
+  >,
 ) {
   const { error } = await sbAny().from("homepage_sections").insert(section);
   if (error) throw error;

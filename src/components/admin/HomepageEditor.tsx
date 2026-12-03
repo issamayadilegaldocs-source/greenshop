@@ -103,6 +103,8 @@ export function HomepageCmsPanel() {
         title_fr: kind === "row" ? "Nouvelle rangée" : "Nouvelle bannière",
         title_ar: kind === "row" ? "صف جديد" : "لافتة جديدة",
         display_order: next,
+        // A new row stays hidden until it is configured; an empty banner draws nothing anyway.
+        is_enabled: kind === "banner",
       }),
     );
 
@@ -261,12 +263,14 @@ function SectionCard({
           <div className="grid gap-2 md:grid-cols-2">
             <Input
               value={titleFr}
+              maxLength={200}
               onChange={(e) => setTitleFr(e.target.value)}
               placeholder={tr("Titre (FR)", "العنوان (فرنسية)")}
             />
             <Input
               dir="rtl"
               value={titleAr}
+              maxLength={200}
               onChange={(e) => setTitleAr(e.target.value)}
               placeholder={tr("Titre (AR)", "العنوان (عربية)")}
             />
@@ -274,12 +278,14 @@ function SectionCard({
               <>
                 <Input
                   value={subFr}
+                  maxLength={200}
                   onChange={(e) => setSubFr(e.target.value)}
                   placeholder={tr("Sous-titre (FR)", "العنوان الفرعي (فرنسية)")}
                 />
                 <Input
                   dir="rtl"
                   value={subAr}
+                  maxLength={200}
                   onChange={(e) => setSubAr(e.target.value)}
                   placeholder={tr("Sous-titre (AR)", "العنوان الفرعي (عربية)")}
                 />
@@ -418,6 +424,7 @@ function EntryList({
     <Input
       key={name}
       dir={name.endsWith("_ar") ? "rtl" : "ltr"}
+      {...(name === "link" ? {} : { maxLength: 200 })}
       value={value[i]![name] ?? ""}
       onChange={(e) => patch(i, { [name]: e.target.value })}
       placeholder={placeholder}

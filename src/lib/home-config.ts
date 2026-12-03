@@ -14,7 +14,7 @@ const picture = z.string().refine((v) => safeHref(v, "") !== "");
 
 const imageSchema = z.object({
   image_fr: picture,
-  image_ar: text.or(z.string()).catch(""),
+  image_ar: z.string().catch(""),
   link: z.unknown().transform((v) => safeHref(v)),
   title_fr: text,
   title_ar: text,

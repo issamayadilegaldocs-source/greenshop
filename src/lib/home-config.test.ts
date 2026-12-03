@@ -22,6 +22,12 @@ describe("home page content saved from the admin", () => {
     expect(slides[0]!.link).toBe("/shop");
   });
 
+  it("keeps long signed picture links in both languages", () => {
+    const signed = `https://x.supabase.co/storage/v1/object/sign/catalog/home/a.jpg?token=${"t".repeat(400)}`;
+    const [item] = homeImages({ items: [{ image_fr: signed, image_ar: signed, link: "/shop" }] });
+    expect(item).toMatchObject({ image_fr: signed, image_ar: signed });
+  });
+
   it("accepts only site paths and https links", () => {
     expect(safeHref("/shop?c=femme&sale=true")).toBe("/shop?c=femme&sale=true");
     expect(safeHref("https://exemple.tn/page")).toBe("https://exemple.tn/page");
