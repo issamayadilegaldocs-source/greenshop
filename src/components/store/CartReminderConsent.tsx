@@ -5,6 +5,9 @@ import { useI18n } from "@/lib/i18n";
 
 const KEY = "weshop.cart-session";
 
+/** After an order: the next cart is a new one (0078 compares orders with the cart date). */
+export const forgetCartSession = () => localStorage.removeItem(KEY);
+
 /**
  * Opt-in (unticked by default) for one abandoned-cart e-mail. Nothing is sent to the server
  * until the box is ticked; unticking it records the withdrawal.

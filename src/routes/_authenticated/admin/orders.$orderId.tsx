@@ -1103,9 +1103,10 @@ function AdminOrderDetailPage() {
             )}
             noPadding
           >
-            {["pending", "unreachable", "confirmed", "preparing", "ready_to_ship"].includes(
-              o.status,
-            ) &&
+            {!pickerOnly &&
+              ["pending", "unreachable", "confirmed", "preparing", "ready_to_ship"].includes(
+                o.status,
+              ) &&
               o.payment_status === "unpaid" &&
               o.order_items.reduce((s, i) => s + i.quantity, 0) > 1 && (
                 <div className="flex justify-end border-b px-5 py-2">
