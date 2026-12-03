@@ -1,3 +1,4 @@
+import { useExperimentLabel } from "@/lib/marketing/experiment";
 import { PreorderOffer } from "@/components/store/PreorderOffer";
 import { createFileRoute, Link, notFound, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
@@ -209,6 +210,7 @@ function ProductPage() {
 function ProductView({ data, categories }: { data: ProductDetail; categories: PublicCategory[] }) {
   const { tr, locale } = useI18n();
   const { data: settings } = useQuery(storeSettingsQuery());
+  const experimentLabel = useExperimentLabel();
   const navigate = useNavigate();
   const cart = useCart();
   const wishlist = useWishlist();
@@ -822,7 +824,9 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
                 onClick={buyNow}
               >
                 <Zap className="h-4 w-4" />
-                {tr("Acheter maintenant", "اشترِ الآن")}
+                {experimentLabel
+                  ? tr(experimentLabel.fr, experimentLabel.ar)
+                  : tr("Acheter maintenant", "اشترِ الآن")}
               </Button>
               <Button
                 type="button"

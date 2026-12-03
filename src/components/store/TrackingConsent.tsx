@@ -1,3 +1,4 @@
+import { useActiveExperiment } from "@/lib/marketing/experiment";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useSyncExternalStore } from "react";
@@ -41,7 +42,8 @@ export function TrackingConsentBanner() {
     queryFn: () => getGoogleTrackingPublicConfig(),
     staleTime: 10 * 60_000,
   });
-  const enabled = !!(meta.data?.pixel_enabled || google.data?.google_enabled);
+  const experiment = useActiveExperiment();
+  const enabled = !!(meta.data?.pixel_enabled || google.data?.google_enabled || experiment);
   if (!enabled || choice) return null;
   return (
     <div

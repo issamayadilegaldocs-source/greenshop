@@ -2060,6 +2060,7 @@ const createOrderInput = z.object({
   paymentMethod: z.enum(["cod", ...ONLINE_METHODS]).default("cod"),
   delegation: z.string().trim().max(80).nullable().default(null),
   idempotencyKey: z.string().uuid().nullable().default(null),
+  experiment: z.object({ id: z.string().uuid(), visitor: z.string().uuid() }).optional(),
   attribution: z
     .object({
       source: z.string().min(1).max(100),
@@ -2188,6 +2189,22 @@ async function recordAttribution(
   }
 }
 
+/** Credits the visitor's first order to the running test. Never blocks an order. */
+async function recordExperimentOrder(orderId: string, e: { id: string; visitor: string }) {
+  try {
+    // Not in the generated types until migration 0097 is applied.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    await (serviceClient() as any)
+      ?.from("experiment_visits")
+      .update({ order_id: orderId })
+      .eq("experiment_id", e.id)
+      .eq("visitor", e.visitor)
+      .is("order_id", null);
+  } catch {
+    // Server key not configured.
+  }
+}
+
 export const createStoreOrder = createServerFn({ method: "POST" })
   .inputValidator((input: z.input<typeof createOrderInput>) => createOrderInput.parse(input))
   .handler(async ({ data }) => {
@@ -2222,6 +2239,7 @@ export const createStoreOrder = createServerFn({ method: "POST" })
     if (error) throw new Error(error.message);
     const parsed = createOrderResult.parse(result);
     if (data.attribution) await recordAttribution(parsed.order_id, data.attribution);
+    if (data.experiment) await recordExperimentOrder(parsed.order_id, data.experiment);
     // Confirmation e-mail / SMS / WhatsApp are queued by the database (notification_outbox) in the same
     // transaction as the order; flush opportunistically, the cron retries anything left.
     void processOutbox(serviceClient(), 10).catch(() => {});

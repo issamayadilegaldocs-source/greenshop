@@ -1,3 +1,4 @@
+import { Experiments } from "@/components/admin/Experiments";
 import { downloadCsv, toCsv } from "@/lib/csv";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -387,12 +388,17 @@ function MarketingCenterPage() {
           <TabsTrigger value="newsletter">
             {tr("Newsletter", "النشرة البريدية")} ({newsQ.data?.length ?? 0})
           </TabsTrigger>
+          <TabsTrigger value="experiments">{tr("Tests A/B", "اختبارات A/B")}</TabsTrigger>
           <TabsTrigger value="redirects">
             {tr("Redirections SEO 301", "توجيهات SEO 301")}
           </TabsTrigger>
         </TabsList>
 
         {/* Tab 1: Marketing Campaigns */}
+        <TabsContent value="experiments">
+          <Experiments />
+        </TabsContent>
+
         <TabsContent value="campaigns">
           {campaignsQ.error ? (
             <ErrorState error={campaignsQ.error} onRetry={() => campaignsQ.refetch()} />

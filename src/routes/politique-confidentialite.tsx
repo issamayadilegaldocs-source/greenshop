@@ -54,8 +54,8 @@ function PrivacyPolicyPage() {
     {
       title: tr("4. Cookies et préférences", "4. ملفات الارتباط والتفضيلات"),
       body: tr(
-        "Nous utilisons le stockage local du navigateur pour mémoriser votre panier, vos favoris et votre langue préférée (Français ou Arabe). Si des outils de mesure publicitaire (ex. Meta Pixel) sont activés, aucune donnée personnelle sensible n'est transmise sans nécessité technique. Si vous arrivez par un lien de campagne, son nom est gardé 30 jours sur votre appareil et enregistré avec votre commande ; refuser la mesure d'audience l'empêche.",
-        "نستخدم التخزين المحلي للمتصفح لحفظ سلة التسوق والمفضلة واللغة المختارة (العربية أو الفرنسية) لتحسين سرعة وتجربة التصفح. إذا وصلت عبر رابط حملة، يُحفظ اسمها 30 يوماً على جهازك ويُسجل مع طلبيتك؛ رفض قياس الجمهور يمنع ذلك.",
+        "Nous utilisons le stockage local du navigateur pour mémoriser votre panier, vos favoris et votre langue préférée (Français ou Arabe). Si des outils de mesure publicitaire (ex. Meta Pixel) sont activés, aucune donnée personnelle sensible n'est transmise sans nécessité technique. Si vous arrivez par un lien de campagne, son nom est gardé 30 jours sur votre appareil et enregistré avec votre commande ; refuser la mesure d'audience l'empêche. Si vous acceptez la mesure d'audience, un identifiant aléatoire peut servir à comparer deux versions d'un bouton ; il est effacé de nos données après six mois.",
+        "نستخدم التخزين المحلي للمتصفح لحفظ سلة التسوق والمفضلة واللغة المختارة (العربية أو الفرنسية) لتحسين سرعة وتجربة التصفح. إذا وصلت عبر رابط حملة، يُحفظ اسمها 30 يوماً على جهازك ويُسجل مع طلبيتك؛ رفض قياس الجمهور يمنع ذلك. عند قبول قياس الجمهور قد يستعمل معرف عشوائي لمقارنة نسختين من زر، ويحذف بعد ستة أشهر.",
       ),
     },
     {

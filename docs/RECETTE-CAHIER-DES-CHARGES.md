@@ -8,7 +8,6 @@ d'administration n'ont pas été parcourus. « Non vérifié » : preuve insuffi
 
 | § | Exigence | État | Constat |
 |---|---|---|---|
-| 10 | A/B tests (P1) | Absent | |
 | 10, 15.1 | Conversion, coût d'acquisition | Absent | pas de mesure de fréquentation ; abandon estimé sur les paniers identifiables |
 
 ## Couvert dans le code
@@ -64,6 +63,7 @@ d'administration n'ont pas été parcourus. « Non vérifié » : preuve insuffi
 | 10 | campagne (UTM) enregistrée sur la commande en ligne et ventes par campagne dans Analytics (`0094`) |
 | 8 | supplément de livraison au poids, désactivé tant qu'aucun prix par kg n'est saisi (`0095`) ; pas de tarif par volume ni par campagne |
 | 3.5, 6 | précommande par variante, désactivée par défaut, plafonnée à l'arrivage ; demande sans réservation de stock, convertie en commande par le personnel (`0096`). Les articles épuisés masqués des listes le restent même précommandables |
+| 10 | test A/B du texte du bouton « Acheter maintenant », visiteurs consentants seulement (`0097`) |
 
 ## Non vérifié
 

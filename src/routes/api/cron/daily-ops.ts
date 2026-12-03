@@ -51,6 +51,12 @@ async function handleDailyOps({ request }: { request: Request }) {
   // Also run by the frequent notifications cron; this is the once-a-day safety net.
   await expireUnpaidOnlineOrders(admin);
   await runScheduledPrices(admin);
+  // A/B visits are kept six months. Silent before migration 0097.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  await (admin as any)
+    .from("experiment_visits")
+    .delete()
+    .lt("created_at", new Date(Date.now() - 180 * 86_400_000).toISOString());
   await admin
     .from("error_events")
     .delete()
