@@ -2529,7 +2529,7 @@ export type Database = {
         Row: {
           applied: boolean
           count_id: string
-          counted_qty: number
+          counted_qty: number | null
           expected_qty: number
           id: string
           reason: string | null
@@ -2540,7 +2540,7 @@ export type Database = {
         Insert: {
           applied?: boolean
           count_id: string
-          counted_qty?: number
+          counted_qty?: number | null
           expected_qty?: number
           id?: string
           reason?: string | null
@@ -2550,7 +2550,7 @@ export type Database = {
         Update: {
           applied?: boolean
           count_id?: string
-          counted_qty?: number
+          counted_qty?: number | null
           expected_qty?: number
           id?: string
           reason?: string | null
