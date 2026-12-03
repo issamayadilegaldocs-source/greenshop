@@ -60,7 +60,7 @@ d'administration n'ont pas été parcourus. « Non vérifié » : preuve insuffi
 ## Non vérifié
 
 Design, mobile, tablette et RTL (§3.1, 19) ; accessibilité ; pagination et tris de la boutique ;
-historique des montants d'une commande livrée (§4.3) ; coût estimé contre réel (§5.3) ; retours
+coût estimé contre réel (§5.3) ; retours
 et avoirs fournisseur (§5.4) ; marge par lot (§5.6) ; rapprochement des paiements (§7) ;
 désinscription (§9) ; prix promotionnels planifiés et attribution des campagnes (§10) ; contenu
 du tableau de bord (§11.1) ; quotas et plafond de coût IA (§14) .

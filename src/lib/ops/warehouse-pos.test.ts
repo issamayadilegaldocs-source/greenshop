@@ -23,3 +23,21 @@ Sac Voyage;حقيبة سفر;SAC-02;89.000;40.000;8`;
     expect(rows[1]?.stock).toBe(8);
   });
 });
+
+describe("product import template", () => {
+  it("parses the downloadable template, decimal commas and BOM included", () => {
+    const rows = parseProductsCsv(
+      "\uFEFFname_fr;name_ar;sku;price_tnd;cost_tnd;stock\nExemple robe;مثال فستان;EX-001;59,900;25,000;10\n",
+    );
+    expect(rows).toEqual([
+      {
+        name_fr: "Exemple robe",
+        name_ar: "مثال فستان",
+        sku: "EX-001",
+        price_tnd: 59.9,
+        cost_tnd: 25,
+        stock: 10,
+      },
+    ]);
+  });
+});

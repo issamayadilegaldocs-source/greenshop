@@ -51,6 +51,7 @@ import { Logo } from "./Logo";
 import { LanguageToggle } from "./LanguageToggle";
 import { AccountMenu } from "./AccountMenu";
 import { MetaPixelBridge } from "./MetaPixelBridge";
+import { TrackingConsentBanner } from "./TrackingConsent";
 import { GoogleTrackingBridge } from "./GoogleTrackingBridge";
 import { CompareDialog } from "./CompareBar";
 
@@ -951,6 +952,7 @@ export function StoreLayout({ children }: { children: ReactNode }) {
           <LazyShoppingAssistant />
         </Suspense>
       )}
+      {hydrated && <TrackingConsentBanner />}
       {hydrated && <MetaPixelBridge />}
       {hydrated && <GoogleTrackingBridge />}
     </div>
