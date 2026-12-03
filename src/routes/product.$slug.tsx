@@ -38,8 +38,10 @@ import { useAuth } from "@/hooks/use-auth";
 import { StoreLayout } from "@/components/store/StoreLayout";
 import { JsonLd } from "@/components/store/JsonLd";
 import { discountPercent } from "@/components/store/PriceTag";
+import { ProductAccordions } from "@/components/store/ProductAccordions";
 import { FitInfo } from "@/components/store/FitInfo";
 import { MIN_SPIN_FRAMES, Spin360 } from "@/components/store/Spin360";
+import { readFit } from "@/lib/fit";
 import { isSizeAxis, readSizes, writeSizes } from "@/lib/size-memory";
 import { ProductCard, ProductGrid } from "@/components/store/ProductCard";
 import { ROW_ITEM, ScrollRow } from "@/components/store/ScrollRow";
@@ -224,6 +226,7 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
   const [qty, setQty] = useState(1);
   // A size is never silently chosen for the shopper: it comes from their memory or their click.
   const sizeAxis = axes.find(isSizeAxis);
+  const fit = readFit(specs);
   const [sizeChosen, setSizeChosen] = useState(!sizeAxis || sizeAxis.options.length <= 1);
   const [sizeError, setSizeError] = useState(false);
   const sizePickerRef = useRef<HTMLDivElement>(null);
@@ -1069,6 +1072,32 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
               </div>
             </div>
 
+            <ProductAccordions
+              onSizeGuide={sizeAxis ? () => setSizeGuideOpen(true) : null}
+              reviewCount={reviews.length}
+              rating={product.rating_avg}
+              description={description}
+              brand={product.brand}
+              specsRows={
+                <>
+                  {product.model && <SpecRow k={tr("Modèle", "الطراز")} v={product.model} />}
+                  {specs
+                    .filter((sp: Spec) => sp !== fit.cut?.spec && sp !== fit.model)
+                    .map((sp: Spec) => (
+                      <SpecRow
+                        key={sp.name_fr}
+                        k={pickLocale(sp, "name", locale)}
+                        v={locale === "ar" ? sp.value_ar : sp.value_fr}
+                      />
+                    ))}
+                  {product.warranty && (
+                    <SpecRow k={tr("Garantie", "الضمان")} v={product.warranty} icon />
+                  )}
+                  <SpecRow k={tr("Référence", "المرجع")} v={variant?.sku ?? product.sku} />
+                </>
+              }
+            />
+
             <div className="space-y-5 border-t pt-5 text-[13px]">
               <div>
                 <h2 className="text-xs font-semibold uppercase tracking-wide">
@@ -1131,28 +1160,7 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
           </div>
         </div>
 
-        <ProductTabs
-          description={description}
-          brand={product.brand}
-          specsRows={
-            <>
-              {product.model && <SpecRow k={tr("Modèle", "الطراز")} v={product.model} />}
-              {specs.map((sp: Spec) => (
-                <SpecRow
-                  key={sp.name_fr}
-                  k={pickLocale(sp, "name", locale)}
-                  v={locale === "ar" ? sp.value_ar : sp.value_fr}
-                />
-              ))}
-              {product.warranty && (
-                <SpecRow k={tr("Garantie", "الضمان")} v={product.warranty} icon />
-              )}
-              <SpecRow k={tr("Référence", "المرجع")} v={variant?.sku ?? product.sku} />
-            </>
-          }
-        />
-
-        <section className="mt-16">
+        <section id="avis" className="mt-16 scroll-mt-24">
           <h2 className="text-2xl font-semibold">{tr("Avis clients", "آراء الحرفاء")}</h2>
           {reviewDigestQ.data && (
             <ProductReviewDigestCard digest={reviewDigestQ.data} productId={product.id} />
@@ -1399,81 +1407,6 @@ function Stars({ value }: { value: number }) {
         />
       ))}
     </span>
-  );
-}
-
-function ProductTabs({
-  description,
-  brand,
-  specsRows,
-}: {
-  description: string | null | undefined;
-  brand: string | null | undefined;
-  specsRows: React.ReactNode;
-}) {
-  const { tr } = useI18n();
-  type TabKey = "desc" | "info" | "brand";
-  const [tab, setTab] = useState<TabKey>("desc");
-  const [more, setMore] = useState(false);
-  const tabs: { k: TabKey; label: string }[] = [
-    { k: "desc", label: tr("Description", "الوصف") },
-    { k: "info", label: tr("Informations complémentaires", "معلومات إضافية") },
-    ...(brand ? [{ k: "brand" as const, label: tr("Marque", "العلامة") }] : []),
-  ];
-  return (
-    <section className="mt-14 rounded-2xl border bg-card">
-      <div className="flex gap-2 overflow-x-auto bg-muted/50 p-3">
-        {tabs.map((x) => (
-          <button
-            key={x.k}
-            type="button"
-            onClick={() => setTab(x.k)}
-            className={`whitespace-nowrap rounded-md px-4 py-2 text-xs font-semibold transition ${
-              tab === x.k ? "bg-black text-white" : "bg-white text-foreground hover:bg-white/80"
-            }`}
-          >
-            {x.label}
-          </button>
-        ))}
-      </div>
-      <div className="p-5 text-sm">
-        {tab === "desc" && (
-          <div>
-            <p
-              className={`whitespace-pre-line leading-relaxed text-muted-foreground ${
-                more ? "" : "line-clamp-3"
-              }`}
-            >
-              {description}
-            </p>
-            {(description?.length ?? 0) > 220 && (
-              <button
-                type="button"
-                className="mt-2 text-xs font-semibold"
-                onClick={() => setMore((v) => !v)}
-              >
-                {more ? tr("Réduire", "عرض أقل") : tr("Lire la suite", "اقرأ المزيد")} ⌄
-              </button>
-            )}
-          </div>
-        )}
-        {tab === "info" && <dl className="divide-y rounded-xl border text-sm">{specsRows}</dl>}
-        {tab === "brand" && (
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="font-semibold uppercase">{brand}</p>
-            {brand && (
-              <Link
-                to="/brands/$slug"
-                params={{ slug: slugifyBrand(brand) }}
-                className="text-xs font-semibold uppercase tracking-wide underline underline-offset-4 hover:text-black"
-              >
-                {tr(`Voir toute la collection ${brand}`, `عرض كل تشكيلة ${brand}`)} →
-              </Link>
-            )}
-          </div>
-        )}
-      </div>
-    </section>
   );
 }
 
