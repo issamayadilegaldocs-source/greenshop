@@ -15,21 +15,15 @@ d'administration n'ont pas été parcourus. « Non vérifié » : preuve insuffi
 | 8 | Preuve de livraison | Absent | |
 | 9 | Tâches de rappel | Partiel | tentatives de contact ; pas de tâche datée |
 | 10 | Coupons par catégorie ou produit, limite par client, cumul | Partiel | `promotions` : code, valeur, minimum, période, nombre total |
-| 10 | Consentement des pixels | Absent (à confirmer) | aucun bandeau de consentement trouvé |
 | 10 | A/B tests (P1) | Absent | |
 | 10, 15.1 | Conversion, abandon, coût d'acquisition | Absent | pas de mesure de fréquentation |
 | 11 | Filtres mémorisables | Partiel | liste des commandes seulement |
-| 12 | Chaque paramètre : date et auteur de modification | Absent | `store_settings` n'a que `updated_at` |
-| 13 | Délai de rappel « commande non confirmée » réglable | Partiel | délais fixes de 24 h et 48 h dans le SQL |
+| 12 | Chaque paramètre : date et auteur de modification | Partiel | auteur dans le journal d'audit, non affiché à côté du paramètre |
 | 15.1 | Taux de confirmation, délai moyen de traitement | Absent | |
 | 15.3 | Filtres par fournisseur et transporteur dans Analytics | Absent | |
 | 15.4 | Exports XLSX/PDF avec date et filtres | Partiel | |
-| 16.1 | Version du site dans l'audit | Partiel | valeur fixe « 1.0.0 » |
-| 16.6 | Filtres d'audit par gravité, responsable, période | Partiel | domaine et statut seulement |
 | 18 | Surveillance des erreurs et logs centralisés | Absent | journaux Vercel uniquement |
-| 22 | Modèle d'import téléchargeable | Absent (à confirmer) | import XLSX/CSV avec contrôle présent |
 | 22 | Export complet des clients, commandes, stocks | Partiel | produits en XLSX, commandes sélectionnées en CSV |
-| 25 | Liste des dépendances, licences, frais et échéances | Absent | |
 | 25 | Dictionnaire des données | Partiel | `DATABASE.md` est court |
 | 3.5 / 6 | Précommande (optionnelle) | Absent | la vente sans stock est bloquée, ce qui satisfait la règle |
 
@@ -50,14 +44,26 @@ d'administration n'ont pas été parcourus. « Non vérifié » : preuve insuffi
 | 19 | sitemap, données structurées, redirections 301 |
 | 23, 25 | tests automatisés base et application, guides, API, architecture, déploiement, reprise |
 
+## Traité après la relecture (code commité, `0086` non appliquée)
+
+| § | Élément |
+|---|---|
+| 4.3 | commandes livrées verrouillées (déjà en place, `0063`) ; toute modification de montant journalisée |
+| 10 | aucun pixel ni outil de mesure sans accord du visiteur ; choix modifiable sur la page confidentialité |
+| 13 | délai d'alerte « commande non confirmée » réglable (l'audit garde son seuil de 48 h) |
+| 16.1 | l'audit enregistre la version déployée |
+| 16.6 | filtres par gravité et responsable ; la période se choisit par exécution |
+| 17 | journal des réglages fiscaux, transporteurs et paiement (noms des champs seulement) |
+| 22 | modèle d'import téléchargeable |
+| 25 | `DEPENDANCES-ET-LICENCES.md` ; coûts et échéances à remplir |
+
 ## Non vérifié
 
 Design, mobile, tablette et RTL (§3.1, 19) ; accessibilité ; pagination et tris de la boutique ;
 historique des montants d'une commande livrée (§4.3) ; coût estimé contre réel (§5.3) ; retours
 et avoirs fournisseur (§5.4) ; marge par lot (§5.6) ; rapprochement des paiements (§7) ;
 désinscription (§9) ; prix promotionnels planifiés et attribution des campagnes (§10) ; contenu
-du tableau de bord (§11.1) ; quotas et plafond de coût IA (§14) ; journal des changements de
-paramètres (§17).
+du tableau de bord (§11.1) ; quotas et plafond de coût IA (§14) .
 
 ## À régler hors code (propriétaire ou professionnel)
 
@@ -76,5 +82,4 @@ paramètres (§17).
 
 ## Sécurité des dépendances
 
-`npm audit --omit=dev` : 1 vulnérabilité **critique**, `cross-spawn` (dépendance indirecte,
-injection de commande sous Windows). Un correctif est disponible (`npm audit fix`), non appliqué.
+`npm audit --omit=dev` : aucune vulnérabilité après mise à jour de `cross-spawn`.

@@ -11,6 +11,9 @@ export default defineConfig(({ command }) => ({
   // accepted as well so copy-pasted snippet names from the Supabase dashboard
   // keep working, but VITE_* is the preferred spelling in this project.
   envPrefix: ["VITE_", "NEXT_PUBLIC_"],
+  define: {
+    __APP_VERSION__: JSON.stringify(process.env["VERCEL_GIT_COMMIT_SHA"]?.slice(0, 7) ?? "dev"),
+  },
   server: { host: "::", port: 8080 },
   resolve: {
     alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },

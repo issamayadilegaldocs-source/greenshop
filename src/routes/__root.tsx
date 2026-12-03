@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { TrackingConsentBanner } from "@/components/store/TrackingConsent";
 import {
   Outlet,
   Link,
@@ -168,6 +169,7 @@ function RootComponent() {
           <CartProvider>
             <Outlet />
             <Toaster richColors position="top-center" />
+            <TrackingConsentBanner />
           </CartProvider>
         </AuthProvider>
       </I18nProvider>

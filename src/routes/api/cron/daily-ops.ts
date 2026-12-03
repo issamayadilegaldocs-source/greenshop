@@ -1,3 +1,4 @@
+import { APP_VERSION } from "@/lib/app-version";
 import { createFileRoute } from "@tanstack/react-router";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
@@ -110,7 +111,7 @@ async function handleDailyOps({ request }: { request: Request }) {
   const outbox = await processOutbox(serviceClient(), 100).catch(() => null);
   const aiInsights = await refreshOperationalInsights(admin).catch(() => null);
   const { data: auditRunId } = await admin
-    .rpc("run_audit_total", { _scope: "scheduled-daily", _app_version: "1.0.0" })
+    .rpc("run_audit_total", { _scope: "scheduled-daily", _app_version: APP_VERSION })
     .then(
       (r) => r,
       () => ({ data: null }),

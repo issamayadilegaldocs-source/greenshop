@@ -1,3 +1,4 @@
+import { APP_VERSION } from "@/lib/app-version";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
@@ -160,6 +161,8 @@ function AuditTotalPage() {
   const [selectedRunId, setSelectedRunId] = useState<string>("");
   const [domainFilter, setDomainFilter] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [severityFilter, setSeverityFilter] = useState<string>("all");
+  const [ownerFilter, setOwnerFilter] = useState("");
   const [execSummary, setExecSummary] = useState<AuditExecutiveSummaryResult | null>(null);
   const [manualNotes, setManualNotes] = useState<Record<string, string>>({});
   const [showManualChecks, setShowManualChecks] = useState<boolean>(false);
@@ -260,7 +263,7 @@ function AuditTotalPage() {
     mutationFn: async (scope?: string) => {
       const { data, error } = await db.rpc("run_audit_total", {
         _scope: scope && scope.trim() ? scope.trim() : "full",
-        _app_version: "1.0.0",
+        _app_version: APP_VERSION,
       });
       if (error) throw new Error(error.message);
       return data as string;
@@ -323,9 +326,11 @@ function AuditTotalPage() {
       findings.filter(
         (f) =>
           (domainFilter === "all" || f.domain === domainFilter) &&
-          (statusFilter === "all" || f.status === statusFilter),
+          (statusFilter === "all" || f.status === statusFilter) &&
+          (severityFilter === "all" || f.severity === severityFilter) &&
+          (f.assigned_to ?? "").toLowerCase().includes(ownerFilter.trim().toLowerCase()),
       ),
-    [findings, domainFilter, statusFilter],
+    [findings, domainFilter, statusFilter, severityFilter, ownerFilter],
   );
 
   function exportCsv() {
@@ -578,6 +583,27 @@ function AuditTotalPage() {
                 ))}
               </SelectContent>
             </Select>
+
+            <Select value={severityFilter} onValueChange={setSeverityFilter}>
+              <SelectTrigger className="w-40">
+                <SelectValue placeholder={tr("Gravité", "الخطورة")} />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">{tr("Toutes les gravités", "كل المستويات")}</SelectItem>
+                {(Object.keys(SEVERITY_META) as AuditSeverity[]).map((s) => (
+                  <SelectItem key={s} value={s}>
+                    {tr(SEVERITY_META[s].fr, SEVERITY_META[s].ar)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+
+            <Input
+              value={ownerFilter}
+              onChange={(e) => setOwnerFilter(e.target.value)}
+              placeholder={tr("Responsable", "المسؤول")}
+              className="w-40"
+            />
 
             <Select value={statusFilter} onValueChange={setStatusFilter}>
               <SelectTrigger className="w-48">

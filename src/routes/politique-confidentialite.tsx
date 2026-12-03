@@ -1,3 +1,5 @@
+import { Button } from "@/components/ui/button";
+import { setTrackingConsent } from "@/components/store/TrackingConsent";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Lock } from "lucide-react";
@@ -95,6 +97,9 @@ function PrivacyPolicyPage() {
         </div>
 
         <div className="mt-6 flex flex-wrap justify-end gap-4 text-sm font-medium text-primary">
+          <Button variant="outline" size="sm" onClick={() => setTrackingConsent(null)}>
+            {tr("Modifier mon choix de mesure d'audience", "تغيير اختياري لقياس الجمهور")}
+          </Button>
           <Link to="/cgv" className="hover:underline">
             {tr("Voir les CGV", "الشروط العامة للبيع")}
           </Link>

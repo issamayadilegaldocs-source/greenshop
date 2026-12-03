@@ -779,6 +779,15 @@ function ProductsPage() {
                 <Label className="text-xs">
                   {tr("Fichier Excel (.xlsx) ou .csv", "ملف Excel (.xlsx) أو CSV")}
                 </Label>
+                <a
+                  className="block text-xs text-primary underline"
+                  download="modele-import-produits.csv"
+                  href={`data:text/csv;charset=utf-8,${encodeURIComponent(
+                    "\uFEFFname_fr;name_ar;sku;price_tnd;cost_tnd;stock\nExemple robe;مثال فستان;EX-001;59,900;25,000;10\n",
+                  )}`}
+                >
+                  {tr("Télécharger le modèle", "تنزيل النموذج")}
+                </a>
                 <Input
                   type="file"
                   accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"

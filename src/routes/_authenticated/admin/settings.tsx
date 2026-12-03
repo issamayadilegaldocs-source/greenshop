@@ -157,6 +157,8 @@ function SettingsPage() {
             </TabsContent>
           </div>
         </Tabs>
+      ) : tab === "mfa" ? (
+        <MfaSecurityPanel />
       ) : (
         <StoreSettingsCard readOnly={!can("settings.manage")} />
       )}
@@ -181,6 +183,7 @@ function StoreSettingsCard({ readOnly }: { readOnly: boolean }) {
     support_phone: "",
     support_email: "",
     default_low_stock_threshold: "5",
+    unconfirmed_alert_hours: "24",
     return_window_days: "14",
     announcement_fr: "",
     announcement_ar: "",
@@ -212,6 +215,9 @@ function StoreSettingsCard({ readOnly }: { readOnly: boolean }) {
       support_phone: q.data.support_phone ?? "",
       support_email: q.data.support_email ?? "",
       default_low_stock_threshold: String(q.data.default_low_stock_threshold),
+      unconfirmed_alert_hours: String(
+        (q.data as unknown as { unconfirmed_alert_hours?: number }).unconfirmed_alert_hours ?? 24,
+      ),
       return_window_days: String(q.data.return_window_days),
       announcement_fr: q.data.announcement_fr ?? "",
       announcement_ar: q.data.announcement_ar ?? "",
@@ -226,6 +232,9 @@ function StoreSettingsCard({ readOnly }: { readOnly: boolean }) {
         form.free_delivery_threshold.trim() === "" ? null : Number(form.free_delivery_threshold);
       const low = Number(form.default_low_stock_threshold);
       const days = Number(form.return_window_days);
+      const hours = Number(form.unconfirmed_alert_hours);
+      if (!Number.isInteger(hours) || hours < 1 || hours > 720)
+        throw new Error(tr("Délai de confirmation invalide (1–720 h).", "مدة التأكيد غير صالحة."));
       if (!Number.isFinite(fee) || fee < 0)
         throw new Error(tr("Frais de livraison invalides.", "رسوم توصيل غير صالحة."));
       if (threshold !== null && (!Number.isFinite(threshold) || threshold < 0))
@@ -261,7 +270,7 @@ function StoreSettingsCard({ readOnly }: { readOnly: boolean }) {
         }
       )
         .from("store_settings")
-        .update(ext)
+        .update({ ...ext, unconfirmed_alert_hours: hours })
         .eq("id", true);
       if (extError) throw new Error(extError.message);
     },
@@ -337,6 +346,22 @@ function StoreSettingsCard({ readOnly }: { readOnly: boolean }) {
                 onChange={(e) => setForm({ ...form, default_low_stock_threshold: e.target.value })}
               />
             </div>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="unconfirmed">
+              {tr(
+                "Alerter si commande non confirmée après (heures)",
+                "تنبيه عند عدم التأكيد بعد (ساعات)",
+              )}
+            </Label>
+            <Input
+              id="unconfirmed"
+              type="number"
+              min={1}
+              max={720}
+              value={form.unconfirmed_alert_hours}
+              onChange={(e) => setForm({ ...form, unconfirmed_alert_hours: e.target.value })}
+            />
           </div>
           <div className="space-y-3 rounded-lg border p-3">
             <div className="flex items-center justify-between gap-3">
@@ -1168,6 +1193,7 @@ function TeamCard() {
 
 function MfaSecurityPanel() {
   const { tr } = useI18n();
+  const { isAdmin } = useAuth();
   const qc = useQueryClient();
   const navigate = useNavigate();
   // The session just reached AAL2: reload what AAL1 could not read, then leave this page.
@@ -1456,7 +1482,11 @@ function MfaSecurityPanel() {
         )}
       </div>
 
-      <form onSubmit={saveGovM.mutate} className="rounded-2xl border bg-card p-6 space-y-4">
+      <form
+        hidden={!isAdmin}
+        onSubmit={saveGovM.mutate}
+        className="rounded-2xl border bg-card p-6 space-y-4"
+      >
         <h3 className="text-base font-semibold">
           {tr("Paramètres comptables & contrôle COD", "إعدادات التقييم ومراقبة COD")}
         </h3>

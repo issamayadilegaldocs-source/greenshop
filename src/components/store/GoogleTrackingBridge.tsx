@@ -1,3 +1,4 @@
+import { useTrackingConsent } from "./TrackingConsent";
 import { useQuery } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
 import { useEffect } from "react";
@@ -24,8 +25,9 @@ export function GoogleTrackingBridge() {
     staleTime: 10 * 60_000,
   });
 
-  const ga4Id = q.data?.google_enabled ? q.data.ga4_measurement_id : null;
-  const gtmId = q.data?.google_enabled ? q.data.gtm_container_id : null;
+  const allowed = useTrackingConsent() === "yes" && !!q.data?.google_enabled;
+  const ga4Id = allowed ? q.data!.ga4_measurement_id : null;
+  const gtmId = allowed ? q.data!.gtm_container_id : null;
   const verification = q.data?.google_site_verification ?? null;
 
   // Inject Google Search Console verification meta tag whenever configured

@@ -1,3 +1,4 @@
+import { useTrackingConsent } from "./TrackingConsent";
 import { useQuery } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
 import { useEffect } from "react";
@@ -22,7 +23,8 @@ export function MetaPixelBridge() {
     staleTime: 10 * 60_000,
   });
 
-  const pixelId = q.data?.pixel_enabled ? q.data.pixel_id : null;
+  const consent = useTrackingConsent();
+  const pixelId = consent === "yes" && q.data?.pixel_enabled ? q.data.pixel_id : null;
 
   useEffect(() => {
     if (!pixelId || typeof window === "undefined") return;

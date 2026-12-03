@@ -2531,3 +2531,32 @@ describe("0085: single-seller shop", () => {
     expect(await can("get_best_sellers")).toBe(true);
   });
 });
+
+describe("0086: amount trail and settings journal", () => {
+  it("journals amount changes, locks delivered orders and never logs secrets", async () => {
+    const o = await placeOrder("client", 1);
+    const bump = () => db.query(`update orders set total = total + 1 where id = $1`, [o.order_id]);
+    const logs = async (action: string) =>
+      (
+        await one<{ n: number }>(`select count(*)::int n from audit_logs where action = $1`, [
+          action,
+        ])
+      ).n;
+    const before = await logs("order.amounts_changed");
+    await bump();
+    expect(await logs("order.amounts_changed")).toBe(before + 1);
+    await db.query(`update orders set status = 'delivered' where id = $1`, [o.order_id]);
+    await fails(bump(), /cannot_modify_delivered_order_amounts/);
+
+    await db.query(
+      `insert into payment_gateway_settings(provider_code, display_name, api_key) values ('konnect', 'Konnect', 'sk-secret-e2e')
+       on conflict (provider_code) do update set api_key = excluded.api_key`,
+    );
+    const { d } = await one<{ d: string }>(
+      `select string_agg(summary || details::text, ' ') d from audit_logs where entity = 'payment_gateway_settings'`,
+    );
+    expect(d).toContain("api_key");
+    expect(d).not.toContain("sk-secret-e2e");
+    await as("admin", () => db.query(`select public.run_automation_sweep()`));
+  });
+});
