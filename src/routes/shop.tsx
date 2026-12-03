@@ -532,12 +532,23 @@ function ShopPage() {
                       },
                     });
                     setVisualResult(res);
-                    toast.success(
-                      tr(
-                        `${res.matches.length} produit(s) similaire(s) trouvé(s)`,
-                        `تم العثور على ${res.matches.length} منتج مشابه`,
-                      ),
-                    );
+                    if (res.matches.length > 0) {
+                      toast.success(
+                        tr(
+                          `${res.matches.length} produit(s) similaire(s) trouvé(s)`,
+                          `تم العثور على ${res.matches.length} منتج مشابه`,
+                        ),
+                      );
+                    } else if (res.mode === "openai_vision") {
+                      toast.info(tr("Aucun produit similaire", "لا يوجد منتج مشابه"));
+                    } else {
+                      toast.error(
+                        tr(
+                          "Analyse photo indisponible pour le moment",
+                          "تحليل الصورة غير متاح حاليا",
+                        ),
+                      );
+                    }
                   } catch {
                     toast.error(tr("Erreur analyse image", "خطأ في تحليل الصورة"));
                   } finally {

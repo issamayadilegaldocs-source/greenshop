@@ -125,3 +125,26 @@ describe("0088: unpaid online orders expire", () => {
     );
   });
 });
+
+describe("the server key can do its work", () => {
+  // Production default privileges give service_role no read or write on new tables.
+  it.each([
+    ["ai_provider_settings", "select"],
+    ["ai_usage_logs", "insert"],
+    ["payment_gateway_settings", "select"],
+    ["orders", "update"],
+  ])("%s: %s", async (table, privilege) => {
+    const { ok } = await one<{ ok: boolean }>(
+      `select has_table_privilege('service_role', 'public.${table}', '${privilege}') ok`,
+    );
+    expect(ok).toBe(true);
+  });
+
+  it("also on tables created later", async () => {
+    await db.exec("create table public.later_probe(id int)");
+    const { ok } = await one<{ ok: boolean }>(
+      `select has_table_privilege('service_role', 'public.later_probe', 'select') ok`,
+    );
+    expect(ok).toBe(true);
+  });
+});

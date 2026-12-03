@@ -8,6 +8,7 @@ import type { Database } from "@/integrations/supabase/types";
 import { supabasePublishableKey, supabaseUrl } from "@/integrations/supabase/env";
 import { createSupabaseFetch } from "@/integrations/supabase/fetch";
 import { checkAiFeatureGate, recordAiUsage } from "./runtime.server";
+import { filenameKeywords, rankByKeywords } from "./visual-search.match";
 
 function createPublicClient() {
   const key = supabasePublishableKey();
@@ -94,48 +95,30 @@ export const visualSearchProducts = createServerFn({ method: "POST" })
     });
 
     if (keywords.length === 0 && data.filenameHint) {
-      keywords = data.filenameHint
-        .replace(/\.[a-z0-9]+$/i, "")
-        .split(/[^a-zA-Z0-9\u0600-\u06FF]+/)
-        .map((w) => w.trim().toLowerCase())
-        .filter((w) => w.length >= 3 && !["img", "photo", "image", "screenshot", "dsc"].includes(w))
-        .slice(0, 5);
+      keywords = filenameKeywords(data.filenameHint);
     }
 
+    // ponytail: whole catalogue scored in memory (PostgREST caps at 1000); SQL search beyond that.
     const { data: prods } = await sb
       .from("products")
       .select(
         "id, slug, name_fr, name_ar, price, promo_price, description_fr, product_images(url, position)",
       )
       .eq("status", "published")
-      .limit(80);
+      .limit(1000);
 
-    const scored = (prods ?? []).map((p) => {
-      const hay = `${p.name_fr} ${p.name_ar} ${p.description_fr ?? ""}`.toLowerCase();
-      let score = 0;
-      for (const k of keywords) {
-        if (hay.includes(k)) score += 3;
-      }
+    const top = rankByKeywords(prods ?? [], keywords).map((p) => {
       const imgs = Array.isArray(p.product_images) ? p.product_images : [];
-      const firstImg =
-        [...imgs].sort((a, b) => (a.position ?? 0) - (b.position ?? 0))[0]?.url ?? null;
       return {
-        score,
-        item: {
-          id: p.id,
-          slug: p.slug,
-          name_fr: p.name_fr,
-          name_ar: p.name_ar ?? p.name_fr,
-          price: Number(p.price),
-          promo_price: p.promo_price != null ? Number(p.promo_price) : null,
-          image_url: firstImg,
-        },
+        id: p.id,
+        slug: p.slug,
+        name_fr: p.name_fr,
+        name_ar: p.name_ar ?? p.name_fr,
+        price: Number(p.price),
+        promo_price: p.promo_price != null ? Number(p.promo_price) : null,
+        image_url: [...imgs].sort((a, b) => (a.position ?? 0) - (b.position ?? 0))[0]?.url ?? null,
       };
     });
-
-    scored.sort((a, b) => b.score - a.score);
-    const positive = scored.filter((s) => s.score > 0);
-    const top = (positive.length > 0 ? positive : scored).slice(0, 4).map((s) => s.item);
 
     return { keywords, mode, matches: top };
   });
