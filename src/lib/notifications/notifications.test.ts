@@ -142,7 +142,7 @@ describe("renderTemplate", () => {
 
   it("fills the variables and keeps SMS French only", () => {
     expect(renderTemplate(tpl, "sms", ctx)?.text).toBe(
-      "Amira, 123,500 DT, paiement à la livraison : https://shop.example/track-order",
+      "Amira, 123,500 DT, paiement a la livraison : https://shop.example/track-order",
     );
     expect(renderTemplate({ ...tpl, channel: "whatsapp" }, "whatsapp", ctx)?.text).toContain(
       "مرحبا Amira",

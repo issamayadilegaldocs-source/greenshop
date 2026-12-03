@@ -101,8 +101,9 @@ export function renderTemplate(t: MessageTemplate | undefined, channel: string, 
   const ar = fill(t.body_ar, true).trim();
   const subject = `${fill(t.subject_fr, false)} / ${fill(t.subject_ar, true)}`;
   if (!fr || `${fr}${ar}${subject}`.includes("{{")) return null;
-  // SMS stays French only (see renderSms).
-  return { subject, text: channel === "sms" || !ar ? fr : `${fr}\n\n${ar}` };
+  // SMS stays French only, without accents: they would switch it to UCS-2 (70 characters per segment).
+  if (channel === "sms") return { subject, text: fr.normalize("NFD").replace(/[̀-ͯ]/g, "") };
+  return { subject, text: ar ? `${fr}\n\n${ar}` : fr };
 }
 
 export function statusEmailSubject(

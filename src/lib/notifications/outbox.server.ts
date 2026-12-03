@@ -102,7 +102,11 @@ export async function processOutbox(
         paymentMethod: order.payment_method,
       };
 
-      const custom = renderTemplate(templates.get(TEMPLATE_KEY[row.event]), row.channel, ctx);
+      // The order confirmation e-mail keeps its itemised layout.
+      const custom =
+        row.channel === "email" && row.event === "order_created"
+          ? null
+          : renderTemplate(templates.get(TEMPLATE_KEY[row.event]), row.channel, ctx);
 
       if (row.channel === "sms") {
         const res = await sendSms(
@@ -137,7 +141,7 @@ export async function processOutbox(
           ...(emailRow?.from_email ? { fromEmail: emailRow.from_email } : {}),
           ...(emailRow?.from_name ? { fromName: emailRow.from_name } : {}),
         };
-        if (row.event === "order_created" && !custom) {
+        if (row.event === "order_created") {
           const { data: items } = await admin
             .from("order_items")
             .select("product_name, variant_label, quantity, unit_price, line_total")
@@ -173,12 +177,10 @@ export async function processOutbox(
             throw new Error(res.reason || "email_not_configured");
           }
         } else {
-          // order_created without a template was handled above.
-          const event = row.event as Exclude<NotificationEvent, "order_created">;
-          const text = custom?.text ?? renderBilingual(event, ctx);
+          const text = custom?.text ?? renderBilingual(row.event, ctx);
           const res = await sendTransactionalEmail({
             to: row.recipient,
-            subject: custom?.subject ?? statusEmailSubject(event, ctx),
+            subject: custom?.subject ?? statusEmailSubject(row.event, ctx),
             html: `<div style="font-family:system-ui,sans-serif;font-size:14px;line-height:1.6">${esc(text)}</div>`,
             text,
             overrideConfig,
