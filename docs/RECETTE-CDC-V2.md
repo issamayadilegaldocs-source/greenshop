@@ -55,7 +55,7 @@ pour l’export.
 | 5.2 | accueil et pages administrables | ordre et visibilité des blocs d'accueil ; header, menus, footer et autres pages peu réglables |
 | 11.2, 11.3 | bundles, cadeaux, conflits, simulation | chevauchements de remises signalés au calendrier ; usage des lots en boutique non vérifié, pas de cadeaux ni de simulation de marge |
 | 12.2 | tickets : catégorie, délais, réouverture, satisfaction | fait (`0126`), à recetter ; page /avis-service, lien envoyé à la main ; base de connaissances absente |
-| 13.1, 13.3 | CAC, ROAS, déduplication, tunnel, tests A/B | ROAS, attribution et A/B présents ; tunnel complet et CAC à vérifier |
+| 13.1, 13.3 | CAC, ROAS, déduplication, tunnel, tests A/B | CAC, ROAS, attribution, A/B et tunnel des commandes présents, à recetter ; étapes avant commande (vue produit, panier) non mesurées |
 | 5.4 | calendrier des campagnes | calendrier (codes, ventes flash, livraison, blocs datés) avec chevauchements signalés, à recetter ; pas de page de campagne dédiée ni de thème |
 | 12.1 | journal de consultation des données sensibles | consultations de fiches clients et exports journalisés par l’écran (module « privacy ») ; pas de contrôle des lectures directes en base ; segment « actif » ajouté |
 | 20.3 | rejeu d’une tâche échouée sans doublon | fait pour les envois (`0128`), à recetter ; le balayage d’automatisation se relance déjà sans doublon |

@@ -1,3 +1,4 @@
+import { OrderFunnelCard } from "@/components/admin/analytics/OrderFunnelCard";
 import { PopularSearchesCard } from "@/components/admin/analytics/PopularSearchesCard";
 import { useExportGuard } from "@/hooks/use-export-guard";
 import { SearchMissesCard } from "@/components/admin/analytics/SearchMissesCard";
@@ -670,6 +671,7 @@ function AdminAnalyticsPage() {
               </CardContent>
             </Card>
             <CampaignAttribution days={days} />
+            <OrderFunnelCard days={days} />
             <AcquisitionStats days={days} />
             <PopularSearchesCard />
             <SearchMissesCard />
