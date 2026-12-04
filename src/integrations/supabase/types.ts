@@ -3217,6 +3217,12 @@ export type Database = {
           ends_at: string | null
           id: string
           impressions: number
+          landing_product_ids: string[]
+          landing_slug: string | null
+          landing_text_ar: string | null
+          landing_text_fr: string | null
+          landing_title_ar: string | null
+          landing_title_fr: string | null
           name: string
           notes: string | null
           revenue_tnd: number
@@ -3239,6 +3245,12 @@ export type Database = {
           ends_at?: string | null
           id?: string
           impressions?: number
+          landing_product_ids?: string[]
+          landing_slug?: string | null
+          landing_text_ar?: string | null
+          landing_text_fr?: string | null
+          landing_title_ar?: string | null
+          landing_title_fr?: string | null
           name: string
           notes?: string | null
           revenue_tnd?: number
@@ -3260,6 +3272,12 @@ export type Database = {
           ends_at?: string | null
           id?: string
           impressions?: number
+          landing_product_ids?: string[]
+          landing_slug?: string | null
+          landing_text_ar?: string | null
+          landing_text_fr?: string | null
+          landing_title_ar?: string | null
+          landing_title_fr?: string | null
           name?: string
           notes?: string | null
           revenue_tnd?: number
@@ -8229,6 +8247,7 @@ export type Database = {
           utm_campaign: string
         }[]
       }
+      campaign_landing: { Args: { _slug: string }; Returns: Json }
       cancel_my_order: {
         Args: { _order_id: string; _reason?: string }
         Returns: undefined

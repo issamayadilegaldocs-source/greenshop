@@ -37,6 +37,7 @@ import { Route as ApiPaymentWebhookRouteImport } from './routes/api/payment-webh
 import { Route as BlogIndexRouteImport } from './routes/blog.index'
 import { Route as BlogSlugRouteImport } from './routes/blog.$slug'
 import { Route as BrandsSlugRouteImport } from './routes/brands.$slug'
+import { Route as CampagneSlugRouteImport } from './routes/campagne.$slug'
 import { Route as PageSlugRouteImport } from './routes/page.$slug'
 import { Route as ProductSlugRouteImport } from './routes/product.$slug'
 import { Route as AuthenticatedAdminIndexRouteImport } from './routes/_authenticated/admin/index'
@@ -214,6 +215,11 @@ const BlogSlugRoute = BlogSlugRouteImport.update({
 const BrandsSlugRoute = BrandsSlugRouteImport.update({
   id: '/brands/$slug',
   path: '/brands/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CampagneSlugRoute = CampagneSlugRouteImport.update({
+  id: '/campagne/$slug',
+  path: '/campagne/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PageSlugRoute = PageSlugRouteImport.update({
@@ -464,6 +470,7 @@ export interface FileRoutesByFullPath {
   '/api/payment-webhook': typeof ApiPaymentWebhookRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/brands/$slug': typeof BrandsSlugRoute
+  '/campagne/$slug': typeof CampagneSlugRoute
   '/page/$slug': typeof PageSlugRoute
   '/product/$slug': typeof ProductSlugRoute
   '/blog/': typeof BlogIndexRoute
@@ -530,6 +537,7 @@ export interface FileRoutesByTo {
   '/api/payment-webhook': typeof ApiPaymentWebhookRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/brands/$slug': typeof BrandsSlugRoute
+  '/campagne/$slug': typeof CampagneSlugRoute
   '/page/$slug': typeof PageSlugRoute
   '/product/$slug': typeof ProductSlugRoute
   '/blog': typeof BlogIndexRoute
@@ -599,6 +607,7 @@ export interface FileRoutesById {
   '/api/payment-webhook': typeof ApiPaymentWebhookRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/brands/$slug': typeof BrandsSlugRoute
+  '/campagne/$slug': typeof CampagneSlugRoute
   '/page/$slug': typeof PageSlugRoute
   '/product/$slug': typeof ProductSlugRoute
   '/blog/': typeof BlogIndexRoute
@@ -668,6 +677,7 @@ export interface FileRouteTypes {
     | '/api/payment-webhook'
     | '/blog/$slug'
     | '/brands/$slug'
+    | '/campagne/$slug'
     | '/page/$slug'
     | '/product/$slug'
     | '/blog/'
@@ -734,6 +744,7 @@ export interface FileRouteTypes {
     | '/api/payment-webhook'
     | '/blog/$slug'
     | '/brands/$slug'
+    | '/campagne/$slug'
     | '/page/$slug'
     | '/product/$slug'
     | '/blog'
@@ -802,6 +813,7 @@ export interface FileRouteTypes {
     | '/api/payment-webhook'
     | '/blog/$slug'
     | '/brands/$slug'
+    | '/campagne/$slug'
     | '/page/$slug'
     | '/product/$slug'
     | '/blog/'
@@ -866,6 +878,7 @@ export interface RootRouteChildren {
   ApiPaymentWebhookRoute: typeof ApiPaymentWebhookRoute
   BlogSlugRoute: typeof BlogSlugRoute
   BrandsSlugRoute: typeof BrandsSlugRoute
+  CampagneSlugRoute: typeof CampagneSlugRoute
   PageSlugRoute: typeof PageSlugRoute
   ProductSlugRoute: typeof ProductSlugRoute
   BlogIndexRoute: typeof BlogIndexRoute
@@ -1069,6 +1082,13 @@ declare module '@tanstack/react-router' {
       path: '/brands/$slug'
       fullPath: '/brands/$slug'
       preLoaderRoute: typeof BrandsSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/campagne/$slug': {
+      id: '/campagne/$slug'
+      path: '/campagne/$slug'
+      fullPath: '/campagne/$slug'
+      preLoaderRoute: typeof CampagneSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/page/$slug': {
@@ -1463,6 +1483,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPaymentWebhookRoute: ApiPaymentWebhookRoute,
   BlogSlugRoute: BlogSlugRoute,
   BrandsSlugRoute: BrandsSlugRoute,
+  CampagneSlugRoute: CampagneSlugRoute,
   PageSlugRoute: PageSlugRoute,
   ProductSlugRoute: ProductSlugRoute,
   BlogIndexRoute: BlogIndexRoute,

@@ -1,0 +1,52 @@
+import { createFileRoute, notFound } from "@tanstack/react-router";
+import { StoreLayout } from "@/components/store/StoreLayout";
+import { ProductGrid } from "@/components/store/ProductCard";
+import { getProductsByIds } from "@/lib/catalog.functions";
+import type { ProductCardData } from "@/lib/shop.functions";
+import { getCampaignLanding } from "@/lib/growth/campaign-landing.functions";
+import { canonicalUrl } from "@/lib/growth/seo";
+import { pickLocale, useI18n } from "@/lib/i18n";
+
+export const Route = createFileRoute("/campagne/$slug")({
+  loader: async ({ params }) => {
+    const landing = await getCampaignLanding({ data: { slug: params.slug } });
+    if (!landing) throw notFound();
+    const products: ProductCardData[] = landing.product_ids.length
+      ? await getProductsByIds({ data: { ids: landing.product_ids } })
+      : [];
+    return { landing, products };
+  },
+  head: ({ params, loaderData }) => {
+    const title = loaderData?.landing.title_fr ?? "Campagne — Maison Noura";
+    return {
+      meta: [
+        { title: `${title} — Maison Noura` },
+        { name: "description", content: loaderData?.landing.text_fr?.slice(0, 160) ?? "" },
+      ],
+      links: [{ rel: "canonical", href: canonicalUrl(`/campagne/${params.slug}`) }],
+    };
+  },
+  component: CampaignPage,
+});
+
+function CampaignPage() {
+  const { landing, products } = Route.useLoaderData();
+  const { locale, tr } = useI18n();
+  const title = pickLocale(landing, "title", locale);
+  const text = pickLocale(landing, "text", locale);
+  return (
+    <StoreLayout>
+      <section className="mx-auto max-w-[1400px] px-4 py-10">
+        <h1 className="text-[clamp(26px,3.4vw,40px)] font-light leading-tight">{title}</h1>
+        {text && <p className="mt-3 max-w-2xl whitespace-pre-line text-[#444]">{text}</p>}
+        <div className="mt-8">
+          {products.length ? (
+            <ProductGrid products={products} />
+          ) : (
+            <p className="text-[#666]">{tr("Bientôt disponible.", "قريباً.")}</p>
+          )}
+        </div>
+      </section>
+    </StoreLayout>
+  );
+}
