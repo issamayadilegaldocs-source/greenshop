@@ -3269,6 +3269,34 @@ export type Database = {
         }
         Relationships: []
       }
+      media_meta: {
+        Row: {
+          alt_ar: string | null
+          alt_fr: string | null
+          path: string
+          rights: string | null
+          tags: string[]
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          alt_ar?: string | null
+          alt_fr?: string | null
+          path: string
+          rights?: string | null
+          tags?: string[]
+          updated_at?: string
+        }
+        Update: {
+          alt_ar?: string | null
+          alt_fr?: string | null
+          path?: string
+          rights?: string | null
+          tags?: string[]
+          updated_at?: string
+        }
+        Relationships: []
+      }
       merchandising_rules: {
         Row: {
           action: string

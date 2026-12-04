@@ -151,6 +151,7 @@
 --   0136_category_menu_visibility.sql
 --   0137_recommendation_stats.sql
 --   0138_homepage_versions.sql
+--   0139_media_meta.sql
 -- =========================================================
 
 -- ===== 0000_clean_old_supabase =====
@@ -30075,6 +30076,25 @@ revoke all on function public.trg_homepage_version() from public, anon, authenti
 drop trigger if exists trg_homepage_version on public.homepage_sections;
 create trigger trg_homepage_version before update on public.homepage_sections
   for each row execute function public.trg_homepage_version();
+
+-- ===== 0139_media_meta.sql =====
+-- 0139: alt text FR/AR, tags and usage rights per catalogue file (cahier des charges V2 §5.5).
+-- Keyed by storage path; admins write, staff read.
+create table if not exists public.media_meta (
+  path text primary key check (length(path) <= 300),
+  alt_fr text check (length(alt_fr) <= 200),
+  alt_ar text check (length(alt_ar) <= 200),
+  tags text[] not null default '{}' check (cardinality(tags) <= 20),
+  rights text check (length(rights) <= 200),
+  updated_at timestamptz not null default now()
+);
+alter table public.media_meta enable row level security;
+revoke all on public.media_meta from anon, authenticated;
+grant select, insert, update, delete on public.media_meta to authenticated;
+grant all on public.media_meta to service_role;
+create policy "Staff read media meta" on public.media_meta for select to authenticated using (public.is_staff());
+create policy "Admins write media meta" on public.media_meta for all to authenticated
+  using (public.is_admin()) with check (public.is_admin());
 
 commit;
 

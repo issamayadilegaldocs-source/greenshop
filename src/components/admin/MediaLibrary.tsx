@@ -1,4 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
+import { useAuth } from "@/hooks/use-auth";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -14,6 +15,7 @@ const PAGE = 48;
 /** Read only on purpose: without storage backups, deleting a file cannot be undone. */
 export function MediaLibrary() {
   const { tr } = useI18n();
+  const { isAdmin } = useAuth();
   const [folder, setFolder] = useState<(typeof FOLDERS)[number]>("products");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
@@ -30,10 +32,12 @@ export function MediaLibrary() {
       if (error) throw error;
       const paths = files.filter((f) => f.id).map((f) => `${folder}/${f.name}`);
       if (!paths.length) return [];
-      const [links, usage] = await Promise.all([
+      const [links, usage, meta] = await Promise.all([
         bucket.createSignedUrls(paths, 3600),
         supabase.rpc("media_usage", { _paths: paths }),
+        supabase.from("media_meta").select("path, alt_fr, alt_ar, tags, rights").in("path", paths),
       ]);
+      const metaByPath = new Map((meta.data ?? []).map((m) => [m.path, m]));
       if (links.error) throw links.error;
       if (usage.error) throw usage.error;
       return paths.map((path, i) => ({
@@ -41,6 +45,7 @@ export function MediaLibrary() {
         url: links.data[i]?.signedUrl ?? "",
         size: Number(files.find((f) => `${folder}/${f.name}` === path)?.metadata?.["size"] ?? 0),
         used: usage.data.filter((u) => u.path === path).map((u) => u.location),
+        meta: metaByPath.get(path) ?? null,
       }));
     },
   });
@@ -112,6 +117,12 @@ export function MediaLibrary() {
                   {m.used.join(", ")}
                 </p>
               )}
+              {m.meta?.tags?.length ? (
+                <p className="truncate text-xs text-muted-foreground">{m.meta.tags.join(" · ")}</p>
+              ) : null}
+              {isAdmin && (
+                <MediaMetaForm path={m.path} initial={m.meta} onSaved={() => q.refetch()} />
+              )}
               <Button size="sm" variant="outline" onClick={() => copy(m.path)}>
                 {tr("Copier le lien", "نسخ الرابط")}
               </Button>
@@ -133,5 +144,90 @@ export function MediaLibrary() {
         </Button>
       </div>
     </section>
+  );
+}
+
+type Meta = { alt_fr: string | null; alt_ar: string | null; tags: string[]; rights: string | null };
+
+/** ALT text, tags and rights of one file. Admins only. */
+function MediaMetaForm({
+  path,
+  initial,
+  onSaved,
+}: {
+  path: string;
+  initial: Meta | null;
+  onSaved: () => void;
+}) {
+  const { tr } = useI18n();
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState({
+    alt_fr: initial?.alt_fr ?? "",
+    alt_ar: initial?.alt_ar ?? "",
+    tags: (initial?.tags ?? []).join(", "),
+    rights: initial?.rights ?? "",
+  });
+  const save = useMutation({
+    mutationFn: async () => {
+      const { error } = await supabase.from("media_meta").upsert({
+        path,
+        alt_fr: draft.alt_fr.trim() || null,
+        alt_ar: draft.alt_ar.trim() || null,
+        tags: draft.tags
+          .split(",")
+          .map((t) => t.trim())
+          .filter(Boolean)
+          .slice(0, 20),
+        rights: draft.rights.trim() || null,
+        updated_at: new Date().toISOString(),
+      });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      setOpen(false);
+      onSaved();
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
+  });
+  if (!open)
+    return (
+      <Button size="sm" variant="ghost" onClick={() => setOpen(true)}>
+        {tr("ALT et tags", "نص بديل ووسوم")}
+      </Button>
+    );
+  return (
+    <div className="space-y-1">
+      <Input
+        value={draft.alt_fr}
+        maxLength={200}
+        placeholder="ALT (FR)"
+        aria-label="ALT (FR)"
+        onChange={(e) => setDraft({ ...draft, alt_fr: e.target.value })}
+      />
+      <Input
+        dir="rtl"
+        value={draft.alt_ar}
+        maxLength={200}
+        placeholder="ALT (AR)"
+        aria-label="ALT (AR)"
+        onChange={(e) => setDraft({ ...draft, alt_ar: e.target.value })}
+      />
+      <Input
+        value={draft.tags}
+        placeholder={tr("Tags, séparés par des virgules", "وسوم مفصولة بفواصل")}
+        aria-label={tr("Tags", "الوسوم")}
+        onChange={(e) => setDraft({ ...draft, tags: e.target.value })}
+      />
+      <Input
+        value={draft.rights}
+        maxLength={200}
+        placeholder={tr("Droits d'utilisation", "حقوق الاستعمال")}
+        aria-label={tr("Droits", "الحقوق")}
+        onChange={(e) => setDraft({ ...draft, rights: e.target.value })}
+      />
+      <Button size="sm" disabled={save.isPending} onClick={() => save.mutate()}>
+        {tr("Enregistrer", "حفظ")}
+      </Button>
+    </div>
   );
 }
