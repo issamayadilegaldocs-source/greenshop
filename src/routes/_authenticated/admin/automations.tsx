@@ -57,11 +57,15 @@ export const Route = createFileRoute("/_authenticated/admin/automations")({
 });
 
 const TRIGGER_LABELS: Record<AutomationWorkflowRow["trigger_event"], [string, string]> = {
-  order_created: ["Nouvelle commande", "طلب جديد"],
+  order_created: ["Nouvelle commande (24 h)", "طلب جديد (24 ساعة)"],
+  late_order: ["Commande en attente > 24 h", "طلب معلّق أكثر من 24 ساعة"],
+  order_delivered: ["Livraisons (24 h)", "تسليمات (24 ساعة)"],
   low_stock: ["Stock faible", "مخزون منخفض"],
-  order_delivered: ["Commande livrée", "طلب مسلّم"],
+  product_unavailable: ["Produit indisponible", "منتج غير متوفر"],
   abandoned_cart: ["Panier abandonné", "سلة متروكة"],
-  cod_collected: ["COD encaissé", "تحصيل نقدي"],
+  cod_overdue: ["COD en retard de réconciliation", "تحصيل نقدي متأخر"],
+  audit_critical: ["Audit : alerte critique", "تدقيق: تنبيه حرج"],
+  cod_collected: ["COD encaissé (non déclenché)", "تحصيل نقدي (غير مفعّل)"],
 };
 
 const ACTION_TYPE_LABELS: Record<WorkflowActionType, [string, string]> = {
@@ -203,13 +207,14 @@ function AdminAutomationsPage() {
     mutationFn: testRunWorkflow,
     onSuccess: (exec) => {
       qc.invalidateQueries({ queryKey: ["admin", "automations"] });
+      const executed = exec.steps_executed.filter((s) => s.ok).length;
       toast.success(
-        exec.status === "completed"
-          ? tr(
-              `Exécution test réussie (${exec.steps_executed.length} action(s)).`,
-              `تم التنفيذ التجريبي بنجاح.`,
-            )
-          : tr("Exécution ignorée (conditions non remplies).", "تم التخطي لعدم تحقق الشروط."),
+        exec.status === "skipped"
+          ? tr("Simulation : aucune action exécutable.", "محاكاة: لا يوجد إجراء قابل للتنفيذ.")
+          : tr(
+              `Simulation : ${executed}/${exec.steps_executed.length} action(s) exécutable(s). Rien n'a été écrit.`,
+              `محاكاة: ${executed}/${exec.steps_executed.length} إجراء قابل للتنفيذ. لم يُكتب شيء.`,
+            ),
       );
     },
     onError: (e) => toast.error(dbErrorMessage(e)),
@@ -740,7 +745,9 @@ function AdminAutomationsPage() {
                           <td className="py-2.5 px-2 font-medium">{ex.workflow_name}</td>
                           <td className="py-2.5 px-2 font-mono">{ex.trigger_event}</td>
                           <td className="py-2.5 px-2">
-                            {(ex.steps_executed ?? []).map((s) => s.label).join(" · ")}
+                            {(ex.steps_executed ?? [])
+                              .map((s) => `${s.label}${s.ok ? "" : " (non exécutée)"}`)
+                              .join(" · ")}
                           </td>
                           <td className="py-2.5 ps-2 text-end">
                             <Badge variant={ex.status === "completed" ? "secondary" : "outline"}>

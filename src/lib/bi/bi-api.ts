@@ -4,9 +4,9 @@ import { biScope } from "@/lib/bi/scope";
 import { processingKpis } from "@/lib/bi/processing";
 import { fetchAllRows } from "@/lib/fetch-all";
 import { supabase } from "@/integrations/supabase/client";
-import { simulateWorkflowActionStep, type WorkflowActionType } from "@/lib/ai/automations-ai";
+import type { WorkflowActionType } from "@/lib/ai/automations-ai";
 import { roundTnd } from "@/lib/erp/landed-cost";
-import { evaluateWorkflowConditions, type WorkflowCondition } from "./finance-bi";
+import type { WorkflowCondition } from "./finance-bi";
 import { deleteFinanceRecord, type DeleteWithReason } from "@/lib/finance-delete";
 
 export type AutomationWorkflowRow = {
@@ -16,7 +16,15 @@ export type AutomationWorkflowRow = {
   name_ar: string;
   description_fr: string | null;
   trigger_event:
-    "order_created" | "low_stock" | "order_delivered" | "abandoned_cart" | "cod_collected";
+    | "order_created"
+    | "late_order"
+    | "order_delivered"
+    | "low_stock"
+    | "product_unavailable"
+    | "abandoned_cart"
+    | "cod_overdue"
+    | "audit_critical"
+    | "cod_collected";
   conditions: WorkflowCondition[];
   actions: { type: string; target?: string; template?: string; label: string }[];
   delay_minutes: number;
@@ -32,8 +40,8 @@ export type AutomationExecutionRow = {
   workflow_name: string;
   trigger_event: string;
   trigger_payload: Record<string, unknown>;
-  status: "completed" | "skipped" | "failed";
-  steps_executed: { label: string; ok: boolean }[];
+  status: "completed" | "partial" | "skipped" | "failed";
+  steps_executed: { type?: string; label: string; ok: boolean; detail?: string }[];
   error_message: string | null;
   executed_at: string;
 };
@@ -189,47 +197,24 @@ export async function createWorkflow(input: {
 export async function testRunWorkflow(
   workflow: AutomationWorkflowRow,
 ): Promise<AutomationExecutionRow> {
-  const samplePayloads: Record<AutomationWorkflowRow["trigger_event"], Record<string, unknown>> = {
-    order_created: { total: 265.5, status: "pending", city: "Sousse" },
-    low_stock: { available: 2, sku: "TEST-SKU" },
-    order_delivered: { status: "delivered", total: 98.0 },
-    abandoned_cart: { subtotal_tnd: 142.0, items_count: 2 },
-    cod_collected: { collected_tnd: 145.5, carrier: "First Delivery" },
-  };
-  const payload = samplePayloads[workflow.trigger_event] ?? {};
-  const matched = evaluateWorkflowConditions(workflow.conditions ?? [], payload);
-
-  const stepsExecuted = matched
-    ? (workflow.actions ?? []).map((a) => simulateWorkflowActionStep(a, payload))
-    : [{ label: "Conditions non remplies — exécution ignorée", ok: false }];
-
-  const status: AutomationExecutionRow["status"] = matched ? "completed" : "skipped";
-
+  // Dry run through the same executor as the sweep (migration 0148): reports what would happen, writes nothing.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const { data, error } = await (supabase as any)
-    .from("automation_executions")
-    .insert({
-      workflow_id: workflow.id,
-      workflow_name: workflow.name_fr,
-      trigger_event: workflow.trigger_event,
-      trigger_payload: payload,
-      status,
-      steps_executed: stepsExecuted,
-    })
-    .select("*")
-    .single();
+  const { data, error } = await (supabase as any).rpc("preview_automation_workflow", {
+    _workflow_id: workflow.id,
+  });
   if (error) throw error;
-
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  await (supabase as any)
-    .from("automation_workflows")
-    .update({
-      run_count: (workflow.run_count ?? 0) + 1,
-      last_run_at: new Date().toISOString(),
-    })
-    .eq("id", workflow.id);
-
-  return data as AutomationExecutionRow;
+  const preview = data as Pick<AutomationExecutionRow, "status" | "steps_executed">;
+  return {
+    id: `dry-run-${workflow.id}`,
+    workflow_id: workflow.id,
+    workflow_name: workflow.name_fr,
+    trigger_event: workflow.trigger_event,
+    trigger_payload: {},
+    status: preview.status,
+    steps_executed: preview.steps_executed,
+    error_message: null,
+    executed_at: new Date().toISOString(),
+  };
 }
 
 export async function fetchExecutions(): Promise<AutomationExecutionRow[]> {
