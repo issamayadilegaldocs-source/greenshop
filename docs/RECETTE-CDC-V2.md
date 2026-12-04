@@ -83,5 +83,8 @@ pour l’export.
 
 ## Non vérifié
 
-§16.2 (vues enregistrables, identifiant de diagnostic), §21 (budget et quotas IA, journal),
+§16.2 : vues enregistrées sur les commandes seulement ; référence de diagnostic ajoutée aux erreurs,
+à recetter. §21 : interrupteur, budget mensuel et journal IA présents dans le code, à recetter ;
+alertes de consommation non trouvées.
+
 §23.2 et §23.3 (Core Web Vitals, accessibilité mesurés), §28.1 (complétude des livrables).

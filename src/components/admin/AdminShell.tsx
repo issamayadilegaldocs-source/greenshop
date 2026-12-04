@@ -1,3 +1,5 @@
+import { reportBrowserError } from "@/lib/ops/report-browser-error";
+import { errorId } from "@/lib/ops/error-id";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
@@ -700,12 +702,16 @@ export function EmptyState({
 
 export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
   const { tr } = useI18n();
+  useEffect(() => reportBrowserError(error), [error]);
   return (
     <div className="rounded-xl border border-rose-200 bg-rose-50/70 p-6 text-sm">
       <p className="font-semibold text-rose-900">
         {tr("Impossible de charger les données", "تعذر تحميل البيانات")}
       </p>
       <p className="mt-1 text-rose-800/80">{dbErrorMessage(error)}</p>
+      <p className="mt-1 font-mono text-xs text-rose-800/80" dir="ltr">
+        {errorId(error)}
+      </p>
       {onRetry && (
         <Button size="sm" variant="outline" className="mt-3 bg-card" onClick={onRetry}>
           {tr("Réessayer", "إعادة المحاولة")}

@@ -1,3 +1,4 @@
+import { errorId } from "./error-id";
 import { reportClientError } from "./client-error.functions";
 
 const seen = new Set<string>();
@@ -8,7 +9,10 @@ export function reportBrowserError(error: unknown): void {
   if (!message || seen.size >= 5 || seen.has(message)) return;
   seen.add(message);
   void reportClientError({
-    data: { path: window.location.pathname.slice(0, 300), message: message.slice(0, 1000) },
+    data: {
+      path: window.location.pathname.slice(0, 300),
+      message: `[${errorId(error)}] ${message}`.slice(0, 1000),
+    },
   }).catch(() => {});
 }
 

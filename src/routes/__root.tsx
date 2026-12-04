@@ -1,3 +1,4 @@
+import { errorId } from "@/lib/ops/error-id";
 import { reportBrowserError, watchBrowserErrors } from "@/lib/ops/report-browser-error";
 import { recoverFromStaleAssets } from "@/lib/ops/stale-assets";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -67,7 +68,7 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
             : "Un problème est survenu. Réessayez ou revenez à l'accueil."}
         </p>
         <div className="mt-4 rounded border bg-muted/60 p-3 text-start font-mono text-xs text-muted-foreground break-all">
-          {msg}
+          Référence à communiquer au support : {errorId(error)}
         </div>
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           <button
