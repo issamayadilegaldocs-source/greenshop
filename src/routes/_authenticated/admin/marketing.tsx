@@ -1,3 +1,4 @@
+import { useExportGuard } from "@/hooks/use-export-guard";
 import { Experiments } from "@/components/admin/Experiments";
 import { downloadCsv, toCsv } from "@/lib/csv";
 import { createFileRoute } from "@tanstack/react-router";
@@ -85,6 +86,7 @@ export const Route = createFileRoute("/_authenticated/admin/marketing")({
 
 function MarketingCenterPage() {
   const { tr, locale } = useI18n();
+  const canExport = useExportGuard();
   const qc = useQueryClient();
   const { confirm, dialog: confirmDialog } = useAdminConfirm();
 
@@ -355,6 +357,7 @@ function MarketingCenterPage() {
 
   // Unsubscribed addresses never leave the shop (cahier des charges §9).
   function exportNewsletterCsv() {
+    if (!canExport()) return;
     const subs = (newsQ.data ?? []).filter((s) => s.is_subscribed);
     if (!subs.length) return;
     downloadCsv(

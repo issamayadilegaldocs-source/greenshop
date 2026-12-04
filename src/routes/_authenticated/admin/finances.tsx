@@ -1,3 +1,4 @@
+import { useExportGuard } from "@/hooks/use-export-guard";
 import { LotMargins } from "@/components/admin/finances/LotMargins";
 import { useAdminConfirm } from "@/components/admin/ui";
 import { CashForecast } from "@/components/admin/finances/CashForecast";
@@ -99,6 +100,7 @@ const EXPENSE_CATEGORIES: Record<OperatingExpenseRow["category"], [string, strin
 
 function AdminFinancesPage() {
   const { tr, locale } = useI18n();
+  const canExport = useExportGuard();
   const { isAdmin, can } = useAuth();
   const qc = useQueryClient();
   const canView = isAdmin || can("finances.view");
@@ -354,6 +356,7 @@ function AdminFinancesPage() {
   }, [totals, unpaid.data, payablesQ.data, expensesQ.data]);
 
   function exportAccountingCsv() {
+    if (!canExport()) return;
     const header = "Date,Type,Libelle,Montant_TND,Reference\n";
     const entryLines = (entries.data ?? []).map((e) =>
       [

@@ -1,3 +1,4 @@
+import { useExportGuard } from "@/hooks/use-export-guard";
 import { validateCatalogImport } from "@/lib/ops/excel-products";
 import { useStoredState } from "@/hooks/use-stored-state";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
@@ -97,6 +98,7 @@ const ALL = "__all__";
 
 function ProductsPage() {
   const { tr, locale } = useI18n();
+  const canExport = useExportGuard();
   const { isAdmin, can } = useAuth();
   const canManage = isAdmin || can("products.manage");
   const navigate = useNavigate();
@@ -251,6 +253,7 @@ function ProductsPage() {
   });
 
   async function exportExcel() {
+    if (!canExport()) return;
     const rows = list.data?.rows ?? [];
     if (!rows.length) return;
     try {
@@ -276,6 +279,7 @@ function ProductsPage() {
   }
 
   function exportCsv() {
+    if (!canExport()) return;
     const rows = list.data?.rows ?? [];
     if (!rows.length) return;
     const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;

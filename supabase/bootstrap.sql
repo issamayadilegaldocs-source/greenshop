@@ -127,6 +127,7 @@
 --   0112_content_audit_and_suggest_scope.sql
 --   0113_search_misses.sql
 --   0114_crm_rules_expiry_merge.sql
+--   0115_refunds_admin_only.sql
 -- =========================================================
 
 -- ===== 0000_clean_old_supabase =====
@@ -29112,6 +29113,22 @@ begin
 end $$;
 revoke all on function public.merge_customers(text, text), public.unmerge_customers(uuid) from public, anon;
 grant execute on function public.merge_customers(text, text), public.unmerge_customers(uuid) to authenticated;
+
+-- ===== 0115_refunds_admin_only.sql =====
+-- 0115: only an administrator can record a refund (owner decision, cahier des charges §12.2). Every
+-- refund path writes a finance entry, so the rule sits there; server jobs without a user are unaffected.
+create or replace function public._finance_refund_guard()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.entry_type::text in ('refund', 'card_refund') and auth.uid() is not null and not public.is_admin() then
+    raise exception 'refund_admin_only';
+  end if;
+  return new;
+end $$;
+revoke all on function public._finance_refund_guard() from public, anon, authenticated;
+drop trigger if exists trg_finance_refund_guard on public.finance_entries;
+create trigger trg_finance_refund_guard before insert on public.finance_entries
+  for each row execute function public._finance_refund_guard();
 
 commit;
 

@@ -241,7 +241,7 @@ export function CashRegisterPanel() {
         </CardContent>
       </Card>
 
-      <CounterRefund />
+      {isAdmin && <CounterRefund />}
 
       {history.length > 0 && (
         <Card className="lg:col-span-2">

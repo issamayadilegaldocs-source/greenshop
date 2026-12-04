@@ -96,6 +96,11 @@ describe("cash register", () => {
     const item = await one<{ id: string }>(`select id from order_items where order_id = $1`, [
       sale.order_id,
     ]);
+    const items = JSON.stringify([{ order_item_id: item.id, quantity: 1, condition: "resalable" }]);
+    await expect(
+      db.query(`select pos_refund($1, $2::jsonb, 'defaut')`, [sale.reference, items]),
+    ).rejects.toThrow(/refund_admin_only/);
+    await act(admin);
     const refund = await one<{ r: { refund: number } }>(
       `select pos_refund($1, $2::jsonb, 'defaut') as r`,
       [
@@ -104,6 +109,7 @@ describe("cash register", () => {
       ],
     );
     expect(Number(refund.r.refund)).toBe(100);
+    await act(cashier);
     const entries = await db.query<{ entry_type: string; n: number }>(
       `select entry_type::text, count(*)::int n from finance_entries where order_id = $1 group by 1`,
       [sale.order_id],

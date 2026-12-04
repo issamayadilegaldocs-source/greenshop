@@ -1,3 +1,4 @@
+import { useExportGuard } from "@/hooks/use-export-guard";
 import { FullExportButton } from "@/components/admin/FullExportButton";
 import {
   DropdownMenu,
@@ -231,6 +232,7 @@ function buildBatchLabelsHtml(orders: OrderRow[], storeName: string): string {
 
 function AdminOrdersPage() {
   const { tr, locale } = useI18n();
+  const canExport = useExportGuard();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { confirm, dialog: confirmDialog } = useAdminConfirm();
@@ -655,6 +657,7 @@ function AdminOrdersPage() {
   }
 
   function exportSelectedCsv(targetRows: OrderRow[]) {
+    if (!canExport()) return;
     if (!targetRows.length) return;
     const csv = buildCarrierExportCsv(
       targetRows.map((o) => ({

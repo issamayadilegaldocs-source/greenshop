@@ -1,3 +1,4 @@
+import { useAuth } from "@/hooks/use-auth";
 import { useMutation } from "@tanstack/react-query";
 import { Download, Loader2 } from "lucide-react";
 import { toast } from "sonner";
@@ -104,11 +105,13 @@ const FILES = { orders: "commandes-complet", customers: "clients", stock: "stock
 
 export function FullExportButton({ kind }: { kind: keyof typeof EXPORTS }) {
   const { tr } = useI18n();
+  const { isAdmin } = useAuth();
   const run = useMutation({
     mutationFn: EXPORTS[kind],
     onSuccess: (csv) => downloadCsv(FILES[kind], csv),
     onError: (e) => toast.error(dbErrorMessage(e)),
   });
+  if (!isAdmin) return null;
   return (
     <Button variant="outline" size="sm" disabled={run.isPending} onClick={() => run.mutate()}>
       {run.isPending ? (

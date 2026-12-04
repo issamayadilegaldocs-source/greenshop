@@ -109,7 +109,7 @@
 | 12.1 | travail du jour, filtres mémorisés | Existant | |
 | 12.1 | recherche globale clients et fournisseurs | À développer | |
 | 12.2 | rôles | Existant | |
-| 12.2 | permissions par action (exporter, rembourser, données sensibles) | À corriger | |
+| 12.2 | exporter et rembourser réservés aux administrateurs | Fait | remboursement bloqué en base (`0115`) ; export bloqué dans l’interface, les droits de lecture restent ceux de la base |
 | 13.1 | RLS, secrets, contraintes, migrations versionnées | Existant | lecture publique des pages, articles et marques réparée (`0107`) |
 | 13.1, 18.1 | sauvegardes et restauration testée | Hors code | offre gratuite sans sauvegarde |
 | 13.1, 13.2 | environnements de test séparés | Hors code | prévu au démarrage des essais |
@@ -143,5 +143,5 @@
 
 ## Migrations de ce cycle
 
-`0101` à `0114` sont appliquées en production avec `supabase db query -f` ; elles ne figurent pas dans
+`0101` à `0115` sont appliquées en production avec `supabase db query -f` ; elles ne figurent pas dans
 l'historique distant des migrations (voir `STAGING-ET-DEPLOIEMENT.md`).

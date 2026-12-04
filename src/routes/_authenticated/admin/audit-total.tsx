@@ -1,3 +1,4 @@
+import { useExportGuard } from "@/hooks/use-export-guard";
 import { APP_VERSION } from "@/lib/app-version";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -157,6 +158,7 @@ const db = supabase as any;
 
 function AuditTotalPage() {
   const { tr, locale } = useI18n();
+  const canExport = useExportGuard();
   const qc = useQueryClient();
   const [selectedRunId, setSelectedRunId] = useState<string>("");
   const [domainFilter, setDomainFilter] = useState<string>("all");
@@ -334,6 +336,7 @@ function AuditTotalPage() {
   );
 
   function exportCsv() {
+    if (!canExport()) return;
     if (!findings.length || !activeRun) return;
     const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
     const headers = [
@@ -369,6 +372,7 @@ function AuditTotalPage() {
   }
 
   function exportPdf() {
+    if (!canExport()) return;
     if (!findings.length || !activeRun) return;
     const escHtml = (s: unknown) =>
       String(s ?? "")

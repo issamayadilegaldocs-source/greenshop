@@ -1,3 +1,4 @@
+import { useExportGuard } from "@/hooks/use-export-guard";
 import { CarrierFollowUpPanel } from "@/components/admin/delivery/CarrierFollowUpPanel";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -105,6 +106,7 @@ const SHIP_STATUS_LABELS: Record<DeliveryShipmentRow["status"], [string, string]
 
 function DeliveryPage() {
   const { tr, locale } = useI18n();
+  const canExport = useExportGuard();
   const { data: storeSettings } = useQuery(storeSettingsQuery());
   const qc = useQueryClient();
   const { confirm, dialog: confirmDialog } = useAdminConfirm();
@@ -361,6 +363,7 @@ function DeliveryPage() {
   }, [shipments]);
 
   function exportCarrierCsv() {
+    if (!canExport()) return;
     if (!shipments.length) {
       toast.error(tr("Aucune expédition à exporter.", "لا توجد شحنات للتصدير."));
       return;

@@ -116,6 +116,7 @@ export function dbErrorMessage(error: unknown): string {
     dispute_not_found: "Litige introuvable.",
     merge_loop: "Cette fusion créerait une boucle.",
     already_merged: "Cette fiche est déjà fusionnée.",
+    refund_admin_only: "Seul un administrateur peut rembourser.",
     staff_account: "Un compte du personnel ne peut pas être anonymisé.",
     too_many_requests: "Trop de demandes. Réessayez dans une heure.",
     invalid_action: "Opération inconnue.",

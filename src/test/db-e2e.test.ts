@@ -177,7 +177,20 @@ describe("N-to-N: order → delivery → cash → return", () => {
     const ri = await one<{ id: string }>("select id from return_items where return_id=$1", [
       rr.r.return_id,
     ]);
-    const pr = await as("staff", () =>
+    // Only an administrator may record the refund.
+    await fails(
+      as("staff", async () => {
+        const item = await one<{ id: string }>("select id from return_items where return_id=$1", [
+          rr.r.return_id,
+        ]);
+        await db.query(`select public.process_return($1,$2::jsonb,null)`, [
+          rr.r.return_id,
+          JSON.stringify([{ return_item_id: item.id, condition: "resalable" }]),
+        ]);
+      }),
+      /refund_admin_only/,
+    );
+    const pr = await as("admin", () =>
       one<{ r: { refund: number } }>(`select public.process_return($1,$2::jsonb,null) as r`, [
         rr.r.return_id,
         JSON.stringify([{ return_item_id: ri.id, condition: "resalable" }]),
@@ -396,8 +409,12 @@ describe("R5 fixes: POS, returns, loyalty, contact, click & collect", () => {
     );
 
     // Return both POS sales directly so stock returns to baseline
-    await setStatus(cashSale.r.order_id, "returned");
-    await setStatus(cardSale.r.order_id, "returned");
+    await as("admin", () =>
+      db.query(`select public.update_order_status($1,'returned',null)`, [cashSale.r.order_id]),
+    );
+    await as("admin", () =>
+      db.query(`select public.update_order_status($1,'returned',null)`, [cardSale.r.order_id]),
+    );
     expect((await stock()).available).toBe(before.available);
   });
 
@@ -415,7 +432,9 @@ describe("R5 fixes: POS, returns, loyalty, contact, click & collect", () => {
     );
     expect((await stock()).available).toBe(before.available - 2);
 
-    await setStatus(o.order_id, "returned");
+    await as("admin", () =>
+      db.query(`select public.update_order_status($1,'returned',null)`, [o.order_id]),
+    );
     expect((await stock()).available).toBe(before.available);
 
     const orderEnd = await one<{ status: string; payment_status: string; stock_state: string }>(

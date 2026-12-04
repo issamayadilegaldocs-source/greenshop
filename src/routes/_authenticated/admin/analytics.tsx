@@ -1,3 +1,4 @@
+import { useExportGuard } from "@/hooks/use-export-guard";
 import { SearchMissesCard } from "@/components/admin/analytics/SearchMissesCard";
 import { AcquisitionStats } from "@/components/admin/AcquisitionStats";
 import { CampaignAttribution } from "@/components/admin/CampaignAttribution";
@@ -40,6 +41,7 @@ const QUALITY = {
 
 function AdminAnalyticsPage() {
   const { tr, locale } = useI18n();
+  const canExport = useExportGuard();
   const [days, setDays] = useState<string>("30");
   const [channel, setChannel] = useState<string>("all");
   const [city, setCity] = useState<string>("all");
@@ -78,6 +80,7 @@ function AdminAnalyticsPage() {
   });
 
   function exportBi(format: "csv" | "xlsx") {
+    if (!canExport()) return;
     if (!biQ.data) return;
     const rows = [
       ["Section", "Dimension", "Valeur_TND", "Volume"],
