@@ -860,6 +860,15 @@ function AiSettingsCard() {
                     `المصروف المقدر هذا الشهر: ${(status?.monthlySpendUsd ?? 0).toFixed(3)} USD`,
                   )}
                 </p>
+                {Number(monthlyBudget) > 0 &&
+                  (status?.monthlySpendUsd ?? 0) >= Number(monthlyBudget) * 0.8 && (
+                    <p role="alert" className="text-[11px] font-semibold text-destructive">
+                      {tr(
+                        "Au moins 80 % du plafond est consommé. L'IA s'arrête à 100 %.",
+                        "استُهلك 80 % على الأقل من السقف. يتوقف الذكاء الاصطناعي عند 100 %.",
+                      )}
+                    </p>
+                  )}
               </div>
               <div className="space-y-1">
                 <Label className="text-xs">
