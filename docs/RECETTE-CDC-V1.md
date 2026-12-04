@@ -30,7 +30,7 @@
 | 3.3 | vidéo facultative | Fait | |
 | 3.3 | origine/importateur, avertissements de compatibilité | À développer | |
 | 3.4 | recherche tolérante, filtres, tris, état vide | Existant | |
-| 3.4 | mesure des recherches sans résultat | À développer | |
+| 3.4 | mesure des recherches sans résultat | Fait | `0113` ; liste dans Analytics, compte minimal |
 | 3.5 | checkout invité, validation, anti-doublon, suivi | Existant | |
 | 3.6 | Contact, FAQ, Livraison, Retours, Confidentialité, CGV | Existant | |
 | 3.6 | Qui sommes-nous, Paiement, Mentions légales liés en pied de page | Fait | `0106`, `0107` |
@@ -43,7 +43,8 @@
 |---|---|---|---|
 | 4.1 | cycle de vie, motifs, historique, remboursement | Existant | |
 | 4.2 | compteurs cohérents, filtres, actions | Existant | |
-| 4.2 | priorité, SLA (24 h retenu), autres types de tâches | À développer | |
+| 4.2 | alerte visuelle au-delà du SLA | Fait | seuil réglable dans Système (24 h par défaut) |
+| 4.2 | classement par priorité et risque, autres types de tâches dans la file | À développer | |
 | 4.3 | transporteurs, tarifs, montants COD séparés, rapprochement | Existant | |
 | 4.3 | colis perdus ou endommagés | Fait | `0110` ; stock et argent restent décidés par l'équipe |
 | 4.3 | import des fichiers de suivi, doublons, statuts inconnus | Fait | `0111` : la commande suit le colis ; CSV « suivi ; statut », formats réels à valider |
@@ -142,5 +143,5 @@
 
 ## Migrations de ce cycle
 
-`0101` à `0112` sont appliquées en production avec `supabase db query -f` ; elles ne figurent pas dans
+`0101` à `0113` sont appliquées en production avec `supabase db query -f` ; elles ne figurent pas dans
 l'historique distant des migrations (voir `STAGING-ET-DEPLOIEMENT.md`).

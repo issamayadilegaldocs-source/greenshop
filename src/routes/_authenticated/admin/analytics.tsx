@@ -1,3 +1,4 @@
+import { SearchMissesCard } from "@/components/admin/analytics/SearchMissesCard";
 import { AcquisitionStats } from "@/components/admin/AcquisitionStats";
 import { CampaignAttribution } from "@/components/admin/CampaignAttribution";
 import { downloadCsv, downloadXlsx, toCsv } from "@/lib/csv";
@@ -474,6 +475,7 @@ function AdminAnalyticsPage() {
             </Card>
             <CampaignAttribution days={days === "all" ? null : Number(days)} />
             <AcquisitionStats days={days === "all" ? null : Number(days)} />
+            <SearchMissesCard />
           </div>
         </>
       )}

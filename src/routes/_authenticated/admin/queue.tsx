@@ -109,6 +109,10 @@ function QueuePage() {
   });
 
   const rows = queue.data ?? [];
+  const { data: settings } = useQuery(storeSettingsQuery());
+  const slaHours = settings?.unconfirmed_alert_hours ?? 24;
+  const isLate = (o: QueueOrder) => Date.now() - Date.parse(o.created_at) > slaHours * 3_600_000;
+  const lateCount = rows.filter(isLate).length;
   const index = Math.max(
     0,
     rows.findIndex((o) => o.id === selected),
@@ -270,7 +274,17 @@ function QueuePage() {
         <div className="flex flex-wrap items-start gap-5">
           <section className={cn(PANEL, "min-w-0 flex-[1_1_240px] overflow-hidden")}>
             <div className="flex items-center justify-between gap-2 px-4 pb-2.5 pt-4">
-              <h2 className="text-[15px] font-bold">{tr("À confirmer", "للتأكيد")}</h2>
+              <h2 className="text-[15px] font-bold">
+                {tr("À confirmer", "للتأكيد")}
+                {lateCount > 0 && (
+                  <span className={cn("ms-2 rounded-full px-2 py-0.5 text-xs", TONE.err)}>
+                    {tr(
+                      `${lateCount} en retard (+${slaHours} h)`,
+                      `${lateCount} متأخرة (+${slaHours} س)`,
+                    )}
+                  </span>
+                )}
+              </h2>
               <span className="text-xs text-muted-foreground">
                 {tr("Plus ancienne d'abord", "الأقدم أولاً")}
               </span>
@@ -305,7 +319,13 @@ function QueuePage() {
                         {o.reference} · {o.city}
                       </span>
                     </span>
-                    <span className="shrink-0 text-xs font-bold text-muted-foreground">
+                    <span
+                      className={cn(
+                        "shrink-0 rounded px-1.5 text-xs font-bold",
+                        isLate(o) ? TONE.err : "text-muted-foreground",
+                      )}
+                    >
+                      {isLate(o) && <span className="sr-only">{tr("En retard", "متأخرة")} </span>}
                       {formatAge(o.created_at, locale)}
                     </span>
                   </button>

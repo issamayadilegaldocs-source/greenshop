@@ -908,6 +908,22 @@ export const listShopProducts = createServerFn({ method: "GET" })
         ) {
           return getMockShopResult(data, category);
         }
+        // Only a bare search counts: with filters, an empty page says nothing about the catalogue.
+        // Cached answers are not re-counted, so the figure is a floor.
+        if (
+          rawQ &&
+          total === 0 &&
+          page === 1 &&
+          !category &&
+          data.min == null &&
+          data.max == null &&
+          !data.brands?.length &&
+          !data.sale &&
+          !data.inStock &&
+          !Object.keys(data.f ?? {}).length
+        ) {
+          await sb.rpc("log_search_miss", { _q: rawQ });
+        }
         return {
           items,
           total,

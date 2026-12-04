@@ -5146,6 +5146,28 @@ export type Database = {
           },
         ]
       }
+      search_misses: {
+        Row: {
+          first_seen: string
+          hits: number
+          last_seen: string
+          term: string
+        }
+        ComputedFields: never
+        Insert: {
+          first_seen?: string
+          hits?: number
+          last_seen?: string
+          term: string
+        }
+        Update: {
+          first_seen?: string
+          hits?: number
+          last_seen?: string
+          term?: string
+        }
+        Relationships: []
+      }
       seller_application_fields: {
         Row: {
           created_at: string
@@ -7916,6 +7938,7 @@ export type Database = {
         }
         Returns: string
       }
+      log_search_miss: { Args: { _q: string }; Returns: undefined }
       mask_secret_hint: { Args: { _val: string }; Returns: string }
       mfa_satisfied: { Args: Record<PropertyKey, never>; Returns: boolean }
       moderate_listing: {
