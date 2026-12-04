@@ -1,3 +1,4 @@
+import { QuarantinePanel } from "@/components/admin/inventory/QuarantinePanel";
 import { FullExportButton } from "@/components/admin/FullExportButton";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -126,6 +127,8 @@ const MOVE_LABELS: Record<string, [string, string]> = {
   damage: ["Endommagé", "تالف"],
   damage_writeoff: ["Mis au rebut", "إتلاف"],
   damage_repaired: ["Réparé", "تم الإصلاح"],
+  quarantine: ["Mis en quarantaine", "وُضع في الحجر"],
+  quarantine_release: ["Sortie de quarantaine", "خرج من الحجر"],
   incoming: ["Commande fournisseur", "طلب مورد"],
   incoming_received: ["Réception fournisseur", "استلام مورد"],
 };
@@ -289,6 +292,12 @@ function InventoryPage() {
               className="text-xs data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
             >
               {tr("Lots & Origine (IMPORT/LOCAL)", "الدفعات والمصدر")}
+            </TabsTrigger>
+            <TabsTrigger
+              value="quarantine"
+              className="text-xs data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
+            >
+              {tr("Quarantaine", "الحجر")}
             </TabsTrigger>
             <TabsTrigger
               value="counts"
@@ -535,6 +544,10 @@ function InventoryPage() {
 
         <TabsContent value="batches">
           <StockBatchesTab />
+        </TabsContent>
+
+        <TabsContent value="quarantine">
+          <QuarantinePanel />
         </TabsContent>
 
         <TabsContent value="counts">

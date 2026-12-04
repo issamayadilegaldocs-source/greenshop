@@ -56,7 +56,7 @@
 | § | Exigence | Statut | Détail |
 |---|---|---|---|
 | 5.1 | stock par variante et lot, mouvements | Existant | |
-| 5.1 | quarantaine | À développer | |
+| 5.1 | quarantaine | Fait | `0118` ; onglet Stock, hors vente et hors valorisation |
 | 5.2 | lots Import/Local, devises, coût rendu, réception partielle | Existant | |
 | 5.3 | feuille de comptage indépendante du théorique | Fait | `0101` ; masquage à l'écran |
 | 5.3 | inventaire tournant | Fait | `0117` ; les variantes comptées depuis le plus longtemps |
@@ -144,5 +144,5 @@
 
 ## Migrations de ce cycle
 
-`0101` à `0117` sont appliquées en production avec `supabase db query -f` ; elles ne figurent pas dans
+`0101` à `0118` sont appliquées en production avec `supabase db query -f` ; elles ne figurent pas dans
 l'historique distant des migrations (voir `STAGING-ET-DEPLOIEMENT.md`).

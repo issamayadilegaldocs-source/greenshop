@@ -39,7 +39,7 @@ pour l’export.
 |---|---|---|
 | 3.3, T-008 | blocs d’accueil programmés (début et retrait, heure de Tunis) | Fait, à recetter |
 | 5.3, T-008 | brouillon et aperçu avant publication | À faire |
-| 10 | quarantaine à la réception | À faire |
+| 10 | quarantaine pour contrôle qualité | Fait (`0118`), à recetter ; mise en quarantaine manuelle, sans photos ni blocage automatique à la réception |
 | 3.2, T-002 | facture, bon de livraison et préparation en arabe (RTL) | À faire |
 | 22.2, T-009 | cinq gravités et six statuts de constat | À faire |
 | 4.3 | état « prêt à publier » | À faire |
@@ -75,7 +75,6 @@ pour l’export.
 | 5.5 | médiathèque centralisée avec usages et protection des médias actifs | P1 |
 | 5.6 | thèmes et tokens réglables | P1 |
 | 6.2, 6.3 | merchandising à règles journalisées, recommandations mesurées | P1 / P2 |
-| 10 | quarantaine | stock P0 |
 | 12.1 | journal de consultation des données sensibles | P1 |
 | 20.3 | rejeu d’une tâche échouée sans doublon (le test à blanc existe) | P1 |
 | 27 | tests de charge 500 commandes/jour, endurance, pannes simulées | exigé pour la recette |

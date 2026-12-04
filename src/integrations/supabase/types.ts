@@ -6066,6 +6066,57 @@ export type Database = {
           },
         ]
       }
+      stock_quarantines: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          decided_at: string | null
+          decided_by: string | null
+          decision_note: string | null
+          id: string
+          quantity: number
+          reason: string
+          sku: string
+          status: string
+          variant_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          decided_at?: string | null
+          decided_by?: string | null
+          decision_note?: string | null
+          id?: string
+          quantity: number
+          reason: string
+          sku: string
+          status?: string
+          variant_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          decided_at?: string | null
+          decided_by?: string | null
+          decision_note?: string | null
+          id?: string
+          quantity?: number
+          reason?: string
+          sku?: string
+          status?: string
+          variant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "stock_quarantines_variant_id_fkey"
+            columns: ["variant_id"]
+            isOneToOne: false
+            referencedRelation: "product_variants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       store_settings: {
         Row: {
           announcement_ar: string | null
@@ -7907,6 +7958,10 @@ export type Database = {
         Returns: undefined
       }
       current_seller_id: { Args: Record<PropertyKey, never>; Returns: string }
+      decide_quarantine: {
+        Args: { _id: string; _note: string; _release: boolean }
+        Returns: undefined
+      }
       decide_stock_adjustment: {
         Args: { _approve: boolean; _request_id: string }
         Returns: undefined
@@ -8099,6 +8154,10 @@ export type Database = {
       process_return: {
         Args: { _items: Json; _note?: string; _return_id: string }
         Returns: Json
+      }
+      quarantine_stock: {
+        Args: { _quantity: number; _reason: string; _sku: string }
+        Returns: string
       }
       quote_delivery: {
         Args: {
@@ -8600,6 +8659,8 @@ export type Database = {
         | "damage_repaired"
         | "incoming"
         | "incoming_received"
+        | "quarantine"
+        | "quarantine_release"
       order_status:
         | "pending"
         | "unreachable"
@@ -8816,6 +8877,8 @@ export const Constants = {
         "damage_repaired",
         "incoming",
         "incoming_received",
+        "quarantine",
+        "quarantine_release",
       ],
       order_status: [
         "pending",
