@@ -1,3 +1,4 @@
+import { fromTunisInput, toTunisInput } from "@/lib/home-config";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -177,6 +178,9 @@ function SectionCard({
   const [tiles, setTiles] = useState<Entry[]>(() => homeImages(section.config, "tiles") as Entry[]);
   const [items, setItems] = useState<Entry[]>(() => homeImages(section.config) as Entry[]);
   const [row, setRow] = useState(() => categoryRow(section.config));
+  const saved = (section.config ?? {}) as Record<string, unknown>;
+  const [from, setFrom] = useState(() => toTunisInput(saved["visible_from"]));
+  const [until, setUntil] = useState(() => toTunisInput(saved["visible_until"]));
 
   const banner = key.startsWith("banner_");
   const productRow = key.startsWith("row_");
@@ -199,17 +203,28 @@ function SectionCard({
       return;
     }
     const clean = (list: Entry[]) => list.map((e) => ({ ...e, link: safeHref(e["link"]) }));
-    const config = hero
-      ? { slides: clean(slides), tiles: clean(tiles) }
-      : productRow
-        ? row
-        : { items: clean(items) };
+    if (from && until && from >= until) {
+      toast.error(tr("La fin doit suivre le début", "يجب أن تكون النهاية بعد البداية"));
+      return;
+    }
+    const content = !hasContent
+      ? saved
+      : hero
+        ? { slides: clean(slides), tiles: clean(tiles) }
+        : productRow
+          ? row
+          : { items: clean(items) };
+    const config = {
+      ...content,
+      visible_from: fromTunisInput(from),
+      visible_until: fromTunisInput(until),
+    };
     onSave({
       title_fr: titleFr.trim() || section.title_fr,
       title_ar: titleAr.trim() || section.title_ar,
       subtitle_fr: subFr.trim() || null,
       subtitle_ar: subAr.trim() || null,
-      ...(hasContent ? { config } : {}),
+      config,
     });
   }
 
@@ -300,6 +315,23 @@ function SectionCard({
                 />
               </>
             )}
+          </div>
+
+          <div className="grid gap-2 md:grid-cols-2">
+            <label className="space-y-1 text-xs text-muted-foreground">
+              <span>
+                {tr("Afficher à partir du (heure de Tunis)", "يظهر ابتداءً من (توقيت تونس)")}
+              </span>
+              <Input type="datetime-local" value={from} onChange={(e) => setFrom(e.target.value)} />
+            </label>
+            <label className="space-y-1 text-xs text-muted-foreground">
+              <span>{tr("Retirer le (heure de Tunis)", "يختفي في (توقيت تونس)")}</span>
+              <Input
+                type="datetime-local"
+                value={until}
+                onChange={(e) => setUntil(e.target.value)}
+              />
+            </label>
           </div>
 
           {productRow && <RowFields value={row} onChange={setRow} />}

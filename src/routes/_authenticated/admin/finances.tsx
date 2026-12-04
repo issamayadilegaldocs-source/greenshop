@@ -100,7 +100,7 @@ const EXPENSE_CATEGORIES: Record<OperatingExpenseRow["category"], [string, strin
 
 function AdminFinancesPage() {
   const { tr, locale } = useI18n();
-  const canExport = useExportGuard();
+  const canExport = useExportGuard("finances.manage");
   const { isAdmin, can } = useAuth();
   const qc = useQueryClient();
   const canView = isAdmin || can("finances.view");

@@ -113,11 +113,31 @@ const CORE_KEYS = [
 
 export const isTailKey = (key: string) => key.startsWith("row_") || key.startsWith("banner_");
 
+const instant = (config: unknown, key: string) => {
+  const raw = (config as Record<string, unknown> | null | undefined)?.[key];
+  return typeof raw === "string" ? Date.parse(raw) : NaN;
+};
+
+/** Switched on and inside its dates; a missing or unreadable date does not limit anything. */
+export function isShown(s: Section, now = Date.now()): boolean {
+  const from = instant(s.config, "visible_from");
+  const until = instant(s.config, "visible_until");
+  return s.is_enabled && !(now < from) && !(now >= until);
+}
+
+// Tunisia keeps UTC+1 all year.
+export const fromTunisInput = (value: string) =>
+  value ? new Date(`${value}:00+01:00`).toISOString() : "";
+export const toTunisInput = (iso: unknown) => {
+  const at = typeof iso === "string" ? Date.parse(iso) : NaN;
+  return Number.isNaN(at) ? "" : new Date(at + 3_600_000).toISOString().slice(0, 16);
+};
+
 /** Visible sections in display order. */
-export function homeOrder(saved: readonly Section[]): Section[] {
+export function homeOrder(saved: readonly Section[], now = Date.now()): Section[] {
   const base = saved.length
     ? saved
     : CORE_KEYS.map((section_key) => ({ section_key, is_enabled: true }));
   const all = base.some((s) => isTailKey(s.section_key)) ? base : [...base, ...DEFAULT_TAIL];
-  return all.filter((s) => s.is_enabled);
+  return all.filter((s) => isShown(s, now));
 }

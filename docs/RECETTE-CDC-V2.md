@@ -25,11 +25,26 @@ testée, documentée et acceptée. Les écrans d'administration n'ont pas été 
 | 20.1 | automatisations déclencheur / conditions / actions avec historique |
 | 22 | Audit Total avec gravité, preuve, responsable, échéance, statut |
 
-## Contradiction à trancher
+## Contradiction tranchée
 
-§19.1 attribue les exports financiers au rôle Finance et les retours au Service client. La décision du
-propriétaire du 4 décembre 2026 réserve tout export et tout remboursement aux administrateurs
-(`0115`). Les rôles par domaine existent par ailleurs.
+§19.1, décision du propriétaire du 4 décembre 2026 : suivre la V2. Le rôle disposant de
+`finances.manage` exporte la comptabilité ; le Service client réceptionne un retour ; le remboursement
+reste réservé à l’administrateur (refus en base, `0115`). La restriction d’export est appliquée à
+l’écran, les lectures de tables restant régies par les droits de la base : T-007 n’est pas couvert
+pour l’export.
+
+## Lot de lancement (P0) : avancement
+
+| § / test | Exigence | État |
+|---|---|---|
+| 3.3, T-008 | blocs d’accueil programmés (début et retrait, heure de Tunis) | Fait, à recetter |
+| 5.3, T-008 | brouillon et aperçu avant publication | À faire |
+| 10 | quarantaine à la réception | À faire |
+| 3.2, T-002 | facture, bon de livraison et préparation en arabe (RTL) | À faire |
+| 22.2, T-009 | cinq gravités et six statuts de constat | À faire |
+| 4.3 | état « prêt à publier » | À faire |
+| 14 | clôture de période comptable | À faire |
+| 27, T-004 | concurrence sur la dernière unité, profil de charge | À faire ; essais de charge hors de ce dépôt |
 
 ## Partiel
 

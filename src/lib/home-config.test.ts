@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { categoryRow, homeImages, homeOrder, homeSlides, imageFor, safeHref } from "./home-config";
+import {
+  categoryRow,
+  fromTunisInput,
+  homeImages,
+  homeOrder,
+  homeSlides,
+  imageFor,
+  isShown,
+  safeHref,
+  toTunisInput,
+} from "./home-config";
 
 describe("home page content saved from the admin", () => {
   it("keeps the built-in content when nothing or garbage is saved", () => {
@@ -57,4 +67,22 @@ describe("home page content saved from the admin", () => {
       "newsletter",
     ]);
   });
+});
+
+it("shows a block only between its dates, entered in Tunis time", () => {
+  const start = fromTunisInput("2026-12-10T08:00");
+  expect(start).toBe("2026-12-10T07:00:00.000Z");
+  expect(toTunisInput(start)).toBe("2026-12-10T08:00");
+  const block = {
+    section_key: "banner_x",
+    is_enabled: true,
+    config: { visible_from: start, visible_until: fromTunisInput("2026-12-12T00:00") },
+  };
+  const at = (iso: string) => isShown(block, Date.parse(iso));
+  expect([
+    at("2026-12-10T06:59:00Z"),
+    at("2026-12-10T07:00:00Z"),
+    at("2026-12-11T23:00:00Z"),
+  ]).toEqual([false, true, false]);
+  expect(isShown({ ...block, config: { visible_from: "" } })).toBe(true);
 });

@@ -46,6 +46,7 @@ import {
 import { useRecentlyViewed } from "@/lib/wishlist";
 import {
   categoryRow,
+  isShown,
   homeImages,
   homeOrder,
   homeSlides,
@@ -108,7 +109,10 @@ function Index() {
   const heroConfig = sectionMap.get("hero_banner")?.config;
   const customSlides = homeSlides(heroConfig);
   const tiles = homeImages(heroConfig, "tiles");
-  const isSectionOn = (key: string) => sectionMap.get(key)?.is_enabled ?? true;
+  const isSectionOn = (key: string) => {
+    const s = sectionMap.get(key);
+    return s ? isShown(s) : true;
+  };
   const sectionTitle = (key: string, fallbackFr: string, fallbackAr: string) => {
     const s = sectionMap.get(key);
     return s ? pickLocale(s, "title", locale) : tr(fallbackFr, fallbackAr);
