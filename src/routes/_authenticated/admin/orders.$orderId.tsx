@@ -179,6 +179,8 @@ const SHIPMENT_STATUS_META: Record<
   delivered: { fr: "Livré", ar: "تم التسليم", tone: "success" },
   failed_delivery: { fr: "Échec livraison", ar: "فشل التوصيل", tone: "danger" },
   returned_to_origin: { fr: "Retour expéditeur", ar: "مُرجع للمرسل", tone: "warning" },
+  lost: { fr: "Perdu", ar: "مفقود", tone: "danger" },
+  damaged: { fr: "Endommagé", ar: "متضرر", tone: "danger" },
 };
 
 const NEXT_STEP_GUIDANCE: Record<

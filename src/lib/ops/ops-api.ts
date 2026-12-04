@@ -34,7 +34,9 @@ export type DeliveryShipmentRow = {
     | "out_for_delivery"
     | "delivered"
     | "failed_delivery"
-    | "returned_to_origin";
+    | "returned_to_origin"
+    | "lost"
+    | "damaged";
   cod_amount_tnd: number;
   carrier_fee_tnd: number;
   carrier_commission_tnd: number;

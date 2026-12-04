@@ -5,7 +5,9 @@ export type ShipmentStatus =
   | "out_for_delivery"
   | "delivered"
   | "failed_delivery"
-  | "returned_to_origin";
+  | "returned_to_origin"
+  | "lost"
+  | "damaged";
 
 export type CarrierMode = "sandbox" | "live";
 
@@ -103,6 +105,10 @@ export function normalizeCarrierStatus(raw: string | null | undefined): Shipment
     .toLowerCase();
 
   if (!s) return null;
+
+  // First: "perdu en transit" must not read as "en transit".
+  if (s === "lost" || s.includes("perdu") || s.includes("مفقود")) return "lost";
+  if (s === "damaged" || s.includes("endommag") || s.includes("متضرر")) return "damaged";
 
   if (
     s === "created" ||
@@ -210,6 +216,10 @@ export function sandboxCheckpointMessage(status: ShipmentStatus, city: string): 
       return `Tentative de livraison infructueuse (${city}) — client injoignable`;
     case "returned_to_origin":
       return "Colis retourné à l'expéditeur";
+    case "lost":
+      return "Colis déclaré perdu par le transporteur";
+    case "damaged":
+      return "Colis déclaré endommagé";
   }
 }
 

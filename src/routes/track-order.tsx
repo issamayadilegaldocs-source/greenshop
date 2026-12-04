@@ -522,6 +522,8 @@ function carrierStatusLabel(status: string, locale: "fr" | "ar"): string {
     delivered: ["Livré", "تم التوصيل"],
     failed_delivery: ["Échec de livraison", "فشل التوصيل"],
     returned_to_origin: ["Retourné à l'expéditeur", "مُرجع للمرسل"],
+    lost: ["Incident transporteur", "حادث لدى شركة النقل"],
+    damaged: ["Incident transporteur", "حادث لدى شركة النقل"],
   };
   const pair = map[status];
   return pair ? (locale === "ar" ? pair[1] : pair[0]) : status;

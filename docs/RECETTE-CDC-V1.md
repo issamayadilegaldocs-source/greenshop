@@ -45,9 +45,9 @@
 | 4.2 | compteurs cohérents, filtres, actions | Existant | |
 | 4.2 | priorité, SLA (24 h retenu), autres types de tâches | À développer | |
 | 4.3 | transporteurs, tarifs, montants COD séparés, rapprochement | Existant | |
-| 4.3 | colis perdus ou endommagés | À développer | |
-| 4.3 | import des fichiers de suivi, doublons, statuts inconnus | À développer | formats réels à fournir par les transporteurs |
-| 4.3 | relances et litiges transporteur | À développer | |
+| 4.3 | colis perdus ou endommagés | Fait | `0110` ; stock et argent restent décidés par l'équipe |
+| 4.3 | import des fichiers de suivi, doublons, statuts inconnus | Fait | CSV « suivi ; statut » ; formats réels à valider avec les transporteurs |
+| 4.3 | relances et litiges transporteur | Fait | `0110` |
 | 4.4 | score de risque explicable, tentatives de confirmation | Existant | |
 
 ## §5 : produits, stock, inventaire
@@ -142,5 +142,5 @@
 
 ## Migrations de ce cycle
 
-`0101` à `0109` sont appliquées en production avec `supabase db query -f` ; elles ne figurent pas dans
+`0101` à `0110` sont appliquées en production avec `supabase db query -f` ; elles ne figurent pas dans
 l'historique distant des migrations (voir `STAGING-ET-DEPLOIEMENT.md`).

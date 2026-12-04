@@ -112,6 +112,8 @@ export function dbErrorMessage(error: unknown): string {
     cash_reason_required: "Indiquez un motif.",
     self_validation_forbidden: "Une autre personne doit valider cet écart.",
     cannot_revoke_self: "Utilisez « Se déconnecter » pour votre propre compte.",
+    shipment_not_found: "Colis introuvable.",
+    dispute_not_found: "Litige introuvable.",
     staff_account: "Un compte du personnel ne peut pas être anonymisé.",
     too_many_requests: "Trop de demandes. Réessayez dans une heure.",
     invalid_action: "Opération inconnue.",

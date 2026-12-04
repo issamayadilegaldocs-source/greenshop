@@ -1690,6 +1690,81 @@ export type Database = {
         }
         Relationships: []
       }
+      delivery_dispute_events: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          dispute_id: string
+          id: string
+          note: string
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          dispute_id: string
+          id?: string
+          note: string
+          status: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          dispute_id?: string
+          id?: string
+          note?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "delivery_dispute_events_dispute_id_fkey"
+            columns: ["dispute_id"]
+            isOneToOne: false
+            referencedRelation: "delivery_disputes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      delivery_disputes: {
+        Row: {
+          claimed_amount_tnd: number
+          created_at: string
+          id: string
+          shipment_id: string
+          status: string
+          subject: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          claimed_amount_tnd?: number
+          created_at?: string
+          id?: string
+          shipment_id: string
+          status?: string
+          subject: string
+          updated_at?: string
+        }
+        Update: {
+          claimed_amount_tnd?: number
+          created_at?: string
+          id?: string
+          shipment_id?: string
+          status?: string
+          subject?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "delivery_disputes_shipment_id_fkey"
+            columns: ["shipment_id"]
+            isOneToOne: false
+            referencedRelation: "delivery_shipments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       delivery_providers: {
         Row: {
           adapter_type: string
@@ -7719,6 +7794,10 @@ export type Database = {
         Returns: number
       }
       export_my_data: { Args: Record<PropertyKey, never>; Returns: Json }
+      follow_up_delivery_dispute: {
+        Args: { _dispute_id: string; _note: string; _status: string }
+        Returns: undefined
+      }
       get_ai_monthly_spend_usd: {
         Args: Record<PropertyKey, never>
         Returns: number
@@ -7851,6 +7930,10 @@ export type Database = {
       my_seller_id: { Args: Record<PropertyKey, never>; Returns: string }
       normalize_phone: { Args: { _phone: string }; Returns: string }
       open_cash_session: { Args: { _opening_float: number }; Returns: string }
+      open_delivery_dispute: {
+        Args: { _amount: number; _subject: string; _tracking: string }
+        Returns: string
+      }
       open_supplier_credits: {
         Args: Record<PropertyKey, never>
         Returns: number

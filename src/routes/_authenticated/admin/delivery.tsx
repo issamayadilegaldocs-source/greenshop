@@ -1,3 +1,4 @@
+import { CarrierFollowUpPanel } from "@/components/admin/delivery/CarrierFollowUpPanel";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { storeSettingsQuery } from "@/lib/catalog.functions";
@@ -98,6 +99,8 @@ const SHIP_STATUS_LABELS: Record<DeliveryShipmentRow["status"], [string, string]
   delivered: ["Livré", "تم التوصيل"],
   failed_delivery: ["Échec livraison", "فشل التوصيل"],
   returned_to_origin: ["Retour expéditeur", "مُرجع للمرسل"],
+  lost: ["Perdu", "مفقود"],
+  damaged: ["Endommagé", "متضرر"],
 };
 
 function DeliveryPage() {
@@ -340,7 +343,11 @@ function DeliveryPage() {
       .filter((x) => x.reconciliation_status === "reconciled")
       .reduce((s, x) => s + Number(x.net_payable_tnd), 0);
     const pendingNet = shipments
-      .filter((x) => x.reconciliation_status !== "reconciled" && x.status !== "returned_to_origin")
+      .filter(
+        (x) =>
+          x.reconciliation_status !== "reconciled" &&
+          !["returned_to_origin", "lost", "damaged"].includes(x.status),
+      )
       .reduce((s, x) => s + Number(x.net_payable_tnd), 0);
     return { totalCod, totalFees, reconciledNet, pendingNet };
   }, [shipments]);
@@ -478,6 +485,12 @@ function DeliveryPage() {
               className="text-xs data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
             >
               {tr("Ancienneté & Perf.", "الأقدمية والأداء")}
+            </TabsTrigger>
+            <TabsTrigger
+              value="disputes"
+              className="text-xs data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
+            >
+              {tr("Suivi & litiges", "التتبع والنزاعات")}
             </TabsTrigger>
             <TabsTrigger
               value="zones"
@@ -931,6 +944,10 @@ function DeliveryPage() {
               </tbody>
             </table>
           </div>
+        </TabsContent>
+
+        <TabsContent value="disputes">
+          <CarrierFollowUpPanel shipments={shipments} />
         </TabsContent>
 
         <TabsContent value="webhooks" className="space-y-4">

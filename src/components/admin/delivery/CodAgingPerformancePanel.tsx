@@ -82,7 +82,9 @@ export function CodAgingPerformancePanel({ shipments }: { shipments: ShipmentLit
     if (
       s.status === "failed_delivery" ||
       s.status === "failed_attempt" ||
-      s.status === "returned_to_origin"
+      s.status === "returned_to_origin" ||
+      s.status === "lost" ||
+      s.status === "damaged"
     ) {
       cur.failed += 1;
     }
