@@ -1,3 +1,4 @@
+import { deleteHomeDraft, fetchHomeDrafts, saveHomeDraft, withDrafts } from "@/lib/home-drafts";
 import { fromTunisInput, toTunisInput } from "@/lib/home-config";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -58,10 +59,18 @@ export function HomepageCmsPanel() {
   const { tr } = useI18n();
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["admin", "homepage-sections"], queryFn: fetchHomepageSections });
+  const drafts = useQuery({ queryKey: ["admin", "homepage-drafts"], queryFn: fetchHomeDrafts });
+  const preview = (lang: "fr" | "ar", mobile: boolean) =>
+    window.open(
+      `/?apercu=1&lang=${lang}`,
+      `apercu-${lang}-${mobile}`,
+      mobile ? "width=390,height=800" : "",
+    );
 
   async function refresh(message: string) {
     toast.success(message);
     await qc.invalidateQueries({ queryKey: ["admin", "homepage-sections"] });
+    await qc.invalidateQueries({ queryKey: ["admin", "homepage-drafts"] });
     qc.invalidateQueries({ queryKey: ["public", "homepage-sections"] });
     // The shop keeps a server copy of these sections; drop it so the change shows quickly.
     await purgeStorefrontCache({ data: { tags: ["home"] } }).catch(() => undefined);
@@ -74,7 +83,7 @@ export function HomepageCmsPanel() {
   });
 
   if (q.error) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
-  if (!q.data) return <Skeleton className="h-96 rounded-2xl" />;
+  if (!q.data || drafts.isLoading) return <Skeleton className="h-96 rounded-2xl" />;
 
   // The carousel is always drawn first, so it is pinned here too.
   const sections = [...q.data].sort(
@@ -118,6 +127,19 @@ export function HomepageCmsPanel() {
         <Button size="sm" variant="outline" disabled={run.isPending} onClick={() => add("banner")}>
           <ImagePlus className="h-4 w-4" /> {tr("Bannière", "لافتة")}
         </Button>
+        {(["fr", "ar"] as const).flatMap((lang) =>
+          [true, false].map((mobile) => (
+            <Button
+              key={`${lang}-${mobile}`}
+              size="sm"
+              variant="outline"
+              onClick={() => preview(lang, mobile)}
+            >
+              {tr("Aperçu", "معاينة")} {lang.toUpperCase()}{" "}
+              {mobile ? tr("mobile", "الجوال") : tr("ordinateur", "الحاسوب")}
+            </Button>
+          )),
+        )}
         <Button size="sm" variant="ghost" asChild>
           <a href="/" target="_blank" rel="noreferrer">
             <ExternalLink className="h-4 w-4" /> {tr("Voir la boutique", "عرض المتجر")}
@@ -126,10 +148,20 @@ export function HomepageCmsPanel() {
       </div>
       {sections.map((s, index) => {
         const hero = s.section_key === "hero_banner";
+        const draft = drafts.data?.find((d) => d.section_id === s.id);
         return (
           <SectionCard
-            key={`${s.id}:${JSON.stringify(s)}`}
-            section={s}
+            key={`${s.id}:${JSON.stringify(s)}:${JSON.stringify(draft)}`}
+            section={withDrafts([s], drafts.data)[0]!}
+            hasDraft={!!draft}
+            onDraft={(patch) => run.mutate(() => saveHomeDraft(s.id, patch))}
+            onPublish={(patch) =>
+              run.mutate(async () => {
+                await updateHomepageSection(s.id, patch);
+                await deleteHomeDraft(s.id);
+              })
+            }
+            onDiscard={() => run.mutate(() => deleteHomeDraft(s.id))}
             saving={run.isPending}
             canUp={!hero && index > 0 && sections[index - 1]!.section_key !== "hero_banner"}
             canDown={!hero && index < sections.length - 1}
@@ -158,7 +190,15 @@ function SectionCard({
   onMove,
   onSave,
   onDelete,
+  hasDraft,
+  onDraft,
+  onPublish,
+  onDiscard,
 }: {
+  hasDraft: boolean;
+  onDraft: (patch: HomepageSectionPatch) => void;
+  onPublish: (patch: HomepageSectionPatch) => void;
+  onDiscard: () => void;
   section: HomepageSectionRow;
   saving: boolean;
   canUp: boolean;
@@ -188,7 +228,7 @@ function SectionCard({
   const hasSubtitle = hero || key === "newsletter";
   const hasContent = hero || banner || productRow || key === "new_arrivals";
 
-  function save() {
+  function save(apply: (patch: HomepageSectionPatch) => void) {
     if ([...slides, ...tiles, ...items].some((e) => !e["image_fr"])) {
       toast.error(tr("Ajoutez une image à chaque élément", "أضف صورة لكل عنصر"));
       return;
@@ -219,7 +259,7 @@ function SectionCard({
       visible_from: fromTunisInput(from),
       visible_until: fromTunisInput(until),
     };
-    onSave({
+    apply({
       title_fr: titleFr.trim() || section.title_fr,
       title_ar: titleAr.trim() || section.title_ar,
       subtitle_fr: subFr.trim() || null,
@@ -235,6 +275,9 @@ function SectionCard({
           <span className="block text-sm font-semibold">{sectionName(key, tr)}</span>
           <span className="block truncate text-xs text-muted-foreground">
             {pickLocale(section, "title", locale)} ·{" "}
+            {hasDraft && (
+              <strong className="text-warning-foreground">{tr("Brouillon", "مسودة")} · </strong>
+            )}
             <span className="underline">
               {open ? tr("Fermer", "إغلاق") : tr("Modifier", "تعديل")}
             </span>
@@ -372,9 +415,23 @@ function SectionCard({
           )}
 
           <div className="flex justify-end">
-            <Button type="button" size="sm" disabled={saving} onClick={save}>
+            {hasDraft && (
+              <Button type="button" size="sm" variant="ghost" disabled={saving} onClick={onDiscard}>
+                {tr("Abandonner le brouillon", "حذف المسودة")}
+              </Button>
+            )}
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={saving}
+              onClick={() => save(onDraft)}
+            >
+              {tr("Enregistrer le brouillon", "حفظ كمسودة")}
+            </Button>
+            <Button type="button" size="sm" disabled={saving} onClick={() => save(onPublish)}>
               {saving && <Loader2 className="h-4 w-4 animate-spin" />}
-              {tr("Enregistrer", "حفظ")}
+              {tr("Publier", "نشر")}
             </Button>
           </div>
         </div>

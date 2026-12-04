@@ -1,6 +1,7 @@
+import { fetchHomeDrafts, withDrafts } from "@/lib/home-drafts";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
+import { useMutation, useQuery, useSuspenseQuery } from "@tanstack/react-query";
+import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import {
   Banknote,
@@ -96,7 +97,19 @@ function Index() {
   const { data: categories } = useSuspenseQuery(publicCategoriesQuery());
   const { data: settings } = useSuspenseQuery(storeSettingsQuery());
   const { data: home } = useSuspenseQuery(homeProductsQuery());
-  const { data: cmsSections } = useSuspenseQuery(homepageSectionsQuery());
+  const { data: liveSections } = useSuspenseQuery(homepageSectionsQuery());
+  // ?apercu=1 shows the saved drafts; only home page editors receive any.
+  const [preview, setPreview] = useState(false);
+  useEffect(
+    () => setPreview(new URLSearchParams(window.location.search).get("apercu") === "1"),
+    [],
+  );
+  const drafts = useQuery({
+    queryKey: ["homepage-drafts"],
+    queryFn: fetchHomeDrafts,
+    enabled: preview,
+  });
+  const cmsSections = preview ? withDrafts(liveSections, drafts.data) : liveSections;
   const recent = useRecentlyViewed();
 
   const roots = categories.filter((c) => !c.parent_id);

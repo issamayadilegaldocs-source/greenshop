@@ -38,7 +38,7 @@ pour l’export.
 | § / test | Exigence | État |
 |---|---|---|
 | 3.3, T-008 | blocs d’accueil programmés (début et retrait, heure de Tunis) | Fait, à recetter |
-| 5.3, T-008 | brouillon et aperçu avant publication | À faire |
+| 5.3, T-008 | brouillon et aperçu avant publication | Fait (`0120`), à recetter ; aperçu FR/AR, mobile et ordinateur ; sans versions ni retour arrière ; l’ordre et l’affichage d’un bloc s’appliquent immédiatement |
 | 10 | quarantaine pour contrôle qualité | Fait (`0118`), à recetter ; mise en quarantaine manuelle, sans photos ni blocage automatique à la réception |
 | 3.2, T-002 | facture, bon de livraison et préparation en arabe (RTL) | Fait, à recetter sur papier ; langue de l’écran d’administration ; étiquette transporteur en français ; noms d’articles tels qu’enregistrés |
 | 22.2, T-009 | cinq gravités et six statuts de constat | Fait (`0119`), à recetter ; suivi reporté d’un audit au suivant ; la gravité d’un constat reste non modifiable (`0066`) et aucun contrôle n’émet encore « Moyenne » |
@@ -70,7 +70,6 @@ pour l’export.
 
 | § | Exigence V2 | Priorité annoncée par la V2 (§28) |
 |---|---|---|
-| 5.3 | éditeur visuel : aperçu mobile/tablette/RTL, glisser-déposer, brouillon, versions, aperçu privé, publication programmée | CMS essentiel P0, avancé P1 |
 | 5.5 | médiathèque centralisée avec usages et protection des médias actifs | P1 |
 | 5.6 | thèmes et tokens réglables | P1 |
 | 6.2, 6.3 | merchandising à règles journalisées, recommandations mesurées | P1 / P2 |

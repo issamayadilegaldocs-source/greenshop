@@ -2529,6 +2529,36 @@ export type Database = {
         }
         Relationships: []
       }
+      homepage_drafts: {
+        Row: {
+          patch: NonNullable<Json>
+          section_id: string
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          patch: NonNullable<Json>
+          section_id: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          patch?: NonNullable<Json>
+          section_id?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "homepage_drafts_section_id_fkey"
+            columns: ["section_id"]
+            isOneToOne: true
+            referencedRelation: "homepage_sections"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       homepage_sections: {
         Row: {
           config: NonNullable<Json>

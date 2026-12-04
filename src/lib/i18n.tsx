@@ -208,7 +208,10 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   const [locale, setLocaleState] = useState<Locale>("fr");
 
   useEffect(() => {
-    const stored = window.localStorage.getItem(STORAGE_KEY);
+    // ?lang= shows one visit in a language without changing the saved choice (home page preview).
+    const stored =
+      new URLSearchParams(window.location.search).get("lang") ??
+      window.localStorage.getItem(STORAGE_KEY);
     if (stored === "ar" || stored === "fr") setLocaleState(stored);
   }, []);
 
