@@ -1,3 +1,4 @@
+import { PriceGovernanceCard } from "@/components/admin/finances/PriceGovernanceCard";
 import { PeriodLockCard } from "@/components/admin/finances/PeriodLockCard";
 import { useExportGuard } from "@/hooks/use-export-guard";
 import { LotMargins } from "@/components/admin/finances/LotMargins";
@@ -585,6 +586,7 @@ function AdminFinancesPage() {
 
           {/* TAB 1: P&L STATEMENT */}
           <TabsContent value="pnl" className="space-y-4">
+            {isAdmin && <PriceGovernanceCard />}
             {financialAnomalies.length > 0 && (
               <Card className="border-amber-200/80 bg-amber-50/40 dark:border-amber-900/50 dark:bg-amber-950/20">
                 <CardHeader className="pb-2">

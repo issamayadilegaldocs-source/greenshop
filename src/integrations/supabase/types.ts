@@ -4185,6 +4185,79 @@ export type Database = {
           },
         ]
       }
+      price_changes: {
+        Row: {
+          approved_at: string | null
+          approved_by: string | null
+          changed_at: string
+          changed_by: string | null
+          id: string
+          new_price: number
+          new_promo_price: number | null
+          old_price: number
+          old_promo_price: number | null
+          reason: string | null
+          sku: string
+          variant_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          approved_at?: string | null
+          approved_by?: string | null
+          changed_at?: string
+          changed_by?: string | null
+          id?: string
+          new_price: number
+          new_promo_price?: number | null
+          old_price: number
+          old_promo_price?: number | null
+          reason?: string | null
+          sku: string
+          variant_id: string
+        }
+        Update: {
+          approved_at?: string | null
+          approved_by?: string | null
+          changed_at?: string
+          changed_by?: string | null
+          id?: string
+          new_price?: number
+          new_promo_price?: number | null
+          old_price?: number
+          old_promo_price?: number | null
+          reason?: string | null
+          sku?: string
+          variant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "price_changes_variant_id_fkey"
+            columns: ["variant_id"]
+            isOneToOne: false
+            referencedRelation: "product_variants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      price_floor_settings: {
+        Row: {
+          id: boolean
+          margin_pct: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: boolean
+          margin_pct?: number
+          updated_at?: string
+        }
+        Update: {
+          id?: boolean
+          margin_pct?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
       product_attribute_values: {
         Row: {
           attribute_id: string
@@ -6203,6 +6276,7 @@ export type Database = {
           measure_visits: boolean
           notify_channels: string[]
           out_of_stock_mode: string
+          price_floor_margin_pct: number
           purchase_approval_threshold_tnd: number | null
           reapprove_seller_edits: boolean
           require_phone_otp: boolean
@@ -6246,6 +6320,7 @@ export type Database = {
           measure_visits?: boolean
           notify_channels?: string[]
           out_of_stock_mode?: string
+          price_floor_margin_pct?: number
           purchase_approval_threshold_tnd?: number | null
           reapprove_seller_edits?: boolean
           require_phone_otp?: boolean
@@ -6288,6 +6363,7 @@ export type Database = {
           measure_visits?: boolean
           notify_channels?: string[]
           out_of_stock_mode?: string
+          price_floor_margin_pct?: number
           purchase_approval_threshold_tnd?: number | null
           reapprove_seller_edits?: boolean
           require_phone_otp?: boolean
@@ -7558,6 +7634,15 @@ export type Database = {
           variant_id: string
         }[]
       }
+      _variants_below_floor: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          floor_price: number
+          selling_price: number
+          sku: string
+          variant_id: string
+        }[]
+      }
       _volumetric_grams: { Args: { _dimensions: string }; Returns: number }
       abandoned_carts_due_for_reminder: {
         Args: { _limit?: number }
@@ -7889,6 +7974,7 @@ export type Database = {
         }
         Returns: number
       }
+      approve_price_change: { Args: { _id: string }; Returns: undefined }
       approve_purchase_order: {
         Args: { _note?: string; _po_id: string }
         Returns: undefined
@@ -8031,6 +8117,10 @@ export type Database = {
         Returns: undefined
       }
       delete_product: { Args: { _product_id: string }; Returns: string }
+      document_price_change: {
+        Args: { _id: string; _reason: string }
+        Returns: undefined
+      }
       experiment_results: {
         Args: { _experiment_id: string }
         Returns: {
@@ -8675,6 +8765,15 @@ export type Database = {
         Returns: undefined
       }
       validate_inventory_count: { Args: { _count_id: string }; Returns: number }
+      variants_below_floor: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          floor_price: number
+          selling_price: number
+          sku: string
+          variant_id: string
+        }[]
+      }
     }
     Enums: {
       app_role: "admin" | "staff"

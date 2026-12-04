@@ -275,6 +275,7 @@ const FALLBACK_SETTINGS: Database["public"]["Tables"]["store_settings"]["Row"] =
   enforce_segregation_of_duties: false,
   purchase_approval_threshold_tnd: null,
   currency: "TND",
+  price_floor_margin_pct: 0,
   support_email: "bonjour@maisonnoura.tn",
   support_phone: "+216 70 000 021",
   delivery_fee: 8,
