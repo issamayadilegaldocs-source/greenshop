@@ -1,5 +1,11 @@
 export type NotificationEvent =
-  "order_created" | "status_confirmed" | "status_shipped" | "status_delivered" | "status_cancelled";
+  | "order_created"
+  | "status_confirmed"
+  | "status_preparing"
+  | "status_shipped"
+  | "status_delivered"
+  | "status_cancelled"
+  | "status_returned";
 
 export type RenderCtx = {
   storeName: string;
@@ -24,6 +30,10 @@ export function renderSms(event: NotificationEvent, c: RenderCtx): string {
         : `${c.storeName}: commande ${c.reference} enregistree (${money(c.totalTnd)}). Suivi: ${track}${tail}`;
     case "status_confirmed":
       return `${c.storeName}: votre commande ${c.reference} est confirmee et en preparation.${tail}`;
+    case "status_preparing":
+      return `${c.storeName}: votre commande ${c.reference} est en cours de preparation.${tail}`;
+    case "status_returned":
+      return `${c.storeName}: le retour de la commande ${c.reference} est enregistre.${tail}`;
     case "status_shipped":
       return `${c.storeName}: votre commande ${c.reference} est expediee. Suivi: ${track}${tail}`;
     case "status_delivered":
@@ -35,12 +45,16 @@ export function renderSms(event: NotificationEvent, c: RenderCtx): string {
 
 const FR: Record<Exclude<NotificationEvent, "order_created">, string> = {
   status_confirmed: "est confirmée et en préparation",
+  status_preparing: "est en cours de préparation",
+  status_returned: "a été enregistrée comme retournée",
   status_shipped: "a été expédiée",
   status_delivered: "a été livrée. Merci pour votre confiance !",
   status_cancelled: "a été annulée",
 };
 const AR: Record<Exclude<NotificationEvent, "order_created">, string> = {
   status_confirmed: "تم تأكيدها وهي قيد التجهيز",
+  status_preparing: "قيد التحضير",
+  status_returned: "تم تسجيل إرجاعها",
   status_shipped: "تم شحنها",
   status_delivered: "تم تسليمها. شكراً لثقتكم!",
   status_cancelled: "تم إلغاؤها",
@@ -68,6 +82,8 @@ export type MessageTemplate = {
 export const TEMPLATE_KEY: Record<NotificationEvent, string> = {
   order_created: "order_created",
   status_confirmed: "order_confirmed",
+  status_preparing: "order_preparing",
+  status_returned: "order_returned",
   status_shipped: "order_shipped",
   status_delivered: "order_delivered",
   status_cancelled: "order_cancelled",

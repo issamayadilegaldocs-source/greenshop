@@ -353,8 +353,11 @@ export function PhysicalInventoryTab() {
 
       const page = (from: number, to: number) =>
         db.from("inventory").select("variant_id, available").order("variant_id").range(from, to);
+      // A cycle count takes the variants counted longest ago.
       const { data: invRows, error: invErr } =
-        countType === "full" ? await fetchAllRows(page) : await page(0, 39);
+        countType === "full"
+          ? await fetchAllRows(page)
+          : await db.rpc("next_cycle_count_variants", { _limit: 40 });
       if (invErr) throw new Error((invErr as { message: string }).message);
 
       if ((invRows ?? []).length > 0) {

@@ -8068,6 +8068,13 @@ export type Database = {
       }
       my_admin_access: { Args: Record<PropertyKey, never>; Returns: Json }
       my_seller_id: { Args: Record<PropertyKey, never>; Returns: string }
+      next_cycle_count_variants: {
+        Args: { _limit?: number }
+        Returns: {
+          available: number
+          variant_id: string
+        }[]
+      }
       normalize_phone: { Args: { _phone: string }; Returns: string }
       open_cash_session: { Args: { _opening_float: number }; Returns: string }
       open_delivery_dispute: {

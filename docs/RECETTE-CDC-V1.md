@@ -59,7 +59,7 @@
 | 5.1 | quarantaine | À développer | |
 | 5.2 | lots Import/Local, devises, coût rendu, réception partielle | Existant | |
 | 5.3 | feuille de comptage indépendante du théorique | Fait | `0101` ; masquage à l'écran |
-| 5.3 | inventaire tournant | À corriger | reprend toujours les mêmes 40 variantes |
+| 5.3 | inventaire tournant | Fait | `0117` ; les variantes comptées depuis le plus longtemps |
 | 5.3 | alertes, couverture, historique | Existant | |
 | 5.4 | import avec prévisualisation, simulation, export | Existant | |
 | 5.4 | annulation d'un import, images inaccessibles, catégories inconnues | À développer | |
@@ -98,7 +98,7 @@
 | 10.1 | vues par période, comparaison et exports | Fait | aujourd’hui, 7 j, mois, période libre ; comparaison avec la période précédente |
 | 10.1 | filtres marque/catégorie/produit/statut, drill-down, fraîcheur | Fait | écran Analytics ; le détail ouvre la liste des commandes |
 | 10.2 | alertes stock, retards, COD, marge, rotation | Existant | |
-| 10.2 | hausse anormale des refus et retours | À développer | |
+| 10.2 | hausse anormale des refus et retours | Fait | `0117` ; contrôle Audit & Santé, 7 jours contre les 28 précédents |
 | 11 | assistant, fiches, recommandations, anomalies, coûts, arrêt | Existant | |
 | 11 | mention « suggestion IA », intervalle d'incertitude des prévisions | À développer | |
 
@@ -107,7 +107,7 @@
 | § | Exigence | Statut | Détail |
 |---|---|---|---|
 | 12.1 | travail du jour, filtres mémorisés | Existant | |
-| 12.1 | recherche globale clients et fournisseurs | À développer | |
+| 12.1 | recherche globale clients et fournisseurs | Fait | Ctrl+K ; selon les droits de lecture |
 | 12.2 | rôles | Existant | |
 | 12.2 | exporter et rembourser réservés aux administrateurs | Fait | remboursement bloqué en base (`0115`) ; export bloqué dans l’interface, les droits de lecture restent ceux de la base |
 | 13.1 | RLS, secrets, contraintes, migrations versionnées | Existant | lecture publique des pages, articles et marques réparée (`0107`) |
@@ -129,7 +129,7 @@
 | 16 | autres durées de purge, registre des prestataires | Décision propriétaire | durées à fixer |
 | 16 | validation juridique | Hors code | |
 | 17 | modèles FR/AR avec variables, journal, anti-doublon | Fait | `0102` ; modèles inactifs jusqu'à relecture |
-| 17 | notifications « préparation » et « retour » | À développer | |
+| 17 | notifications « préparation » et « retour » | Fait | `0117` ; envoi réel selon les comptes configurés |
 | 17 | relances fréquentes des envois en échec | À développer | passage quotidien seulement |
 
 ## §18 à §22 : recette, livrables
@@ -144,5 +144,5 @@
 
 ## Migrations de ce cycle
 
-`0101` à `0116` sont appliquées en production avec `supabase db query -f` ; elles ne figurent pas dans
+`0101` à `0117` sont appliquées en production avec `supabase db query -f` ; elles ne figurent pas dans
 l'historique distant des migrations (voir `STAGING-ET-DEPLOIEMENT.md`).

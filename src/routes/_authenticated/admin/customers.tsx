@@ -10,7 +10,7 @@ import { storeSettingsQuery } from "@/lib/catalog.functions";
 import { useStoredState } from "@/hooks/use-stored-state";
 import { FullExportButton } from "@/components/admin/FullExportButton";
 import { fetchAllRows } from "@/lib/fetch-all";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useRouterState } from "@tanstack/react-router";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -142,6 +142,11 @@ function AdminCustomersPage() {
 
   const [q, setQ] = useState("");
   const [debounced, setDebounced] = useState("");
+  // Arriving from the global search.
+  const asked = useRouterState({ select: (s) => (s.location.search as { q?: unknown }).q });
+  useEffect(() => {
+    if (asked) setQ(String(asked));
+  }, [asked]);
   const [segmentFilter, setSegmentFilter] = useStoredState<"all" | SegmentCode>(
     "customers.segment",
     "all",

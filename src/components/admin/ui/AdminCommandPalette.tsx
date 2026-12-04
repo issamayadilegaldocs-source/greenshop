@@ -76,9 +76,10 @@ export function AdminCommandPalette({
     enabled: open && debounced.length >= 2,
     queryFn: async () => {
       const term = debounced.replace(/[%,()]/g, " ").trim();
-      if (!term) return { orders: [], products: [] };
+      if (!term) return { orders: [], products: [], customers: [], suppliers: [] };
       const like = `%${term}%`;
-      const [ordersRes, productsRes] = await Promise.all([
+      // The database rules decide which of these lists a role may read.
+      const [ordersRes, productsRes, customersRes, suppliersRes] = await Promise.all([
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         (supabase as any)
           .from("orders")
@@ -93,8 +94,16 @@ export function AdminCommandPalette({
           .or(`name_fr.ilike.${like},sku.ilike.${like}`)
           .order("updated_at", { ascending: false })
           .limit(6),
+        supabase
+          .from("profiles")
+          .select("id, full_name, phone, email")
+          .or(`full_name.ilike.${like},phone.ilike.${like},email.ilike.${like}`)
+          .limit(5),
+        supabase.from("suppliers").select("id, name").ilike("name", like).limit(5),
       ]);
       return {
+        customers: customersRes.data ?? [],
+        suppliers: suppliersRes.data ?? [],
         orders: (ordersRes.data ?? []) as {
           id: string;
           reference: string;
@@ -299,6 +308,44 @@ export function AdminCommandPalette({
               ))}
             </CommandGroup>
           </>
+        )}
+
+        {(liveSearch.data?.customers.length ?? 0) > 0 && (
+          <CommandGroup heading={tr("Clients trouvés", "الحرفاء المطابقون")}>
+            {liveSearch.data!.customers.map((c) => (
+              <CommandItem
+                key={c.id}
+                value={`customer ${c.full_name ?? ""} ${c.phone ?? ""} ${c.email ?? ""} ${debounced}`}
+                onSelect={() => {
+                  onOpenChange(false);
+                  setSearch("");
+                  void navigate({
+                    to: "/admin/customers",
+                    search: { q: c.phone || c.email || c.full_name || "" } as never,
+                  });
+                }}
+              >
+                <span className="truncate font-medium">{c.full_name ?? c.email}</span>
+                <span className="text-xs text-muted-foreground" dir="ltr">
+                  {c.phone}
+                </span>
+              </CommandItem>
+            ))}
+          </CommandGroup>
+        )}
+
+        {(liveSearch.data?.suppliers.length ?? 0) > 0 && (
+          <CommandGroup heading={tr("Fournisseurs trouvés", "المزودون المطابقون")}>
+            {liveSearch.data!.suppliers.map((s) => (
+              <CommandItem
+                key={s.id}
+                value={`supplier ${s.name} ${debounced}`}
+                onSelect={() => go("/admin/suppliers")}
+              >
+                {s.name}
+              </CommandItem>
+            ))}
+          </CommandGroup>
         )}
 
         <CommandSeparator />
