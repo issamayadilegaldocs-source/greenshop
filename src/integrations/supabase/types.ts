@@ -6805,6 +6805,7 @@ export type Database = {
           code: string
           display_order: number
           is_active: boolean
+          kind: string
           title_ar: string
           title_fr: string
           updated_at: string
@@ -6816,6 +6817,7 @@ export type Database = {
           code: string
           display_order?: number
           is_active?: boolean
+          kind?: string
           title_ar: string
           title_fr: string
           updated_at?: string
@@ -6826,6 +6828,7 @@ export type Database = {
           code?: string
           display_order?: number
           is_active?: boolean
+          kind?: string
           title_ar?: string
           title_fr?: string
           updated_at?: string

@@ -1,3 +1,4 @@
+import { SupportLibrary } from "@/components/admin/support/SupportLibrary";
 import { SupportQuality } from "@/components/admin/support/SupportQuality";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -88,6 +89,7 @@ function AdminSupportPage() {
         .from("support_reply_templates")
         .select("*")
         .eq("is_active", true)
+        .eq("kind", "reply")
         .order("display_order");
       if (error) throw error;
       return data;
@@ -164,6 +166,7 @@ function AdminSupportPage() {
       />
       <DeletionRequests />
       <SupportQuality />
+      <SupportLibrary />
       <div className="mb-4 flex flex-wrap gap-2">
         {[
           ["active", tr("À traiter", "للمعالجة")],
