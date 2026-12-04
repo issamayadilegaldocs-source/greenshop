@@ -898,26 +898,6 @@ export function StoreLayout({ children }: { children: ReactNode }) {
               {tr("Liens utiles", "روابط مفيدة")}
             </p>
             <ul className="mt-4 space-y-2.5 text-white/75">
-              <li>
-                <Link to="/livraison-retours" className="hover:text-white">
-                  {tr("Retours & Échanges", "الإرجاع والاستبدال")}
-                </Link>
-              </li>
-              <li>
-                <Link to="/livraison-retours" className="hover:text-white">
-                  {tr("Livraison à domicile", "التوصيل إلى المنزل")}
-                </Link>
-              </li>
-              <li>
-                <Link to="/my-orders" className="hover:text-white">
-                  {tr("Mon compte & mes commandes", "حسابي وطلبياتي")}
-                </Link>
-              </li>
-              <li>
-                <Link to="/cgv" className="hover:text-white">
-                  {tr("Conditions générales de vente", "الشروط العامة للبيع")}
-                </Link>
-              </li>
               {navLinks
                 ?.filter((x) => x.location === "footer")
                 .map((x) => (

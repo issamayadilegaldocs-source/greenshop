@@ -61,7 +61,7 @@ describe("navigation links", () => {
       await expect(add(bad)).rejects.toThrow(/check/);
     await db.query(`update nav_links set is_active = false where href = '/'`);
     await db.exec(`set role anon`);
-    expect((await db.query(`select href from nav_links`)).rows).toHaveLength(2);
+    expect((await db.query(`select href from nav_links where href = '/'`)).rows).toHaveLength(0);
     await db.exec(`reset role`);
   });
 });
