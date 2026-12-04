@@ -1,3 +1,4 @@
+import { MediaLibrary } from "@/components/admin/MediaLibrary";
 import { MaintenanceCard } from "@/components/admin/MaintenanceCard";
 import { RetentionCard } from "@/components/admin/crm/RetentionCard";
 import { CrmRulesCard } from "@/components/admin/crm/CrmRulesCard";
@@ -157,8 +158,9 @@ function SettingsPage() {
             <TabsContent value="mfa" className="mt-0">
               <MfaSecurityPanel />
             </TabsContent>
-            <TabsContent value="cms" className="mt-0">
+            <TabsContent value="cms" className="mt-0 space-y-6">
               <HomepageCmsPanel />
+              {isAdmin && <MediaLibrary />}
             </TabsContent>
             <TabsContent value="audit" className="mt-0">
               <AuditLogsPanel />

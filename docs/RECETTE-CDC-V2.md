@@ -61,6 +61,7 @@ pour l’export.
 | 20.3 | rejeu d’une tâche échouée sans doublon | fait pour les envois (`0128`), à recetter ; le balayage d’automatisation se relance déjà sans doublon |
 | 15.2 | centre quotidien | anomalies d’audit ouvertes sur le tableau de bord (gravité, impact, source, date, responsable, échéance, statut), traitées dans Audit Total ; incidents techniques et filtres par priorité absents |
 | 17, 18 | supervision Supabase et Vercel | écran Système : audit, automatisations, sauvegardes, 2FA ; mode maintenance fait (`0129`, à recetter) ; pas de quotas, déploiements ni surveillance externe |
+| 5.5 | médiathèque centralisée | liste par dossier, recherche, aperçu, usages et copie du lien (`0130`), à recetter ; suppression volontairement absente (aucune sauvegarde), pas de tags, recadrage, variantes ni ALT par média |
 | 23.1 | hreflang FR/AR | sitemap et données structurées présents ; hreflang absent |
 | 25 | sauvegardes et restauration prouvée | sauvegarde planifiée écrite, activation et essai de restauration à faire |
 
@@ -68,7 +69,6 @@ pour l’export.
 
 | § | Exigence V2 | Priorité annoncée par la V2 (§28) |
 |---|---|---|
-| 5.5 | médiathèque centralisée avec usages et protection des médias actifs | P1 |
 | 5.6 | thèmes et tokens réglables | P1 |
 | 6.2, 6.3 | merchandising à règles journalisées, recommandations mesurées | P1 / P2 |
 | 27 | tests de charge 500 commandes/jour, endurance, pannes simulées | exigé pour la recette |

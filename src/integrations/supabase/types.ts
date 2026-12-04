@@ -8313,6 +8313,13 @@ export type Database = {
         Returns: undefined
       }
       mask_secret_hint: { Args: { _val: string }; Returns: string }
+      media_usage: {
+        Args: { _paths: string[] }
+        Returns: {
+          location: string
+          path: string
+        }[]
+      }
       merge_customers: {
         Args: { _source: string; _target: string }
         Returns: string
