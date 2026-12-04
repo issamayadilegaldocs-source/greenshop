@@ -1,3 +1,4 @@
+import { CampaignCalendar } from "@/components/admin/marketing/CampaignCalendar";
 import { useExportGuard } from "@/hooks/use-export-guard";
 import { Experiments } from "@/components/admin/Experiments";
 import { downloadCsv, toCsv } from "@/lib/csv";
@@ -400,6 +401,7 @@ function MarketingCenterPage() {
           <TabsTrigger value="newsletter">
             {tr("Newsletter", "النشرة البريدية")} ({newsQ.data?.length ?? 0})
           </TabsTrigger>
+          <TabsTrigger value="calendar">{tr("Calendrier", "الرزنامة")}</TabsTrigger>
           <TabsTrigger value="experiments">{tr("Tests A/B", "اختبارات A/B")}</TabsTrigger>
           <TabsTrigger value="redirects">
             {tr("Redirections SEO 301", "توجيهات SEO 301")}
@@ -407,6 +409,10 @@ function MarketingCenterPage() {
         </TabsList>
 
         {/* Tab 1: Marketing Campaigns */}
+        <TabsContent value="calendar">
+          <CampaignCalendar />
+        </TabsContent>
+
         <TabsContent value="experiments">
           <Experiments />
         </TabsContent>

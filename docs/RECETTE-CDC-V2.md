@@ -53,10 +53,10 @@ pour l’export.
 |---|---|---|
 | 3.2 | RTL partout, e-mails compris | langue du client non utilisée pour la facture envoyée par e-mail ; rendu à recetter |
 | 5.2 | accueil et pages administrables | ordre et visibilité des blocs d'accueil ; header, menus, footer et autres pages peu réglables |
-| 11.2, 11.3 | bundles, cadeaux, conflits, simulation | table des lots présente, usage en boutique non vérifié ; détection de conflits non vérifiée |
+| 11.2, 11.3 | bundles, cadeaux, conflits, simulation | chevauchements de remises signalés au calendrier ; usage des lots en boutique non vérifié, pas de cadeaux ni de simulation de marge |
 | 12.2 | tickets : catégorie, délais, réouverture, satisfaction | fait (`0126`), à recetter ; page /avis-service, lien envoyé à la main ; base de connaissances absente |
 | 13.1, 13.3 | CAC, ROAS, déduplication, tunnel, tests A/B | ROAS, attribution et A/B présents ; tunnel complet et CAC à vérifier |
-| 5.4 | calendrier des campagnes | campagnes de livraison datées et coupons ; pas de calendrier, de page dédiée ni de retour automatique au thème |
+| 5.4 | calendrier des campagnes | calendrier (codes, ventes flash, livraison, blocs datés) avec chevauchements signalés, à recetter ; pas de page de campagne dédiée ni de thème |
 | 12.1 | journal de consultation des données sensibles | consultations de fiches clients et exports journalisés par l’écran (module « privacy ») ; pas de contrôle des lectures directes en base ; segment « actif » ajouté |
 | 20.3 | rejeu d’une tâche échouée sans doublon | fait pour les envois (`0128`), à recetter ; le balayage d’automatisation se relance déjà sans doublon |
 | 15.2 | centre quotidien | rappels avec échéance et suivis du tableau de bord ; pas d’acquittement ni de clôture avec preuve par alerte |
