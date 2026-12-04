@@ -8330,6 +8330,8 @@ export type Database = {
         | "commission"
         | "commission_reversal"
         | "seller_settlement"
+        | "card_collected"
+        | "card_refund"
       listing_condition: "new" | "like_new" | "good" | "acceptable" | "other"
       moderation_action:
         | "submitted"
@@ -8542,6 +8544,8 @@ export const Constants = {
         "commission",
         "commission_reversal",
         "seller_settlement",
+        "card_collected",
+        "card_refund",
       ],
       listing_condition: ["new", "like_new", "good", "acceptable", "other"],
       moderation_action: [
