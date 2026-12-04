@@ -36,7 +36,18 @@ function CampaignPage() {
   const text = pickLocale(landing, "text", locale);
   return (
     <StoreLayout>
-      <section className="mx-auto max-w-[1400px] px-4 py-10">
+      <section
+        className="mx-auto max-w-[1400px] px-4 py-10"
+        style={landing.accent ? { borderTop: `6px solid ${landing.accent}` } : undefined}
+      >
+        {landing.image_url && (
+          <img
+            src={landing.image_url}
+            alt=""
+            className="mb-6 max-h-[360px] w-full rounded-xl object-cover"
+            loading="eager"
+          />
+        )}
         <h1 className="text-[clamp(26px,3.4vw,40px)] font-light leading-tight">{title}</h1>
         {text && <p className="mt-3 max-w-2xl whitespace-pre-line text-[#444]">{text}</p>}
         <div className="mt-8">

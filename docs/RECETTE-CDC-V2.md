@@ -104,3 +104,11 @@ accessibilité 91-92 puis 96 après correctifs ; performance 63 à 78, plus gran
 | 8 Intégrations | Partiel | page d'état par présence des réglages (sans valeur affichée) ; pas de test ni de dernière synchronisation par intégration |
 | 1, 4, 5, 6, 9 | Partiel | voir les lignes ci-dessus ; non fait : WebP/AVIF, tokens de design, constructeur d'automatisations déclencheur/condition/action |
 | 10 Validation | Non fait | démonstrations, charge 500 commandes/jour, restauration, documentation administrateur |
+
+### Corrections et mises à jour (addendum)
+
+- Automatisations (§6 addendum) : moteur déclencheur → conditions → actions existe (`0031`, page Automatisations, exécutions journalisées). Statut : intégré, à recetter.
+- CRM (§7 addendum) : délais de première réponse, respect des délais, résolution, réouvertures et satisfaction existent (Support → Qualité). Statut : intégré, à recetter.
+- Identité visuelle par campagne (§3) : image et couleur d'accent sur la page campagne (`0146`, à recetter). Manquent : retour automatique à la configuration précédente.
+- WebP/AVIF (§5) : non fait ; demande un service de transformation d'image (plan Supabase payant ou sharp côté serveur).
+- Tokens de design (§5) : non fait ; dépend du choix de thème.

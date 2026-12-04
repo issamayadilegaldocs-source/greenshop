@@ -9,7 +9,16 @@ import { purgeStorefrontCache } from "@/lib/cache/cache.functions";
 import { dbErrorMessage } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 
-const EMPTY = { slug: "", title_fr: "", title_ar: "", text_fr: "", text_ar: "", skus: "" };
+const EMPTY = {
+  slug: "",
+  title_fr: "",
+  title_ar: "",
+  text_fr: "",
+  text_ar: "",
+  skus: "",
+  image_url: "",
+  accent: "",
+};
 
 /** Public landing page of a campaign: text FR/AR and the products it shows. */
 export function CampaignLandingCard() {
@@ -23,7 +32,7 @@ export function CampaignLandingCard() {
       const { data, error } = await supabase
         .from("marketing_campaigns")
         .select(
-          "id, name, status, landing_slug, landing_title_fr, landing_title_ar, landing_text_fr, landing_text_ar, landing_product_ids",
+          "id, name, status, landing_slug, landing_title_fr, landing_title_ar, landing_text_fr, landing_text_ar, landing_product_ids, landing_image_url, landing_accent",
         )
         .order("created_at", { ascending: false })
         .limit(50);
@@ -52,6 +61,8 @@ export function CampaignLandingCard() {
           landing_text_fr: form.text_fr.trim() || null,
           landing_text_ar: form.text_ar.trim() || null,
           landing_product_ids: ids,
+          landing_image_url: form.image_url.trim() || null,
+          landing_accent: form.accent.trim() || null,
           updated_at: new Date().toISOString(),
         })
         .eq("id", campaignId);
@@ -74,6 +85,8 @@ export function CampaignLandingCard() {
       text_fr: c?.landing_text_fr ?? "",
       text_ar: c?.landing_text_ar ?? "",
       skus: "",
+      image_url: c?.landing_image_url ?? "",
+      accent: c?.landing_accent ?? "",
     });
   };
   return (
@@ -146,6 +159,19 @@ export function CampaignLandingCard() {
             aria-label="Texte (AR)"
             maxLength={1000}
             onChange={(e) => setForm({ ...form, text_ar: e.target.value })}
+          />
+          <Input
+            value={form.image_url}
+            placeholder={tr("Image (https://… ou /chemin)", "صورة (https://… أو /مسار)")}
+            aria-label={tr("Image", "الصورة")}
+            onChange={(e) => setForm({ ...form, image_url: e.target.value })}
+          />
+          <Input
+            value={form.accent}
+            placeholder="#RRGGBB"
+            pattern="#[0-9a-fA-F]{6}"
+            aria-label={tr("Couleur d'accent", "لون التمييز")}
+            onChange={(e) => setForm({ ...form, accent: e.target.value })}
           />
           <div className="md:col-span-2">
             <Button type="submit" disabled={save.isPending}>

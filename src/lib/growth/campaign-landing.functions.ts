@@ -20,6 +20,8 @@ export type CampaignLanding = {
   text_fr: string | null;
   text_ar: string | null;
   product_ids: string[];
+  image_url: string | null;
+  accent: string | null;
 };
 
 /** Public landing of an active campaign, or null. Only the page fields leave the database. */

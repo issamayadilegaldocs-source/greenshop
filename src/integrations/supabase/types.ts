@@ -3226,6 +3226,8 @@ export type Database = {
           ends_at: string | null
           id: string
           impressions: number
+          landing_accent: string | null
+          landing_image_url: string | null
           landing_product_ids: string[]
           landing_slug: string | null
           landing_text_ar: string | null
@@ -3254,6 +3256,8 @@ export type Database = {
           ends_at?: string | null
           id?: string
           impressions?: number
+          landing_accent?: string | null
+          landing_image_url?: string | null
           landing_product_ids?: string[]
           landing_slug?: string | null
           landing_text_ar?: string | null
@@ -3281,6 +3285,8 @@ export type Database = {
           ends_at?: string | null
           id?: string
           impressions?: number
+          landing_accent?: string | null
+          landing_image_url?: string | null
           landing_product_ids?: string[]
           landing_slug?: string | null
           landing_text_ar?: string | null
