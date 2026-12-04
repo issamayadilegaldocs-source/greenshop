@@ -113,7 +113,7 @@
 | 13.1, 18.1 | sauvegardes et restauration testée | Hors code | offre gratuite sans sauvegarde |
 | 13.1, 13.2 | environnements de test séparés | Hors code | prévu au démarrage des essais |
 | 13.3 | MFA administrateurs | Décision propriétaire | désactivé temporairement |
-| 13.3 | révocation des sessions, limite sur la recherche | À développer | |
+| 13.3 | révocation des sessions, limite sur la recherche | Fait | `0108` |
 | 13.3 | antivirus des fichiers envoyés | À développer | demande un service externe |
 | 13.4 | pagination, images, cache | Existant | Core Web Vitals à mesurer |
 | 14 | tests de charge et rapport p50/p95/p99 | Hors code | après création de l'environnement de test |
@@ -142,5 +142,5 @@
 
 ## Migrations de ce cycle
 
-`0101` à `0107` sont appliquées en production avec `supabase db query -f` ; elles ne figurent pas dans
+`0101` à `0108` sont appliquées en production avec `supabase db query -f` ; elles ne figurent pas dans
 l'historique distant des migrations (voir `STAGING-ET-DEPLOIEMENT.md`).

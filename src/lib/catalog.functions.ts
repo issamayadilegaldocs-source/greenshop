@@ -419,6 +419,7 @@ export const searchCatalogSuggestions = createServerFn({ method: "GET" })
   .handler(async ({ data }): Promise<SearchSuggestion[]> => {
     const term = data.q.replace(/[%,()]/g, " ").trim();
     if (!term) return [];
+    await enforceRateLimit(publicClient(), "search", 120, 60);
     return withServerCache(
       `catalog:suggest:v2:${term.toLowerCase()}`,
       { ttlSeconds: 60, swrSeconds: 180, tags: ["catalog"] },

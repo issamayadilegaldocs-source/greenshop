@@ -7459,6 +7459,7 @@ export type Database = {
         }
         Returns: undefined
       }
+      admin_revoke_sessions: { Args: { _user_id: string }; Returns: number }
       admin_save_ai_settings: {
         Args: {
           _ai_model?: string

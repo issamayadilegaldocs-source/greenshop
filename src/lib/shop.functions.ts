@@ -648,6 +648,7 @@ export const listShopProducts = createServerFn({ method: "GET" })
       "Vercel-CDN-Cache-Control",
       "public, s-maxage=60, stale-while-revalidate=600",
     );
+    if (data.q?.trim()) await enforceRateLimit(publicClient(), "search", 120, 60);
     return withServerCache(
       canonicalShopCacheKey(data),
       { ttlSeconds: 60, swrSeconds: 300, tags: ["catalog", "shop"] },

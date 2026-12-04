@@ -22,6 +22,7 @@ import {
   UserPlus,
   X,
   Zap,
+  LogOut,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -1136,6 +1137,21 @@ function TeamCard() {
     onError: (e) => toast.error(dbErrorMessage(e)),
   });
 
+  const signOutAll = useMutation({
+    mutationFn: async (userId: string) => {
+      const { error } = await supabase.rpc("admin_revoke_sessions", { _user_id: userId });
+      if (error) throw error;
+    },
+    onSuccess: () =>
+      toast.success(
+        tr(
+          "Appareils déconnectés (effet complet sous une heure)",
+          "تم تسجيل الخروج من الأجهزة (يكتمل خلال ساعة)",
+        ),
+      ),
+    onError: (e) => toast.error(dbErrorMessage(e)),
+  });
+
   return (
     <div className="rounded-2xl border bg-card shadow-card">
       <div className="border-b px-5 py-4">
@@ -1202,6 +1218,19 @@ function TeamCard() {
               <Badge variant={m.role === "admin" ? "default" : "secondary"}>
                 {m.role === "admin" ? tr("Administrateur", "مسؤول") : tr("Équipe", "فريق")}
               </Badge>
+              {m.user_id !== user?.id && (
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className="h-8 w-8"
+                  disabled={signOutAll.isPending}
+                  onClick={() => signOutAll.mutate(m.user_id)}
+                  aria-label={tr("Déconnecter tous ses appareils", "تسجيل الخروج من كل الأجهزة")}
+                  title={tr("Déconnecter tous ses appareils", "تسجيل الخروج من كل الأجهزة")}
+                >
+                  <LogOut />
+                </Button>
+              )}
               {!(m.user_id === user?.id && m.role === "admin") && (
                 <Button
                   size="icon"
