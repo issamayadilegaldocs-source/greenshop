@@ -1,3 +1,5 @@
+import { useAuth } from "@/hooks/use-auth";
+import { DiscountSimulator } from "@/components/admin/DiscountSimulator";
 import { EMPTY_SCOPE, PromoScopeFields } from "@/components/admin/PromoScopeFields";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -73,6 +75,7 @@ export const Route = createFileRoute("/_authenticated/admin/promos")({
 });
 
 function AdminPromosPage() {
+  const { isAdmin } = useAuth();
   const { tr, locale } = useI18n();
   const qc = useQueryClient();
   const { confirm, dialog: confirmDialog } = useAdminConfirm();
@@ -324,6 +327,7 @@ function AdminPromosPage() {
             <Flame className="me-1.5 h-4 w-4" />
             {tr("Ventes Flash", "عروض سريعة")} ({flashQ.data?.length ?? 0})
           </TabsTrigger>
+          {isAdmin && <TabsTrigger value="simulation">{tr("Simulation", "محاكاة")}</TabsTrigger>}
           <TabsTrigger value="bundles">
             <Layers className="me-1.5 h-4 w-4" />
             {tr("Packs / Bundles", "الباقات")} ({bundlesQ.data?.length ?? 0})
@@ -546,6 +550,12 @@ function AdminPromosPage() {
         </TabsContent>
 
         {/* TAB 3: BUNDLES */}
+        {isAdmin && (
+          <TabsContent value="simulation">
+            <DiscountSimulator />
+          </TabsContent>
+        )}
+
         <TabsContent value="bundles" className="space-y-4">
           <div className="flex justify-end">
             <Button

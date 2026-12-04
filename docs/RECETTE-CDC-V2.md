@@ -53,7 +53,7 @@ pour l’export.
 |---|---|---|
 | 3.2 | RTL partout, e-mails compris | langue du client non utilisée pour la facture envoyée par e-mail ; rendu à recetter |
 | 5.2 | accueil et pages administrables | ordre et visibilité des blocs d'accueil ; liens ajoutables dans l'en-tête et le pied de page (`0134`, à recetter) ; menus de catégories et autres textes du pied non réglables |
-| 11.2, 11.3 | bundles, cadeaux, conflits, simulation | chevauchements de remises signalés au calendrier ; les lots se créent dans l’administration mais ne sont pas vendus en boutique, pas de cadeaux ni de simulation de marge |
+| 11.2, 11.3 | bundles, cadeaux, conflits, simulation | chevauchements de remises signalés au calendrier ; les lots se créent dans l’administration mais ne sont pas vendus en boutique, simulation de marge d'une remise (administrateur, lecture seule), à recetter ; pas de cadeaux |
 | 12.2 | tickets : catégorie, délais, réouverture, satisfaction | fait (`0126`), à recetter ; page /avis-service, lien envoyé à la main ; modèles et articles internes FR/AR modifiables (`0132`) |
 | 13.1, 13.3 | CAC, ROAS, déduplication, tunnel, tests A/B | CAC, ROAS, attribution, A/B et tunnel des commandes présents, à recetter ; vue produit et ajout panier comptés par visiteur consentant (`0133`), à recetter |
 | 5.4 | calendrier des campagnes | calendrier (codes, ventes flash, livraison, blocs datés) avec chevauchements signalés, à recetter ; pas de page de campagne dédiée ni de thème |
