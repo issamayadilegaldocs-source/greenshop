@@ -2,8 +2,20 @@ export type FunnelOrder = { status: string; order_status_history: { to_status: s
 
 const STAGES = [
   ["placed", []],
-  ["confirmed", ["confirmed", "preparing", "shipped", "out_for_delivery", "delivered"]],
-  ["shipped", ["shipped", "out_for_delivery", "delivered"]],
+  [
+    "confirmed",
+    [
+      "confirmed",
+      "preparing",
+      "ready_to_ship",
+      "shipped",
+      "out_for_delivery",
+      "refused",
+      "return_in_progress",
+      "delivered",
+    ],
+  ],
+  ["shipped", ["shipped", "out_for_delivery", "refused", "return_in_progress", "delivered"]],
   ["delivered", ["delivered"]],
 ] as const;
 

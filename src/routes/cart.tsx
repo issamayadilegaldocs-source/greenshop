@@ -686,49 +686,54 @@ function CartPage() {
       const message = error instanceof Error ? error.message : "";
       if (message.includes("insufficient_stock")) void lines.refetch();
       toast.error(
-        message.includes("insufficient_stock")
+        message.includes("maintenance_mode")
           ? tr(
-              "Le stock vient de changer. Vérifiez les quantités de votre panier.",
-              "تغير المخزون. تحقق من كميات سلتك.",
+              "La boutique est en maintenance : les commandes reprendront bientôt.",
+              "المتجر في صيانة: ستعود الطلبات قريباً.",
             )
-          : message.includes("variant_unavailable")
-            ? tr("Un article n'est plus disponible.", "أحد المنتجات لم يعد متوفراً.")
-            : message.includes("promo_customer_limit")
-              ? tr(
-                  "Vous avez déjà utilisé ce code autant de fois que permis.",
-                  "استعملت هذا الرمز بالقدر المسموح.",
-                )
-              : message.includes("invalid_promo") || message.includes("promo_not_applicable")
-                ? tr("Ce code promo n'est plus valide.", "لم يعد رمز الخصم صالحاً.")
-                : message.includes("duplicate_order")
-                  ? tr(
-                      "Une commande identique vient d'être enregistrée avec ce numéro. Vérifiez votre suivi avant de recommander.",
-                      "تم تسجيل طلب مطابق للتو بهذا الرقم. تحقق من التتبع قبل إعادة الطلب.",
-                    )
-                  : message.includes("phone_not_verified")
+          : message.includes("insufficient_stock")
+            ? tr(
+                "Le stock vient de changer. Vérifiez les quantités de votre panier.",
+                "تغير المخزون. تحقق من كميات سلتك.",
+              )
+            : message.includes("variant_unavailable")
+              ? tr("Un article n'est plus disponible.", "أحد المنتجات لم يعد متوفراً.")
+              : message.includes("promo_customer_limit")
+                ? tr(
+                    "Vous avez déjà utilisé ce code autant de fois que permis.",
+                    "استعملت هذا الرمز بالقدر المسموح.",
+                  )
+                : message.includes("invalid_promo") || message.includes("promo_not_applicable")
+                  ? tr("Ce code promo n'est plus valide.", "لم يعد رمز الخصم صالحاً.")
+                  : message.includes("duplicate_order")
                     ? tr(
-                        "Vérification du numéro expirée. Demandez un nouveau code.",
-                        "انتهت صلاحية التحقق من الرقم. اطلب رمزاً جديداً.",
+                        "Une commande identique vient d'être enregistrée avec ce numéro. Vérifiez votre suivi avant de recommander.",
+                        "تم تسجيل طلب مطابق للتو بهذا الرقم. تحقق من التتبع قبل إعادة الطلب.",
                       )
-                    : message.includes("invalid_gift_card")
+                    : message.includes("phone_not_verified")
                       ? tr(
-                          "Cette carte cadeau est invalide, expirée ou épuisée.",
-                          "بطاقة الهدية غير صالحة أو منتهية أو مستهلكة.",
+                          "Vérification du numéro expirée. Demandez un nouveau code.",
+                          "انتهت صلاحية التحقق من الرقم. اطلب رمزاً جديداً.",
                         )
-                      : message.includes("loyalty_")
+                      : message.includes("invalid_gift_card")
                         ? tr(
-                            "Vos points de fidélité ne peuvent pas être utilisés.",
-                            "تعذّر استخدام نقاط الولاء.",
+                            "Cette carte cadeau est invalide, expirée ou épuisée.",
+                            "بطاقة الهدية غير صالحة أو منتهية أو مستهلكة.",
                           )
-                        : message.includes("Trop de requêtes")
+                        : message.includes("loyalty_")
                           ? tr(
-                              "Trop de tentatives. Réessayez dans quelques minutes.",
-                              "محاولات كثيرة. حاول بعد بضع دقائق.",
+                              "Vos points de fidélité ne peuvent pas être utilisés.",
+                              "تعذّر استخدام نقاط الولاء.",
                             )
-                          : tr(
-                              "La commande n'a pas pu être enregistrée. Réessayez.",
-                              "تعذّر تسجيل الطلب. حاول مرة أخرى.",
-                            ),
+                          : message.includes("Trop de requêtes")
+                            ? tr(
+                                "Trop de tentatives. Réessayez dans quelques minutes.",
+                                "محاولات كثيرة. حاول بعد بضع دقائق.",
+                              )
+                            : tr(
+                                "La commande n'a pas pu être enregistrée. Réessayez.",
+                                "تعذّر تسجيل الطلب. حاول مرة أخرى.",
+                              ),
       );
     } finally {
       submitLock.current = false;

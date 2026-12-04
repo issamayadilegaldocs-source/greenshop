@@ -12,7 +12,9 @@ it("counts every step an order reached, even if it went back", () => {
     order("cancelled", "confirmed"),
     order("returned", "confirmed", "shipped", "delivered"),
     order("shipped"),
+    order("ready_to_ship"),
+    order("refused"),
   ]);
-  expect(f.map((s) => s.count)).toEqual([4, 3, 2, 1]);
+  expect(f.map((s) => s.count)).toEqual([6, 5, 3, 1]);
   expect(orderFunnel([])[0]!.pct).toBe(0);
 });

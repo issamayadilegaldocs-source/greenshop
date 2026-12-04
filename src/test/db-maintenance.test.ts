@@ -71,4 +71,32 @@ describe("maintenance mode", () => {
     await act(client);
     await order("MN-M-3");
   });
+
+  it("refuses an anonymous checkout through create_order", async () => {
+    const c = await one<{ id: string }>(
+      `insert into categories(name_fr, name_ar, slug) values ('M', 'M', 'maint-cat') returning id`,
+    );
+    const p = await one<{ id: string }>(
+      `insert into products(name_fr, name_ar, slug, sku, price, status, category_id) values ('M', 'M', 'maint', 'MAINT', 100, 'published', $1) returning id`,
+      [c.id],
+    );
+    const v = await one<{ id: string }>(
+      `insert into product_variants(product_id, sku, price) values ($1, 'MAINT-V', 100) returning id`,
+      [p.id],
+    );
+    await db.query(
+      `insert into inventory(variant_id, available) values ($1, 5) on conflict (variant_id) do update set available = 5`,
+      [v.id],
+    );
+    const checkout = () =>
+      db.query(
+        `select create_order(_customer_name => 'Cliente Test', _phone => '20555222', _city => 'Tunis', _address => '1 rue de test', _instructions => '', _email => '', _items => $1::jsonb)`,
+        [JSON.stringify([{ variant_id: v.id, quantity: 1 }])],
+      );
+    await act("");
+    await db.query(`update store_settings set maintenance_mode = true`);
+    await expect(checkout()).rejects.toThrow(/maintenance_mode/);
+    await db.query(`update store_settings set maintenance_mode = false`);
+    await checkout();
+  });
 });
