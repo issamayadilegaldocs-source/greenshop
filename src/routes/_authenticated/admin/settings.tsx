@@ -1,3 +1,4 @@
+import { HomepageHistory } from "@/components/admin/HomepageHistory";
 import { NavLinksCard } from "@/components/admin/NavLinksCard";
 import { MediaLibrary } from "@/components/admin/MediaLibrary";
 import { MaintenanceCard } from "@/components/admin/MaintenanceCard";
@@ -161,6 +162,7 @@ function SettingsPage() {
             </TabsContent>
             <TabsContent value="cms" className="mt-0 space-y-6">
               <HomepageCmsPanel />
+              {isAdmin && <HomepageHistory />}
               {isAdmin && <NavLinksCard />}
               {isAdmin && <MediaLibrary />}
             </TabsContent>

@@ -63,6 +63,7 @@ pour l’export.
 | 17, 18 | supervision Supabase et Vercel | écran Système : audit, automatisations, sauvegardes, 2FA ; mode maintenance fait (`0129`, à recetter) ; volume base et fichiers comparé à l’offre gratuite (`0135`, à recetter) ; pas de bande passante, déploiements ni surveillance externe |
 | 5.5 | médiathèque centralisée | liste par dossier, recherche, aperçu, usages et copie du lien (`0130`), à recetter ; suppression volontairement absente (aucune sauvegarde), pas de tags, recadrage, variantes ni ALT par média |
 | 6.2, 6.3 | merchandising, recommandations | épinglage et exclusion datés et journalisés sur l’accueil, indisponibles en dernier (`0131`), à recetter ; affichages et clics de « Complétez le look » comptés (`0137`) ; pas de blocs tendances/vues/marge ni de mesure du revenu |
+| 5.3 | éditeur visuel, versions, retour arrière | brouillon, aperçu, publication et rétablissement des 20 dernières versions de chaque bloc (`0138`), à recetter ; pas de glisser-déposer |
 | 23.1 | hreflang FR/AR | sitemap et données structurées présents ; hreflang absent |
 | 25 | sauvegardes et restauration prouvée | sauvegarde planifiée écrite, activation et essai de restauration à faire |
 

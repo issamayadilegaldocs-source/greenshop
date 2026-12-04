@@ -2587,6 +2587,39 @@ export type Database = {
           },
         ]
       }
+      homepage_section_versions: {
+        Row: {
+          id: number
+          saved_at: string
+          saved_by: string | null
+          section_id: string
+          snapshot: NonNullable<Json>
+        }
+        ComputedFields: never
+        Insert: {
+          id?: never
+          saved_at?: string
+          saved_by?: string | null
+          section_id: string
+          snapshot: NonNullable<Json>
+        }
+        Update: {
+          id?: never
+          saved_at?: string
+          saved_by?: string | null
+          section_id?: string
+          snapshot?: NonNullable<Json>
+        }
+        Relationships: [
+          {
+            foreignKeyName: "homepage_section_versions_section_id_fkey"
+            columns: ["section_id"]
+            isOneToOne: false
+            referencedRelation: "homepage_sections"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       homepage_sections: {
         Row: {
           config: NonNullable<Json>
