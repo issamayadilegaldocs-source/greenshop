@@ -114,3 +114,5 @@ accessibilité 91-92 puis 96 après correctifs ; performance 63 à 78, plus gran
 - Tokens de design (§5) : non fait ; dépend du choix de thème.
 
 - Documentation administrateur (§10 addendum) : `docs/GUIDE-ADMIN-MODULES.md`, à relire et valider sur les écrans.
+
+- Thèmes (§5.6) : configurables depuis Réglages → Thèmes (`0147`, à recetter). Cinq thèmes ; quatre sont des valeurs de départ à valider par le propriétaire (noms marqués « à valider »). Un seul actif à la fois. Seules les couleurs hex et les polices Montserrat ou Georgia sont acceptées.

@@ -1,5 +1,6 @@
 import { HomepageHistory } from "@/components/admin/HomepageHistory";
 import { NavLinksCard } from "@/components/admin/NavLinksCard";
+import { ThemesCard } from "@/components/admin/ThemesCard";
 import { MediaLibrary } from "@/components/admin/MediaLibrary";
 import { MaintenanceCard } from "@/components/admin/MaintenanceCard";
 import { RetentionCard } from "@/components/admin/crm/RetentionCard";
@@ -164,6 +165,7 @@ function SettingsPage() {
               <HomepageCmsPanel />
               {isAdmin && <HomepageHistory />}
               {isAdmin && <NavLinksCard />}
+              {isAdmin && <ThemesCard />}
               {isAdmin && <MediaLibrary />}
             </TabsContent>
             <TabsContent value="audit" className="mt-0">

@@ -6320,6 +6320,37 @@ export type Database = {
         }
         Relationships: []
       }
+      site_themes: {
+        Row: {
+          created_at: string
+          id: string
+          is_active: boolean
+          name_ar: string
+          name_fr: string
+          slug: string
+          tokens: NonNullable<Json>
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          name_ar: string
+          name_fr: string
+          slug: string
+          tokens: NonNullable<Json>
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          name_ar?: string
+          name_fr?: string
+          slug?: string
+          tokens?: NonNullable<Json>
+        }
+        Relationships: []
+      }
       site_visits: {
         Row: {
           added_to_cart: boolean
@@ -8302,6 +8333,7 @@ export type Database = {
         }
         Returns: undefined
       }
+      admin_set_active_theme: { Args: { _id: string }; Returns: undefined }
       admin_set_seller_commission: {
         Args: {
           _commission_pct: number
