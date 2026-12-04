@@ -1,3 +1,4 @@
+import { logRecommendation } from "@/lib/recommendation-log";
 import { recordVisitStep } from "@/lib/marketing/visits";
 import { videoEmbedUrl } from "@/lib/video-embed";
 import { useExperimentLabel } from "@/lib/marketing/experiment";
@@ -1495,9 +1496,19 @@ function AlsoLike({ excludeSlug }: { excludeSlug: string }) {
       (p, i, a) => p.in_stock && p.slug !== excludeSlug && a.findIndex((x) => x.id === p.id) === i,
     )
     .slice(0, 10);
-  if (items.length === 0) return null;
+  const shown = items.length > 0;
+  useEffect(() => {
+    if (shown) logRecommendation("also_like");
+  }, [shown]);
+  if (!shown) return null;
   return (
-    <section className="mt-16">
+    <section
+      className="mt-16"
+      onClickCapture={(e) => {
+        if ((e.target as HTMLElement).closest('a[href^="/product/"]'))
+          logRecommendation("also_like", true);
+      }}
+    >
       <h2 className="mb-5 text-center text-sm font-semibold uppercase tracking-[0.15em]">
         {tr("Complétez le look", "أكمل إطلالتك")}
       </h2>

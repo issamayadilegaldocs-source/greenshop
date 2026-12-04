@@ -5128,6 +5128,28 @@ export type Database = {
         }
         Relationships: []
       }
+      recommendation_stats: {
+        Row: {
+          block: string
+          clicks: number
+          day: string
+          shown: number
+        }
+        ComputedFields: never
+        Insert: {
+          block: string
+          clicks?: number
+          day?: string
+          shown?: number
+        }
+        Update: {
+          block?: string
+          clicks?: number
+          day?: string
+          shown?: number
+        }
+        Relationships: []
+      }
       return_items: {
         Row: {
           condition: Database["public"]["Enums"]["return_condition"] | null
@@ -8401,6 +8423,10 @@ export type Database = {
           _summary: string
         }
         Returns: string
+      }
+      log_recommendation: {
+        Args: { _block: string; _click?: boolean }
+        Returns: undefined
       }
       log_search_miss: { Args: { _q: string }; Returns: undefined }
       log_search_term: {
