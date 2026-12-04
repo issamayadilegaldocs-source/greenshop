@@ -1,3 +1,4 @@
+import { DEFAULT_SEGMENT_RULES, type SegmentRules } from "@/lib/crm/segments";
 import { roundTnd } from "@/lib/erp/landed-cost";
 
 export type SegmentCode =
@@ -28,17 +29,22 @@ export type CustomerMetrics = {
 };
 
 /** Classifies a customer into PRD §10.2 CRM segments from real order history. */
-export function classifyCustomerSegments(m: CustomerMetrics): SegmentCode[] {
+export function classifyCustomerSegments(
+  m: CustomerMetrics,
+  r: SegmentRules = DEFAULT_SEGMENT_RULES,
+): SegmentCode[] {
   const tags: SegmentCode[] = [];
   const aov = m.validOrders > 0 ? m.totalSpentTnd / m.validOrders : 0;
 
-  if (m.validOrders >= 3 || m.totalSpentTnd >= 500) tags.push("vip");
-  if (aov >= 200) tags.push("high_value");
-  if (m.validOrders >= 2) tags.push("returning");
-  if (m.validOrders === 1 && (m.daysSinceLastOrder == null || m.daysSinceLastOrder <= 30)) {
+  const inactive = m.daysSinceLastOrder != null && m.daysSinceLastOrder >= r.inactiveDays;
+  if (m.validOrders >= r.vipOrders || m.totalSpentTnd >= r.vipSpentTnd) tags.push("vip");
+  if (aov >= r.highBasketTnd) tags.push("high_value");
+  if (m.validOrders >= r.loyalOrders) tags.push("returning");
+  // "new" and "inactive" never apply together.
+  if (!inactive && m.validOrders === 1 && (m.daysSinceLastOrder ?? 0) <= 30) {
     tags.push("new");
   }
-  if (m.daysSinceLastOrder != null && m.daysSinceLastOrder >= 60) tags.push("inactive");
+  if (inactive) tags.push("inactive");
   if (m.cancelledOrReturned >= 1) tags.push("frequent_returns");
 
   return tags;

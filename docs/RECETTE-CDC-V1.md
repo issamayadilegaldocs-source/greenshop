@@ -69,11 +69,11 @@
 | § | Exigence | Statut | Détail |
 |---|---|---|---|
 | 6.1 | fiche client unique et historique | Existant | |
-| 6.1 | fusion contrôlée des doublons | À développer | |
-| 6.2 | règles de segments modifiables | Existant | |
-| 6.2 | calcul nocturne mémorisé avec règle déclenchante | À développer | |
+| 6.1 | fusion contrôlée des doublons | Fait | `0114` ; réversible, aucune donnée réécrite |
+| 6.2 | règles de segments modifiables, commandes livrées seulement | Fait | `0114` ; réglages dans Système |
+| 6.2 | calcul nocturne mémorisé avec règle déclenchante | Fait | `0114` ; tâche quotidienne |
 | 6.3 | notes, listes avec consentement, codes promo | Existant | |
-| 6.3 | expiration des points de fidélité | À développer | retenu : 12 mois, réglage inactif par défaut |
+| 6.3 | expiration des points de fidélité | Fait | `0114` ; 12 mois, désactivée par défaut |
 | 7 | fournisseurs, bons de commande, factures, coût par lot | Existant | |
 | 7 | évaluation fournisseur multicritère | À développer | |
 
@@ -143,5 +143,5 @@
 
 ## Migrations de ce cycle
 
-`0101` à `0113` sont appliquées en production avec `supabase db query -f` ; elles ne figurent pas dans
+`0101` à `0114` sont appliquées en production avec `supabase db query -f` ; elles ne figurent pas dans
 l'historique distant des migrations (voir `STAGING-ET-DEPLOIEMENT.md`).

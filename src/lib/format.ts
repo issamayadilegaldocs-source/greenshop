@@ -114,6 +114,8 @@ export function dbErrorMessage(error: unknown): string {
     cannot_revoke_self: "Utilisez « Se déconnecter » pour votre propre compte.",
     shipment_not_found: "Colis introuvable.",
     dispute_not_found: "Litige introuvable.",
+    merge_loop: "Cette fusion créerait une boucle.",
+    already_merged: "Cette fiche est déjà fusionnée.",
     staff_account: "Un compte du personnel ne peut pas être anonymisé.",
     too_many_requests: "Trop de demandes. Réessayez dans une heure.",
     invalid_action: "Opération inconnue.",

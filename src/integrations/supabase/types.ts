@@ -1588,6 +1588,37 @@ export type Database = {
         }
         Relationships: []
       }
+      customer_merges: {
+        Row: {
+          id: string
+          merged_at: string
+          merged_by: string | null
+          source_key: string
+          target_key: string
+          undone_at: string | null
+          undone_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          merged_at?: string
+          merged_by?: string | null
+          source_key: string
+          target_key: string
+          undone_at?: string | null
+          undone_by?: string | null
+        }
+        Update: {
+          id?: string
+          merged_at?: string
+          merged_by?: string | null
+          source_key?: string
+          target_key?: string
+          undone_at?: string | null
+          undone_by?: string | null
+        }
+        Relationships: []
+      }
       customer_notes: {
         Row: {
           author_email: string | null
@@ -1616,6 +1647,28 @@ export type Database = {
           customer_key?: string
           id?: string
           note?: string
+        }
+        Relationships: []
+      }
+      customer_segments: {
+        Row: {
+          computed_at: string
+          customer_key: string
+          reasons: string[]
+          segments: string[]
+        }
+        ComputedFields: never
+        Insert: {
+          computed_at?: string
+          customer_key: string
+          reasons: string[]
+          segments: string[]
+        }
+        Update: {
+          computed_at?: string
+          customer_key?: string
+          reasons?: string[]
+          segments?: string[]
         }
         Relationships: []
       }
@@ -6010,6 +6063,8 @@ export type Database = {
           enforce_staff_mfa: boolean
           free_delivery_threshold: number | null
           id: boolean
+          loyalty_expiry_enabled: boolean
+          loyalty_expiry_months: number
           measure_visits: boolean
           notify_channels: string[]
           out_of_stock_mode: string
@@ -6017,6 +6072,11 @@ export type Database = {
           reapprove_seller_edits: boolean
           require_phone_otp: boolean
           return_window_days: number
+          seg_high_basket_tnd: number
+          seg_inactive_days: number
+          seg_loyal_orders: number
+          seg_vip_orders: number
+          seg_vip_spent_tnd: number
           seller_terms_ar: string | null
           seller_terms_fr: string | null
           sms_provider: string
@@ -6045,6 +6105,8 @@ export type Database = {
           enforce_staff_mfa?: boolean
           free_delivery_threshold?: number | null
           id?: boolean
+          loyalty_expiry_enabled?: boolean
+          loyalty_expiry_months?: number
           measure_visits?: boolean
           notify_channels?: string[]
           out_of_stock_mode?: string
@@ -6052,6 +6114,11 @@ export type Database = {
           reapprove_seller_edits?: boolean
           require_phone_otp?: boolean
           return_window_days?: number
+          seg_high_basket_tnd?: number
+          seg_inactive_days?: number
+          seg_loyal_orders?: number
+          seg_vip_orders?: number
+          seg_vip_spent_tnd?: number
           seller_terms_ar?: string | null
           seller_terms_fr?: string | null
           sms_provider?: string
@@ -6079,6 +6146,8 @@ export type Database = {
           enforce_staff_mfa?: boolean
           free_delivery_threshold?: number | null
           id?: boolean
+          loyalty_expiry_enabled?: boolean
+          loyalty_expiry_months?: number
           measure_visits?: boolean
           notify_channels?: string[]
           out_of_stock_mode?: string
@@ -6086,6 +6155,11 @@ export type Database = {
           reapprove_seller_edits?: boolean
           require_phone_otp?: boolean
           return_window_days?: number
+          seg_high_basket_tnd?: number
+          seg_inactive_days?: number
+          seg_loyal_orders?: number
+          seg_vip_orders?: number
+          seg_vip_spent_tnd?: number
           seller_terms_ar?: string | null
           seller_terms_fr?: string | null
           sms_provider?: string
@@ -7811,6 +7885,10 @@ export type Database = {
           visitors: number
         }[]
       }
+      expire_loyalty_points: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       expire_unpaid_online_orders: {
         Args: { _minutes?: number }
         Returns: number
@@ -7940,6 +8018,10 @@ export type Database = {
       }
       log_search_miss: { Args: { _q: string }; Returns: undefined }
       mask_secret_hint: { Args: { _val: string }; Returns: string }
+      merge_customers: {
+        Args: { _source: string; _target: string }
+        Returns: string
+      }
       mfa_satisfied: { Args: Record<PropertyKey, never>; Returns: boolean }
       moderate_listing: {
         Args: {
@@ -8360,6 +8442,7 @@ export type Database = {
         Args: { _phone: string; _reference: string }
         Returns: Json
       }
+      unmerge_customers: { Args: { _merge_id: string }; Returns: undefined }
       unsubscribe_newsletter: { Args: { _email: string }; Returns: undefined }
       update_order_status: {
         Args: {

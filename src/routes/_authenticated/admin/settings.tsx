@@ -1,3 +1,4 @@
+import { CrmRulesCard } from "@/components/admin/crm/CrmRulesCard";
 import { DeliveryCampaigns } from "@/components/admin/DeliveryCampaigns";
 import { HomepageCmsPanel } from "@/components/admin/HomepageEditor";
 import { WeightFeeSettings } from "@/components/admin/WeightFeeSettings";
@@ -144,6 +145,7 @@ function SettingsPage() {
             </TabsContent>
             <TabsContent value="ai" className="mt-0">
               <AiSettingsCard />
+              <CrmRulesCard />
             </TabsContent>
             <TabsContent value="rbac" className="mt-0">
               <RbacRolesPanel />

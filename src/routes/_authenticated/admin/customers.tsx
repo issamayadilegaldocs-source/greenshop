@@ -1,3 +1,12 @@
+import { CustomerMergePanel } from "@/components/admin/crm/CustomerMergePanel";
+import {
+  customerMetrics,
+  orderCustomerKey,
+  resolveCustomerKey,
+  segmentRules,
+  segmentRuleText,
+} from "@/lib/crm/segments";
+import { storeSettingsQuery } from "@/lib/catalog.functions";
 import { useStoredState } from "@/hooks/use-stored-state";
 import { FullExportButton } from "@/components/admin/FullExportButton";
 import { fetchAllRows } from "@/lib/fetch-all";
@@ -207,13 +216,30 @@ function AdminCustomersPage() {
     queryFn: fetchCrmContacts,
   });
 
+  const { data: storeSettings } = useQuery(storeSettingsQuery());
+  const rules = useMemo(() => segmentRules(storeSettings), [storeSettings]);
+  const mergesQ = useQuery({
+    queryKey: ["crm", "merges"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("customer_merges")
+        .select("id, source_key, target_key")
+        .is("undone_at", null);
+      if (error) throw error;
+      return data;
+    },
+  });
+
   const customers = useMemo<CrmCustomer[]>(() => {
+    const merges = mergesQ.data ?? [];
+    const merged = (key: string) => resolveCustomerKey(key, merges) !== key;
     const map = new Map<string, CrmCustomer>();
     const archivedKeys = new Set<string>();
     const now = Date.now();
 
     for (const p of profilesQ.data ?? []) {
       const key = p.id;
+      if (merged(key)) continue;
       map.set(key, {
         key,
         user_id: p.id,
@@ -234,7 +260,7 @@ function AdminCustomersPage() {
     }
 
     for (const o of ordersQ.data ?? []) {
-      const key = o.user_id || `phone:${o.phone.replace(/\D/g, "")}`;
+      const key = resolveCustomerKey(orderCustomerKey(o), merges);
       let c = map.get(key);
       if (!c) {
         c = {
@@ -259,17 +285,12 @@ function AdminCustomersPage() {
       c.orders.push(o);
       if (!c.city && o.city) c.city = o.city;
       if (!c.phone && o.phone) c.phone = o.phone;
-      if (["cancelled", "returned", "refused", "return_in_progress"].includes(o.status)) {
-        c.cancelledOrReturned += 1;
-      } else {
-        c.validOrders += 1;
-        c.totalSpent += Number(o.total) || 0;
-      }
       if (!c.lastOrderAt || o.created_at > c.lastOrderAt) c.lastOrderAt = o.created_at;
     }
 
     // Overlay manual CRM contacts (created/edited/archived via Admin CRUD)
     for (const cc of crmContactsQ.data ?? []) {
+      if (merged(cc.customer_key)) continue;
       if (cc.is_archived) {
         archivedKeys.add(cc.customer_key);
         continue;
@@ -306,31 +327,35 @@ function AdminCustomersPage() {
     return [...map.values()]
       .filter((c) => !archivedKeys.has(c.key))
       .map((c) => {
-        const aov = c.validOrders > 0 ? c.totalSpent / c.validOrders : 0;
-        const daysSince = c.lastOrderAt
-          ? Math.floor((now - new Date(c.lastOrderAt).getTime()) / 86_400_000)
-          : null;
+        const m = customerMetrics(c.orders, now);
         return {
           ...c,
-          aov,
-          segments: classifyCustomerSegments({
-            totalOrders: c.orders.length,
-            validOrders: c.validOrders,
-            totalSpentTnd: c.totalSpent,
-            cancelledOrReturned: c.cancelledOrReturned,
-            daysSinceLastOrder: daysSince,
-          }),
+          validOrders: m.validOrders,
+          totalSpent: m.totalSpentTnd,
+          cancelledOrReturned: m.cancelledOrReturned,
+          aov: m.validOrders > 0 ? m.totalSpentTnd / m.validOrders : 0,
+          segments: classifyCustomerSegments(m, rules),
         };
       })
       .sort((a, b) => b.totalSpent - a.totalSpent || b.orders.length - a.orders.length);
-  }, [profilesQ.data, ordersQ.data, crmContactsQ.data]);
+  }, [profilesQ.data, ordersQ.data, crmContactsQ.data, mergesQ.data, rules]);
 
   const activeCustomer = customers.find((c) => c.key === activeKey) ?? null;
 
   const notesQ = useQuery({
     queryKey: ["crm", "notes", activeKey],
     enabled: !!activeKey,
-    queryFn: () => fetchCustomerNotes(activeKey!),
+    queryFn: async () => {
+      const merges = mergesQ.data ?? [];
+      const keys = [
+        activeKey!,
+        ...merges
+          .filter((m) => resolveCustomerKey(m.source_key, merges) === activeKey)
+          .map((m) => m.source_key),
+      ];
+      const notes = (await Promise.all(keys.map(fetchCustomerNotes))).flat();
+      return notes.sort((a, b) => b.created_at.localeCompare(a.created_at));
+    },
   });
 
   const consentQ = useQuery({
@@ -638,6 +663,7 @@ function AdminCustomersPage() {
                             <Badge
                               key={s}
                               variant={s === "vip" ? "default" : "secondary"}
+                              title={tr(...segmentRuleText(s, rules))}
                               className="text-[10px]"
                             >
                               {tr(SEGMENT_META[s].fr, SEGMENT_META[s].ar)}
@@ -826,6 +852,12 @@ function AdminCustomersPage() {
                   <strong>{tr("Adresse :", "العنوان:")}</strong> {activeCustomer.address}
                 </p>
               )}
+
+              <CustomerMergePanel
+                customer={activeCustomer}
+                all={customers}
+                merges={mergesQ.data ?? []}
+              />
 
               {crmAiInsight && (
                 <div className="space-y-2 rounded-xl border border-primary/25 bg-primary-soft/20 p-3.5 text-xs">

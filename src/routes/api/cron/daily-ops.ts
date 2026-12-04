@@ -1,3 +1,4 @@
+import { refreshCustomerSegments } from "@/lib/crm/segments.server";
 import { runScheduledPrices } from "@/lib/ops/scheduled-prices.server";
 import { APP_VERSION } from "@/lib/app-version";
 import { createFileRoute } from "@tanstack/react-router";
@@ -51,6 +52,10 @@ async function handleDailyOps({ request }: { request: Request }) {
   // Also run by the frequent notifications cron; this is the once-a-day safety net.
   await expireUnpaidOnlineOrders(admin);
   await runScheduledPrices(admin);
+  // Neither may stop the rest of the daily run.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  await (admin as any).rpc("expire_loyalty_points");
+  await refreshCustomerSegments(admin).catch((e) => console.error("segments", e));
   // Visit counts are kept thirteen months.
   await admin
     .from("site_visits")
