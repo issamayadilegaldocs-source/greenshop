@@ -415,6 +415,9 @@ export type Database = {
           status: string
           title_ar: string
           title_fr: string
+          verification_note: string | null
+          verified_at: string | null
+          verified_by: string | null
         }
         ComputedFields: never
         Insert: {
@@ -440,6 +443,9 @@ export type Database = {
           status: string
           title_ar: string
           title_fr: string
+          verification_note?: string | null
+          verified_at?: string | null
+          verified_by?: string | null
         }
         Update: {
           assigned_to?: string | null
@@ -464,6 +470,9 @@ export type Database = {
           status?: string
           title_ar?: string
           title_fr?: string
+          verification_note?: string | null
+          verified_at?: string | null
+          verified_by?: string | null
         }
         Relationships: [
           {

@@ -50,8 +50,17 @@ export const Route = createFileRoute("/_authenticated/admin/audit-total")({
 });
 
 type AuditStatus = "OK" | "A_SURVEILLER" | "ERREUR" | "NON_TESTE" | "NON_CONFIGURE";
-type AuditSeverity = "critique" | "majeur" | "mineur" | "information";
-type ResolutionStatus = "open" | "in_progress" | "resolved" | "accepted";
+type AuditSeverity = "critique" | "majeur" | "moyen" | "mineur" | "information";
+type ResolutionStatus = "open" | "assigned" | "in_progress" | "resolved" | "verified" | "accepted";
+
+const RESOLUTION_META: Record<ResolutionStatus, [string, string]> = {
+  open: ["Nouveau", "جديد"],
+  assigned: ["Assigné", "مُسند"],
+  in_progress: ["En cours", "قيد المعالجة"],
+  resolved: ["Corrigé", "مُصحّح"],
+  verified: ["Vérifié", "مُتحقق منه"],
+  accepted: ["Accepté", "مقبول"],
+};
 
 type AuditRun = {
   id: string;
@@ -124,6 +133,8 @@ type AuditFinding = {
   assigned_to: string | null;
   due_date: string | null;
   resolution_status: ResolutionStatus;
+  verification_note: string | null;
+  verified_at: string | null;
 };
 
 const STATUS_META: Record<AuditStatus, { fr: string; ar: string; cls: string }> = {
@@ -148,8 +159,9 @@ const STATUS_META: Record<AuditStatus, { fr: string; ar: string; cls: string }> 
 
 const SEVERITY_META: Record<AuditSeverity, { fr: string; ar: string; cls: string }> = {
   critique: { fr: "Critique", ar: "حرج", cls: "bg-red-600 text-white" },
-  majeur: { fr: "Majeur", ar: "رئيسي", cls: "bg-amber-600 text-white" },
-  mineur: { fr: "Mineur", ar: "طفيف", cls: "bg-sky-600 text-white" },
+  majeur: { fr: "Élevée", ar: "مرتفعة", cls: "bg-amber-600 text-white" },
+  moyen: { fr: "Moyenne", ar: "متوسطة", cls: "bg-yellow-300 text-yellow-950" },
+  mineur: { fr: "Faible", ar: "ضعيفة", cls: "bg-sky-600 text-white" },
   information: { fr: "Info", ar: "معلومة", cls: "bg-muted text-muted-foreground" },
 };
 
@@ -291,15 +303,21 @@ function AuditTotalPage() {
       resolution_status?: ResolutionStatus;
       assigned_to?: string;
       due_date?: string | null;
+      verification_note?: string;
     }) => {
       const updates: Record<string, unknown> = {};
       if (patch.resolution_status !== undefined) {
         updates["resolution_status"] = patch.resolution_status;
-        updates["resolved_at"] =
-          patch.resolution_status === "resolved" ? new Date().toISOString() : null;
+        if (patch.resolution_status !== "verified") {
+          updates["resolved_at"] =
+            patch.resolution_status === "resolved" ? new Date().toISOString() : null;
+        }
       }
       if (patch.assigned_to !== undefined) {
         updates["assigned_to"] = patch.assigned_to.trim() || null;
+      }
+      if (patch.verification_note !== undefined) {
+        updates["verification_note"] = patch.verification_note.trim() || null;
       }
       if (patch.due_date !== undefined) {
         updates["due_date"] = patch.due_date || null;
@@ -349,6 +367,7 @@ function AuditTotalPage() {
       "Action recommandée",
       "Responsable",
       "Résolution",
+      "verification",
     ];
     const rows = findings.map((f) => [
       f.domain,
@@ -360,6 +379,7 @@ function AuditTotalPage() {
       f.recommended_action ?? "",
       f.assigned_to ?? "",
       f.resolution_status,
+      f.verification_note ?? "",
     ]);
     const csv = [headers.map(esc).join(","), ...rows.map((r) => r.map(esc).join(","))].join("\n");
     const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
@@ -840,7 +860,7 @@ function AuditTotalPage() {
                       : HelpCircle;
 
               return (
-                <Card key={f.id}>
+                <Card key={`${f.id}:${f.resolution_status}`}>
                   <CardContent className="flex flex-col gap-3 p-4 lg:flex-row lg:items-start lg:justify-between">
                     <div className="space-y-1.5">
                       <div className="flex flex-wrap items-center gap-2">
@@ -860,6 +880,9 @@ function AuditTotalPage() {
                         )}
                       </div>
                       <p className="font-semibold">{locale === "ar" ? f.title_ar : f.title_fr}</p>
+                      <p className="font-mono text-[11px] text-muted-foreground" dir="ltr">
+                        {f.check_key}
+                      </p>
                       <p className="text-sm text-muted-foreground">
                         {locale === "ar" ? f.description_ar : f.description_fr}
                       </p>
@@ -916,25 +939,54 @@ function AuditTotalPage() {
                             })
                           }
                         />
+                        <Input
+                          defaultValue={f.verification_note ?? ""}
+                          maxLength={500}
+                          placeholder={tr(
+                            "Vérification (test effectué)",
+                            "التحقق (الاختبار المنجز)",
+                          )}
+                          aria-label={tr(
+                            "Vérification (test effectué)",
+                            "التحقق (الاختبار المنجز)",
+                          )}
+                          className="h-8 w-full text-xs"
+                          onBlur={(e) => {
+                            if (e.target.value !== (f.verification_note ?? "")) {
+                              updateFindingMutation.mutate({
+                                id: f.id,
+                                verification_note: e.target.value,
+                              });
+                            }
+                          }}
+                        />
                         <Select
                           value={f.resolution_status}
-                          onValueChange={(v) =>
+                          onValueChange={(v) => {
+                            if (v === "verified" && !f.verification_note) {
+                              toast.error(
+                                tr(
+                                  "Notez d'abord la vérification effectuée.",
+                                  "سجّل أولاً التحقق المنجز.",
+                                ),
+                              );
+                              return;
+                            }
                             updateFindingMutation.mutate({
                               id: f.id,
                               resolution_status: v as ResolutionStatus,
-                            })
-                          }
+                            });
+                          }}
                         >
                           <SelectTrigger className="h-8 w-32 text-xs">
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
-                            <SelectItem value="open">{tr("Ouverte", "مفتوحة")}</SelectItem>
-                            <SelectItem value="in_progress">
-                              {tr("En cours", "قيد المعالجة")}
-                            </SelectItem>
-                            <SelectItem value="resolved">{tr("Résolue", "محلولة")}</SelectItem>
-                            <SelectItem value="accepted">{tr("Acceptée", "مقبولة")}</SelectItem>
+                            {(Object.keys(RESOLUTION_META) as ResolutionStatus[]).map((v) => (
+                              <SelectItem key={v} value={v}>
+                                {tr(...RESOLUTION_META[v])}
+                              </SelectItem>
+                            ))}
                           </SelectContent>
                         </Select>
                         <Button

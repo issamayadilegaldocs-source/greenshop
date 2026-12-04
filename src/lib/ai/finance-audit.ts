@@ -174,7 +174,7 @@ const STATUS_RANK: Record<AuditFindingInput["status"], number> = {
  */
 export function buildAuditExecutivePlan(findings: readonly AuditFindingInput[]): AuditActionStep[] {
   return findings
-    .filter((f) => f.status !== "OK" && f.resolution_status !== "resolved")
+    .filter((f) => f.status !== "OK" && !["resolved", "verified"].includes(f.resolution_status))
     .slice()
     .sort((a, b) => {
       const sDiff = SEV_RANK[a.severity] - SEV_RANK[b.severity];

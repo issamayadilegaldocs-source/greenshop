@@ -59,7 +59,7 @@ export function useSystemHealth(enabled = true) {
           .from("audit_findings")
           .select("id,title_fr,title_ar,severity,recommended_action")
           .eq("run_id", run.data.id)
-          .eq("resolution_status", "open")
+          .in("resolution_status", ["open", "assigned", "in_progress"])
           .in("status", ["ERREUR", "A_SURVEILLER"])
           .in("severity", ["critique", "majeur"])
           .order("severity")

@@ -41,7 +41,7 @@ pour l’export.
 | 5.3, T-008 | brouillon et aperçu avant publication | À faire |
 | 10 | quarantaine pour contrôle qualité | Fait (`0118`), à recetter ; mise en quarantaine manuelle, sans photos ni blocage automatique à la réception |
 | 3.2, T-002 | facture, bon de livraison et préparation en arabe (RTL) | Fait, à recetter sur papier ; langue de l’écran d’administration ; étiquette transporteur en français ; noms d’articles tels qu’enregistrés |
-| 22.2, T-009 | cinq gravités et six statuts de constat | À faire |
+| 22.2, T-009 | cinq gravités et six statuts de constat | Fait (`0119`), à recetter ; suivi reporté d’un audit au suivant ; la gravité d’un constat reste non modifiable (`0066`) et aucun contrôle n’émet encore « Moyenne » |
 | 4.3 | état « prêt à publier » | À faire |
 | 14 | clôture de période comptable | À faire |
 | 27, T-004 | concurrence sur la dernière unité, profil de charge | À faire ; essais de charge hors de ce dépôt |
@@ -63,7 +63,6 @@ pour l’export.
 | 12.1 | segment « actif » | segments VIP, gros panier, récurrent, nouveau, inactif, retours ; pas « actif » |
 | 15.2 | centre quotidien | rappels avec échéance et suivis du tableau de bord ; pas d’acquittement ni de clôture avec preuve par alerte |
 | 17, 18 | supervision Supabase et Vercel | écran Système : audit, automatisations, sauvegardes, 2FA ; pas de quotas, déploiements, mode maintenance ni surveillance externe |
-| 22.2 | cinq gravités, six statuts | quatre gravités, quatre statuts |
 | 23.1 | hreflang FR/AR | sitemap et données structurées présents ; hreflang absent |
 | 25 | sauvegardes et restauration prouvée | sauvegarde planifiée écrite, activation et essai de restauration à faire |
 
