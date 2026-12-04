@@ -2373,6 +2373,31 @@ export type Database = {
           },
         ]
       }
+      finance_period_lock: {
+        Row: {
+          id: boolean
+          locked_until: string | null
+          note: string | null
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          id?: boolean
+          locked_until?: string | null
+          note?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          id?: boolean
+          locked_until?: string | null
+          note?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
       flash_sales: {
         Row: {
           created_at: string
@@ -8394,6 +8419,10 @@ export type Database = {
         }
         Returns: undefined
       }
+      set_finance_period_lock: {
+        Args: { _note: string; _until: string }
+        Returns: undefined
+      }
       set_low_stock_threshold: {
         Args: { _threshold: number; _variant_id: string }
         Returns: undefined
@@ -8721,6 +8750,7 @@ export type Database = {
         | "pending"
         | "rejected"
         | "paused"
+        | "ready"
       promotion_type: "percent" | "fixed"
       return_condition: "resalable" | "damaged" | "unsellable"
       return_status:
@@ -8941,6 +8971,7 @@ export const Constants = {
         "pending",
         "rejected",
         "paused",
+        "ready",
       ],
       promotion_type: ["percent", "fixed"],
       return_condition: ["resalable", "damaged", "unsellable"],

@@ -52,7 +52,7 @@ import { fetchCategoryAttributes, type CategoryAttribute, type ProductForEdit } 
 import { combinations, comboKey, STATUS_LABELS, type ImageRow, type VariantRow } from "./types";
 
 type AttrValue = string | string[] | boolean | undefined;
-type Status = "draft" | "published" | "archived";
+type Status = "draft" | "pending" | "ready" | "published" | "paused" | "rejected" | "archived";
 
 const SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 let keySeq = 0;

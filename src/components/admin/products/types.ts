@@ -1,5 +1,9 @@
 export const STATUS_LABELS: Record<string, [string, string]> = {
   draft: ["Brouillon", "مسودة"],
+  pending: ["À valider", "في انتظار المصادقة"],
+  ready: ["Prêt à publier", "جاهز للنشر"],
+  paused: ["Suspendu", "معلّق"],
+  rejected: ["Refusé", "مرفوض"],
   published: ["Publié", "منشور"],
   archived: ["Archivé", "مؤرشف"],
 };

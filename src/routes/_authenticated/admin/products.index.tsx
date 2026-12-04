@@ -200,7 +200,11 @@ function ProductsPage() {
       const term = debounced.replace(/[%,()]/g, " ").trim();
       if (term)
         query = query.or(`name_fr.ilike.%${term}%,sku.ilike.%${term}%,brand.ilike.%${term}%`);
-      if (status !== ALL) query = query.eq("status", status as "draft" | "published" | "archived");
+      if (status !== ALL)
+        query = query.eq(
+          "status",
+          status as "draft" | "pending" | "ready" | "published" | "archived",
+        );
       if (cat !== ALL) query = query.eq("category_id", cat);
       const { data, error, count } = await query;
       if (error) throw error;

@@ -1,3 +1,4 @@
+import { PeriodLockCard } from "@/components/admin/finances/PeriodLockCard";
 import { useExportGuard } from "@/hooks/use-export-guard";
 import { LotMargins } from "@/components/admin/finances/LotMargins";
 import { useAdminConfirm } from "@/components/admin/ui";
@@ -885,6 +886,7 @@ function AdminFinancesPage() {
 
           {/* TAB 3: LEDGER & COD */}
           <TabsContent value="ledger" className="space-y-4">
+            <PeriodLockCard />
             {(unpaid.data?.length ?? 0) > 0 && (
               <section className="rounded-2xl border bg-card p-5">
                 <h2 className="mb-3 font-semibold">
