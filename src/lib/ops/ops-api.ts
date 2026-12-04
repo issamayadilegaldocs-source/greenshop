@@ -165,15 +165,17 @@ export async function createDeliveryShipment(input: {
   if (error) throw error;
 }
 
+/** Updates the parcel and moves its order. `refused` holds why the order could not follow. */
 export async function updateDeliveryShipmentStatus(
   id: string,
   status: DeliveryShipmentRow["status"],
-) {
-  const { error } = await sb()
-    .from("delivery_shipments")
-    .update({ status, updated_at: new Date().toISOString() })
-    .eq("id", id);
+): Promise<{ refused: string | null }> {
+  const { data, error } = await sb().rpc("set_shipment_status", {
+    _shipment_id: id,
+    _status: status,
+  });
   if (error) throw error;
+  return data as { refused: string | null };
 }
 
 export async function reconcileCodShipmentRpc(id: string) {

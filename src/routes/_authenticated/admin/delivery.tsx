@@ -231,8 +231,16 @@ function DeliveryPage() {
   const statusMut = useMutation({
     mutationFn: ({ id, st }: { id: string; st: DeliveryShipmentRow["status"] }) =>
       updateDeliveryShipmentStatus(id, st),
-    onSuccess: () => {
-      toast.success(tr("Statut colis mis à jour", "تم تحديث حالة الطرد"));
+    onSuccess: ({ refused }) => {
+      if (refused) {
+        toast.warning(
+          tr(
+            `Colis mis à jour, commande inchangée : ${dbErrorMessage(new Error(refused))}`,
+            `تم تحديث الطرد دون تغيير الطلب: ${dbErrorMessage(new Error(refused))}`,
+          ),
+        );
+      } else toast.success(tr("Statut colis mis à jour", "تم تحديث حالة الطرد"));
+      qc.invalidateQueries({ queryKey: ["admin", "orders"] });
       qc.invalidateQueries({ queryKey: ["ops", "delivery-shipments"] });
     },
     onError: (e) => toast.error(dbErrorMessage(e)),

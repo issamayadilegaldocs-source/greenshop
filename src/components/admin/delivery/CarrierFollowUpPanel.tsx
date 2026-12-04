@@ -14,9 +14,6 @@ import {
   type TrackingImport,
 } from "@/lib/ops/tracking-import";
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const db = supabase as any;
-
 type Dispute = {
   id: string;
   subject: string;
@@ -39,14 +36,21 @@ function TrackingFile({ shipments }: { shipments: TrackedShipment[] }) {
   const { tr } = useI18n();
   const qc = useQueryClient();
   const [plan, setPlan] = useState<TrackingImport | null>(null);
+  const [refusals, setRefusals] = useState<string[]>([]);
   const apply = useMutation({
     mutationFn: async (p: TrackingImport) => {
-      for (const u of p.updates) await updateDeliveryShipmentStatus(u.id, u.status);
-      return p.updates.length;
+      const refused: string[] = [];
+      for (const u of p.updates) {
+        const r = await updateDeliveryShipmentStatus(u.id, u.status);
+        if (r.refused) refused.push(`${u.tracking} : ${dbErrorMessage(new Error(r.refused))}`);
+      }
+      return { n: p.updates.length, refused };
     },
-    onSuccess: (n) => {
+    onSuccess: ({ n, refused }) => {
       setPlan(null);
+      setRefusals(refused);
       toast.success(tr(`${n} colis mis à jour`, `تم تحديث ${n} طرد`));
+      qc.invalidateQueries({ queryKey: ["admin", "orders"] });
     },
     onError: (e) => toast.error(dbErrorMessage(e)),
     onSettled: () => qc.invalidateQueries({ queryKey: ["ops", "delivery-shipments"] }),
@@ -79,9 +83,16 @@ function TrackingFile({ shipments }: { shipments: TrackedShipment[] }) {
           aria-label={tr("Fichier de suivi", "ملف التتبع")}
           onChange={async (e) => {
             const file = e.target.files?.[0];
+            setRefusals([]);
             setPlan(file ? planTrackingImport(await file.text(), shipments) : null);
           }}
         />
+        {refusals.length > 0 && (
+          <p className="break-words text-destructive">
+            {tr("Commandes inchangées", "طلبات لم تتغير")} ({refusals.length}) :{" "}
+            {refusals.join(", ")}
+          </p>
+        )}
         {plan && (
           <>
             <p>
@@ -119,7 +130,7 @@ function Disputes() {
   const list = useQuery({
     queryKey: ["ops", "delivery-disputes"],
     queryFn: async () => {
-      const { data, error } = await db
+      const { data, error } = await supabase
         .from("delivery_disputes")
         .select(
           "id, subject, claimed_amount_tnd, status, delivery_shipments(order_reference, tracking_number), delivery_dispute_events(id, note, created_at)",
@@ -127,12 +138,12 @@ function Disputes() {
         .order("updated_at", { ascending: false })
         .limit(50);
       if (error) throw error;
-      return data as Dispute[];
+      return data as unknown as Dispute[];
     },
   });
   const open = useMutation({
     mutationFn: async () => {
-      const { error } = await db.rpc("open_delivery_dispute", {
+      const { error } = await supabase.rpc("open_delivery_dispute", {
         _tracking: tracking,
         _subject: subject,
         _amount: Number(amount.replace(",", ".")) || 0,
@@ -206,7 +217,7 @@ function DisputeRow({ d }: { d: Dispute }) {
   const [status, setStatus] = useState(d.status);
   const follow = useMutation({
     mutationFn: async () => {
-      const { error } = await db.rpc("follow_up_delivery_dispute", {
+      const { error } = await supabase.rpc("follow_up_delivery_dispute", {
         _dispute_id: d.id,
         _note: note,
         _status: status,

@@ -8145,6 +8145,10 @@ export type Database = {
         Args: { _threshold: number; _variant_id: string }
         Returns: undefined
       }
+      set_shipment_status: {
+        Args: { _shipment_id: string; _status: string }
+        Returns: Json
+      }
       set_supplier_credit_status: {
         Args: { _id: string; _status: string }
         Returns: undefined
