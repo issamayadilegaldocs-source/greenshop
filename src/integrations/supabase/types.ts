@@ -3233,6 +3233,48 @@ export type Database = {
         }
         Relationships: []
       }
+      merchandising_rules: {
+        Row: {
+          action: string
+          created_at: string
+          created_by: string | null
+          ends_at: string | null
+          id: string
+          product_id: string
+          reason: string
+          starts_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          created_at?: string
+          created_by?: string | null
+          ends_at?: string | null
+          id?: string
+          product_id: string
+          reason: string
+          starts_at?: string
+        }
+        Update: {
+          action?: string
+          created_at?: string
+          created_by?: string | null
+          ends_at?: string | null
+          id?: string
+          product_id?: string
+          reason?: string
+          starts_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "merchandising_rules_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       messaging_provider_settings: {
         Row: {
           id: number
@@ -7718,6 +7760,13 @@ export type Database = {
         }
       }
       active_experiment: { Args: Record<PropertyKey, never>; Returns: Json }
+      active_merchandising: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          action: string
+          product_id: string
+        }[]
+      }
       add_cash_movement: {
         Args: { _amount: number; _kind: string; _reason: string }
         Returns: undefined

@@ -1,3 +1,4 @@
+import { availableFirst, rankIds } from "@/lib/growth/merchandising";
 import { createServerFn, createServerOnlyFn } from "@tanstack/react-start";
 import { getRequest, setResponseHeader } from "@tanstack/react-start/server";
 import { queryOptions } from "@tanstack/react-query";
@@ -359,6 +360,7 @@ export const getHomeProducts = createServerFn({ method: "GET" }).handler(async (
           },
         };
       }
+      const merch = (await sb.rpc("active_merchandising")).data ?? [];
       const [featured, newest, best, deals] = await Promise.all([
         sb
           .from("products")
@@ -405,15 +407,20 @@ export const getHomeProducts = createServerFn({ method: "GET" }).handler(async (
       const thirdIds = bestIds.length >= 4 ? bestIds : (deals.data ?? []).map((x) => x.id);
 
       // Single batched fetch across all unique homepage product IDs (cuts 6 DB round-trips down to 2)
-      const uniqueIds = [...new Set([...featuredIds, ...newestIds, ...thirdIds])];
+      const shownFeatured = rankIds(featuredIds, merch, true);
+      const shownNewest = rankIds(newestIds, merch, false);
+      const shownThird = rankIds(thirdIds, merch, false);
+      const uniqueIds = [...new Set([...shownFeatured, ...shownNewest, ...shownThird])];
       const cards = await loadCards(sb, uniqueIds, categoryIds);
       const cardById = new Map(cards.map((c) => [c.id, c]));
       const pick = (ids: string[]) =>
-        ids.map((id) => cardById.get(id)).filter((x): x is ProductCardData => Boolean(x));
+        availableFirst(
+          ids.map((id) => cardById.get(id)).filter((x): x is ProductCardData => Boolean(x)),
+        );
 
-      const f = pick(featuredIds);
-      const n = pick(newestIds);
-      const b = pick(thirdIds);
+      const f = pick(shownFeatured);
+      const n = pick(shownNewest);
+      const b = pick(shownThird);
       return {
         featured: f.length > 0 ? f : MOCK_PRODUCTS.filter((p) => p.is_featured),
         newest: n.length > 0 ? n : MOCK_PRODUCTS.slice(0, 4),

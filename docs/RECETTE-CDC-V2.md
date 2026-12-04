@@ -62,6 +62,7 @@ pour l’export.
 | 15.2 | centre quotidien | anomalies d’audit ouvertes sur le tableau de bord (gravité, impact, source, date, responsable, échéance, statut), traitées dans Audit Total ; incidents techniques et filtres par priorité absents |
 | 17, 18 | supervision Supabase et Vercel | écran Système : audit, automatisations, sauvegardes, 2FA ; mode maintenance fait (`0129`, à recetter) ; pas de quotas, déploiements ni surveillance externe |
 | 5.5 | médiathèque centralisée | liste par dossier, recherche, aperçu, usages et copie du lien (`0130`), à recetter ; suppression volontairement absente (aucune sauvegarde), pas de tags, recadrage, variantes ni ALT par média |
+| 6.2, 6.3 | merchandising, recommandations | épinglage et exclusion datés et journalisés sur l’accueil, indisponibles en dernier (`0131`), à recetter ; pas de blocs tendances/vues/marge ni de mesure du revenu des recommandations |
 | 23.1 | hreflang FR/AR | sitemap et données structurées présents ; hreflang absent |
 | 25 | sauvegardes et restauration prouvée | sauvegarde planifiée écrite, activation et essai de restauration à faire |
 
@@ -70,7 +71,6 @@ pour l’export.
 | § | Exigence V2 | Priorité annoncée par la V2 (§28) |
 |---|---|---|
 | 5.6 | thèmes et tokens réglables | P1 |
-| 6.2, 6.3 | merchandising à règles journalisées, recommandations mesurées | P1 / P2 |
 | 27 | tests de charge 500 commandes/jour, endurance, pannes simulées | exigé pour la recette |
 
 ## Hors code ou décision du propriétaire
