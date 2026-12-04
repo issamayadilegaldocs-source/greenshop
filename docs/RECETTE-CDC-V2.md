@@ -58,6 +58,7 @@ pour l’export.
 | 13.1, 13.3 | CAC, ROAS, déduplication, tunnel, tests A/B | ROAS, attribution et A/B présents ; tunnel complet et CAC à vérifier |
 | 5.4 | calendrier des campagnes | campagnes de livraison datées et coupons ; pas de calendrier, de page dédiée ni de retour automatique au thème |
 | 12.1 | journal de consultation des données sensibles | consultations de fiches clients et exports journalisés par l’écran (module « privacy ») ; pas de contrôle des lectures directes en base ; segment « actif » ajouté |
+| 20.3 | rejeu d’une tâche échouée sans doublon | fait pour les envois (`0128`), à recetter ; le balayage d’automatisation se relance déjà sans doublon |
 | 15.2 | centre quotidien | rappels avec échéance et suivis du tableau de bord ; pas d’acquittement ni de clôture avec preuve par alerte |
 | 17, 18 | supervision Supabase et Vercel | écran Système : audit, automatisations, sauvegardes, 2FA ; pas de quotas, déploiements, mode maintenance ni surveillance externe |
 | 23.1 | hreflang FR/AR | sitemap et données structurées présents ; hreflang absent |
@@ -70,7 +71,6 @@ pour l’export.
 | 5.5 | médiathèque centralisée avec usages et protection des médias actifs | P1 |
 | 5.6 | thèmes et tokens réglables | P1 |
 | 6.2, 6.3 | merchandising à règles journalisées, recommandations mesurées | P1 / P2 |
-| 20.3 | rejeu d’une tâche échouée sans doublon (le test à blanc existe) | P1 |
 | 27 | tests de charge 500 commandes/jour, endurance, pannes simulées | exigé pour la recette |
 
 ## Hors code ou décision du propriétaire

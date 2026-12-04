@@ -8410,6 +8410,7 @@ export type Database = {
       }
       record_site_visit: { Args: { _visitor: string }; Returns: undefined }
       redeem_loyalty_points: { Args: { _points?: number }; Returns: Json }
+      replay_notification: { Args: { _id: string }; Returns: undefined }
       request_account_deletion: { Args: { _note?: string }; Returns: undefined }
       request_return: {
         Args: {

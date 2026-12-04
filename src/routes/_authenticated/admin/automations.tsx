@@ -1,3 +1,4 @@
+import { FailedNotificationsCard } from "@/components/admin/notifications/FailedNotificationsCard";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -702,7 +703,8 @@ function AdminAutomationsPage() {
           )}
         </TabsContent>
 
-        <TabsContent value="logs">
+        <TabsContent value="logs" className="space-y-4">
+          <FailedNotificationsCard />
           <Card>
             <CardHeader>
               <CardTitle>{tr("Historique des exécutions", "سجل التنفيذات")}</CardTitle>
