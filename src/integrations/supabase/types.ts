@@ -8861,6 +8861,7 @@ export type Database = {
         }
         Returns: undefined
       }
+      system_usage: { Args: Record<PropertyKey, never>; Returns: Json }
       team_mfa_status: {
         Args: Record<PropertyKey, never>
         Returns: {
