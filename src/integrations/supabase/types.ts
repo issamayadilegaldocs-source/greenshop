@@ -5377,6 +5377,28 @@ export type Database = {
         }
         Relationships: []
       }
+      search_terms: {
+        Row: {
+          clicks: number
+          last_seen: string
+          searches: number
+          term: string
+        }
+        ComputedFields: never
+        Insert: {
+          clicks?: number
+          last_seen?: string
+          searches?: number
+          term: string
+        }
+        Update: {
+          clicks?: number
+          last_seen?: string
+          searches?: number
+          term?: string
+        }
+        Relationships: []
+      }
       seller_application_fields: {
         Row: {
           created_at: string
@@ -8277,6 +8299,10 @@ export type Database = {
         Returns: string
       }
       log_search_miss: { Args: { _q: string }; Returns: undefined }
+      log_search_term: {
+        Args: { _click?: boolean; _q: string }
+        Returns: undefined
+      }
       mask_secret_hint: { Args: { _val: string }; Returns: string }
       merge_customers: {
         Args: { _source: string; _target: string }

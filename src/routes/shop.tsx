@@ -1,3 +1,4 @@
+import { logSearchTerm } from "@/lib/search-log";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQueries, useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
@@ -148,6 +149,9 @@ function ShopPage() {
   const brands = data?.brands ?? [];
   const facets = data?.facets ?? [];
   const total = data?.total ?? 0;
+  useEffect(() => {
+    if (search.q?.trim()) logSearchTerm(search.q);
+  }, [search.q]);
   const searchLimited = !!data && "searchLimited" in data && data.searchLimited;
   useEffect(() => {
     if (!searchLimited) return;
@@ -810,6 +814,10 @@ function ShopPage() {
             </div>
           ) : (
             <div
+              onClickCapture={(e) => {
+                if (search.q && (e.target as HTMLElement).closest('a[href^="/product/"]'))
+                  logSearchTerm(search.q, true);
+              }}
               className={cn(
                 "transition-opacity duration-200",
                 isFetching && "pointer-events-none opacity-60",
