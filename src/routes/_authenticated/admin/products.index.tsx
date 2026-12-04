@@ -1,3 +1,4 @@
+import { SavedViews } from "@/components/admin/SavedViews";
 import { useExportGuard } from "@/hooks/use-export-guard";
 import { validateCatalogImport } from "@/lib/ops/excel-products";
 import { useStoredState } from "@/hooks/use-stored-state";
@@ -417,6 +418,17 @@ function ProductsPage() {
         ))}
       </div>
 
+      <SavedViews
+        storageKey="saved-views:products"
+        current={{ q, status, cat }}
+        onApply={(v) => {
+          setQ(v.q);
+          setDebounced(v.q);
+          setStatus(v.status);
+          setCat(v.cat);
+          setPage(0);
+        }}
+      />
       <AdminFilterBar className="mb-0">
         <div className="relative min-w-60 flex-1">
           <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
