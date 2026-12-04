@@ -46,6 +46,7 @@ import {
   type PublicCategory,
 } from "@/lib/catalog.functions";
 import { publicCmsPagesQuery } from "@/lib/growth/cms-blog.functions";
+import { SitePopups } from "@/components/store/SitePopups";
 import { dbErrorMessage, formatTND } from "@/lib/format";
 import { buildWhatsappDirectUrl } from "@/lib/commerce/conversion";
 import { pickLocale, useI18n } from "@/lib/i18n";
@@ -837,6 +838,7 @@ export function StoreLayout({ children }: { children: ReactNode }) {
         </div>
       </header>
       <main key={pathname} className="flex-1 animate-in fade-in overflow-x-clip duration-300">
+        <SitePopups />
         {settings?.maintenance_mode && (
           <p
             role="status"

@@ -6262,6 +6262,58 @@ export type Database = {
           },
         ]
       }
+      site_popups: {
+        Row: {
+          body_ar: string
+          body_fr: string
+          created_at: string
+          cta_href: string | null
+          cta_label_ar: string | null
+          cta_label_fr: string | null
+          devices: string[]
+          ends_at: string | null
+          id: string
+          is_active: boolean
+          show_once: boolean
+          starts_at: string | null
+          title_ar: string
+          title_fr: string
+        }
+        ComputedFields: never
+        Insert: {
+          body_ar?: string
+          body_fr?: string
+          created_at?: string
+          cta_href?: string | null
+          cta_label_ar?: string | null
+          cta_label_fr?: string | null
+          devices?: string[]
+          ends_at?: string | null
+          id?: string
+          is_active?: boolean
+          show_once?: boolean
+          starts_at?: string | null
+          title_ar: string
+          title_fr: string
+        }
+        Update: {
+          body_ar?: string
+          body_fr?: string
+          created_at?: string
+          cta_href?: string | null
+          cta_label_ar?: string | null
+          cta_label_fr?: string | null
+          devices?: string[]
+          ends_at?: string | null
+          id?: string
+          is_active?: boolean
+          show_once?: boolean
+          starts_at?: string | null
+          title_ar?: string
+          title_fr?: string
+        }
+        Relationships: []
+      }
       site_visits: {
         Row: {
           added_to_cart: boolean

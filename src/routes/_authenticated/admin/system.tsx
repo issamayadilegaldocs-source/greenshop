@@ -1,4 +1,5 @@
 import { QuotaCard } from "@/components/admin/QuotaCard";
+import { IntegrationsStatusCard } from "@/components/admin/IntegrationsStatusCard";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -632,6 +633,7 @@ function SystemPage() {
         </div>
       )}
       <QuotaCard />
+      <IntegrationsStatusCard />
     </div>
   );
 }

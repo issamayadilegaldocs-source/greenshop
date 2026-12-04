@@ -93,3 +93,14 @@ accessibilité 91-92 puis 96 après correctifs ; performance 63 à 78, plus gran
 6,8 s (images de démonstration hébergées chez un tiers). Pas de données de terrain ni d’audit manuel.
 
 §28.1 (complétude des livrables).
+
+## Addendum final : état par point
+
+| Point | Statut | Détail |
+|---|---|---|
+| 2 CMS visuel | Partiel | pop-ups et annonces ajoutés (`0145`, à recetter) ; manquent : thèmes, réglage par appareil du contenu |
+| 3 Campagnes | Partiel | fin automatique des campagnes échues (tâche quotidienne, `status = ended`) ; manquent : identité visuelle par événement, retour automatique à la configuration précédente |
+| 7 CRM 360 | Partiel | manquent : historique des réclamations complet, satisfaction, délais de réponse |
+| 8 Intégrations | Partiel | page d'état par présence des réglages (sans valeur affichée) ; pas de test ni de dernière synchronisation par intégration |
+| 1, 4, 5, 6, 9 | Partiel | voir les lignes ci-dessus ; non fait : WebP/AVIF, tokens de design, constructeur d'automatisations déclencheur/condition/action |
+| 10 Validation | Non fait | démonstrations, charge 500 commandes/jour, restauration, documentation administrateur |

@@ -55,6 +55,16 @@ async function handleDailyOps({ request }: { request: Request }) {
   // Neither may stop the rest of the daily run.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   await (admin as any).rpc("expire_loyalty_points");
+  // Campaigns past their end date stop on their own (addendum §3).
+  await admin
+    .from("marketing_campaigns")
+    .update({ status: "ended", updated_at: nowIso })
+    .eq("status", "active")
+    .lt("ends_at", nowIso)
+    .then(
+      () => undefined,
+      (e) => console.error("campaign-end", e),
+    );
   await refreshCustomerSegments(admin).catch((e) => console.error("segments", e));
   await warnAiBudget(admin).catch((e) => console.error("ai-budget", e));
   // Visit counts are kept thirteen months.

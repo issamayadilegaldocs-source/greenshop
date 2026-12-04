@@ -1,4 +1,5 @@
 import { CampaignLandingCard } from "@/components/admin/marketing/CampaignLandingCard";
+import { PopupsCard } from "@/components/admin/marketing/PopupsCard";
 import { MerchandisingRules } from "@/components/admin/marketing/MerchandisingRules";
 import { CampaignCalendar } from "@/components/admin/marketing/CampaignCalendar";
 import { useExportGuard } from "@/hooks/use-export-guard";
@@ -404,6 +405,7 @@ function MarketingCenterPage() {
             {tr("Newsletter", "النشرة البريدية")} ({newsQ.data?.length ?? 0})
           </TabsTrigger>
           <TabsTrigger value="calendar">{tr("Calendrier", "الرزنامة")}</TabsTrigger>
+          <TabsTrigger value="popups">{tr("Pop-ups", "النوافذ")}</TabsTrigger>
           <TabsTrigger value="landing">{tr("Pages campagne", "صفحات الحملات")}</TabsTrigger>
           <TabsTrigger value="merchandising">{tr("Merchandising", "ترتيب العرض")}</TabsTrigger>
           <TabsTrigger value="experiments">{tr("Tests A/B", "اختبارات A/B")}</TabsTrigger>
@@ -415,6 +417,10 @@ function MarketingCenterPage() {
         {/* Tab 1: Marketing Campaigns */}
         <TabsContent value="calendar">
           <CampaignCalendar />
+        </TabsContent>
+
+        <TabsContent value="popups">
+          <PopupsCard />
         </TabsContent>
 
         <TabsContent value="landing">
