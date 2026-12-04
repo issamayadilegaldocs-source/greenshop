@@ -5,6 +5,9 @@ import {
   falApiKey as envFalApiKey,
   openAiApiKey as envOpenAiApiKey,
   replicateApiToken as envReplicateApiToken,
+  anthropicApiKey as envAnthropicApiKey,
+  anthropicModel as envAnthropicModel,
+  aiTextProvider as envAiTextProvider,
   supabaseServiceRoleKey,
 } from "@/integrations/supabase/secrets.server";
 
@@ -51,9 +54,15 @@ export type ResolvedAiConfig = {
   featureFlags: AiFeatureFlags;
   derjaTone: AiDerjaTone;
   openaiSource: "database" | "env" | "none";
+  anthropicApiKey: string | undefined;
+  anthropicModel: string;
+  textProvider: "openai" | "anthropic";
 };
 
 type DbRow = {
+  anthropic_api_key?: string | null;
+  anthropic_model?: string | null;
+  text_provider?: string | null;
   openai_api_key: string | null;
   ai_model: string | null;
   image_model: string | null;
@@ -88,7 +97,7 @@ export async function resolveAiConfig(
       const { data, error } = await (supabaseAdmin as any)
         .from("ai_provider_settings")
         .select(
-          "openai_api_key, ai_model, image_model, fal_api_key, replicate_api_token, assistant_enabled, ai_enabled, monthly_budget_usd, feature_flags, derja_tone",
+          "openai_api_key, ai_model, image_model, fal_api_key, replicate_api_token, assistant_enabled, ai_enabled, monthly_budget_usd, feature_flags, derja_tone, anthropic_api_key, anthropic_model, text_provider",
         )
         .eq("id", true)
         .maybeSingle();
@@ -130,7 +139,23 @@ export async function resolveAiConfig(
     }
   }
 
+  // Without a service role key the Claude fields come from a separate staff-only RPC.
+  if (dbRow && authClient && dbRow.anthropic_api_key === undefined) {
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { data } = await (authClient as any).rpc("staff_get_anthropic_runtime");
+      if (Array.isArray(data) && data[0]) dbRow = { ...dbRow, ...(data[0] as DbRow) };
+    } catch {
+      // Migration 0144 not applied yet: Claude stays on env values.
+    }
+  }
+
   const dbOpenAi = dbRow?.openai_api_key?.trim() || undefined;
+  const dbAnthropic = dbRow?.anthropic_api_key?.trim() || undefined;
+  const envAnthropic = envAnthropicApiKey()?.trim() || undefined;
+  const dbProvider = dbRow?.text_provider;
+  const textProvider: "openai" | "anthropic" =
+    dbProvider === "anthropic" || dbProvider === "openai" ? dbProvider : envAiTextProvider();
   const envOpenAi = envOpenAiApiKey()?.trim() || undefined;
   const openaiApiKey = dbOpenAi ?? envOpenAi;
 
@@ -152,6 +177,9 @@ export async function resolveAiConfig(
     featureFlags: normalizeFeatureFlags(dbRow?.feature_flags),
     derjaTone: normalizeDerjaTone(dbRow?.derja_tone),
     openaiSource: dbOpenAi ? "database" : envOpenAi ? "env" : "none",
+    anthropicApiKey: dbAnthropic ?? envAnthropic,
+    anthropicModel: dbRow?.anthropic_model?.trim() || envAnthropicModel(),
+    textProvider,
   };
 }
 

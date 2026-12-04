@@ -291,6 +291,8 @@ export type Database = {
         Row: {
           ai_enabled: boolean
           ai_model: string
+          anthropic_api_key: string | null
+          anthropic_model: string
           assistant_enabled: boolean
           budget_alert_month: string | null
           derja_tone: string
@@ -301,6 +303,7 @@ export type Database = {
           monthly_budget_usd: number | null
           openai_api_key: string | null
           replicate_api_token: string | null
+          text_provider: string
           updated_at: string
           updated_by: string | null
         }
@@ -308,6 +311,8 @@ export type Database = {
         Insert: {
           ai_enabled?: boolean
           ai_model?: string
+          anthropic_api_key?: string | null
+          anthropic_model?: string
           assistant_enabled?: boolean
           budget_alert_month?: string | null
           derja_tone?: string
@@ -318,12 +323,15 @@ export type Database = {
           monthly_budget_usd?: number | null
           openai_api_key?: string | null
           replicate_api_token?: string | null
+          text_provider?: string
           updated_at?: string
           updated_by?: string | null
         }
         Update: {
           ai_enabled?: boolean
           ai_model?: string
+          anthropic_api_key?: string | null
+          anthropic_model?: string
           assistant_enabled?: boolean
           budget_alert_month?: string | null
           derja_tone?: string
@@ -334,6 +342,7 @@ export type Database = {
           monthly_budget_usd?: number | null
           openai_api_key?: string | null
           replicate_api_token?: string | null
+          text_provider?: string
           updated_at?: string
           updated_by?: string | null
         }
@@ -8071,6 +8080,15 @@ export type Database = {
           updated_at: string
         }[]
       }
+      admin_get_anthropic_settings: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          has_key: boolean
+          key_hint: string
+          model: string
+          text_provider: string
+        }[]
+      }
       admin_get_google_settings: {
         Args: Record<PropertyKey, never>
         Returns: Json
@@ -8165,6 +8183,15 @@ export type Database = {
           _monthly_budget_usd?: number
           _openai_api_key?: string
           _replicate_api_token?: string
+        }
+        Returns: undefined
+      }
+      admin_save_anthropic_settings: {
+        Args: {
+          _api_key?: string
+          _clear_key?: boolean
+          _model?: string
+          _text_provider?: string
         }
         Returns: undefined
       }
@@ -8873,6 +8900,14 @@ export type Database = {
           monthly_budget_usd: number
           openai_api_key: string
           replicate_api_token: string
+        }[]
+      }
+      staff_get_anthropic_runtime: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          anthropic_api_key: string
+          anthropic_model: string
+          text_provider: string
         }[]
       }
       staff_get_delivery_providers_runtime: {

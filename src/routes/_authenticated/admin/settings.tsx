@@ -607,6 +607,10 @@ function AiSettingsCard() {
     creative_studio: true,
   });
   const [showOpenai, setShowOpenai] = useState(false);
+  const [anthropicKey, setAnthropicKey] = useState("");
+  const [showAnthropic, setShowAnthropic] = useState(false);
+  const [anthropicModel, setAnthropicModel] = useState("claude-haiku-5-5");
+  const [textProvider, setTextProvider] = useState<"openai" | "anthropic">("openai");
   const [showFal, setShowFal] = useState(false);
   const [showRep, setShowRep] = useState(false);
   const [testResult, setTestResult] = useState<
@@ -622,10 +626,17 @@ function AiSettingsCard() {
     setMonthlyBudget(q.data.monthlyBudgetUsd != null ? String(q.data.monthlyBudgetUsd) : "");
     setDerjaTone(q.data.derjaTone);
     setFeatureFlags(q.data.featureFlags);
+    setAnthropicModel(q.data.anthropicModel);
+    setTextProvider(q.data.textProvider);
   }, [q.data]);
 
   const save = useMutation({
-    mutationFn: (opts?: { clearOpenai?: boolean; clearFal?: boolean; clearRep?: boolean }) => {
+    mutationFn: (opts?: {
+      clearOpenai?: boolean;
+      clearFal?: boolean;
+      clearRep?: boolean;
+      clearAnthropic?: boolean;
+    }) => {
       const parsedBudget = monthlyBudget.trim() === "" ? null : Number(monthlyBudget);
       return saveAiSettings({
         data: {
@@ -646,11 +657,16 @@ function AiSettingsCard() {
           clearMonthlyBudget: monthlyBudget.trim() === "",
           featureFlags: { ...featureFlags, assistant: assistantEnabled },
           derjaTone,
+          anthropicApiKey: opts?.clearAnthropic ? null : anthropicKey.trim() || null,
+          clearAnthropicKey: Boolean(opts?.clearAnthropic),
+          anthropicModel,
+          textProvider,
         },
       });
     },
     onSuccess: () => {
       setOpenaiKey("");
+      setAnthropicKey("");
       setFalKey("");
       setRepToken("");
       setTestResult(null);
@@ -779,6 +795,78 @@ function AiSettingsCard() {
               {tr(
                 "Utilisée pour l'analyse photo produit (Vision), les photos marketing IA, la rédaction FR/AR, le Studio Social et le chat client.",
                 "يُستخدم لتحليل صور المنتجات، إنشاء الصور التسويقية، كتابة الأوصاف ومساعد التسوق.",
+              )}
+            </p>
+          </div>
+
+          <div className="space-y-3 rounded-xl border p-3">
+            <div className="flex items-center justify-between gap-2">
+              <Label htmlFor="anthropic-key" className="flex items-center gap-1.5">
+                <KeyRound className="h-3.5 w-3.5 text-muted-foreground" />
+                {tr("Clé API Claude (Anthropic)", "مفتاح Claude API")}
+              </Label>
+              {status?.hasAnthropicKey && (
+                <button
+                  type="button"
+                  onClick={() => save.mutate({ clearAnthropic: true })}
+                  className="text-xs text-destructive hover:underline"
+                >
+                  {tr("Supprimer la clé enregistrée", "حذف المفتاح المحفوظ")}
+                </button>
+              )}
+            </div>
+            <div className="relative">
+              <Input
+                id="anthropic-key"
+                type={showAnthropic ? "text" : "password"}
+                dir="ltr"
+                autoComplete="new-password"
+                placeholder={
+                  status?.hasAnthropicKey
+                    ? `${status.anthropicKeyHint} (${tr("laisser vide pour conserver", "اتركه فارغاً للإبقاء عليه")})`
+                    : "sk-ant-..."
+                }
+                value={anthropicKey}
+                onChange={(e) => setAnthropicKey(e.target.value)}
+                className="pe-10 font-mono text-xs"
+              />
+              <button
+                type="button"
+                onClick={() => setShowAnthropic((v) => !v)}
+                aria-label={tr("Afficher ou masquer", "إظهار أو إخفاء")}
+                className="absolute end-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              >
+                {showAnthropic ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="text-provider">{tr("Fournisseur texte", "مزود النص")}</Label>
+                <select
+                  id="text-provider"
+                  className="h-9 w-full rounded-md border bg-background px-2 text-sm"
+                  value={textProvider}
+                  onChange={(e) => setTextProvider(e.target.value as "openai" | "anthropic")}
+                >
+                  <option value="openai">OpenAI</option>
+                  <option value="anthropic">Claude (Anthropic)</option>
+                </select>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="anthropic-model">{tr("Modèle Claude", "نموذج Claude")}</Label>
+                <Input
+                  id="anthropic-model"
+                  dir="ltr"
+                  className="font-mono text-xs"
+                  value={anthropicModel}
+                  onChange={(e) => setAnthropicModel(e.target.value)}
+                />
+              </div>
+            </div>
+            <p className="text-[11px] text-muted-foreground">
+              {tr(
+                "Claude répond aux prompts texte quand Fournisseur texte = Claude. Images et vidéos restent sur OpenAI. Enregistrez avec le bouton ci-dessous.",
+                "يجيب Claude على النصوص عند اختياره. الصور والفيديو تبقى على OpenAI. احفظ بالزر أدناه.",
               )}
             </p>
           </div>

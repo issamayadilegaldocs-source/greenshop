@@ -15,6 +15,7 @@ import {
   falApiKey as envFalApiKey,
   openAiApiKey as envOpenAiApiKey,
   replicateApiToken as envReplicateApiToken,
+  anthropicApiKey as envAnthropicApiKey,
   supabaseServiceRoleKey,
 } from "@/integrations/supabase/secrets.server";
 
@@ -38,6 +39,11 @@ export type AiSettingsStatus = {
   derjaTone: AiDerjaTone;
   hasServiceRole: boolean;
   updatedAt: string | null;
+  hasAnthropicKey: boolean;
+  anthropicKeyHint: string | null;
+  anthropicEnvConfigured: boolean;
+  anthropicModel: string;
+  textProvider: "openai" | "anthropic";
 };
 
 const featureFlagsSchema = z
@@ -66,6 +72,10 @@ const saveSchema = z.object({
   clearMonthlyBudget: z.boolean().optional(),
   featureFlags: featureFlagsSchema,
   derjaTone: z.enum(["match_user", "standard_ar", "french"]).optional().nullable(),
+  anthropicApiKey: z.string().trim().max(300).optional().nullable(),
+  clearAnthropicKey: z.boolean().optional(),
+  anthropicModel: z.string().trim().min(2).max(80).optional().nullable(),
+  textProvider: z.enum(["openai", "anthropic"]).optional().nullable(),
 });
 
 export type SaveAiSettingsInput = z.input<typeof saveSchema>;
@@ -76,11 +86,14 @@ export const getAiSettingsStatus = createServerFn({ method: "GET" })
     const { data: isAdmin, error: roleError } = await context.supabase.rpc("is_admin");
     if (roleError || !isAdmin) throw new Error("Accès réservé aux administrateurs.");
 
-    const [rpcV2, monthlySpendUsd] = await Promise.all([
+    const [rpcV2, monthlySpendUsd, anth] = await Promise.all([
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (context.supabase as any).rpc("admin_get_ai_settings_status_v2"),
       getMonthlyAiSpendUsd(context.supabase),
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (context.supabase as any).rpc("admin_get_anthropic_settings"),
     ]);
+    const anthRow = Array.isArray(anth?.data) ? anth.data[0] : anth?.data;
     let rpcRes = rpcV2;
     if (rpcRes.error) {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -111,6 +124,11 @@ export const getAiSettingsStatus = createServerFn({ method: "GET" })
       derjaTone: normalizeDerjaTone(row?.derja_tone),
       hasServiceRole: Boolean(supabaseServiceRoleKey()),
       updatedAt: row?.updated_at ?? null,
+      hasAnthropicKey: Boolean(anthRow?.has_key),
+      anthropicKeyHint: anthRow?.key_hint ?? null,
+      anthropicEnvConfigured: Boolean(envAnthropicApiKey()?.trim()),
+      anthropicModel: anthRow?.model ?? "claude-haiku-5-5",
+      textProvider: anthRow?.text_provider === "anthropic" ? "anthropic" : "openai",
     };
   });
 
@@ -139,7 +157,23 @@ export const saveAiSettings = createServerFn({ method: "POST" })
     };
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const { error } = await (context.supabase as any).rpc("admin_save_ai_settings_v2", extendedArgs);
+    const { error } = await (context.supabase as any).rpc(
+      "admin_save_ai_settings_v2",
+      extendedArgs,
+    );
+    if (
+      !error &&
+      (data.anthropicApiKey || data.clearAnthropicKey || data.anthropicModel || data.textProvider)
+    ) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const anth = await (context.supabase as any).rpc("admin_save_anthropic_settings", {
+        _api_key: data.anthropicApiKey || null,
+        _clear_key: Boolean(data.clearAnthropicKey),
+        _model: data.anthropicModel || null,
+        _text_provider: data.textProvider ?? null,
+      });
+      if (anth.error) throw new Error(anth.error.message);
+    }
     if (error) {
       // Fallback for databases that have not pushed migration 0064 yet
       if (String(error.message || "").includes("admin_save_ai_settings")) {
