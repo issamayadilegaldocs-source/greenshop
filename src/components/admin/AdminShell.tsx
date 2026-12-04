@@ -173,12 +173,10 @@ function SidebarNav({
   };
 
   const renderItem = (item: NavItem) => {
-    const family = [item, ...(item.children ?? [])];
-    const open = family.some((i) => isPathIn(pathname, i.to));
     return (
       <li key={item.to}>
         <NavLink item={item} badges={badges} onNavigate={onNavigate} />
-        {open && item.children && item.children.length > 0 && (
+        {item.children && item.children.length > 0 && (
           <ul className="mt-0.5 space-y-0.5">
             {item.children.map((c) => (
               <li key={c.to}>

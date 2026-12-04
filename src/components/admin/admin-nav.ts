@@ -107,7 +107,13 @@ export const NAV: NavSection[] = [
         badgeKey: "pendingOrders",
         urgent: true,
       },
-      { to: "/admin/delivery", icon: Truck, fr: "Livraison & COD", ar: "التوصيل والتحصيل" },
+      {
+        to: "/admin/delivery",
+        icon: Truck,
+        fr: "Livraison & COD",
+        ar: "التوصيل والتحصيل",
+        children: [{ to: "/admin/pos", icon: Store, fr: "Caisse magasin", ar: "نقطة البيع" }],
+      },
       {
         to: "/admin/returns",
         icon: RotateCcw,
@@ -115,24 +121,32 @@ export const NAV: NavSection[] = [
         ar: "الإرجاع",
         badgeKey: "pendingReturns",
       },
-      { to: "/admin/pos", icon: Store, fr: "Caisse magasin", ar: "نقطة البيع" },
+      { to: "/admin/customers", icon: Users, fr: "Clients", ar: "الحرفاء" },
     ],
   },
   {
     id: "catalog",
     group: ["Catalogue", "الكتالوج"],
     items: [
-      { to: "/admin/products", icon: Package, fr: "Produits", ar: "المنتجات" },
+      {
+        to: "/admin/products",
+        icon: Package,
+        fr: "Produits",
+        ar: "المنتجات",
+        children: [
+          { to: "/admin/categories", icon: FolderTree, fr: "Catégories", ar: "الأقسام" },
+          { to: "/admin/warehouses", icon: Building2, fr: "Entrepôts & retrait", ar: "المستودعات" },
+        ],
+      },
       { to: "/admin/inventory", icon: Boxes, fr: "Stock", ar: "المخزون", badgeKey: "lowStock" },
-      { to: "/admin/categories", icon: FolderTree, fr: "Catégories", ar: "الأقسام" },
-      { to: "/admin/warehouses", icon: Building2, fr: "Entrepôts & retrait", ar: "المستودعات" },
     ],
   },
   {
     id: "growth",
-    group: ["Clients & croissance", "الحرفاء والنمو"],
+    group: ["Boutique & croissance", "المتجر والنمو"],
     items: [
-      { to: "/admin/customers", icon: Users, fr: "Clients", ar: "الحرفاء" },
+      { to: "/admin/homepage", icon: LayoutTemplate, fr: "Page d'accueil", ar: "الصفحة الرئيسية" },
+      { to: "/admin/promos", icon: Tag, fr: "Promos & fidélité", ar: "العروض والولاء" },
       {
         to: "/admin/reviews",
         icon: MessageSquareText,
@@ -140,8 +154,6 @@ export const NAV: NavSection[] = [
         ar: "تقييمات للمراجعة",
         badgeKey: "pendingReviews",
       },
-      { to: "/admin/promos", icon: Tag, fr: "Promos & fidélité", ar: "العروض والولاء" },
-      { to: "/admin/homepage", icon: LayoutTemplate, fr: "Page d'accueil", ar: "الصفحة الرئيسية" },
       {
         to: "/admin/marketing",
         icon: Target,
@@ -165,8 +177,13 @@ export const NAV: NavSection[] = [
     id: "finance",
     group: ["Finances", "المالية"],
     items: [
-      { to: "/admin/finances", icon: Wallet, fr: "Finances & P&L", ar: "المالية والأرباح" },
-      { to: "/admin/analytics", icon: BarChart3, fr: "Analytics", ar: "التحليلات" },
+      {
+        to: "/admin/finances",
+        icon: Wallet,
+        fr: "Finances & P&L",
+        ar: "المالية والأرباح",
+        children: [{ to: "/admin/analytics", icon: BarChart3, fr: "Analytics", ar: "التحليلات" }],
+      },
       {
         to: "/admin/purchases",
         icon: ClipboardList,
