@@ -52,14 +52,13 @@ pour l’export.
 | § | Exigence V2 | Ce qui manque |
 |---|---|---|
 | 3.2 | RTL partout, e-mails compris | étiquette transporteur en français ; rendu à recetter |
-| 4.3 | états brouillon, à valider, publié, suspendu, épuisé, archivé | « prêt à publier » absent ; épuisé déduit du stock |
 | 5.2 | accueil et pages administrables | ordre et visibilité des blocs d'accueil ; header, menus, footer et autres pages peu réglables |
 | 6.1 | tolérance aux fautes, synonymes, rapports | synonymes et fautes d'une lettre dans le code ; pas de taux de clic ni requêtes populaires |
 | 11.2, 11.3 | bundles, cadeaux, conflits, simulation | table des lots présente, usage en boutique non vérifié ; détection de conflits non vérifiée |
 | 12.2 | tickets avec priorité, SLA, affectation | affectation et modèles présents ; délais SLA et satisfaction absents |
 | 13.1, 13.3 | CAC, ROAS, déduplication, tunnel, tests A/B | ROAS, attribution et A/B présents ; tunnel complet et CAC à vérifier |
 | 5.4 | calendrier des campagnes | campagnes de livraison datées et coupons ; pas de calendrier, de page dédiée ni de retour automatique au thème |
-| 12.1 | segment « actif » | segments VIP, gros panier, récurrent, nouveau, inactif, retours ; pas « actif » |
+| 12.1 | journal de consultation des données sensibles | consultations de fiches clients et exports journalisés par l’écran (module « privacy ») ; pas de contrôle des lectures directes en base ; segment « actif » ajouté |
 | 15.2 | centre quotidien | rappels avec échéance et suivis du tableau de bord ; pas d’acquittement ni de clôture avec preuve par alerte |
 | 17, 18 | supervision Supabase et Vercel | écran Système : audit, automatisations, sauvegardes, 2FA ; pas de quotas, déploiements, mode maintenance ni surveillance externe |
 | 23.1 | hreflang FR/AR | sitemap et données structurées présents ; hreflang absent |
@@ -72,7 +71,6 @@ pour l’export.
 | 5.5 | médiathèque centralisée avec usages et protection des médias actifs | P1 |
 | 5.6 | thèmes et tokens réglables | P1 |
 | 6.2, 6.3 | merchandising à règles journalisées, recommandations mesurées | P1 / P2 |
-| 12.1 | journal de consultation des données sensibles | P1 |
 | 20.3 | rejeu d’une tâche échouée sans doublon (le test à blanc existe) | P1 |
 | 27 | tests de charge 500 commandes/jour, endurance, pannes simulées | exigé pour la recette |
 

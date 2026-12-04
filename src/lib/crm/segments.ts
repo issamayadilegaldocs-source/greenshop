@@ -45,6 +45,11 @@ export function segmentRuleText(code: SegmentCode, r: SegmentRules): [string, st
       return [`${r.loyalOrders} commandes livrées ou plus`, `${r.loyalOrders} طلبات مسلمة أو أكثر`];
     case "new":
       return ["Une seule commande livrée, récente", "طلبية مسلمة واحدة حديثة"];
+    case "active":
+      return [
+        `Au moins une commande livrée, dernière commande depuis moins de ${r.inactiveDays} jours`,
+        `طلبية مسلمة وآخر طلبية منذ أقل من ${r.inactiveDays} يوماً`,
+      ];
     case "inactive":
       return [
         `Aucune commande depuis ${r.inactiveDays} jours`,

@@ -1,3 +1,4 @@
+import { logSensitiveAccess } from "@/lib/access-journal";
 import { CustomerMergePanel } from "@/components/admin/crm/CustomerMergePanel";
 import {
   customerMetrics,
@@ -88,6 +89,7 @@ const SEGMENT_META: Record<SegmentCode, { fr: string; ar: string }> = {
   high_value: { fr: "Gros paniers", ar: "قيمة عالية" },
   returning: { fr: "Fidèles", ar: "متكررون" },
   new: { fr: "Nouveaux", ar: "جدد" },
+  active: { fr: "Actifs", ar: "نشطون" },
   inactive: { fr: "Inactifs +60j", ar: "غير نشطين" },
   frequent_returns: { fr: "Retours / Annul.", ar: "إرجاع / إلغاء" },
 };
@@ -346,6 +348,9 @@ function AdminCustomersPage() {
   }, [profilesQ.data, ordersQ.data, crmContactsQ.data, mergesQ.data, rules]);
 
   const activeCustomer = customers.find((c) => c.key === activeKey) ?? null;
+  useEffect(() => {
+    if (activeKey) logSensitiveAccess("customer_viewed", activeKey);
+  }, [activeKey]);
 
   const notesQ = useQuery({
     queryKey: ["crm", "notes", activeKey],

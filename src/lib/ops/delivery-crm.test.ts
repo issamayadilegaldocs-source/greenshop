@@ -24,7 +24,7 @@ describe("Lot 3 — Delivery COD Settlement, Carrier CSV & CRM Segmentation", ()
         cancelledOrReturned: 0,
         daysSinceLastOrder: 5,
       }),
-    ).toEqual(["vip", "high_value", "returning"]);
+    ).toEqual(["vip", "high_value", "returning", "active"]);
 
     expect(
       classifyCustomerSegments({

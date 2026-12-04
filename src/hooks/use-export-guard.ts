@@ -1,3 +1,4 @@
+import { logSensitiveAccess } from "@/lib/access-journal";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/use-auth";
 import { useI18n } from "@/lib/i18n";
@@ -16,7 +17,7 @@ export function useExportGuard(permission?: string) {
       toast.error(
         tr("Vous n'avez pas le droit d'exporter ces données.", "لا تملك صلاحية التصدير."),
       );
-    }
+    } else logSensitiveAccess("export", window.location.pathname);
     return allowed;
   };
 }

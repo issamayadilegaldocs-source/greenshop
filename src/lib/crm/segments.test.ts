@@ -13,7 +13,7 @@ const order = (status: string, total: number, daysAgo = 1) => ({
 it("counts delivered orders only and applies the configured rules", () => {
   const m = customerMetrics([order("pending", 900), order("delivered", 100)], now);
   expect([m.validOrders, m.totalSpentTnd]).toEqual([1, 100]);
-  expect(classifyCustomerSegments(m)).toEqual(["new"]);
+  expect(classifyCustomerSegments(m)).toEqual(["new", "active"]);
   expect(classifyCustomerSegments(m, { ...DEFAULT_SEGMENT_RULES, vipOrders: 1 })).toContain("vip");
   const old = customerMetrics([order("delivered", 10, 90)], now);
   expect(classifyCustomerSegments(old)).toEqual(["inactive"]);

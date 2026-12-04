@@ -2,7 +2,7 @@ import { DEFAULT_SEGMENT_RULES, type SegmentRules } from "@/lib/crm/segments";
 import { roundTnd } from "@/lib/erp/landed-cost";
 
 export type SegmentCode =
-  "vip" | "high_value" | "returning" | "new" | "inactive" | "frequent_returns";
+  "vip" | "high_value" | "returning" | "new" | "active" | "inactive" | "frequent_returns";
 
 /**
  * Computes Tunisian COD carrier settlement to exact TND millimes:
@@ -44,6 +44,7 @@ export function classifyCustomerSegments(
   if (!inactive && m.validOrders === 1 && (m.daysSinceLastOrder ?? 0) <= 30) {
     tags.push("new");
   }
+  if (!inactive && m.validOrders > 0 && m.daysSinceLastOrder != null) tags.push("active");
   if (inactive) tags.push("inactive");
   if (m.cancelledOrReturned >= 1) tags.push("frequent_returns");
 
