@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as AuthRouteImport } from './routes/auth'
+import { Route as AvisServiceRouteImport } from './routes/avis-service'
 import { Route as CartRouteImport } from './routes/cart'
 import { Route as CategoriesRouteImport } from './routes/categories'
 import { Route as CgvRouteImport } from './routes/cgv'
@@ -87,6 +88,11 @@ const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
 const AuthRoute = AuthRouteImport.update({
   id: '/auth',
   path: '/auth',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AvisServiceRoute = AvisServiceRouteImport.update({
+  id: '/avis-service',
+  path: '/avis-service',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CartRoute = CartRouteImport.update({
@@ -434,6 +440,7 @@ const AuthenticatedAdminProductsProductIdRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
+  '/avis-service': typeof AvisServiceRoute
   '/cart': typeof CartRoute
   '/categories': typeof CategoriesRoute
   '/cgv': typeof CgvRoute
@@ -500,6 +507,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
+  '/avis-service': typeof AvisServiceRoute
   '/cart': typeof CartRoute
   '/categories': typeof CategoriesRoute
   '/cgv': typeof CgvRoute
@@ -567,6 +575,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/auth': typeof AuthRoute
+  '/avis-service': typeof AvisServiceRoute
   '/cart': typeof CartRoute
   '/categories': typeof CategoriesRoute
   '/cgv': typeof CgvRoute
@@ -635,6 +644,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/auth'
+    | '/avis-service'
     | '/cart'
     | '/categories'
     | '/cgv'
@@ -701,6 +711,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/auth'
+    | '/avis-service'
     | '/cart'
     | '/categories'
     | '/cgv'
@@ -767,6 +778,7 @@ export interface FileRouteTypes {
     | '/'
     | '/_authenticated'
     | '/auth'
+    | '/avis-service'
     | '/cart'
     | '/categories'
     | '/cgv'
@@ -835,6 +847,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRoute: typeof AuthRoute
+  AvisServiceRoute: typeof AvisServiceRoute
   CartRoute: typeof CartRoute
   CategoriesRoute: typeof CategoriesRoute
   CgvRoute: typeof CgvRoute
@@ -881,6 +894,13 @@ declare module '@tanstack/react-router' {
       path: '/auth'
       fullPath: '/auth'
       preLoaderRoute: typeof AuthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/avis-service': {
+      id: '/avis-service'
+      path: '/avis-service'
+      fullPath: '/avis-service'
+      preLoaderRoute: typeof AvisServiceRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/cart': {
@@ -1424,6 +1444,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRoute,
+  AvisServiceRoute: AvisServiceRoute,
   CartRoute: CartRoute,
   CategoriesRoute: CategoriesRoute,
   CgvRoute: CgvRoute,

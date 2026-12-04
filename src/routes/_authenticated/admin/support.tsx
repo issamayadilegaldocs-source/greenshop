@@ -1,3 +1,4 @@
+import { SupportQuality } from "@/components/admin/support/SupportQuality";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -19,6 +20,15 @@ export const Route = createFileRoute("/_authenticated/admin/support")({
   }),
   component: AdminSupportPage,
 });
+
+const CATEGORIES = [
+  ["order", "Commande", "طلبية"],
+  ["delivery", "Livraison", "توصيل"],
+  ["return", "Retour", "إرجاع"],
+  ["product", "Produit", "منتج"],
+  ["payment", "Paiement", "دفع"],
+  ["other", "Autre", "أخرى"],
+] as const;
 
 const STATUS: Record<string, [string, string, AdminTone]> = {
   open: ["Ouvert", "مفتوح", "warning"],
@@ -90,30 +100,36 @@ function AdminSupportPage() {
       a:
         | { kind: "reply" | "internal" | "customer" }
         | { kind: "status"; status: string }
-        | { kind: "priority"; priority: string },
+        | { kind: "priority"; priority: string }
+        | { kind: "category"; category: string },
     ) => {
       if (!ticket) return;
       const { error } =
-        a.kind === "status"
-          ? await supabase.rpc("support_update_ticket", {
+        a.kind === "category"
+          ? await supabase.rpc("set_ticket_category", {
               _ticket_id: ticket.id,
-              _status: a.status,
+              _category: a.category,
             })
-          : a.kind === "priority"
+          : a.kind === "status"
             ? await supabase.rpc("support_update_ticket", {
                 _ticket_id: ticket.id,
-                _priority: a.priority,
+                _status: a.status,
               })
-            : a.kind === "customer"
-              ? await supabase.rpc("support_log_customer_message", {
+            : a.kind === "priority"
+              ? await supabase.rpc("support_update_ticket", {
                   _ticket_id: ticket.id,
-                  _body: body,
+                  _priority: a.priority,
                 })
-              : await supabase.rpc("support_reply", {
-                  _ticket_id: ticket.id,
-                  _body: body,
-                  _internal: a.kind === "internal",
-                });
+              : a.kind === "customer"
+                ? await supabase.rpc("support_log_customer_message", {
+                    _ticket_id: ticket.id,
+                    _body: body,
+                  })
+                : await supabase.rpc("support_reply", {
+                    _ticket_id: ticket.id,
+                    _body: body,
+                    _internal: a.kind === "internal",
+                  });
       if (error) throw error;
     },
     onSuccess: (_d, a) => {
@@ -147,6 +163,7 @@ function AdminSupportPage() {
         )}
       />
       <DeletionRequests />
+      <SupportQuality />
       <div className="mb-4 flex flex-wrap gap-2">
         {[
           ["active", tr("À traiter", "للمعالجة")],
@@ -310,6 +327,25 @@ function AdminSupportPage() {
                 </div>
               )}
 
+              <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                {tr("Catégorie", "الصنف")}
+                <select
+                  className="h-8 rounded-md border bg-background px-2 text-foreground"
+                  value={ticket.category ?? ""}
+                  disabled={act.isPending}
+                  onChange={(e) => act.mutate({ kind: "category", category: e.target.value })}
+                >
+                  <option value="">—</option>
+                  {CATEGORIES.map(([value, fr, ar]) => (
+                    <option key={value} value={value}>
+                      {tr(fr, ar)}
+                    </option>
+                  ))}
+                </select>
+                {ticket.satisfaction
+                  ? `${tr("Note du client", "تقييم الحريف")} ${ticket.satisfaction}/5`
+                  : ""}
+              </label>
               <div className="flex flex-wrap gap-2 border-t pt-3">
                 {(["open", "resolved", "closed"] as const)
                   .filter((s) => s !== ticket.status)

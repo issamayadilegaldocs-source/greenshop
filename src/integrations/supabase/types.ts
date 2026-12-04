@@ -6804,6 +6804,7 @@ export type Database = {
       support_tickets: {
         Row: {
           assigned_to: string | null
+          category: string | null
           channel: string
           created_at: string
           created_by: string | null
@@ -6820,7 +6821,10 @@ export type Database = {
           phone: string | null
           priority: string
           reference: string
+          reopened_count: number
           resolved_at: string | null
+          satisfaction: number | null
+          satisfaction_at: string | null
           status: string
           subject: string
           updated_at: string
@@ -6828,6 +6832,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           assigned_to?: string | null
+          category?: string | null
           channel?: string
           created_at?: string
           created_by?: string | null
@@ -6844,13 +6849,17 @@ export type Database = {
           phone?: string | null
           priority?: string
           reference: string
+          reopened_count?: number
           resolved_at?: string | null
+          satisfaction?: number | null
+          satisfaction_at?: string | null
           status?: string
           subject: string
           updated_at?: string
         }
         Update: {
           assigned_to?: string | null
+          category?: string | null
           channel?: string
           created_at?: string
           created_by?: string | null
@@ -6867,7 +6876,10 @@ export type Database = {
           phone?: string | null
           priority?: string
           reference?: string
+          reopened_count?: number
           resolved_at?: string | null
+          satisfaction?: number | null
+          satisfaction_at?: string | null
           status?: string
           subject?: string
           updated_at?: string
@@ -7590,6 +7602,7 @@ export type Database = {
         }
         Returns: {
           assigned_to: string | null
+          category: string | null
           channel: string
           created_at: string
           created_by: string | null
@@ -7606,7 +7619,10 @@ export type Database = {
           phone: string | null
           priority: string
           reference: string
+          reopened_count: number
           resolved_at: string | null
+          satisfaction: number | null
+          satisfaction_at: string | null
           status: string
           subject: string
           updated_at: string
@@ -8326,6 +8342,10 @@ export type Database = {
         Args: { _key: string; _max: number; _window_seconds: number }
         Returns: boolean
       }
+      rate_support_ticket: {
+        Args: { _phone: string; _rating: number; _reference: string }
+        Returns: boolean
+      }
       receive_purchase_order_item: {
         Args: { _po_item_id: string; _qty: number; _shipment_id?: string }
         Returns: Json
@@ -8523,6 +8543,10 @@ export type Database = {
       }
       set_supplier_credit_status: {
         Args: { _id: string; _status: string }
+        Returns: undefined
+      }
+      set_ticket_category: {
+        Args: { _category: string; _ticket_id: string }
         Returns: undefined
       }
       set_user_role: {

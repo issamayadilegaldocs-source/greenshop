@@ -55,7 +55,7 @@ pour l’export.
 | 5.2 | accueil et pages administrables | ordre et visibilité des blocs d'accueil ; header, menus, footer et autres pages peu réglables |
 | 6.1 | tolérance aux fautes, synonymes, rapports | synonymes et fautes d'une lettre dans le code ; pas de taux de clic ni requêtes populaires |
 | 11.2, 11.3 | bundles, cadeaux, conflits, simulation | table des lots présente, usage en boutique non vérifié ; détection de conflits non vérifiée |
-| 12.2 | tickets avec priorité, SLA, affectation | affectation et modèles présents ; délais SLA et satisfaction absents |
+| 12.2 | tickets : catégorie, délais, réouverture, satisfaction | fait (`0126`), à recetter ; page /avis-service, lien envoyé à la main ; base de connaissances absente |
 | 13.1, 13.3 | CAC, ROAS, déduplication, tunnel, tests A/B | ROAS, attribution et A/B présents ; tunnel complet et CAC à vérifier |
 | 5.4 | calendrier des campagnes | campagnes de livraison datées et coupons ; pas de calendrier, de page dédiée ni de retour automatique au thème |
 | 12.1 | journal de consultation des données sensibles | consultations de fiches clients et exports journalisés par l’écran (module « privacy ») ; pas de contrôle des lectures directes en base ; segment « actif » ajouté |
