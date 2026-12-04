@@ -44,6 +44,7 @@ import {
   storeSettingsQuery,
   type PublicCategory,
 } from "@/lib/catalog.functions";
+import { publicCmsPagesQuery } from "@/lib/growth/cms-blog.functions";
 import { dbErrorMessage, formatTND } from "@/lib/format";
 import { buildWhatsappDirectUrl } from "@/lib/commerce/conversion";
 import { pickLocale, useI18n } from "@/lib/i18n";
@@ -591,6 +592,7 @@ export function StoreLayout({ children }: { children: ReactNode }) {
   useVisitBeacon();
   const { t, tr, locale } = useI18n();
   const categoriesQuery = useQuery(publicCategoriesQuery());
+  const { data: cmsPages } = useQuery(publicCmsPagesQuery());
   const categories = categoriesQuery.data ?? [];
   const { data: settings } = useQuery(storeSettingsQuery());
   const announcement = settings ? pickLocale(settings, "announcement", locale) : "";
@@ -884,9 +886,18 @@ export function StoreLayout({ children }: { children: ReactNode }) {
               </li>
               <li>
                 <Link to="/cgv" className="hover:text-white">
-                  {tr("Paiement", "الدفع")}
+                  {tr("Conditions générales de vente", "الشروط العامة للبيع")}
                 </Link>
               </li>
+              {cmsPages
+                ?.filter((p) => p.show_in_footer)
+                .map((p) => (
+                  <li key={p.slug}>
+                    <Link to="/page/$slug" params={{ slug: p.slug }} className="hover:text-white">
+                      {pickLocale(p, "title", locale)}
+                    </Link>
+                  </li>
+                ))}
             </ul>
           </div>
           <div className="text-[13px]">
