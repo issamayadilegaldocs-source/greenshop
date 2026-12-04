@@ -125,7 +125,8 @@
 |---|---|---|---|
 | 15 | centre d'audit, gravités, historique, export | Existant | |
 | 16 | export et suppression des données client | Existant | |
-| 16 | durées de conservation, purge, registre des prestataires | Décision propriétaire | durées à fixer |
+| 16 | conservation des clients : 3 ans, anonymisation sur validation | Fait | `0116` ; durée à faire valider juridiquement |
+| 16 | autres durées de purge, registre des prestataires | Décision propriétaire | durées à fixer |
 | 16 | validation juridique | Hors code | |
 | 17 | modèles FR/AR avec variables, journal, anti-doublon | Fait | `0102` ; modèles inactifs jusqu'à relecture |
 | 17 | notifications « préparation » et « retour » | À développer | |
@@ -143,5 +144,5 @@
 
 ## Migrations de ce cycle
 
-`0101` à `0115` sont appliquées en production avec `supabase db query -f` ; elles ne figurent pas dans
+`0101` à `0116` sont appliquées en production avec `supabase db query -f` ; elles ne figurent pas dans
 l'historique distant des migrations (voir `STAGING-ET-DEPLOIEMENT.md`).

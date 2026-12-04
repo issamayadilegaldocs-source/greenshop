@@ -117,6 +117,7 @@ export function dbErrorMessage(error: unknown): string {
     merge_loop: "Cette fusion créerait une boucle.",
     already_merged: "Cette fiche est déjà fusionnée.",
     refund_admin_only: "Seul un administrateur peut rembourser.",
+    not_inactive: "Ce client n'a pas dépassé le délai de conservation.",
     staff_account: "Un compte du personnel ne peut pas être anonymisé.",
     too_many_requests: "Trop de demandes. Réessayez dans une heure.",
     invalid_action: "Opération inconnue.",

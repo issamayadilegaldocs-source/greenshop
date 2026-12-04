@@ -1563,6 +1563,25 @@ export type Database = {
         }
         Relationships: []
       }
+      customer_anonymisations: {
+        Row: {
+          anonymised_at: string
+          anonymised_by: string | null
+          customer_key: string
+        }
+        ComputedFields: never
+        Insert: {
+          anonymised_at?: string
+          anonymised_by?: string | null
+          customer_key: string
+        }
+        Update: {
+          anonymised_at?: string
+          anonymised_by?: string | null
+          customer_key?: string
+        }
+        Relationships: []
+      }
       customer_consents: {
         Row: {
           customer_key: string
@@ -6055,6 +6074,7 @@ export type Database = {
           commission_fixed_fee: number
           condition_options: string[]
           currency: string
+          customer_retention_years: number
           default_commission_pct: number
           default_low_stock_threshold: number
           delivery_cities: string[]
@@ -6097,6 +6117,7 @@ export type Database = {
           commission_fixed_fee?: number
           condition_options?: string[]
           currency?: string
+          customer_retention_years?: number
           default_commission_pct?: number
           default_low_stock_threshold?: number
           delivery_cities?: string[]
@@ -6138,6 +6159,7 @@ export type Database = {
           commission_fixed_fee?: number
           condition_options?: string[]
           currency?: string
+          customer_retention_years?: number
           default_commission_pct?: number
           default_low_stock_threshold?: number
           delivery_cities?: string[]
@@ -7254,6 +7276,15 @@ export type Database = {
         }
         Returns: string
       }
+      _customer_keys: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          full_name: string
+          last_seen: string
+          member_key: string
+          root_key: string
+        }[]
+      }
       _enqueue_order_notification: {
         Args: { _event: string; _order_id: string }
         Returns: undefined
@@ -7727,6 +7758,10 @@ export type Database = {
         Returns: undefined
       }
       allocate_order_batches: { Args: { _order_id: string }; Returns: number }
+      anonymise_inactive_customer: {
+        Args: { _key: string }
+        Returns: undefined
+      }
       apply_scheduled_prices: {
         Args: Record<PropertyKey, never>
         Returns: number
@@ -8167,6 +8202,14 @@ export type Database = {
       resolve_ai_approval: {
         Args: { _approval_id: string; _decision: string; _note?: string }
         Returns: Json
+      }
+      retention_candidates: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          customer_key: string
+          full_name: string
+          last_activity: string
+        }[]
       }
       return_to_supplier: {
         Args: {

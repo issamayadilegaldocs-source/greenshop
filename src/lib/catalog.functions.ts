@@ -316,6 +316,7 @@ const FALLBACK_SETTINGS: Database["public"]["Tables"]["store_settings"]["Row"] =
   seg_inactive_days: 60,
   loyalty_expiry_enabled: false,
   loyalty_expiry_months: 12,
+  customer_retention_years: 3,
   out_of_stock_mode: "alert",
   weight_included_grams: 0,
   weight_fee_per_kg: 0,

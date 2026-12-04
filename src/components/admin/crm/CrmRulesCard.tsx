@@ -14,6 +14,7 @@ const FIELDS = [
   ["seg_loyal_orders", "Fidèle : commandes livrées", "وفي: طلبات مسلمة"],
   ["seg_inactive_days", "Inactif : jours sans commande", "غير نشط: أيام"],
   ["loyalty_expiry_months", "Expiration des points (mois)", "انتهاء النقاط (أشهر)"],
+  ["customer_retention_years", "Conservation sans commande (ans)", "مدة الحفظ (سنوات)"],
 ] as const;
 
 export function CrmRulesCard() {
@@ -27,7 +28,7 @@ export function CrmRulesCard() {
       const { data, error } = await supabase
         .from("store_settings")
         .select(
-          "seg_vip_orders, seg_vip_spent_tnd, seg_high_basket_tnd, seg_loyal_orders, seg_inactive_days, loyalty_expiry_months, loyalty_expiry_enabled",
+          "seg_vip_orders, seg_vip_spent_tnd, seg_high_basket_tnd, seg_loyal_orders, seg_inactive_days, loyalty_expiry_months, loyalty_expiry_enabled, customer_retention_years",
         )
         .single();
       if (error) throw error;

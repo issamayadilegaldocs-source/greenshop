@@ -1,3 +1,4 @@
+import { RetentionCard } from "@/components/admin/crm/RetentionCard";
 import { CrmRulesCard } from "@/components/admin/crm/CrmRulesCard";
 import { DeliveryCampaigns } from "@/components/admin/DeliveryCampaigns";
 import { HomepageCmsPanel } from "@/components/admin/HomepageEditor";
@@ -142,10 +143,11 @@ function SettingsPage() {
             <TabsContent value="store" className="mt-0 space-y-6">
               <StoreSettingsCard readOnly={!can("settings.manage")} />
               <TeamCard />
+              {can("settings.manage") && <CrmRulesCard />}
+              {isAdmin && <RetentionCard />}
             </TabsContent>
             <TabsContent value="ai" className="mt-0">
               <AiSettingsCard />
-              <CrmRulesCard />
             </TabsContent>
             <TabsContent value="rbac" className="mt-0">
               <RbacRolesPanel />
