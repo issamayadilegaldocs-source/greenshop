@@ -41,6 +41,7 @@ import {
   publicCategoriesQuery,
   searchCatalogSuggestions,
   subscribeNewsletter,
+  navLinksQuery,
   storeSettingsQuery,
   type PublicCategory,
 } from "@/lib/catalog.functions";
@@ -593,6 +594,15 @@ export function StoreLayout({ children }: { children: ReactNode }) {
   const { t, tr, locale } = useI18n();
   const categoriesQuery = useQuery(publicCategoriesQuery());
   const { data: cmsPages } = useQuery(publicCmsPagesQuery());
+  const { data: navLinks } = useQuery(navLinksQuery());
+  const extraLinks = (location: string, className: string) =>
+    navLinks
+      ?.filter((x) => x.location === location)
+      .map((x) => (
+        <a key={x.id} href={x.href} className={className}>
+          {pickLocale(x, "label", locale)}
+        </a>
+      ));
   const categories = categoriesQuery.data ?? [];
   const { data: settings } = useQuery(storeSettingsQuery());
   const announcement = settings ? pickLocale(settings, "announcement", locale) : "";
@@ -689,6 +699,7 @@ export function StoreLayout({ children }: { children: ReactNode }) {
                   </SheetTitle>
                 </SheetHeader>
                 <nav className="mt-2 flex flex-col gap-1 px-4 pb-6">
+                  {extraLinks("header", "rounded-md px-2 py-2 text-sm font-medium hover:bg-accent")}
                   <Link to="/" className="rounded-md px-2 py-2 text-sm font-medium hover:bg-accent">
                     {t("nav.home")}
                   </Link>
@@ -778,6 +789,10 @@ export function StoreLayout({ children }: { children: ReactNode }) {
                   children={categories.filter((x) => x.parent_id === c.id)}
                 />
               ))}
+              {extraLinks(
+                "header",
+                "inline-flex h-10 items-center whitespace-nowrap px-1.5 text-[13px] font-medium text-[#222222] transition hover:text-black xl:px-2.5 xl:text-[14px]",
+              )}
             </nav>
           </div>
           <div className="flex justify-center">
@@ -901,6 +916,15 @@ export function StoreLayout({ children }: { children: ReactNode }) {
                   {tr("Conditions générales de vente", "الشروط العامة للبيع")}
                 </Link>
               </li>
+              {navLinks
+                ?.filter((x) => x.location === "footer")
+                .map((x) => (
+                  <li key={x.id}>
+                    <a href={x.href} className="hover:text-white">
+                      {pickLocale(x, "label", locale)}
+                    </a>
+                  </li>
+                ))}
               {cmsPages
                 ?.filter((p) => p.show_in_footer)
                 .map((p) => (

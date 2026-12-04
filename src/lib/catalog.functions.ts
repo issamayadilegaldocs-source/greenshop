@@ -358,6 +358,30 @@ export const getStoreSettings = createServerFn({ method: "GET" }).handler(async 
   ),
 );
 
+export const getNavLinks = createServerFn({ method: "GET" }).handler(async () =>
+  withServerCache(
+    "catalog:nav-links",
+    { ttlSeconds: 300, swrSeconds: 900, tags: ["settings"] },
+    async () => {
+      // Extra links only: an unreadable table must never break a page.
+      const { data } = await publicClient()
+        .from("nav_links")
+        .select("id, location, label_fr, label_ar, href")
+        .eq("is_active", true)
+        .order("display_order")
+        .limit(30);
+      return data ?? [];
+    },
+  ),
+);
+
+export const navLinksQuery = () =>
+  queryOptions({
+    queryKey: ["public", "nav-links"],
+    queryFn: () => getNavLinks(),
+    staleTime: 5 * 60_000,
+  });
+
 export const publicCategoriesQuery = () =>
   queryOptions({
     queryKey: ["public", "categories"],

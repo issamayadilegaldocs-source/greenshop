@@ -52,7 +52,7 @@ pour l’export.
 | § | Exigence V2 | Ce qui manque |
 |---|---|---|
 | 3.2 | RTL partout, e-mails compris | langue du client non utilisée pour la facture envoyée par e-mail ; rendu à recetter |
-| 5.2 | accueil et pages administrables | ordre et visibilité des blocs d'accueil ; header, menus, footer et autres pages peu réglables |
+| 5.2 | accueil et pages administrables | ordre et visibilité des blocs d'accueil ; liens ajoutables dans l'en-tête et le pied de page (`0134`, à recetter) ; menus de catégories et autres textes du pied non réglables |
 | 11.2, 11.3 | bundles, cadeaux, conflits, simulation | chevauchements de remises signalés au calendrier ; usage des lots en boutique non vérifié, pas de cadeaux ni de simulation de marge |
 | 12.2 | tickets : catégorie, délais, réouverture, satisfaction | fait (`0126`), à recetter ; page /avis-service, lien envoyé à la main ; modèles et articles internes FR/AR modifiables (`0132`) |
 | 13.1, 13.3 | CAC, ROAS, déduplication, tunnel, tests A/B | CAC, ROAS, attribution, A/B et tunnel des commandes présents, à recetter ; vue produit et ajout panier comptés par visiteur consentant (`0133`), à recetter |

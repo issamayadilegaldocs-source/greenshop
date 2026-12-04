@@ -3404,6 +3404,40 @@ export type Database = {
         }
         Relationships: []
       }
+      nav_links: {
+        Row: {
+          created_at: string
+          display_order: number
+          href: string
+          id: string
+          is_active: boolean
+          label_ar: string
+          label_fr: string
+          location: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          display_order?: number
+          href: string
+          id?: string
+          is_active?: boolean
+          label_ar: string
+          label_fr: string
+          location: string
+        }
+        Update: {
+          created_at?: string
+          display_order?: number
+          href?: string
+          id?: string
+          is_active?: boolean
+          label_ar?: string
+          label_fr?: string
+          location?: string
+        }
+        Relationships: []
+      }
       newsletter_subscribers: {
         Row: {
           email: string
