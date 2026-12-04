@@ -28,7 +28,7 @@ testée, documentée et acceptée. Les écrans d'administration n'ont pas été 
 ## Contradiction tranchée
 
 §19.1, décision du propriétaire du 4 décembre 2026 : suivre la V2. Le rôle disposant de
-`finances.manage` exporte la comptabilité ; le Service client réceptionne un retour ; le remboursement
+`finances.manage` exporte la comptabilité ; le rôle `delivery.manage` exporte le CSV transporteur (bordereau) ; le Service client réceptionne un retour ; le remboursement
 reste réservé à l’administrateur (refus en base, `0115`). La restriction d’export est appliquée à
 l’écran, les lectures de tables restant régies par les droits de la base : T-007 n’est pas couvert
 pour l’export.
@@ -63,7 +63,7 @@ pour l’export.
 | 17, 18 | supervision Supabase et Vercel | écran Système : audit, automatisations, sauvegardes, 2FA ; mode maintenance fait (`0129`, à recetter) ; volume base et fichiers comparé à l’offre gratuite (`0135`, à recetter) ; pas de bande passante, déploiements ni surveillance externe |
 | 5.5 | médiathèque centralisée | liste par dossier, recherche, aperçu, usages et copie du lien (`0130`), à recetter ; suppression volontairement absente (aucune sauvegarde), ALT FR/AR, tags et droits par média (`0139`) ; pas de recadrage ni de variantes d’image |
 | 6.2, 6.3 | merchandising, recommandations | épinglage et exclusion datés et journalisés sur l’accueil, indisponibles en dernier (`0131`), à recetter ; affichages et clics de « Complétez le look » comptés (`0137`) ; pas de vues par produit par jour, sans identifiant visiteur, avec tendance 7 j contre 7 j (`0142`, à recetter) ; pas de bloc vitrine « tendances » ni de marge publique |
-| 5.3 | éditeur visuel, versions, retour arrière | brouillon, aperçu, publication et rétablissement des 20 dernières versions de chaque bloc (`0138`), à recetter ; ordre des blocs par glisser-déposer ou flèches ; pas d’édition directement sur la page |
+| 5.3 | éditeur visuel, versions, retour arrière | brouillon, aperçu, publication et rétablissement des 20 dernières versions de chaque bloc (`0138`), à recetter ; ordre des blocs par glisser-déposer ou flèches ; édition depuis l’accueil par le bouton admin « Modifier l’accueil » (`HomeEditBar`, à recetter) |
 | 23.1 | hreflang FR/AR | sitemap et données structurées présents ; hreflang absent |
 | 25 | sauvegardes et restauration prouvée | sauvegarde planifiée écrite, activation et essai de restauration à faire |
 

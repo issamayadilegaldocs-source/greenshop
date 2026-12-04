@@ -106,7 +106,7 @@ const SHIP_STATUS_LABELS: Record<DeliveryShipmentRow["status"], [string, string]
 
 function DeliveryPage() {
   const { tr, locale } = useI18n();
-  const canExport = useExportGuard();
+  const canExport = useExportGuard("delivery.manage");
   const { data: storeSettings } = useQuery(storeSettingsQuery());
   const qc = useQueryClient();
   const { confirm, dialog: confirmDialog } = useAdminConfirm();

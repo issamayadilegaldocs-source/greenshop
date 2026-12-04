@@ -1,3 +1,4 @@
+import { HomeEditBar } from "@/components/store/HomeEditBar";
 import { fetchHomeDrafts, withDrafts } from "@/lib/home-drafts";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useSuspenseQuery } from "@tanstack/react-query";
@@ -171,6 +172,7 @@ function Index() {
           buildWebsiteSearchJsonLd(settings.store_name || "Maison Noura"),
         ]}
       />
+      <HomeEditBar />
       {isSectionOn("hero_banner") && (
         <>
           <div className="grid lg:grid-cols-[2fr_1fr]">
