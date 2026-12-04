@@ -4680,6 +4680,33 @@ export type Database = {
           },
         ]
       }
+      product_views: {
+        Row: {
+          day: string
+          product_id: string
+          views: number
+        }
+        ComputedFields: never
+        Insert: {
+          day?: string
+          product_id: string
+          views?: number
+        }
+        Update: {
+          day?: string
+          product_id?: string
+          views?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "product_views_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       products: {
         Row: {
           approved_at: string | null
@@ -8628,6 +8655,7 @@ export type Database = {
         Args: { _check_key: string; _evidence_note?: string; _status: string }
         Returns: Json
       }
+      record_product_view: { Args: { _product_id: string }; Returns: undefined }
       record_site_visit: { Args: { _visitor: string }; Returns: undefined }
       record_visit_step: {
         Args: { _step: string; _visitor: string }
@@ -8979,6 +9007,16 @@ export type Database = {
         Returns: {
           enrolled: boolean
           user_id: string
+        }[]
+      }
+      top_viewed_products: {
+        Args: { _days?: number }
+        Returns: {
+          name: string
+          prior_views: number
+          product_id: string
+          sku: string
+          views: number
         }[]
       }
       track_order: {

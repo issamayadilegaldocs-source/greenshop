@@ -1,3 +1,4 @@
+import { TopViewedCard } from "@/components/admin/analytics/TopViewedCard";
 import { RecommendationCard } from "@/components/admin/analytics/RecommendationCard";
 import { OrderFunnelCard } from "@/components/admin/analytics/OrderFunnelCard";
 import { PopularSearchesCard } from "@/components/admin/analytics/PopularSearchesCard";
@@ -674,6 +675,7 @@ function AdminAnalyticsPage() {
             <CampaignAttribution days={days} />
             <OrderFunnelCard days={days} />
             <RecommendationCard days={days} />
+            <TopViewedCard />
             <AcquisitionStats days={days} />
             <PopularSearchesCard />
             <SearchMissesCard />

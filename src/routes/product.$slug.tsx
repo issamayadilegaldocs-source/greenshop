@@ -1,3 +1,4 @@
+import { logProductView } from "@/lib/product-view-log";
 import { logRecommendation } from "@/lib/recommendation-log";
 import { recordVisitStep } from "@/lib/marketing/visits";
 import { videoEmbedUrl } from "@/lib/video-embed";
@@ -224,6 +225,7 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
   const savedInWish = wishlist.has(product.id);
   const inCompare = compare.has(product.id);
   useEffect(() => recordVisitStep("view"), []);
+  useEffect(() => logProductView(product.id), [product.id]);
   const [imageIndex, setImageIndex] = useState(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [sizeGuideOpen, setSizeGuideOpen] = useState(false);
