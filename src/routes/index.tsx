@@ -606,7 +606,7 @@ function Index() {
                         <span className="grid h-11 w-11 place-items-center rounded-xl bg-primary-soft text-primary">
                           <Icon className="h-5 w-5" />
                         </span>
-                        <span className="font-display text-4xl font-semibold text-primary/20">
+                        <span className="font-display text-4xl font-semibold text-primary">
                           {String(index + 1).padStart(2, "0")}
                         </span>
                       </div>

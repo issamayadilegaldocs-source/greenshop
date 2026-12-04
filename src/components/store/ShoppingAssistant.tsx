@@ -608,7 +608,7 @@ export function ShoppingAssistant() {
         size="lg"
         onClick={() => setOpen((v) => !v)}
         className="h-12 gap-2 rounded-full px-4 shadow-lg"
-        aria-label={tr("Ouvrir l'assistant shopping IA", "فتح مساعد التسوق الذكي")}
+        aria-label={open ? tr("Fermer l'assistant", "إغلاق المساعد") : undefined}
       >
         {open ? (
           <X className="h-5 w-5" />

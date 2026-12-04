@@ -14,7 +14,7 @@ import { tilt } from "./tilt";
 /** Serve a lighter rendition for grid cards when the host supports a width param (Pexels). */
 const thumb = (url: string) => url.replace("w=900", "w=520");
 
-export function ProductCard({ product }: { product: ProductCardData }) {
+export function ProductCard({ product, eager }: { product: ProductCardData; eager?: boolean }) {
   const { locale, tr } = useI18n();
   const wishlist = useWishlist();
   const [quickOpen, setQuickOpen] = useState(false);
@@ -68,7 +68,8 @@ export function ProductCard({ product }: { product: ProductCardData }) {
                 alt={displayTitle}
                 width={600}
                 height={780}
-                loading="lazy"
+                loading={eager ? "eager" : "lazy"}
+                fetchPriority={eager ? "high" : undefined}
                 decoding="async"
                 className={cn(
                   "h-full w-full animate-in fade-in object-cover transition-all duration-500 group-hover:scale-[1.04]",
@@ -193,7 +194,7 @@ export function ProductGrid({
       {products.map((p, i) => (
         <Fragment key={p.id}>
           {tile && i === 5 && products.length >= 8 && tile}
-          <ProductCard product={p} />
+          <ProductCard product={p} eager={i < 2} />
         </Fragment>
       ))}
     </div>

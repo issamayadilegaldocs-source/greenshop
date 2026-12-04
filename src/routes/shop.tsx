@@ -334,7 +334,7 @@ function ShopPage() {
 
         {pillCats.length > 0 && (
           <div
-            role="tablist"
+            role="group"
             aria-label={tr("Sous-catégories", "الأقسام الفرعية")}
             className="mt-5 flex items-center gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           >
