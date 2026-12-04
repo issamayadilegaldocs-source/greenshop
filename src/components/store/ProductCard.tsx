@@ -12,7 +12,10 @@ import { QuickSizes } from "./QuickSizes";
 import { tilt } from "./tilt";
 
 /** Serve a lighter rendition for grid cards when the host supports a width param (Pexels). */
-const thumb = (url: string) => url.replace("w=900", "w=520");
+const thumb = (url: string, w = 520) => url.replace("w=900", `w=${w}`);
+// Phones get the smaller copy: the grid shows two cards per row there.
+const srcSet = (url: string) => `${thumb(url, 400)} 400w, ${thumb(url, 520)} 520w`;
+const SIZES = "(max-width: 768px) 50vw, 25vw";
 
 export function ProductCard({ product, eager }: { product: ProductCardData; eager?: boolean }) {
   const { locale, tr } = useI18n();
@@ -65,6 +68,8 @@ export function ProductCard({ product, eager }: { product: ProductCardData; eage
             <>
               <img
                 src={thumb(product.image)}
+                srcSet={srcSet(product.image)}
+                sizes={SIZES}
                 alt={displayTitle}
                 width={600}
                 height={780}
