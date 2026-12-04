@@ -142,5 +142,5 @@
 
 ## Migrations de ce cycle
 
-`0101` à `0108` sont appliquées en production avec `supabase db query -f` ; elles ne figurent pas dans
+`0101` à `0109` sont appliquées en production avec `supabase db query -f` ; elles ne figurent pas dans
 l'historique distant des migrations (voir `STAGING-ET-DEPLOIEMENT.md`).
