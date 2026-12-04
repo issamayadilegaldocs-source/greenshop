@@ -6295,6 +6295,9 @@ export type Database = {
           id: boolean
           loyalty_expiry_enabled: boolean
           loyalty_expiry_months: number
+          maintenance_message_ar: string | null
+          maintenance_message_fr: string | null
+          maintenance_mode: boolean
           measure_visits: boolean
           notify_channels: string[]
           out_of_stock_mode: string
@@ -6339,6 +6342,9 @@ export type Database = {
           id?: boolean
           loyalty_expiry_enabled?: boolean
           loyalty_expiry_months?: number
+          maintenance_message_ar?: string | null
+          maintenance_message_fr?: string | null
+          maintenance_mode?: boolean
           measure_visits?: boolean
           notify_channels?: string[]
           out_of_stock_mode?: string
@@ -6382,6 +6388,9 @@ export type Database = {
           id?: boolean
           loyalty_expiry_enabled?: boolean
           loyalty_expiry_months?: number
+          maintenance_message_ar?: string | null
+          maintenance_message_fr?: string | null
+          maintenance_mode?: boolean
           measure_visits?: boolean
           notify_channels?: string[]
           out_of_stock_mode?: string

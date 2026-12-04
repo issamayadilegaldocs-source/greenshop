@@ -122,6 +122,7 @@ export function dbErrorMessage(error: unknown): string {
     period_locked: "Cette période comptable est clôturée.",
     period_not_finished: "Choisissez une date passée.",
     reopen_admin_only: "Seul un administrateur peut rouvrir une période.",
+    maintenance_mode: "La boutique est en maintenance : réessayez un peu plus tard.",
     staff_account: "Un compte du personnel ne peut pas être anonymisé.",
     too_many_requests: "Trop de demandes. Réessayez dans une heure.",
     invalid_action: "Opération inconnue.",

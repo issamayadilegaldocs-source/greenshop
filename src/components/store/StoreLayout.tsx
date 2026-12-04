@@ -820,6 +820,18 @@ export function StoreLayout({ children }: { children: ReactNode }) {
         </div>
       </header>
       <main key={pathname} className="flex-1 animate-in fade-in overflow-x-clip duration-300">
+        {settings?.maintenance_mode && (
+          <p
+            role="status"
+            className="bg-destructive px-4 py-3 text-center text-sm font-semibold text-white"
+          >
+            {pickLocale(settings, "maintenance_message", locale) ||
+              tr(
+                "Boutique en maintenance : les commandes reprendront bientôt.",
+                "المتجر في صيانة: ستعود الطلبات قريباً.",
+              )}
+          </p>
+        )}
         {children}
       </main>
       <footer className="mt-16 bg-black pb-16 text-white lg:pb-0">

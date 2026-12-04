@@ -1,3 +1,4 @@
+import { MaintenanceCard } from "@/components/admin/MaintenanceCard";
 import { RetentionCard } from "@/components/admin/crm/RetentionCard";
 import { CrmRulesCard } from "@/components/admin/crm/CrmRulesCard";
 import { DeliveryCampaigns } from "@/components/admin/DeliveryCampaigns";
@@ -144,6 +145,7 @@ function SettingsPage() {
               <StoreSettingsCard readOnly={!can("settings.manage")} />
               <TeamCard />
               {can("settings.manage") && <CrmRulesCard />}
+              {isAdmin && <MaintenanceCard />}
               {isAdmin && <RetentionCard />}
             </TabsContent>
             <TabsContent value="ai" className="mt-0">
