@@ -6,7 +6,11 @@ import { downloadCsv, downloadXlsx, toCsv } from "@/lib/csv";
 import { supabase } from "@/integrations/supabase/client";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { DrillDownDialog, type Drill } from "@/components/admin/analytics/DrillDownDialog";
+import { Input } from "@/components/ui/input";
+import { changePct, periodRange, previousPeriod, type PeriodPreset } from "@/lib/bi/period";
+import { ORDER_STATUS_LABELS } from "@/lib/orders";
 import { BarChart3, BookOpen, Download, Printer } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { ErrorState, PageHeader } from "@/components/admin/AdminShell";
@@ -21,7 +25,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { fetchBiAnalyticsSnapshot } from "@/lib/bi/bi-api";
+import { fetchBiAnalyticsSnapshot, type BiOrder } from "@/lib/bi/bi-api";
 import { KPI_DEFINITIONS } from "@/lib/bi/kpi-definitions";
 import { formatTND } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
@@ -39,10 +43,39 @@ const QUALITY = {
   missing: ["Non calculé", "غير محسوب"],
 } as const;
 
+function DrillButton({ onClick }: { onClick: () => void }) {
+  const { tr } = useI18n();
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="mt-1 block font-medium underline print:hidden"
+    >
+      {tr("Voir les commandes", "عرض الطلبيات")}
+    </button>
+  );
+}
+
 function AdminAnalyticsPage() {
   const { tr, locale } = useI18n();
   const canExport = useExportGuard();
-  const [days, setDays] = useState<string>("30");
+  const [preset, setPreset] = useState<PeriodPreset>("30");
+  const [customFrom, setCustomFrom] = useState("");
+  const [customTo, setCustomTo] = useState("");
+  const [status, setStatus] = useState("all");
+  const [categoryId, setCategoryId] = useState("all");
+  const [brandId, setBrandId] = useState("all");
+  const [productId, setProductId] = useState("all");
+  const [drill, setDrill] = useState<Drill | null>(null);
+  // Recomputed only when the choice changes, so the query key stays stable.
+  const period = useMemo(
+    () => periodRange(preset, customFrom, customTo),
+    [preset, customFrom, customTo],
+  );
+  // The acquisition cards only know a number of days back from today.
+  const days = period.from
+    ? Math.max(1, Math.ceil((Date.now() - Date.parse(period.from)) / 86_400_000))
+    : null;
   const [channel, setChannel] = useState<string>("all");
   const [city, setCity] = useState<string>("all");
   const [originType, setOriginType] = useState<string>("all");
@@ -54,30 +87,61 @@ function AdminAnalyticsPage() {
   const options = useQuery({
     queryKey: ["admin", "bi-analytics", "options"],
     queryFn: async () => {
-      const [providers, suppliers] = await Promise.all([
+      const [providers, suppliers, categories, brands, products] = await Promise.all([
         supabase.from("delivery_providers").select("id, name").order("name"),
         supabase.from("suppliers").select("id, name").order("name"),
+        supabase.from("categories").select("id, name:name_fr").order("name_fr"),
+        supabase.from("brands").select("id, name").order("name"),
+        supabase.from("products").select("id, name:name_fr").order("name_fr").limit(1000),
       ]);
-      return { providers: providers.data ?? [], suppliers: suppliers.data ?? [] };
+      return {
+        providers: providers.data ?? [],
+        suppliers: suppliers.data ?? [],
+        categories: categories.data ?? [],
+        brands: brands.data ?? [],
+        products: products.data ?? [],
+      };
     },
   });
 
+  const filters = {
+    channel,
+    city,
+    originType,
+    providerId,
+    supplierId,
+    status,
+    categoryId,
+    brandId,
+    productId,
+  };
   const biQ = useQuery({
-    queryKey: [
-      "admin",
-      "bi-analytics",
-      { days, channel, city, originType, providerId, supplierId },
-    ],
-    queryFn: () =>
-      fetchBiAnalyticsSnapshot({
-        days: days === "all" ? null : Number(days),
-        channel,
-        city,
-        originType,
-        providerId,
-        supplierId,
-      }),
+    queryKey: ["admin", "bi-analytics", { ...period, ...filters }],
+    queryFn: () => fetchBiAnalyticsSnapshot({ ...period, ...filters }),
   });
+  const previous = useMemo(() => previousPeriod(period), [period]);
+  const previousQ = useQuery({
+    queryKey: ["admin", "bi-analytics", "previous", { ...previous, ...filters }],
+    queryFn: () => fetchBiAnalyticsSnapshot({ ...previous, ...filters }),
+    enabled: !!previous,
+  });
+
+  function versus(key: "totalRevenueTnd" | "grossMarginTnd" | "ordersTotal") {
+    if (!biQ.data || !previous || !previousQ.data) return null;
+    const pct = changePct(biQ.data.kpis[key], previousQ.data.kpis[key]);
+    return (
+      <span className="block">
+        {tr("Période précédente :", "الفترة السابقة:")}{" "}
+        {pct === null ? "—" : `${pct > 0 ? "+" : ""}${pct} %`}
+      </span>
+    );
+  }
+
+  function openDrill(title: string, keep: (o: BiOrder) => boolean) {
+    if (biQ.data) setDrill({ title, orders: biQ.data.orders.filter(keep) });
+  }
+  const isSale = (o: BiOrder) =>
+    !["cancelled", "returned", "refused", "return_in_progress"].includes(o.status);
 
   function exportBi(format: "csv" | "xlsx") {
     if (!canExport()) return;
@@ -90,7 +154,11 @@ function AdminAnalyticsPage() {
     ];
     // The extract says which filters produced it (cahier des charges §15.4).
     const applied = [
-      `periode=${days}`,
+      `periode=${period.from?.slice(0, 10) ?? "debut"}..${period.to?.slice(0, 10) ?? "maintenant"}`,
+      `statut=${status}`,
+      `categorie=${options.data?.categories.find((c) => c.id === categoryId)?.name ?? "all"}`,
+      `marque=${options.data?.brands.find((b) => b.id === brandId)?.name ?? "all"}`,
+      `produit=${options.data?.products.find((x) => x.id === productId)?.name ?? "all"}`,
       `canal=${channel}`,
       `gouvernorat=${city}`,
       `origine=${originType}`,
@@ -138,16 +206,52 @@ function AdminAnalyticsPage() {
       />
 
       <div className="flex flex-wrap items-center gap-3">
-        <Select value={days} onValueChange={setDays}>
+        <Select value={preset} onValueChange={(v) => setPreset(v as PeriodPreset)}>
           <SelectTrigger className="w-40">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
+            <SelectItem value="today">{tr("Aujourd'hui", "اليوم")}</SelectItem>
             <SelectItem value="7">{tr("7 derniers jours", "آخر 7 أيام")}</SelectItem>
+            <SelectItem value="month">{tr("Mois en cours", "الشهر الحالي")}</SelectItem>
+            <SelectItem value="custom">{tr("Période personnalisée", "فترة مخصصة")}</SelectItem>
             <SelectItem value="30">{tr("30 derniers jours", "آخر 30 يوماً")}</SelectItem>
             <SelectItem value="90">{tr("90 derniers jours", "آخر 90 يوماً")}</SelectItem>
             <SelectItem value="365">{tr("12 derniers mois", "آخر 12 شهراً")}</SelectItem>
             <SelectItem value="all">{tr("Toute la période", "كل الفترات")}</SelectItem>
+          </SelectContent>
+        </Select>
+
+        {preset === "custom" && (
+          <>
+            <Input
+              type="date"
+              className="w-40"
+              value={customFrom}
+              onChange={(e) => setCustomFrom(e.target.value)}
+              aria-label={tr("Du", "من")}
+            />
+            <Input
+              type="date"
+              className="w-40"
+              value={customTo}
+              onChange={(e) => setCustomTo(e.target.value)}
+              aria-label={tr("Au", "إلى")}
+            />
+          </>
+        )}
+
+        <Select value={status} onValueChange={setStatus}>
+          <SelectTrigger className="w-44">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">{tr("Tous les statuts", "كل الحالات")}</SelectItem>
+            {Object.entries(ORDER_STATUS_LABELS).map(([value, label]) => (
+              <SelectItem key={value} value={value}>
+                {tr(...label)}
+              </SelectItem>
+            ))}
           </SelectContent>
         </Select>
 
@@ -203,6 +307,19 @@ function AdminAnalyticsPage() {
               options.data?.suppliers,
               tr("Tous les fournisseurs", "كل المزودين"),
             ],
+            [
+              categoryId,
+              setCategoryId,
+              options.data?.categories,
+              tr("Toutes les catégories", "كل الأقسام"),
+            ],
+            [brandId, setBrandId, options.data?.brands, tr("Toutes les marques", "كل العلامات")],
+            [
+              productId,
+              setProductId,
+              options.data?.products,
+              tr("Tous les produits", "كل المنتجات"),
+            ],
           ] as const
         ).map(([value, set, list, all]) =>
           list?.length ? (
@@ -221,15 +338,25 @@ function AdminAnalyticsPage() {
             </Select>
           ) : null,
         )}
-        {supplierId !== "all" && (
+        {[supplierId, categoryId, brandId, productId].some((v) => v !== "all") && (
           <p className="text-xs text-muted-foreground">
             {tr(
-              "Totaux : commandes contenant ce fournisseur. La valeur du stock n'est pas filtrée.",
-              "المجاميع: الطلبيات التي تضم هذا المزود. قيمة المخزون غير مصفاة.",
+              "Totaux : commandes entières contenant la sélection. La valeur du stock n'est pas filtrée par fournisseur.",
+              "المجاميع: الطلبيات الكاملة التي تضم الاختيار. قيمة المخزون لا تُصفى حسب المزود.",
             )}
           </p>
         )}
       </div>
+
+      {biQ.data && (
+        <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          {tr("Données lues à", "البيانات بتاريخ")}{" "}
+          {new Date(biQ.dataUpdatedAt).toLocaleTimeString(locale === "ar" ? "ar-TN" : "fr-FR")}
+          <Button size="sm" variant="ghost" disabled={biQ.isFetching} onClick={() => biQ.refetch()}>
+            {tr("Actualiser", "تحديث")}
+          </Button>
+        </p>
+      )}
 
       {showGlossary && (
         <Card className="border-primary/25 bg-primary/5">
@@ -284,6 +411,10 @@ function AdminAnalyticsPage() {
               <CardContent className="text-xs text-muted-foreground">
                 {tr("Panier moyen :", "متوسط الطلب:")}{" "}
                 {formatTND(biQ.data.kpis.avgOrderValueTnd, locale)}
+                {versus("totalRevenueTnd")}
+                <DrillButton
+                  onClick={() => openDrill(tr("Ventes de la période", "مبيعات الفترة"), isSale)}
+                />
               </CardContent>
             </Card>
 
@@ -299,6 +430,15 @@ function AdminAnalyticsPage() {
               <CardContent className="text-xs text-muted-foreground">
                 {biQ.data.kpis.grossMarginPct}% · {tr("Livré :", "مسلم:")}{" "}
                 {formatTND(biQ.data.kpis.deliveredRevenueTnd, locale)}
+                {versus("grossMarginTnd")}
+                <DrillButton
+                  onClick={() =>
+                    openDrill(
+                      tr("Commandes livrées", "الطلبيات المسلمة"),
+                      (o) => o.status === "delivered",
+                    )
+                  }
+                />
               </CardContent>
             </Card>
 
@@ -328,6 +468,15 @@ function AdminAnalyticsPage() {
                     {biQ.data.kpis.cartAbandonmentPct}%
                   </>
                 )}
+                {versus("ordersTotal")}
+                <DrillButton
+                  onClick={() =>
+                    openDrill(
+                      tr("Annulées, refusées et retournées", "ملغاة ومرفوضة ومرجعة"),
+                      (o) => !isSale(o),
+                    )
+                  }
+                />
               </CardContent>
             </Card>
 
@@ -365,7 +514,17 @@ function AdminAnalyticsPage() {
               </CardHeader>
               <CardContent className="h-72">
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={biQ.data.salesByDate}>
+                  <BarChart
+                    data={biQ.data.salesByDate}
+                    onClick={(e) => {
+                      const day = e?.activeLabel;
+                      if (day)
+                        openDrill(
+                          String(day),
+                          (o) => isSale(o) && o.created_at.startsWith(String(day)),
+                        );
+                    }}
+                  >
                     <CartesianGrid strokeDasharray="3 3" opacity={0.25} />
                     <XAxis dataKey="date" tick={{ fontSize: 11 }} />
                     <YAxis tick={{ fontSize: 11 }} />
@@ -389,7 +548,19 @@ function AdminAnalyticsPage() {
               </CardHeader>
               <CardContent className="h-72">
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={biQ.data.salesByCity} layout="vertical">
+                  <BarChart
+                    data={biQ.data.salesByCity}
+                    layout="vertical"
+                    onClick={(e) => {
+                      const name = e?.activeLabel;
+                      if (name) {
+                        openDrill(
+                          String(name),
+                          (o) => isSale(o) && (o.city || "Non spécifié").trim() === name,
+                        );
+                      }
+                    }}
+                  >
                     <CartesianGrid strokeDasharray="3 3" opacity={0.25} />
                     <XAxis type="number" tick={{ fontSize: 11 }} />
                     <YAxis dataKey="city" type="category" width={95} tick={{ fontSize: 11 }} />
@@ -426,7 +597,18 @@ function AdminAnalyticsPage() {
                     <tbody>
                       {biQ.data.salesByCategory.map((c) => (
                         <tr key={c.category} className="border-b last:border-0">
-                          <td className="py-2.5 font-medium">{c.category}</td>
+                          <td className="py-2.5 font-medium">
+                            <button
+                              type="button"
+                              className="underline-offset-4 hover:underline"
+                              onClick={() => {
+                                const ids = new Set(biQ.data.categoryOrderIds[c.category]);
+                                openDrill(c.category, (o) => ids.has(o.id));
+                              }}
+                            >
+                              {c.category}
+                            </button>
+                          </td>
                           <td className="py-2.5 text-end">{c.qty}</td>
                           <td className="py-2.5 text-end font-semibold">
                             {formatTND(c.revenueTnd, locale)}
@@ -461,9 +643,19 @@ function AdminAnalyticsPage() {
                       {biQ.data.salesByChannel.map((ch) => (
                         <tr key={ch.channel} className="border-b last:border-0">
                           <td className="py-2.5 font-medium">
-                            <Badge variant="outline" className="uppercase">
-                              {ch.channel}
-                            </Badge>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                openDrill(
+                                  ch.channel,
+                                  (o) => isSale(o) && (o.channel || "web").trim() === ch.channel,
+                                )
+                              }
+                            >
+                              <Badge variant="outline" className="uppercase">
+                                {ch.channel}
+                              </Badge>
+                            </button>
                           </td>
                           <td className="py-2.5 text-end">{ch.orders}</td>
                           <td className="py-2.5 text-end font-semibold">
@@ -476,12 +668,13 @@ function AdminAnalyticsPage() {
                 </div>
               </CardContent>
             </Card>
-            <CampaignAttribution days={days === "all" ? null : Number(days)} />
-            <AcquisitionStats days={days === "all" ? null : Number(days)} />
+            <CampaignAttribution days={days} />
+            <AcquisitionStats days={days} />
             <SearchMissesCard />
           </div>
         </>
       )}
+      <DrillDownDialog drill={drill} onClose={() => setDrill(null)} />
     </div>
   );
 }

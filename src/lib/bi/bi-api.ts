@@ -315,8 +315,23 @@ export async function saveTaxSettings(input: {
   return data as TaxSettingsRow;
 }
 
+export type BiOrder = {
+  id: string;
+  reference: string;
+  total: number;
+  status: string;
+  city: string | null;
+  channel: string | null;
+  created_at: string;
+};
+
 export type BiAnalyticsFilters = {
-  days?: number | null;
+  from?: string | null;
+  to?: string | null;
+  status?: string | null;
+  categoryId?: string | null;
+  brandId?: string | null;
+  productId?: string | null;
   channel?: string | null;
   city?: string | null;
   originType?: string | null;
@@ -325,6 +340,8 @@ export type BiAnalyticsFilters = {
 };
 
 export type BiAnalyticsSnapshot = {
+  orders: BiOrder[];
+  categoryOrderIds: Record<string, string[]>;
   salesByDate: { date: string; revenueTnd: number; orders: number }[];
   salesByCity: { city: string; revenueTnd: number; orders: number }[];
   salesByCategory: { category: string; revenueTnd: number; qty: number }[];
@@ -355,21 +372,20 @@ export type BiAnalyticsSnapshot = {
 export async function fetchBiAnalyticsSnapshot(
   filters: BiAnalyticsFilters = {},
 ): Promise<BiAnalyticsSnapshot> {
-  const cutoffIso =
-    filters.days && filters.days > 0
-      ? new Date(Date.now() - filters.days * 86_400_000).toISOString()
-      : null;
+  const cutoffIso = filters.from ?? null;
+  const endIso = filters.to ?? null;
 
   const ordersPage = (from: number, to: number) => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const q = (supabase as any)
       .from("orders")
-      .select("id, total, status, city, channel, created_at, user_id, phone, email")
+      .select("id, reference, total, status, city, channel, created_at, user_id, phone, email")
       .is("archived_at", null)
       .order("created_at", { ascending: false })
       .order("id")
       .range(from, to);
-    return cutoffIso ? q.gte("created_at", cutoffIso) : q;
+    const since = cutoffIso ? q.gte("created_at", cutoffIso) : q;
+    return endIso ? since.lt("created_at", endIso) : since;
   };
 
   const itemsPage = (from: number, to: number) => {
@@ -382,7 +398,8 @@ export async function fetchBiAnalyticsSnapshot(
       .is("orders.archived_at", null)
       .order("id")
       .range(from, to);
-    return cutoffIso ? q.gte("orders.created_at", cutoffIso) : q;
+    const since = cutoffIso ? q.gte("orders.created_at", cutoffIso) : q;
+    return endIso ? since.lt("orders.created_at", endIso) : since;
   };
 
   const eventsPage = (from: number, to: number) => {
@@ -423,7 +440,29 @@ export async function fetchBiAnalyticsSnapshot(
   ]);
   if (carrierRes?.error) throw carrierRes.error;
   if (supplierRes?.error) throw supplierRes.error;
-  const scope = biScope(carrierRes?.data ?? null, supplierRes?.data ?? null);
+  const productId = picked(filters.productId);
+  const brandId = picked(filters.brandId);
+  const categoryId = picked(filters.categoryId);
+  const productRes =
+    productId || brandId || categoryId
+      ? await fetchAllRows((from, to) => {
+          let q = supabase
+            .from("order_items")
+            .select("id, order_id, products!inner(brand_id, category_id)")
+            .order("id")
+            .range(from, to);
+          if (productId) q = q.eq("product_id", productId);
+          if (brandId) q = q.eq("products.brand_id", brandId);
+          if (categoryId) q = q.eq("products.category_id", categoryId);
+          return q;
+        })
+      : null;
+  if (productRes?.error) throw productRes.error;
+  const scope = biScope(
+    carrierRes?.data ?? null,
+    supplierRes?.data ?? null,
+    productRes?.data.map((r) => ({ order_id: r.order_id, order_item_id: r.id })) ?? null,
+  );
 
   const [ordersRes, itemsRes, variantsRes, campaignsRes, eventsRes] = await Promise.all([
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -434,7 +473,7 @@ export async function fetchBiAnalyticsSnapshot(
       supabase
         .from("product_variants")
         .select(
-          "id, price, inventory(available), variant_costs(cost), products(landed_cost), stock_batches(origin_type)",
+          "id, price, product_id, inventory(available), variant_costs(cost), products(landed_cost, brand_id, category_id), stock_batches(origin_type)",
         )
         .eq("is_active", true)
         .order("id")
@@ -452,7 +491,8 @@ export async function fetchBiAnalyticsSnapshot(
       .select("created_at, updated_at, status, user_id, customer_phone, customer_email")
       .order("id")
       .range(from, to);
-    return cutoffIso ? q.gte("created_at", cutoffIso) : q;
+    const since = cutoffIso ? q.gte("created_at", cutoffIso) : q;
+    return endIso ? since.lt("created_at", endIso) : since;
   });
 
   if (ordersRes.error) throw ordersRes.error;
@@ -460,17 +500,11 @@ export async function fetchBiAnalyticsSnapshot(
   if (variantsRes.error) throw variantsRes.error;
   if (eventsRes.error) throw eventsRes.error;
 
-  const allOrders = (ordersRes.data ?? []) as {
-    id: string;
-    total: number;
-    status: string;
-    city: string | null;
-    channel: string | null;
-    created_at: string;
+  const allOrders = (ordersRes.data ?? []) as (BiOrder & {
     user_id: string | null;
     phone: string | null;
     email: string | null;
-  }[];
+  })[];
 
   const availableCities = [
     ...new Set(allOrders.map((o) => (o.city ?? "").trim()).filter(Boolean)),
@@ -478,6 +512,7 @@ export async function fetchBiAnalyticsSnapshot(
 
   const orders = allOrders.filter((o) => {
     if (!scope.order(o.id)) return false;
+    if (picked(filters.status) && o.status !== filters.status) return false;
     if (filters.channel && filters.channel !== "all" && (o.channel ?? "web") !== filters.channel) {
       return false;
     }
@@ -523,12 +558,14 @@ export async function fetchBiAnalyticsSnapshot(
   }
 
   const catMap = new Map<string, { category: string; revenueTnd: number; qty: number }>();
+  const catOrders = new Map<string, Set<string>>();
   let itemsRevenueForMargin = 0;
   let itemsCostForMargin = 0;
   for (const raw of itemsRes.data ?? []) {
     const ord = Array.isArray(raw.orders) ? raw.orders[0] : raw.orders;
     if (!ord || NOT_SALES.includes(ord.status)) continue;
     if (!scope.line(raw.order_id, raw.id)) continue;
+    if (picked(filters.status) && ord.status !== filters.status) continue;
     if (
       filters.channel &&
       filters.channel !== "all" &&
@@ -558,6 +595,7 @@ export async function fetchBiAnalyticsSnapshot(
     prev.revenueTnd = roundTnd(prev.revenueTnd + lineRev);
     prev.qty += qty;
     catMap.set(catName, prev);
+    catOrders.set(catName, (catOrders.get(catName) ?? new Set()).add(raw.order_id));
   }
 
   let inventoryValuationTnd = 0;
@@ -566,6 +604,9 @@ export async function fetchBiAnalyticsSnapshot(
     const inv = Array.isArray(v.inventory) ? v.inventory[0] : v.inventory;
     const vc = Array.isArray(v.variant_costs) ? v.variant_costs[0] : v.variant_costs;
     const prod = Array.isArray(v.products) ? v.products[0] : v.products;
+    if (productId && v.product_id !== productId) continue;
+    if (brandId && prod?.brand_id !== brandId) continue;
+    if (categoryId && prod?.category_id !== categoryId) continue;
     const stockOrigin = originOf(v.stock_batches);
     if (filters.originType && filters.originType !== "all" && stockOrigin !== filters.originType) {
       continue;
@@ -592,6 +633,8 @@ export async function fetchBiAnalyticsSnapshot(
       : 0;
 
   return {
+    orders,
+    categoryOrderIds: Object.fromEntries([...catOrders].map(([k, v]) => [k, [...v]])),
     salesByDate: [...dateMap.values()].sort((a, b) => a.date.localeCompare(b.date)).slice(-30),
     salesByCity: [...cityMap.values()].sort((a, b) => b.revenueTnd - a.revenueTnd).slice(0, 10),
     salesByCategory: [...catMap.values()].sort((a, b) => b.revenueTnd - a.revenueTnd).slice(0, 10),

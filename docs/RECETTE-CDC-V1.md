@@ -95,8 +95,8 @@
 | 9 | campagnes segmentées e-mail/SMS/WhatsApp avec suivi | À développer | l'envoi réel demande des comptes fournisseurs |
 | 9 | performance des bannières et blocs | À développer | |
 | 9 | Meta Pixel / Conversions API | Hors code | identifiants à fournir |
-| 10.1 | vues par période et exports | À corriger | période personnalisée, comparaison hors tableau de bord |
-| 10.1 | filtres marque/catégorie/produit, drill-down, fraîcheur | À développer | |
+| 10.1 | vues par période, comparaison et exports | Fait | aujourd’hui, 7 j, mois, période libre ; comparaison avec la période précédente |
+| 10.1 | filtres marque/catégorie/produit/statut, drill-down, fraîcheur | Fait | écran Analytics ; le détail ouvre la liste des commandes |
 | 10.2 | alertes stock, retards, COD, marge, rotation | Existant | |
 | 10.2 | hausse anormale des refus et retours | À développer | |
 | 11 | assistant, fiches, recommandations, anomalies, coûts, arrêt | Existant | |
