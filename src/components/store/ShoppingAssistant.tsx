@@ -375,7 +375,7 @@ export function ShoppingAssistant() {
   }
 
   return (
-    <div className="fixed bottom-5 end-5 z-50 flex flex-col items-end gap-3">
+    <div className="fixed bottom-20 end-5 z-50 flex flex-col items-end gap-3 lg:bottom-5">
       {open && (
         <div
           role="dialog"

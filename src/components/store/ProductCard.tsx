@@ -72,7 +72,8 @@ export function ProductCard({ product, eager }: { product: ProductCardData; eage
                 fetchPriority={eager ? "high" : undefined}
                 decoding="async"
                 className={cn(
-                  "h-full w-full animate-in fade-in object-cover transition-all duration-500 group-hover:scale-[1.04]",
+                  "h-full w-full object-cover transition-all duration-500 group-hover:scale-[1.04]",
+                  !eager && "animate-in fade-in",
                   product.hover_image && "group-hover:opacity-0",
                 )}
               />
