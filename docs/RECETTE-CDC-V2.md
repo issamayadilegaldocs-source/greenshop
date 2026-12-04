@@ -1,0 +1,74 @@
+# Cahier des charges Maison Noura « Ultimate » V2.0 : premier contrôle
+
+Daté du 4 décembre 2026. La V2 dit qu'en cas de contradiction elle prévaut sur les versions
+antérieures (référence qu'elle cite : version consolidée du 01/12/2026).
+
+**Méthode et limites.** Recherche de preuves dans le code et le schéma, section par section. « Présent »
+ne veut pas dire testé : la V2 (§ priorités) n'accepte une fonction que si elle est opérationnelle,
+testée, documentée et acceptée. Les écrans d'administration n'ont pas été parcourus. La matrice V1
+(`RECETTE-CDC-V1.md`) reste la source pour les points communs.
+
+## Déjà largement présent
+
+| § | Domaine |
+|---|---|
+| 0.2, 2.4 | mono-vendeur, TND, commandes et stock transactionnels, idempotence |
+| 3.4, 3.5 | fiche produit, variantes, zoom, avis, panier, commande invité, suivi, compte, retours |
+| 4.1 | référentiel produit, attributs, import/export, modification groupée |
+| 7.2, 7.3 | suivi et rapprochement COD, totaux recalculés en base |
+| 8.1 à 8.3 | cycle de commande, transporteurs (suivi manuel et fichier), litiges, retours avec contrôle qualité |
+| 9 | import et local séparés, devises, frais répartis (quantité, poids, volume, valeur, manuel), pièces jointes, réceptions |
+| 10 | lots et origine, inventaire à l'aveugle et tournant, corrections approuvées, entrepôts |
+| 11.3 | points crédités à la livraison et repris au retour, expiration réglable |
+| 12.1 | fiche client, segments réglables, fusion réversible, consentements |
+| 15.1 | tableau de bord, période libre, comparaison, filtres, détail des commandes |
+| 19.1 | rôles par domaine, export et remboursement réservés aux administrateurs |
+| 20.1 | automatisations déclencheur / conditions / actions avec historique |
+| 22 | Audit Total avec gravité, preuve, responsable, échéance, statut |
+
+## Partiel
+
+| § | Exigence V2 | Ce qui manque |
+|---|---|---|
+| 3.2 | RTL partout, e-mails compris | factures, bon de livraison et préparation en français seul |
+| 4.3 | états brouillon, à valider, publié, suspendu, épuisé, archivé | « prêt à publier » absent ; épuisé déduit du stock |
+| 5.2 | accueil et pages administrables | ordre et visibilité des blocs d'accueil ; header, menus, footer et autres pages peu réglables |
+| 6.1 | tolérance aux fautes, synonymes, rapports | synonymes et fautes d'une lettre dans le code ; pas de taux de clic ni requêtes populaires |
+| 11.1 | historique des prix avec motif et approbation | journal avant/après présent ; motif, approbation et seuil de prix minimum à vérifier |
+| 11.2, 11.3 | bundles, cadeaux, conflits, simulation | table des lots présente, usage en boutique non vérifié ; détection de conflits non vérifiée |
+| 12.2 | tickets avec priorité, SLA, affectation | affectation et modèles présents ; délais SLA et satisfaction absents |
+| 13.1, 13.3 | CAC, ROAS, déduplication, tunnel, tests A/B | ROAS, attribution et A/B présents ; tunnel complet et CAC à vérifier |
+| 14 | clôture et double validation des dépenses | double validation des achats seulement ; verrouillage de période absent |
+| 22.2 | cinq gravités, six statuts | quatre gravités, quatre statuts |
+| 23.1 | hreflang FR/AR | sitemap et données structurées présents ; hreflang absent |
+| 25 | sauvegardes et restauration prouvée | sauvegarde planifiée écrite, activation et essai de restauration à faire |
+
+## Absent (aucune preuve trouvée)
+
+| § | Exigence V2 | Priorité annoncée par la V2 (§28) |
+|---|---|---|
+| 5.3 | éditeur visuel : aperçu mobile/tablette/RTL, glisser-déposer, brouillon, versions, aperçu privé, publication programmée | CMS essentiel P0, avancé P1 |
+| 5.4 | calendrier des campagnes avec expiration automatique et retour au thème | P1 |
+| 5.5 | médiathèque centralisée avec usages et protection des médias actifs | P1 |
+| 5.6 | thèmes et tokens réglables | P1 |
+| 6.2, 6.3 | merchandising à règles journalisées, recommandations mesurées | P1 / P2 |
+| 10 | quarantaine | stock P0 |
+| 12.1 | journal de consultation des données sensibles | P1 |
+| 15.2 | centre quotidien : assigner, commenter, acquitter, clôturer avec preuve | P1 |
+| 17 | Supabase Management Center | à confirmer |
+| 18 | vue Vercel, mode maintenance, surveillance externe | à confirmer |
+| 20.3 | rejeu d’une tâche échouée sans doublon (le test à blanc existe) | P1 |
+| 27 | tests de charge 500 commandes/jour, endurance, pannes simulées | exigé pour la recette |
+
+## Hors code ou décision du propriétaire
+
+- Environnements de développement, staging et production séparés (§2.3).
+- MFA des comptes privilégiés (§19.2) : réglage à confirmer avant lancement.
+- Prestataire de paiement, transporteurs, comptes e-mail/SMS/WhatsApp et publicitaires (§7.1, §24).
+- Validations juridiques, fiscales et comptables ; contrat, SLA, formation (§19.3, §29, §30).
+- Annexe A (checklist de lancement) et annexe B (T-001 à T-012) : preuves à produire en recette.
+
+## Non vérifié
+
+§16.2 (vues enregistrables, identifiant de diagnostic), §21 (budget et quotas IA, journal),
+§23.2 et §23.3 (Core Web Vitals, accessibilité mesurés), §28.1 (complétude des livrables).
