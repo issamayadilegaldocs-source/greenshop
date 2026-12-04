@@ -30,6 +30,7 @@ export type PublicCategory = {
   description_ar: string | null;
   image_url: string | null;
   display_order: number;
+  show_in_menu?: boolean;
 };
 
 export const MOCK_CATEGORIES: PublicCategory[] = [
@@ -248,7 +249,7 @@ export const getPublicCategories = createServerFn({ method: "GET" }).handler(
         const { data, error } = await sb
           .from("categories")
           .select(
-            "id,parent_id,name_fr,name_ar,slug,description_fr,description_ar,image_url,display_order",
+            "id,parent_id,name_fr,name_ar,slug,description_fr,description_ar,image_url,display_order,show_in_menu",
           )
           .eq("is_active", true)
           .order("display_order")

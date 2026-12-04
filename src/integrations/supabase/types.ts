@@ -1122,6 +1122,7 @@ export type Database = {
           name_ar: string | null
           name_fr: string
           parent_id: string | null
+          show_in_menu: boolean
           slug: string
           updated_at: string
         }
@@ -1138,6 +1139,7 @@ export type Database = {
           name_ar?: string | null
           name_fr: string
           parent_id?: string | null
+          show_in_menu?: boolean
           slug: string
           updated_at?: string
         }
@@ -1153,6 +1155,7 @@ export type Database = {
           name_ar?: string | null
           name_fr?: string
           parent_id?: string | null
+          show_in_menu?: boolean
           slug?: string
           updated_at?: string
         }

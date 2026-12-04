@@ -1,3 +1,4 @@
+import { purgeStorefrontCache } from "@/lib/cache/cache.functions";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
@@ -388,6 +389,19 @@ function CategoryDetail({ category, all, onEdit, onAddChild, onDeleted, onSelect
     onError: (e) => toast.error(dbErrorMessage(e)),
   });
 
+  const toggleMenu = useMutation({
+    mutationFn: async (show_in_menu: boolean) => {
+      const { error } = await supabase
+        .from("categories")
+        .update({ show_in_menu })
+        .eq("id", category.id);
+      if (error) throw error;
+      await purgeStorefrontCache({ data: { tags: ["catalog"] } }).catch(() => undefined);
+    },
+    onSuccess: invalidateCats,
+    onError: (e) => toast.error(dbErrorMessage(e)),
+  });
+
   const remove = useMutation({
     mutationFn: async () => {
       const { error } = await supabase.from("categories").delete().eq("id", category.id);
@@ -556,6 +570,16 @@ function CategoryDetail({ category, all, onEdit, onAddChild, onDeleted, onSelect
                 />
                 {category.is_active ? tr("Active", "نشط") : tr("Inactive", "غير نشط")}
               </label>
+              {!category.parent_id && (
+                <label className="flex items-center gap-2 rounded-lg border px-3 py-1.5 text-sm">
+                  <Switch
+                    checked={category.show_in_menu}
+                    disabled={toggleMenu.isPending}
+                    onCheckedChange={(v) => toggleMenu.mutate(v)}
+                  />
+                  {tr("Dans le menu", "في القائمة")}
+                </label>
+              )}
               <Button variant="outline" size="sm" onClick={onEdit}>
                 <Pencil /> {tr("Modifier", "تعديل")}
               </Button>

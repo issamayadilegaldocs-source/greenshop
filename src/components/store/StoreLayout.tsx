@@ -615,7 +615,9 @@ export function StoreLayout({ children }: { children: ReactNode }) {
   const drestRoots = roots.filter((c) =>
     ["femme", "homme", "enfants", "beaute", "maison"].includes(c.slug),
   );
-  const navRoots = (drestRoots.length >= 3 ? drestRoots : roots).slice(0, 6);
+  const navRoots = (drestRoots.length >= 3 ? drestRoots : roots)
+    .filter((c) => c.show_in_menu !== false)
+    .slice(0, 6);
 
   const returnDays = settings?.return_window_days ?? 14;
   const bannerMessages = useMemo(

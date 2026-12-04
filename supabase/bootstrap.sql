@@ -148,6 +148,7 @@
 --   0133_visit_funnel_steps.sql
 --   0134_nav_links.sql
 --   0135_system_usage.sql
+--   0136_category_menu_visibility.sql
 -- =========================================================
 
 -- ===== 0000_clean_old_supabase =====
@@ -29999,6 +30000,11 @@ begin
 end $$;
 revoke all on function public.system_usage() from public, anon;
 grant execute on function public.system_usage() to authenticated;
+
+-- ===== 0136_category_menu_visibility.sql =====
+-- 0136: choose which root categories appear in the header menu (cahier des charges V2 §5.2),
+-- without hiding the category from the shop. Shown by default, as before.
+alter table public.categories add column if not exists show_in_menu boolean not null default true;
 
 commit;
 
