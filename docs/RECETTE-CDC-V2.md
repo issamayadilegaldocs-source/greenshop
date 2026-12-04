@@ -59,7 +59,7 @@ pour l’export.
 | 5.4 | calendrier des campagnes | calendrier (codes, ventes flash, livraison, blocs datés) avec chevauchements signalés, à recetter ; pas de page de campagne dédiée ni de thème |
 | 12.1 | journal de consultation des données sensibles | consultations de fiches clients et exports journalisés par l’écran (module « privacy ») ; pas de contrôle des lectures directes en base ; segment « actif » ajouté |
 | 20.3 | rejeu d’une tâche échouée sans doublon | fait pour les envois (`0128`), à recetter ; le balayage d’automatisation se relance déjà sans doublon |
-| 15.2 | centre quotidien | rappels avec échéance et suivis du tableau de bord ; pas d’acquittement ni de clôture avec preuve par alerte |
+| 15.2 | centre quotidien | anomalies d’audit ouvertes sur le tableau de bord (gravité, impact, source, date, responsable, échéance, statut), traitées dans Audit Total ; incidents techniques et filtres par priorité absents |
 | 17, 18 | supervision Supabase et Vercel | écran Système : audit, automatisations, sauvegardes, 2FA ; mode maintenance fait (`0129`, à recetter) ; pas de quotas, déploiements ni surveillance externe |
 | 23.1 | hreflang FR/AR | sitemap et données structurées présents ; hreflang absent |
 | 25 | sauvegardes et restauration prouvée | sauvegarde planifiée écrite, activation et essai de restauration à faire |

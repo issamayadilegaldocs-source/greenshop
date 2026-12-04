@@ -1,3 +1,4 @@
+import { DailyAlerts } from "@/components/admin/DailyAlerts";
 import { DashboardMargin } from "@/components/admin/DashboardMargin";
 import { fetchAllRows } from "@/lib/fetch-all";
 import { useStoredState } from "@/hooks/use-stored-state";
@@ -522,6 +523,7 @@ function DashboardPage() {
           <DashboardMargin days={period} />
 
           <DashboardFollowUp />
+          <DailyAlerts />
 
           <div className="flex flex-wrap items-start gap-5">
             <div className="min-w-0 flex-[2_1_560px] space-y-5">
