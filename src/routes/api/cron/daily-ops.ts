@@ -56,6 +56,7 @@ async function handleDailyOps({ request }: { request: Request }) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   await (admin as any).rpc("expire_loyalty_points");
   await refreshCustomerSegments(admin).catch((e) => console.error("segments", e));
+  await warnAiBudget(admin).catch((e) => console.error("ai-budget", e));
   // Visit counts are kept thirteen months.
   await admin
     .from("site_visits")
@@ -172,3 +173,32 @@ export const Route = createFileRoute("/api/cron/daily-ops")({
     },
   },
 });
+
+/** Mails the store contact once a month when AI spend passes 80 % of the monthly budget. */
+async function warnAiBudget(admin: ReturnType<typeof createClient<Database>>) {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const sb = admin as any;
+  const { data: cfg } = await sb
+    .from("ai_provider_settings")
+    .select("monthly_budget_usd, budget_alert_month")
+    .eq("id", true)
+    .maybeSingle();
+  const budget = Number(cfg?.monthly_budget_usd ?? 0);
+  if (!(budget > 0)) return;
+  const { data: spent } = await sb.rpc("get_ai_monthly_spend_usd");
+  const month = new Date().toISOString().slice(0, 7);
+  if (Number(spent ?? 0) < budget * 0.8 || cfg?.budget_alert_month === month) return;
+  const { data: store } = await sb
+    .from("store_settings")
+    .select("support_email, store_name")
+    .maybeSingle();
+  if (!store?.support_email) return;
+  const sent = await sendTransactionalEmail({
+    to: String(store.support_email),
+    subject: "Maison Noura : 80 % du budget IA mensuel atteint",
+    text: `Dépense IA du mois : ${Number(spent).toFixed(2)} USD sur ${budget.toFixed(2)} USD. L'IA s'arrête à 100 %.`,
+    html: `<p>Dépense IA du mois : ${Number(spent).toFixed(2)} USD sur ${budget.toFixed(2)} USD. L'IA s'arrête à 100 %.</p>`,
+  });
+  if (sent.sent)
+    await sb.from("ai_provider_settings").update({ budget_alert_month: month }).eq("id", true);
+}

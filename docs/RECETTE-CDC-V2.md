@@ -86,7 +86,7 @@ pour l’export.
 
 §16.2 : vues enregistrées sur les produits, les commandes et le service client (navigateur, `SavedViews`) ; référence de diagnostic ajoutée aux erreurs,
 à recetter. §21 : interrupteur, budget mensuel et journal IA présents dans le code, à recetter ;
-alerte à 80 % du plafond dans les réglages (pas de notification envoyée).
+alerte à 80 % du plafond dans les réglages et e-mail mensuel à la boutique (`0140`, cron quotidien).
 
 §23.2 et §23.3, mesure Lighthouse mobile simulée du 04/12/2026 (accueil et boutique, une passe) :
 accessibilité 91-92 puis 96 après correctifs ; performance 63 à 78, plus grande image affichée en 3,9 à

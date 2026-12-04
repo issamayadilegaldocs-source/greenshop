@@ -152,6 +152,7 @@
 --   0137_recommendation_stats.sql
 --   0138_homepage_versions.sql
 --   0139_media_meta.sql
+--   0140_ai_budget_alert.sql
 -- =========================================================
 
 -- ===== 0000_clean_old_supabase =====
@@ -30095,6 +30096,12 @@ grant all on public.media_meta to service_role;
 create policy "Staff read media meta" on public.media_meta for select to authenticated using (public.is_staff());
 create policy "Admins write media meta" on public.media_meta for all to authenticated
   using (public.is_admin()) with check (public.is_admin());
+
+-- ===== 0140_ai_budget_alert.sql =====
+-- 0140: remember the month a budget alert was sent, so the owner gets one e-mail per month (cahier des
+-- charges V2 §21.2). Server-only: the column stays under the existing ai_provider_settings lock.
+alter table public.ai_provider_settings
+  add column if not exists budget_alert_month text check (budget_alert_month ~ '^[0-9]{4}-[0-9]{2}$');
 
 commit;
 

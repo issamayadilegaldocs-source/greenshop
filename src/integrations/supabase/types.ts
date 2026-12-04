@@ -292,6 +292,7 @@ export type Database = {
           ai_enabled: boolean
           ai_model: string
           assistant_enabled: boolean
+          budget_alert_month: string | null
           derja_tone: string
           fal_api_key: string | null
           feature_flags: NonNullable<Json>
@@ -308,6 +309,7 @@ export type Database = {
           ai_enabled?: boolean
           ai_model?: string
           assistant_enabled?: boolean
+          budget_alert_month?: string | null
           derja_tone?: string
           fal_api_key?: string | null
           feature_flags?: NonNullable<Json>
@@ -323,6 +325,7 @@ export type Database = {
           ai_enabled?: boolean
           ai_model?: string
           assistant_enabled?: boolean
+          budget_alert_month?: string | null
           derja_tone?: string
           fal_api_key?: string | null
           feature_flags?: NonNullable<Json>
