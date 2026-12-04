@@ -210,11 +210,12 @@ function formatRelativeAge(iso: string, locale: "fr" | "ar") {
   return formatDate(iso, locale);
 }
 
-function buildBatchLabelsHtml(orders: OrderRow[], storeName: string): string {
+function buildBatchLabelsHtml(orders: OrderRow[], storeName: string, lang: "fr" | "ar"): string {
   return buildBatchThermalLabelsHtml(
     orders.map((o) => {
       const ship = o.delivery_shipments?.[0];
       return {
+        lang,
         storeName,
         orderReference: o.reference,
         trackingNumber: ship?.tracking_number ?? null,
@@ -1108,7 +1109,11 @@ function AdminOrdersPage() {
             className="bg-card text-foreground"
             onClick={() =>
               openPrintableWindow(
-                buildBatchLabelsHtml(selectedOrders, storeSettings?.store_name || "Maison Noura"),
+                buildBatchLabelsHtml(
+                  selectedOrders,
+                  storeSettings?.store_name || "Maison Noura",
+                  locale,
+                ),
               )
             }
           >
@@ -1401,6 +1406,7 @@ function AdminOrdersPage() {
                                 onSelect={() =>
                                   openPrintableWindow(
                                     buildThermalLabelHtml({
+                                      lang: locale,
                                       storeName: storeSettings?.store_name || "Maison Noura",
                                       orderReference: o.reference,
                                       trackingNumber: shipment?.tracking_number ?? null,

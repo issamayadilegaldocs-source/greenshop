@@ -1,3 +1,4 @@
+import { logSensitiveAccess } from "@/lib/access-journal";
 import { useAuth } from "@/hooks/use-auth";
 import { useMutation } from "@tanstack/react-query";
 import { Download, Loader2 } from "lucide-react";
@@ -108,7 +109,10 @@ export function FullExportButton({ kind }: { kind: keyof typeof EXPORTS }) {
   const { isAdmin } = useAuth();
   const run = useMutation({
     mutationFn: EXPORTS[kind],
-    onSuccess: (csv) => downloadCsv(FILES[kind], csv),
+    onSuccess: (csv) => {
+      logSensitiveAccess("export", FILES[kind]);
+      downloadCsv(FILES[kind], csv);
+    },
     onError: (e) => toast.error(dbErrorMessage(e)),
   });
   if (!isAdmin) return null;

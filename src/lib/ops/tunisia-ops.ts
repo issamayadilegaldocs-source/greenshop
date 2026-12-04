@@ -288,6 +288,7 @@ ${htmlTag(input.lang)}<head><meta charset="utf-8"><title>${input.mode === "invoi
 }
 
 export type ThermalLabelInput = {
+  lang?: DocumentLang;
   storeName: string;
   orderReference: string;
   trackingNumber?: string | null;
@@ -301,26 +302,27 @@ export type ThermalLabelInput = {
 };
 
 function renderThermalLabelCard(input: ThermalLabelInput): string {
+  const L = words(input.lang);
   const code = input.trackingNumber || input.orderReference;
   const barcodeSvg = buildCode39Svg(code, { height: 50, narrow: 2, showText: true });
-  return `<div class="lbl">
+  return `<div class="lbl"${input.lang === "ar" ? ' dir="rtl"' : ""}>
     <div class="hdr">
       <strong>${esc(input.storeName)}</strong>
-      <span>${esc(input.carrierName || "Livraison Tunisie")}</span>
+      <span>${esc(input.carrierName || L("Livraison Tunisie", "التوصيل بتونس"))}</span>
     </div>
     <div class="barcode">${barcodeSvg}</div>
     <div class="blk">
-      <strong>DESTINATAIRE :</strong><br>
-      ${esc(input.customerName)}<br>
-      Tél : <strong>${esc(input.phone)}</strong><br>
-      <strong>${esc(input.city)}</strong> — ${esc(input.address)}
+      <strong>${L("DESTINATAIRE :", "المرسل إليه:")}</strong><br>
+      <bdi>${esc(input.customerName)}</bdi><br>
+      ${L("Tél :", "الهاتف:")} <strong>${ltr(esc(input.phone))}</strong><br>
+      <bdi><strong>${esc(input.city)}</strong> — ${esc(input.address)}</bdi>
     </div>
     <div class="blk sm">
-      Réf. commande : <strong>${esc(input.orderReference)}</strong>${
-        input.itemCount != null ? ` · ${input.itemCount} art.` : ""
+      ${L("Réf. commande :", "مرجع الطلبية:")} <strong>${ltr(esc(input.orderReference))}</strong>${
+        input.itemCount != null ? ` · ${input.itemCount} ${L("art.", "قطعة")}` : ""
       }
     </div>
-    <div class="cod">COD : ${Number(input.codAmountTnd).toFixed(3)} DT</div>
+    <div class="cod">${L("COD :", "الدفع عند الاستلام:")} ${ltr(`${Number(input.codAmountTnd).toFixed(3)} DT`)}</div>
   </div>`;
 }
 

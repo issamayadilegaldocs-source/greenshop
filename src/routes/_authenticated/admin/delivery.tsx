@@ -706,6 +706,7 @@ function DeliveryPage() {
                               onClick={() =>
                                 openPrintableWindow(
                                   buildThermalLabelHtml({
+                                    lang: locale,
                                     storeName: storeSettings?.store_name || "Maison Noura",
                                     orderReference: s.order_reference,
                                     trackingNumber: s.tracking_number,

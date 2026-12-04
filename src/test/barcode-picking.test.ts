@@ -115,3 +115,21 @@ describe("Arabic documents", () => {
     expect(invoice).toMatch(/<bdi dir="ltr">1[78].000 DT</);
   });
 });
+
+describe("Arabic parcel label", () => {
+  it("prints right to left", async () => {
+    const { buildThermalLabelHtml } = await import("@/lib/ops/tunisia-ops");
+    const html = buildThermalLabelHtml({
+      lang: "ar",
+      storeName: "MN",
+      orderReference: "MN-2",
+      customerName: "Ali",
+      phone: "20111222",
+      city: "Tunis",
+      address: "rue 1",
+      codAmountTnd: 12,
+    });
+    expect(html).toContain('class="lbl" dir="rtl"');
+    expect(html).not.toMatch(/DESTINATAIRE|Réf\. commande/);
+  });
+});

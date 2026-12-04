@@ -40,10 +40,10 @@ pour l’export.
 | 3.3, T-008 | blocs d’accueil programmés (début et retrait, heure de Tunis) | Fait, à recetter |
 | 5.3, T-008 | brouillon et aperçu avant publication | Fait (`0120`), à recetter ; aperçu FR/AR, mobile et ordinateur ; sans versions ni retour arrière ; l’ordre et l’affichage d’un bloc s’appliquent immédiatement |
 | 10 | quarantaine pour contrôle qualité | Fait (`0118`), à recetter ; mise en quarantaine manuelle, sans photos ni blocage automatique à la réception |
-| 3.2, T-002 | facture, bon de livraison et préparation en arabe (RTL) | Fait, à recetter sur papier ; langue de l’écran d’administration ; étiquette transporteur en français ; noms d’articles tels qu’enregistrés |
+| 3.2, T-002 | facture, bon de livraison et préparation en arabe (RTL) | Fait, à recetter sur papier ; étiquette comprise ; langue de l’écran d’administration, e-mail de facture compris (pas celle du client) ; noms d’articles tels qu’enregistrés |
 | 22.2, T-009 | cinq gravités et six statuts de constat | Fait (`0119`), à recetter ; suivi reporté d’un audit au suivant ; la gravité d’un constat reste non modifiable (`0066`) et « Moyenne » est émise par le contrôle du prix plancher |
 | 4.3 | états à valider, prêt à publier, suspendu | Fait (`0121`), à recetter ; « épuisé » se déduit du stock ; pas de circuit d’approbation distinct |
-| 14 | clôture de période comptable | Fait (`0122`), à recetter ; écritures et charges d’exploitation ; réouverture réservée à l’administrateur ; double validation limitée aux achats |
+| 14 | clôture de période comptable | Fait (`0122`), à recetter ; écritures et charges d’exploitation ; réouverture réservée à l’administrateur ; double validation limitée aux achats ; nettoyer les données de test avant la première clôture (leur archivage est ensuite refusé) |
 | 27, T-004 | concurrence sur la dernière unité | Verrou de ligne en base ; second prélèvement refusé en test. Simultanéité réelle et essais de charge à faire sur un environnement de recette |
 | 11.1 | seuil de prix minimum, historique avec motif et approbation | Fait (`0123`, `0124`), à recetter ; seuil = coût + marge paramétrée ; alerte sans blocage de la vente |
 
@@ -51,7 +51,7 @@ pour l’export.
 
 | § | Exigence V2 | Ce qui manque |
 |---|---|---|
-| 3.2 | RTL partout, e-mails compris | étiquette transporteur en français ; rendu à recetter |
+| 3.2 | RTL partout, e-mails compris | langue du client non utilisée pour la facture envoyée par e-mail ; rendu à recetter |
 | 5.2 | accueil et pages administrables | ordre et visibilité des blocs d'accueil ; header, menus, footer et autres pages peu réglables |
 | 6.1 | tolérance aux fautes, synonymes, rapports | synonymes et fautes d'une lettre dans le code ; pas de taux de clic ni requêtes populaires |
 | 11.2, 11.3 | bundles, cadeaux, conflits, simulation | table des lots présente, usage en boutique non vérifié ; détection de conflits non vérifiée |

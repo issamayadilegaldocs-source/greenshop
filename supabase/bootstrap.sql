@@ -137,6 +137,7 @@
 --   0122_finance_period_lock.sql
 --   0123_price_floor_and_history.sql
 --   0124_price_floor_private.sql
+--   0125_finance_role_reads_ledger.sql
 -- =========================================================
 
 -- ===== 0000_clean_old_supabase =====
@@ -29691,6 +29692,18 @@ language sql stable security definer set search_path = public as $$
   where v.is_active and coalesce(v.promo_price, v.price) < round(c.cost * (1 + s.margin_pct / 100), 3)
 $$;
 revoke all on function public._variants_below_floor() from public, anon, authenticated;
+
+-- ===== 0125_finance_role_reads_ledger.sql =====
+-- 0125: the Finance role exports the accounting file (cahier des charges V2 §19.1), so it must be
+-- able to read it. The ledger was readable by administrators only, and the expense policy named a
+-- permission ("finances.read") that does not exist. Read access only.
+drop policy if exists finance_entries_finance_role_read on public.finance_entries;
+create policy finance_entries_finance_role_read on public.finance_entries for select to authenticated
+  using (public.has_permission('finances.manage'));
+
+drop policy if exists operating_expenses_finance_role_read on public.operating_expenses;
+create policy operating_expenses_finance_role_read on public.operating_expenses for select to authenticated
+  using (public.has_permission('finances.manage'));
 
 commit;
 

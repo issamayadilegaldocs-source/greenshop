@@ -705,6 +705,7 @@ function AdminOrderDetailPage() {
   function printLabel() {
     openPrintableWindow(
       buildThermalLabelHtml({
+        lang: locale,
         storeName: storeSettings?.store_name || "Maison Noura",
         orderReference: o.reference,
         trackingNumber: primaryShipment?.tracking_number ?? null,
