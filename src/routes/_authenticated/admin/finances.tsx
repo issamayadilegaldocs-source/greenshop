@@ -69,7 +69,7 @@ type Entry = {
   note: string | null;
   created_at: string;
   order_id: string | null;
-  orders: { reference: string } | null;
+  orders: { reference: string; payment_method?: string } | null;
 };
 
 const ENTRY_LABELS: Record<string, [string, string]> = {
@@ -126,7 +126,9 @@ function AdminFinancesPage() {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const { data, error } = await (supabase as any)
           .from("finance_entries")
-          .select("id, entry_type, amount, note, created_at, order_id, orders(reference)")
+          .select(
+            "id, entry_type, amount, note, created_at, order_id, orders(reference, payment_method)",
+          )
           .is("archived_at", null)
           .order("created_at", { ascending: false })
           .range(from, from + PAGE_SIZE - 1);
@@ -314,6 +316,20 @@ function AdminFinancesPage() {
       deliveredOrdersCount: deliveredCountQ.data ?? 0,
     });
   }, [entries.data, expensesQ.data, taxQ.data, deliveredCountQ.data]);
+
+  const cashByOrigin = useMemo(() => {
+    const sums = { pos_cash: 0, pos_card: 0, cod: 0 };
+    for (const e of entries.data ?? []) {
+      if (e.entry_type !== "cash_collected") continue;
+      const m = e.orders?.payment_method;
+      sums[m === "pos_cash" || m === "pos_card" ? m : "cod"] += Number(e.amount || 0);
+    }
+    return [
+      [["caisse magasin", "صندوق المحل"], sums.pos_cash],
+      [["paiement à la livraison", "الدفع عند الاستلام"], sums.cod],
+      [["carte, ancien enregistrement", "بطاقة، تسجيل قديم"], sums.pos_card],
+    ].filter(([, v]) => v !== 0) as [[string, string], number][];
+  }, [entries.data]);
 
   const financialAnomalies = useMemo(() => {
     const unpaidRows = unpaid.data ?? [];
@@ -694,10 +710,21 @@ function AdminFinancesPage() {
                     bold
                   />
                   <PnlLine
-                    label={tr("Trésorerie COD encaissée (nette)", "السيولة المحصلة (الصافية)")}
+                    label={tr(
+                      "Trésorerie encaissée en espèces (nette)",
+                      "السيولة النقدية (الصافية)",
+                    )}
                     value={formatTND(totals.netCash, locale)}
                     muted
                   />
+                  {cashByOrigin.map(([label, value]) => (
+                    <PnlLine
+                      key={label[0]}
+                      label={tr(`dont ${label[0]} (brut)`, `منها ${label[1]} (خام)`)}
+                      value={formatTND(value, locale)}
+                      muted
+                    />
+                  ))}
                 </div>
               </CardContent>
             </Card>

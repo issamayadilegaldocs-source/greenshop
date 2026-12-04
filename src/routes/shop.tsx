@@ -148,6 +148,16 @@ function ShopPage() {
   const brands = data?.brands ?? [];
   const facets = data?.facets ?? [];
   const total = data?.total ?? 0;
+  const searchLimited = !!data && "searchLimited" in data && data.searchLimited;
+  useEffect(() => {
+    if (!searchLimited) return;
+    toast.info(
+      tr(
+        "Trop de recherches pour le moment : voici tout le catalogue. Réessayez dans une minute.",
+        "عمليات بحث كثيرة حالياً: هذه كل المنتجات. أعد المحاولة بعد دقيقة.",
+      ),
+    );
+  }, [searchLimited, tr]);
   const pageSize = data?.pageSize ?? 64;
   const currentPage = data?.page ?? 1;
   const pages = Math.max(1, Math.ceil(total / pageSize));

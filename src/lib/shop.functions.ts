@@ -648,8 +648,20 @@ export const listShopProducts = createServerFn({ method: "GET" })
       "Vercel-CDN-Cache-Control",
       "public, s-maxage=60, stale-while-revalidate=600",
     );
-    if (data.q?.trim()) await enforceRateLimit(publicClient(), "search", 120, 60);
-    return withServerCache(
+    // Many mobile customers share one address: past the limit, show the unfiltered listing, not an
+    // error page. That answer must never be cached under the searched address.
+    let limited = false;
+    if (data.q?.trim()) {
+      try {
+        await enforceRateLimit(publicClient(), "search", 120, 60);
+      } catch {
+        limited = true;
+        data = { ...data, q: undefined };
+        setResponseHeader("CDN-Cache-Control", "no-store");
+        setResponseHeader("Vercel-CDN-Cache-Control", "no-store");
+      }
+    }
+    const result = await withServerCache(
       canonicalShopCacheKey(data),
       { ttlSeconds: 60, swrSeconds: 300, tags: ["catalog", "shop"] },
       async () => {
@@ -909,6 +921,7 @@ export const listShopProducts = createServerFn({ method: "GET" })
         };
       },
     );
+    return { ...result, searchLimited: limited };
   });
 
 export const shopQuery = (input: ShopInput) =>

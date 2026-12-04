@@ -84,7 +84,7 @@
 | 8.3 | ouverture, fond, entrées/sorties, fermeture à l'aveugle | Fait | `0103` ; masquage à l'écran |
 | 8.3 | vente, retour et remboursement comptoir | Fait | `0103`, `0104` |
 | 8.3 | écart soumis à validation | Fait | écart nul validé automatiquement |
-| 8.3 | espèces, COD et carte séparés | Fait | `0105` ; l'historique antérieur reste inchangé |
+| 8.3 | espèces, COD et carte séparés | Fait | `0105` ; Finances détaille caisse magasin et COD ; historique carte inchangé |
 
 ## §9 à §11 : marketing, pilotage, IA
 
@@ -142,5 +142,5 @@
 
 ## Migrations de ce cycle
 
-`0101` à `0111` sont appliquées en production avec `supabase db query -f` ; elles ne figurent pas dans
+`0101` à `0112` sont appliquées en production avec `supabase db query -f` ; elles ne figurent pas dans
 l'historique distant des migrations (voir `STAGING-ET-DEPLOIEMENT.md`).
