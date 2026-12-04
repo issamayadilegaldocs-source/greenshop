@@ -14,6 +14,7 @@ export function DailyAlerts() {
   const { tr, locale } = useI18n();
   const auth = useAuth();
   const [domain, setDomain] = useState("");
+  const [priority, setPriority] = useState("");
   const visible = canAccessAdminPath("/admin/audit-total", auth);
   const q = useQuery({
     queryKey: ["admin", "dashboard", "daily-alerts"],
@@ -30,9 +31,27 @@ export function DailyAlerts() {
       return data;
     },
   });
+  const incidents = useQuery({
+    queryKey: ["admin", "dashboard", "incidents"],
+    enabled: auth.isAdmin,
+    queryFn: async () => {
+      const since = new Date(Date.now() - 86_400_000).toISOString();
+      const { data, error } = await supabase
+        .from("error_events")
+        .select("id, path, message, created_at")
+        .gte("created_at", since)
+        .order("created_at", { ascending: false })
+        .limit(5);
+      if (error) throw error;
+      return data;
+    },
+  });
   if (!visible || !q.data) return null;
   const alerts = openAlerts(q.data);
-  if (!alerts.length) return null;
+  const shown = alerts.filter(
+    (a) => (!domain || a.domain === domain) && (!priority || a.severity === priority),
+  );
+  if (!alerts.length && !incidents.data?.length) return null;
   const domains = [...new Set(alerts.map((a) => a.domain))];
   const severity: Record<string, string> = {
     critique: tr("Critique", "حرج"),
@@ -55,6 +74,19 @@ export function DailyAlerts() {
         <div className="flex items-center gap-3">
           <select
             className="h-8 rounded-md border bg-background px-2 text-xs"
+            value={priority}
+            onChange={(e) => setPriority(e.target.value)}
+            aria-label={tr("Priorité", "الأولوية")}
+          >
+            <option value="">{tr("Toutes priorités", "كل الأولويات")}</option>
+            {Object.keys(severity).map((k) => (
+              <option key={k} value={k}>
+                {severity[k]}
+              </option>
+            ))}
+          </select>
+          <select
+            className="h-8 rounded-md border bg-background px-2 text-xs"
             value={domain}
             onChange={(e) => setDomain(e.target.value)}
             aria-label={tr("Module", "الوحدة")}
@@ -69,30 +101,39 @@ export function DailyAlerts() {
           </Link>
         </div>
       </div>
+      {incidents.data && incidents.data.length > 0 && (
+        <div className="rounded-lg bg-muted/50 p-3">
+          <p className="font-medium">
+            {tr("Incidents techniques, 24 h", "أعطال تقنية، 24 ساعة")} ({incidents.data.length})
+          </p>
+          <ul className="mt-1 space-y-1 text-xs text-muted-foreground">
+            {incidents.data.map((i) => (
+              <li key={i.id} className="truncate" dir="ltr">
+                {formatDate(i.created_at, locale, true)} · {i.path} · {i.message}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <ul className="divide-y">
-        {alerts
-          .filter((a) => !domain || a.domain === domain)
-          .slice(0, 10)
-          .map((a) => (
-            <li key={a.id} className="flex flex-wrap items-center gap-2 py-2">
-              <Badge variant={a.severity === "critique" ? "destructive" : "outline"}>
-                {severity[a.severity] ?? a.severity}
-              </Badge>
-              <span className="min-w-0 flex-1">
-                <span className="block font-medium">
-                  {locale === "ar" ? a.title_ar : a.title_fr}
-                </span>
-                <span className="block text-xs text-muted-foreground">
-                  {[a.domain, a.impact_fr, a.recommended_action].filter(Boolean).join(" · ")}
-                </span>
+        {shown.slice(0, 10).map((a) => (
+          <li key={a.id} className="flex flex-wrap items-center gap-2 py-2">
+            <Badge variant={a.severity === "critique" ? "destructive" : "outline"}>
+              {severity[a.severity] ?? a.severity}
+            </Badge>
+            <span className="min-w-0 flex-1">
+              <span className="block font-medium">{locale === "ar" ? a.title_ar : a.title_fr}</span>
+              <span className="block text-xs text-muted-foreground">
+                {[a.domain, a.impact_fr, a.recommended_action].filter(Boolean).join(" · ")}
               </span>
-              <span className="text-xs text-muted-foreground">
-                {formatDate(a.created_at, locale)} · {status[a.resolution_status]}
-                {a.assigned_to ? ` · ${a.assigned_to}` : ""}
-                {a.due_date ? ` · ${formatDate(a.due_date, locale)}` : ""}
-              </span>
-            </li>
-          ))}
+            </span>
+            <span className="text-xs text-muted-foreground">
+              {formatDate(a.created_at, locale)} · {status[a.resolution_status]}
+              {a.assigned_to ? ` · ${a.assigned_to}` : ""}
+              {a.due_date ? ` · ${formatDate(a.due_date, locale)}` : ""}
+            </span>
+          </li>
+        ))}
       </ul>
     </section>
   );

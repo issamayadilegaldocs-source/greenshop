@@ -157,6 +157,17 @@ export const sendOrderEmailAction = createServerFn({ method: "POST" })
     ]);
 
     if (error || !order) throw new Error(error?.message || "Commande introuvable");
+    // The customer's own language wins when the account has one (cahier des charges V2 §3.2).
+    let locale = data.locale;
+    if (order.user_id) {
+      const { data: profile } = await sb
+        .from("profiles")
+        .select("preferred_locale")
+        .eq("id", order.user_id)
+        .maybeSingle();
+      if (profile?.preferred_locale === "fr" || profile?.preferred_locale === "ar")
+        locale = profile.preferred_locale;
+    }
     const to = (data.recipientEmail || order.email || "").trim();
     if (!to) throw new Error("Aucune adresse e-mail renseignée pour cette commande.");
 
@@ -191,7 +202,7 @@ export const sendOrderEmailAction = createServerFn({ method: "POST" })
       vatRatePct: Number(tax?.vat_rate_pct ?? 19),
       stampDutyTnd: Number(tax?.stamp_duty_tnd ?? 1),
       fiscalId: tax?.fiscal_id || undefined,
-      locale: data.locale,
+      locale,
     };
 
     const built =

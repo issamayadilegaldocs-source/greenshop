@@ -51,7 +51,7 @@ pour l’export.
 
 | § | Exigence V2 | Ce qui manque |
 |---|---|---|
-| 3.2 | RTL partout, e-mails compris | langue du client non utilisée pour la facture envoyée par e-mail ; rendu à recetter |
+| 3.2 | RTL partout, e-mails compris | facture e-mail dans la langue du compte client si connue (sinon langue de l’écran), à recetter ; clients sans compte : langue de l’écran |
 | 5.2 | accueil et pages administrables | ordre et visibilité des blocs d'accueil ; liens ajoutables dans l'en-tête et le pied de page (`0134`, à recetter) ; catégories principales retirables du menu (`0136`) ; autres textes du pied non réglables |
 | 11.2, 11.3 | bundles, cadeaux, conflits, simulation | chevauchements de remises signalés au calendrier ; les lots se créent dans l’administration mais ne sont pas vendus en boutique, simulation de marge d'une remise (administrateur, lecture seule), à recetter ; pas de cadeaux |
 | 12.2 | tickets : catégorie, délais, réouverture, satisfaction | fait (`0126`), à recetter ; page /avis-service, lien envoyé à la main ; modèles et articles internes FR/AR modifiables (`0132`) |
@@ -59,7 +59,7 @@ pour l’export.
 | 5.4 | calendrier des campagnes | calendrier (codes, ventes flash, livraison, blocs datés) avec chevauchements signalés, à recetter ; pas de page de campagne dédiée ni de thème |
 | 12.1 | journal de consultation des données sensibles | consultations de fiches clients et exports journalisés par l’écran (module « privacy ») ; pas de contrôle des lectures directes en base ; segment « actif » ajouté |
 | 20.3 | rejeu d’une tâche échouée sans doublon | fait pour les envois (`0128`), à recetter ; le balayage d’automatisation se relance déjà sans doublon |
-| 15.2 | centre quotidien | anomalies d’audit ouvertes sur le tableau de bord (gravité, impact, source, date, responsable, échéance, statut), traitées dans Audit Total ; incidents techniques et filtres par priorité absents |
+| 15.2 | centre quotidien | anomalies d’audit ouvertes sur le tableau de bord (gravité, impact, source, date, responsable, échéance, statut), traitées dans Audit Total ; incidents techniques des 24 h affichés et filtre par priorité (à recetter) ; file d’incidents complète absente |
 | 17, 18 | supervision Supabase et Vercel | écran Système : audit, automatisations, sauvegardes, 2FA ; mode maintenance fait (`0129`, à recetter) ; volume base et fichiers comparé à l’offre gratuite (`0135`, à recetter) ; pas de bande passante, déploiements ni surveillance externe |
 | 5.5 | médiathèque centralisée | liste par dossier, recherche, aperçu, usages et copie du lien (`0130`), à recetter ; suppression volontairement absente (aucune sauvegarde), pas de tags, recadrage, variantes ni ALT par média |
 | 6.2, 6.3 | merchandising, recommandations | épinglage et exclusion datés et journalisés sur l’accueil, indisponibles en dernier (`0131`), à recetter ; affichages et clics de « Complétez le look » comptés (`0137`) ; pas de blocs tendances/vues/marge ni de mesure du revenu |
@@ -84,7 +84,7 @@ pour l’export.
 
 ## Non vérifié
 
-§16.2 : vues enregistrées sur les commandes seulement ; référence de diagnostic ajoutée aux erreurs,
+§16.2 : vues enregistrées sur les commandes et le service client (navigateur, `SavedViews`) ; référence de diagnostic ajoutée aux erreurs,
 à recetter. §21 : interrupteur, budget mensuel et journal IA présents dans le code, à recetter ;
 alerte à 80 % du plafond dans les réglages (pas de notification envoyée).
 

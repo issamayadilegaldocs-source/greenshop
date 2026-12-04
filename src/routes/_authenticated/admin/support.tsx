@@ -1,3 +1,4 @@
+import { SavedViews } from "@/components/admin/SavedViews";
 import { SupportLibrary } from "@/components/admin/support/SupportLibrary";
 import { SupportQuality } from "@/components/admin/support/SupportQuality";
 import { createFileRoute } from "@tanstack/react-router";
@@ -167,6 +168,7 @@ function AdminSupportPage() {
       <DeletionRequests />
       <SupportQuality />
       <SupportLibrary />
+      <SavedViews storageKey="saved-views:support" current={filter} onApply={setFilter} />
       <div className="mb-4 flex flex-wrap gap-2">
         {[
           ["active", tr("À traiter", "للمعالجة")],
