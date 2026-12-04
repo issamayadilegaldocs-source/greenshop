@@ -1,8 +1,41 @@
 import { supabase } from "@/integrations/supabase/client";
+import { fitWithin } from "@/lib/image-fit";
 
 const TEN_YEARS = 60 * 60 * 24 * 365 * 10;
 const ALLOWED = ["image/jpeg", "image/png", "image/webp", "image/avif"];
 const MAX_BYTES = 5 * 1024 * 1024;
+const MAX_SIDE = 2000;
+
+/**
+ * Re-encode a photo in the browser: longest side ≤ 2000 px, AVIF when the browser can encode it,
+ * otherwise WebP. Returns the original file when re-encoding fails or does not make it smaller.
+ * ponytail: client-side only; server-side transforms would need a paid image service.
+ */
+export async function optimizeImage(file: File): Promise<File> {
+  try {
+    const bitmap = await createImageBitmap(file);
+    const { width, height } = fitWithin(bitmap.width, bitmap.height, MAX_SIDE);
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return file;
+    ctx.drawImage(bitmap, 0, 0, width, height);
+    bitmap.close();
+
+    const encode = (type: string, quality: number) =>
+      new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, quality));
+    let blob = await encode("image/avif", 0.6);
+    if (!blob || blob.type !== "image/avif") blob = await encode("image/webp", 0.85);
+    if (!blob || blob.size >= file.size) return file;
+
+    const ext = blob.type === "image/avif" ? "avif" : "webp";
+    const base = file.name.replace(/\.[^.]+$/, "") || "image";
+    return new File([blob], `${base}.${ext}`, { type: blob.type });
+  } catch {
+    return file;
+  }
+}
 
 /**
  * Upload an image to the catalog store and return a long-lived link.
@@ -14,8 +47,9 @@ export async function uploadCatalogImage(
 ): Promise<{ path: string; url: string }> {
   if (!ALLOWED.includes(file.type)) throw new Error("Format accepté : JPG, PNG, WEBP ou AVIF.");
   if (file.size > MAX_BYTES) throw new Error("Image trop lourde (5 Mo maximum).");
+  const optimized = await optimizeImage(file);
   const ext =
-    file.name
+    optimized.name
       .split(".")
       .pop()
       ?.toLowerCase()
@@ -23,7 +57,7 @@ export async function uploadCatalogImage(
   const path = `${folder}/${crypto.randomUUID()}.${ext}`;
   const { error } = await supabase.storage
     .from("catalog")
-    .upload(path, file, { contentType: file.type, upsert: false });
+    .upload(path, optimized, { contentType: optimized.type, upsert: false });
   if (error) throw error;
   const { data, error: signError } = await supabase.storage
     .from("catalog")
