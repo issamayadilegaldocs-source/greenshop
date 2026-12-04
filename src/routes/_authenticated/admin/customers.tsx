@@ -1,3 +1,4 @@
+import { SavedViews } from "@/components/admin/SavedViews";
 import { logSensitiveAccess } from "@/lib/access-journal";
 import { CustomerMergePanel } from "@/components/admin/crm/CustomerMergePanel";
 import {
@@ -598,6 +599,16 @@ function AdminCustomersPage() {
         )}
       </p>
 
+      <SavedViews
+        storageKey="saved-views:customers"
+        current={{ q, segmentFilter, category }}
+        onApply={(v) => {
+          setQ(v.q);
+          setDebounced(v.q);
+          setSegmentFilter(v.segmentFilter);
+          setCategory(v.category);
+        }}
+      />
       <AdminFilterBar className="mb-0">
         <Select value={category} onValueChange={setCategory}>
           <SelectTrigger className="h-9 w-48">

@@ -84,7 +84,7 @@ pour l’export.
 
 ## Non vérifié
 
-§16.2 : vues enregistrées sur les produits, les commandes et le service client (navigateur, `SavedViews`) ; référence de diagnostic ajoutée aux erreurs,
+§16.2 : vues enregistrées sur les produits, les clients, les commandes et le service client (navigateur, `SavedViews`) ; référence de diagnostic ajoutée aux erreurs,
 à recetter. §21 : interrupteur, budget mensuel et journal IA présents dans le code, à recetter ;
 alerte à 80 % du plafond dans les réglages et e-mail mensuel à la boutique (`0140`, cron quotidien).
 
