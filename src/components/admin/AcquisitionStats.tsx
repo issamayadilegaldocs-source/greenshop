@@ -21,17 +21,19 @@ export function AcquisitionStats({ days }: { days: number | null }) {
     queryKey: key,
     retry: false,
     queryFn: async () => {
-      const [stats, campaigns, settings] = await Promise.all([
+      const [stats, campaigns, settings, steps] = await Promise.all([
         supabase.rpc("conversion_stats", days ? { _days: days } : {}),
         supabase.rpc("campaign_acquisition"),
         supabase.from("store_settings").select("measure_visits").single(),
+        supabase.rpc("visit_funnel", days ? { _days: days } : {}),
       ]);
-      const error = stats.error ?? campaigns.error ?? settings.error;
+      const error = stats.error ?? campaigns.error ?? settings.error ?? steps.error;
       if (error) throw error;
       return {
         stats: stats.data as { visitors: number; buyers: number },
         campaigns: campaigns.data as Campaign[],
         measuring: settings.data?.measure_visits === true,
+        steps: steps.data as { visitors: number; viewed: number; added: number },
       };
     },
   });
@@ -48,7 +50,7 @@ export function AcquisitionStats({ days }: { days: number | null }) {
     onError: (e) => toast.error(dbErrorMessage(e)),
   });
   if (!q.data) return null;
-  const { stats, campaigns, measuring } = q.data;
+  const { stats, campaigns, measuring, steps } = q.data;
   const per = (spend: number, n: number) => (n > 0 ? formatTND(spend / n, locale) : "—");
 
   return (
@@ -73,6 +75,11 @@ export function AcquisitionStats({ days }: { days: number | null }) {
         <b>{stats.visitors ? `${((stats.buyers / stats.visitors) * 100).toFixed(1)} %` : "—"}</b> (
         {stats.buyers} / {stats.visitors}{" "}
         {tr("visiteurs ayant accepté la mesure", "زائر وافق على القياس")})
+      </p>
+      <p className="tabular-nums">
+        {tr("Avant la commande", "قبل الطلب")} : {steps.visitors} {tr("visiteurs", "زائر")} ·{" "}
+        {steps.viewed} {tr("ont vu un produit", "شاهدوا منتجاً")} · {steps.added}{" "}
+        {tr("ont ajouté au panier", "أضافوا إلى السلة")}
       </p>
       <h3 className="font-medium">
         {tr("Coût d'acquisition par campagne (depuis le début)", "تكلفة الاكتساب حسب الحملة")}

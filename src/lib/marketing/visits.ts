@@ -22,6 +22,21 @@ export function recallVisitor(): string | null {
   }
 }
 
+/** Notes a step before the order, only for a consenting visitor; the database ignores it when off. */
+export function recordVisitStep(step: "view" | "cart"): void {
+  try {
+    if (window.localStorage.getItem("weshop.tracking-consent") !== "yes") return;
+    let visitor = window.localStorage.getItem(KEY);
+    if (!visitor) {
+      visitor = crypto.randomUUID();
+      window.localStorage.setItem(KEY, visitor);
+    }
+    void supabase.rpc("record_visit_step", { _visitor: visitor, _step: step }).then(() => {});
+  } catch {
+    // Storage unavailable.
+  }
+}
+
 /** Counts a consenting visitor, from the browser: cached pages never reach the server. */
 export function useVisitBeacon(): void {
   const on = useMeasureVisits();

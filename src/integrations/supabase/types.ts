@@ -6087,19 +6087,25 @@ export type Database = {
       }
       site_visits: {
         Row: {
+          added_to_cart: boolean
           day: string
           order_id: string | null
+          viewed_product: boolean
           visitor: string
         }
         ComputedFields: never
         Insert: {
+          added_to_cart?: boolean
           day?: string
           order_id?: string | null
+          viewed_product?: boolean
           visitor: string
         }
         Update: {
+          added_to_cart?: boolean
           day?: string
           order_id?: string | null
+          viewed_product?: boolean
           visitor?: string
         }
         Relationships: [
@@ -8477,6 +8483,10 @@ export type Database = {
         Returns: Json
       }
       record_site_visit: { Args: { _visitor: string }; Returns: undefined }
+      record_visit_step: {
+        Args: { _step: string; _visitor: string }
+        Returns: undefined
+      }
       redeem_loyalty_points: { Args: { _points?: number }; Returns: Json }
       replay_notification: { Args: { _id: string }; Returns: undefined }
       request_account_deletion: { Args: { _note?: string }; Returns: undefined }
@@ -8893,6 +8903,7 @@ export type Database = {
           variant_id: string
         }[]
       }
+      visit_funnel: { Args: { _days?: number }; Returns: Json }
     }
     Enums: {
       app_role: "admin" | "staff"

@@ -1,3 +1,4 @@
+import { recordVisitStep } from "@/lib/marketing/visits";
 import {
   createContext,
   useCallback,
@@ -100,11 +101,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("storage", onStorage);
   }, []);
 
-  const add = useCallback(
-    (item: Omit<CartItem, "qty">, qty: number) =>
-      setItems((prev) => mergeCartItem(prev, item, qty)),
-    [],
-  );
+  const add = useCallback((item: Omit<CartItem, "qty">, qty: number) => {
+    recordVisitStep("cart");
+    setItems((prev) => mergeCartItem(prev, item, qty));
+  }, []);
   const setQty = useCallback(
     (variantId: string, qty: number) =>
       setItems((prev) =>

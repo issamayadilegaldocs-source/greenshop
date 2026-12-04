@@ -1,3 +1,4 @@
+import { recordVisitStep } from "@/lib/marketing/visits";
 import { videoEmbedUrl } from "@/lib/video-embed";
 import { useExperimentLabel } from "@/lib/marketing/experiment";
 import { PreorderOffer } from "@/components/store/PreorderOffer";
@@ -221,6 +222,7 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
   const { product, images, specs, axes, variants, reviews, related } = data;
   const savedInWish = wishlist.has(product.id);
   const inCompare = compare.has(product.id);
+  useEffect(() => recordVisitStep("view"), []);
   const [imageIndex, setImageIndex] = useState(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [sizeGuideOpen, setSizeGuideOpen] = useState(false);
