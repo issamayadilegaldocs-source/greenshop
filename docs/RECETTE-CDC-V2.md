@@ -20,11 +20,16 @@ testée, documentée et acceptée. Les écrans d'administration n'ont pas été 
 | 9 | import et local séparés, devises, frais répartis (quantité, poids, volume, valeur, manuel), pièces jointes, réceptions |
 | 10 | lots et origine, inventaire à l'aveugle et tournant, corrections approuvées, entrepôts |
 | 11.3 | points crédités à la livraison et repris au retour, expiration réglable |
-| 12.1 | fiche client, segments réglables, fusion réversible, consentements |
+| 12.1 | fiche client, segments réglables, fusion réversible, consentements (voir segment « actif » plus bas) |
 | 15.1 | tableau de bord, période libre, comparaison, filtres, détail des commandes |
-| 19.1 | rôles par domaine, export et remboursement réservés aux administrateurs |
 | 20.1 | automatisations déclencheur / conditions / actions avec historique |
 | 22 | Audit Total avec gravité, preuve, responsable, échéance, statut |
+
+## Contradiction à trancher
+
+§19.1 attribue les exports financiers au rôle Finance et les retours au Service client. La décision du
+propriétaire du 4 décembre 2026 réserve tout export et tout remboursement aux administrateurs
+(`0115`). Les rôles par domaine existent par ailleurs.
 
 ## Partiel
 
@@ -39,6 +44,10 @@ testée, documentée et acceptée. Les écrans d'administration n'ont pas été 
 | 12.2 | tickets avec priorité, SLA, affectation | affectation et modèles présents ; délais SLA et satisfaction absents |
 | 13.1, 13.3 | CAC, ROAS, déduplication, tunnel, tests A/B | ROAS, attribution et A/B présents ; tunnel complet et CAC à vérifier |
 | 14 | clôture et double validation des dépenses | double validation des achats seulement ; verrouillage de période absent |
+| 5.4 | calendrier des campagnes | campagnes de livraison datées et coupons ; pas de calendrier, de page dédiée ni de retour automatique au thème |
+| 12.1 | segment « actif » | segments VIP, gros panier, récurrent, nouveau, inactif, retours ; pas « actif » |
+| 15.2 | centre quotidien | rappels avec échéance et suivis du tableau de bord ; pas d’acquittement ni de clôture avec preuve par alerte |
+| 17, 18 | supervision Supabase et Vercel | écran Système : audit, automatisations, sauvegardes, 2FA ; pas de quotas, déploiements, mode maintenance ni surveillance externe |
 | 22.2 | cinq gravités, six statuts | quatre gravités, quatre statuts |
 | 23.1 | hreflang FR/AR | sitemap et données structurées présents ; hreflang absent |
 | 25 | sauvegardes et restauration prouvée | sauvegarde planifiée écrite, activation et essai de restauration à faire |
@@ -48,15 +57,11 @@ testée, documentée et acceptée. Les écrans d'administration n'ont pas été 
 | § | Exigence V2 | Priorité annoncée par la V2 (§28) |
 |---|---|---|
 | 5.3 | éditeur visuel : aperçu mobile/tablette/RTL, glisser-déposer, brouillon, versions, aperçu privé, publication programmée | CMS essentiel P0, avancé P1 |
-| 5.4 | calendrier des campagnes avec expiration automatique et retour au thème | P1 |
 | 5.5 | médiathèque centralisée avec usages et protection des médias actifs | P1 |
 | 5.6 | thèmes et tokens réglables | P1 |
 | 6.2, 6.3 | merchandising à règles journalisées, recommandations mesurées | P1 / P2 |
 | 10 | quarantaine | stock P0 |
 | 12.1 | journal de consultation des données sensibles | P1 |
-| 15.2 | centre quotidien : assigner, commenter, acquitter, clôturer avec preuve | P1 |
-| 17 | Supabase Management Center | à confirmer |
-| 18 | vue Vercel, mode maintenance, surveillance externe | à confirmer |
 | 20.3 | rejeu d’une tâche échouée sans doublon (le test à blanc existe) | P1 |
 | 27 | tests de charge 500 commandes/jour, endurance, pannes simulées | exigé pour la recette |
 
