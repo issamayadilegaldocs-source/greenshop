@@ -1,3 +1,4 @@
+import { OCCASIONS, occasionEnd } from "@/lib/marketing/occasions";
 import { CampaignLandingCard } from "@/components/admin/marketing/CampaignLandingCard";
 import { PopupsCard } from "@/components/admin/marketing/PopupsCard";
 import { MerchandisingRules } from "@/components/admin/marketing/MerchandisingRules";
@@ -1061,6 +1062,37 @@ function MarketingCenterPage() {
             </DialogTitle>
           </DialogHeader>
           <div className="grid gap-3 md:grid-cols-2">
+            {!editingCampId && (
+              <div className="space-y-1 md:col-span-2">
+                <Label>{tr("Partir d'une occasion (optionnel)", "ابدأ من مناسبة (اختياري)")}</Label>
+                <Select
+                  value=""
+                  onValueChange={(key) => {
+                    const occ = OCCASIONS.find((o) => o.key === key);
+                    if (!occ) return;
+                    const start = campForm.starts_at || new Date().toISOString().slice(0, 10);
+                    setCampForm({
+                      ...campForm,
+                      name: tr(occ.name_fr, occ.name_ar),
+                      campaign_type: occ.campaign_type,
+                      starts_at: start,
+                      ends_at: occasionEnd(start, occ.days),
+                    });
+                  }}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder={tr("Choisir une occasion", "اختر مناسبة")} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {OCCASIONS.map((o) => (
+                      <SelectItem key={o.key} value={o.key}>
+                        {tr(o.name_fr, o.name_ar)} · {o.days} j
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
             <div className="space-y-1 md:col-span-2">
               <Label>{tr("Nom de la campagne *", "اسم الحملة *")}</Label>
               <Input
