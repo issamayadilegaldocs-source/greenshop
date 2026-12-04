@@ -676,12 +676,13 @@ function AdminOrderDetailPage() {
     }
     openPrintableWindow(
       buildTunisianInvoiceHtml({
+        lang: locale,
         mode,
         storeName: storeSettings?.store_name || "Maison Noura",
         fiscalId: taxQ.data?.fiscal_id ?? "",
         supportPhone: storeSettings?.support_phone || "",
         orderReference: o.reference,
-        orderDate: formatDate(o.created_at, "fr"),
+        orderDate: formatDate(o.created_at, locale),
         customerName: o.customer_name,
         phone: o.phone,
         city: o.city,
@@ -721,9 +722,10 @@ function AdminOrderDetailPage() {
   function printPickingSlip() {
     openPrintableWindow(
       buildPickingSlipHtml({
+        lang: locale,
         storeName: storeSettings?.store_name || "Maison Noura",
         orderReference: o.reference,
-        orderDate: formatDate(o.created_at, "fr", true),
+        orderDate: formatDate(o.created_at, locale, true),
         channel: o.channel ?? null,
         customerName: o.customer_name,
         phone: o.phone,

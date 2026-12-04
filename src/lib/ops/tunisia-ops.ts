@@ -183,7 +183,16 @@ export function openPrintableWindow(html: string) {
   setTimeout(() => win.print(), 250);
 }
 
+export type DocumentLang = "fr" | "ar";
+const words = (lang: DocumentLang | undefined) => (fr: string, ar: string) =>
+  lang === "ar" ? ar : fr;
+const htmlTag = (lang: DocumentLang | undefined) =>
+  lang === "ar" ? `<html lang="ar" dir="rtl">` : `<html lang="fr">`;
+/** Numbers, references and phones read left to right inside an Arabic page. */
+const ltr = (value: string) => `<bdi dir="ltr">${value}</bdi>`;
+
 export function buildTunisianInvoiceHtml(input: {
+  lang?: DocumentLang;
   mode: "invoice" | "delivery_note";
   storeName: string;
   fiscalId: string;
@@ -206,24 +215,26 @@ export function buildTunisianInvoiceHtml(input: {
     vatRatePct: input.vatRatePct,
     stampDutyTnd: input.mode === "invoice" ? input.stampDutyTnd : 0,
   });
+  const L = words(input.lang);
+  const money = (n: number) => ltr(`${n.toFixed(3)} DT`);
   const docTitle =
     input.mode === "invoice"
-      ? `FACTURE N° FAC-${esc(input.orderReference)}`
-      : `BON DE LIVRAISON N° BL-${esc(input.orderReference)}`;
+      ? `${L("FACTURE N°", "فاتورة عدد")} ${ltr(`FAC-${esc(input.orderReference)}`)}`
+      : `${L("BON DE LIVRAISON N°", "وصل تسليم عدد")} ${ltr(`BL-${esc(input.orderReference)}`)}`;
 
   const rows = input.items
     .map(
       (i) => `<tr>
-      <td>${esc(i.name)}</td>
+      <td dir="auto">${esc(i.name)}</td>
       <td style="text-align:center">${i.qty}</td>
-      <td style="text-align:right">${i.unitPrice.toFixed(3)} DT</td>
-      <td style="text-align:right"><strong>${i.lineTotal.toFixed(3)} DT</strong></td>
+      <td style="text-align:end">${money(i.unitPrice)}</td>
+      <td style="text-align:end"><strong>${money(i.lineTotal)}</strong></td>
     </tr>`,
     )
     .join("");
 
   return `<!doctype html>
-<html lang="fr"><head><meta charset="utf-8"><title>${docTitle}</title>
+${htmlTag(input.lang)}<head><meta charset="utf-8"><title>${input.mode === "invoice" ? "FAC" : "BL"}-${esc(input.orderReference)}</title>
 <style>
   body{font-family:system-ui,-apple-system,sans-serif;color:#111;padding:32px;max-width:780px;margin:auto}
   .top{display:flex;justify-content:space-between;border-bottom:2px solid #0f766e;padding-bottom:16px;margin-bottom:24px}
@@ -231,9 +242,9 @@ export function buildTunisianInvoiceHtml(input: {
   .meta{font-size:12px;color:#555;line-height:1.6}
   .box{border:1px solid #ddd;border-radius:8px;padding:12px 16px;margin-bottom:20px;font-size:13px}
   table{width:100%;border-collapse:collapse;font-size:13px;margin-bottom:20px}
-  th{background:#f3f4f6;text-align:left;padding:8px;border-bottom:1px solid #ccc}
+  th{background:#f3f4f6;text-align:start;padding:8px;border-bottom:1px solid #ccc}
   td{padding:8px;border-bottom:1px solid #eee}
-  .totals{width:320px;margin-left:auto;font-size:13px}
+  .totals{width:320px;margin-inline-start:auto;font-size:13px}
   .totals div{display:flex;justify-content:space-between;padding:4px 0}
   .totals .grand{border-top:2px solid #111;margin-top:6px;padding-top:8px;font-size:15px;font-weight:700}
   .footer{margin-top:40px;display:flex;justify-content:space-between;font-size:12px;color:#555}
@@ -241,37 +252,37 @@ export function buildTunisianInvoiceHtml(input: {
   <div class="top">
     <div class="brand">
       <h1>${esc(input.storeName)}</h1>
-      <div class="meta">Matricule Fiscal : <strong>${esc(input.fiscalId || "À renseigner dans Finances → Fiscalité")}</strong><br>Tél : ${esc(input.supportPhone || "+216")} · Tunisie</div>
+      <div class="meta">${L("Matricule Fiscal :", "المعرف الجبائي:")} <strong>${input.fiscalId ? ltr(esc(input.fiscalId)) : L("À renseigner dans Finances → Fiscalité", "يُستكمل في المالية ← الجباية")}</strong><br>${L("Tél :", "الهاتف:")} ${ltr(esc(input.supportPhone || "+216"))} · ${L("Tunisie", "تونس")}</div>
     </div>
-    <div style="text-align:right">
+    <div style="text-align:end">
       <div style="font-size:16px;font-weight:700">${docTitle}</div>
-      <div class="meta">Date : ${esc(input.orderDate)}<br>Réf. commande : ${esc(input.orderReference)}</div>
+      <div class="meta">${L("Date :", "التاريخ:")} ${esc(input.orderDate)}<br>${L("Réf. commande :", "مرجع الطلبية:")} ${ltr(esc(input.orderReference))}</div>
     </div>
   </div>
   <div class="box">
-    <strong>Client :</strong> ${esc(input.customerName)}<br>
-    <strong>Téléphone :</strong> ${esc(input.phone)}<br>
-    <strong>Adresse :</strong> ${esc(input.address)}, ${esc(input.city)}, Tunisie
+    <strong>${L("Client :", "الحريف:")}</strong> <bdi>${esc(input.customerName)}</bdi><br>
+    <strong>${L("Téléphone :", "الهاتف:")}</strong> ${ltr(esc(input.phone))}<br>
+    <strong>${L("Adresse :", "العنوان:")}</strong> <bdi>${esc(input.address)}, ${esc(input.city)}</bdi>, ${L("Tunisie", "تونس")}
   </div>
   <table>
-    <thead><tr><th>Désignation</th><th style="text-align:center">Qté</th><th style="text-align:right">P.U. TTC</th><th style="text-align:right">Total TTC</th></tr></thead>
+    <thead><tr><th>${L("Désignation", "البيان")}</th><th style="text-align:center">${L("Qté", "الكمية")}</th><th style="text-align:end">${L("P.U. TTC", "سعر الوحدة")}</th><th style="text-align:end">${L("Total TTC", "المجموع")}</th></tr></thead>
     <tbody>${rows}</tbody>
   </table>
   <div class="totals">
-    <div><span>Frais de livraison</span><span>${input.deliveryFee.toFixed(3)} DT</span></div>
-    ${input.discountTotal > 0 ? `<div><span>Remise</span><span>-${input.discountTotal.toFixed(3)} DT</span></div>` : ""}
+    <div><span>${L("Frais de livraison", "معلوم التوصيل")}</span><span>${money(input.deliveryFee)}</span></div>
+    ${input.discountTotal > 0 ? `<div><span>${L("Remise", "التخفيض")}</span><span>${ltr(`-${input.discountTotal.toFixed(3)} DT`)}</span></div>` : ""}
     ${
       input.mode === "invoice"
-        ? `<div><span>Total Hors Taxes (HT)</span><span>${tax.baseHtTnd.toFixed(3)} DT</span></div>
-           <div><span>TVA (${input.vatRatePct}%)</span><span>${tax.vatAmountTnd.toFixed(3)} DT</span></div>
-           <div><span>Timbre Fiscal</span><span>${tax.stampDutyTnd.toFixed(3)} DT</span></div>`
+        ? `<div><span>${L("Total Hors Taxes (HT)", "المجموع دون أداءات")}</span><span>${money(tax.baseHtTnd)}</span></div>
+           <div><span>${L("TVA", "الأداء على القيمة المضافة")} (${ltr(`${input.vatRatePct}%`)})</span><span>${money(tax.vatAmountTnd)}</span></div>
+           <div><span>${L("Timbre Fiscal", "الطابع الجبائي")}</span><span>${money(tax.stampDutyTnd)}</span></div>`
         : ""
     }
-    <div class="grand"><span>${input.mode === "invoice" ? "NET À PAYER (TTC)" : "TOTAL COD À ENCAISSER"}</span><span>${tax.netToPayTnd.toFixed(3)} DT</span></div>
+    <div class="grand"><span>${input.mode === "invoice" ? L("NET À PAYER (TTC)", "الصافي للدفع") : L("TOTAL COD À ENCAISSER", "المبلغ المطلوب عند التسليم")}</span><span>${money(tax.netToPayTnd)}</span></div>
   </div>
   <div class="footer">
-    <div>Signature & Cachet Société</div>
-    <div>Signature Client (Réception conforme)</div>
+    <div>${L("Signature & Cachet Société", "إمضاء وختم الشركة")}</div>
+    <div>${L("Signature Client (Réception conforme)", "إمضاء الحريف (استلام مطابق)")}</div>
   </div>
 </body></html>`;
 }
@@ -339,6 +350,7 @@ export function buildBatchThermalLabelsHtml(labels: ThermalLabelInput[]): string
 }
 
 export type PickingSlipInput = {
+  lang?: DocumentLang;
   storeName: string;
   orderReference: string;
   orderDate: string;
@@ -355,6 +367,7 @@ export function buildPickingSlipHtml(orders: PickingSlipInput | PickingSlipInput
   const list = Array.isArray(orders) ? orders : [orders];
   const pages = list
     .map((o) => {
+      const L = words(o.lang);
       const totalQty = o.items.reduce((s, i) => s + Number(i.qty || 0), 0);
       const barcodeSvg = buildCode39Svg(o.orderReference, {
         height: 40,
@@ -366,7 +379,7 @@ export function buildPickingSlipHtml(orders: PickingSlipInput | PickingSlipInput
           (i) => `<tr>
             <td style="text-align:center;font-size:18px">&#9744;</td>
             <td style="font-family:monospace;font-size:12px">${esc(i.sku || "—")}</td>
-            <td><strong>${esc(i.name)}</strong>${i.variant ? `<div style="font-size:11px;color:#555">${esc(i.variant)}</div>` : ""}</td>
+            <td dir="auto"><strong>${esc(i.name)}</strong>${i.variant ? `<div style="font-size:11px;color:#555">${esc(i.variant)}</div>` : ""}</td>
             <td style="text-align:center;font-size:16px;font-weight:700">${i.qty}</td>
           </tr>`,
         )
@@ -375,30 +388,31 @@ export function buildPickingSlipHtml(orders: PickingSlipInput | PickingSlipInput
       return `<div class="page">
         <div class="top">
           <div>
-            <div class="kicker">BON DE PRÉPARATION (PICKING SLIP)</div>
-            <h1>${esc(o.storeName)} — ${esc(o.orderReference)}</h1>
-            <div class="meta">Date : ${esc(o.orderDate)}${o.channel ? ` · Canal : ${esc(o.channel.toUpperCase())}` : ""} · Total pièces : <strong>${totalQty}</strong></div>
+            <div class="kicker">${L("BON DE PRÉPARATION (PICKING SLIP)", "وصل التحضير")}</div>
+            <h1><bdi>${esc(o.storeName)}</bdi> — ${ltr(esc(o.orderReference))}</h1>
+            <div class="meta">${L("Date :", "التاريخ:")} ${esc(o.orderDate)}${o.channel ? ` · ${L("Canal :", "القناة:")} ${esc(o.channel.toUpperCase())}` : ""} · ${L("Total pièces :", "عدد القطع:")} <strong>${totalQty}</strong></div>
           </div>
           <div class="bc">${barcodeSvg}</div>
         </div>
         <div class="box">
-          <strong>Client :</strong> ${esc(o.customerName)} · <strong>Tél :</strong> ${esc(o.phone)}<br>
-          <strong>Destination :</strong> ${esc(o.city)} — ${esc(o.address)}
-          ${o.instructions ? `<div class="note"><strong>Instructions :</strong> ${esc(o.instructions)}</div>` : ""}
+          <strong>${L("Client :", "الحريف:")}</strong> <bdi>${esc(o.customerName)}</bdi> · <strong>${L("Tél :", "الهاتف:")}</strong> ${ltr(esc(o.phone))}<br>
+          <strong>${L("Destination :", "الوجهة:")}</strong> <bdi>${esc(o.city)} — ${esc(o.address)}</bdi>
+          ${o.instructions ? `<div class="note"><strong>${L("Instructions :", "تعليمات:")}</strong> <bdi>${esc(o.instructions)}</bdi></div>` : ""}
         </div>
         <table>
-          <thead><tr><th style="width:40px;text-align:center">OK</th><th style="width:140px">SKU</th><th>Article / Variante</th><th style="width:70px;text-align:center">Qté</th></tr></thead>
+          <thead><tr><th style="width:40px;text-align:center">OK</th><th style="width:140px">SKU</th><th>${L("Article / Variante", "السلعة / الصنف")}</th><th style="width:70px;text-align:center">${L("Qté", "الكمية")}</th></tr></thead>
           <tbody>${rows}</tbody>
         </table>
         <div class="sign">
-          <div>Préparé par : ______________________</div>
-          <div>Contrôlé / Emballé le : ____ / ____ / ________</div>
+          <div>${L("Préparé par :", "حضّرها:")} ______________________</div>
+          <div>${L("Contrôlé / Emballé le :", "روقبت وغُلّفت في:")} ____ / ____ / ________</div>
         </div>
       </div>`;
     })
     .join("");
 
-  return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Bon de préparation (${list.length})</title>
+  const lang = list[0]?.lang;
+  return `<!doctype html>${htmlTag(lang)}<head><meta charset="utf-8"><title>${words(lang)("Bon de préparation", "وصل التحضير")} (${list.length})</title>
   <style>
     @page { size: A4; margin: 14mm; }
     body{font-family:system-ui,-apple-system,sans-serif;color:#111;margin:0;padding:0}
@@ -412,7 +426,7 @@ export function buildPickingSlipHtml(orders: PickingSlipInput | PickingSlipInput
     .box{border:1px solid #d1d5db;border-radius:8px;padding:10px 14px;margin-bottom:16px;font-size:13px;line-height:1.5}
     .note{margin-top:6px;padding:6px 8px;background:#fef3c7;border-radius:4px;font-size:12px}
     table{width:100%;border-collapse:collapse;font-size:13px;margin-bottom:24px}
-    th{background:#f3f4f6;text-align:left;padding:8px;border-bottom:1px solid #9ca3af}
+    th{background:#f3f4f6;text-align:start;padding:8px;border-bottom:1px solid #9ca3af}
     td{padding:10px 8px;border-bottom:1px solid #e5e7eb}
     .sign{display:flex;justify-content:space-between;margin-top:32px;font-size:12px;color:#444}
   </style></head><body>${pages}</body></html>`;

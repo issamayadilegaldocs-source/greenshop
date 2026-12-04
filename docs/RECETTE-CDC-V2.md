@@ -40,7 +40,7 @@ pour l’export.
 | 3.3, T-008 | blocs d’accueil programmés (début et retrait, heure de Tunis) | Fait, à recetter |
 | 5.3, T-008 | brouillon et aperçu avant publication | À faire |
 | 10 | quarantaine pour contrôle qualité | Fait (`0118`), à recetter ; mise en quarantaine manuelle, sans photos ni blocage automatique à la réception |
-| 3.2, T-002 | facture, bon de livraison et préparation en arabe (RTL) | À faire |
+| 3.2, T-002 | facture, bon de livraison et préparation en arabe (RTL) | Fait, à recetter sur papier ; langue de l’écran d’administration ; étiquette transporteur en français ; noms d’articles tels qu’enregistrés |
 | 22.2, T-009 | cinq gravités et six statuts de constat | À faire |
 | 4.3 | état « prêt à publier » | À faire |
 | 14 | clôture de période comptable | À faire |
@@ -50,7 +50,7 @@ pour l’export.
 
 | § | Exigence V2 | Ce qui manque |
 |---|---|---|
-| 3.2 | RTL partout, e-mails compris | factures, bon de livraison et préparation en français seul |
+| 3.2 | RTL partout, e-mails compris | étiquette transporteur en français ; rendu à recetter |
 | 4.3 | états brouillon, à valider, publié, suspendu, épuisé, archivé | « prêt à publier » absent ; épuisé déduit du stock |
 | 5.2 | accueil et pages administrables | ordre et visibilité des blocs d'accueil ; header, menus, footer et autres pages peu réglables |
 | 6.1 | tolérance aux fautes, synonymes, rapports | synonymes et fautes d'une lettre dans le code ; pas de taux de clic ni requêtes populaires |

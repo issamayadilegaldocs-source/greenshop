@@ -1141,9 +1141,10 @@ function AdminOrdersPage() {
                   openPrintableWindow(
                     buildPickingSlipHtml(
                       selectedOrders.map((o) => ({
+                        lang: locale,
                         storeName: storeSettings?.store_name || "Maison Noura",
                         orderReference: o.reference,
-                        orderDate: formatDate(o.created_at, "fr", true),
+                        orderDate: formatDate(o.created_at, locale, true),
                         channel: o.channel ?? null,
                         customerName: o.customer_name,
                         phone: o.phone,

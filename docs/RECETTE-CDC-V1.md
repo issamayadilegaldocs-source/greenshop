@@ -22,7 +22,7 @@
 | 1.2 | KPI avec formule, période, source, fraîcheur | À corriger | fraîcheur et limites pas partout |
 | 2.2 | source de vérité, instantané des lignes, historique | Existant | |
 | 3.1 | mobile, menu, fil d'Ariane | Existant | à valider sur appareils réels |
-| 3.1 | arabe RTL, y compris e-mails et factures | À corriger | factures, bon de livraison et picking en français seul |
+| 3.1 | arabe RTL, y compris e-mails et factures | À corriger | factures, bon de livraison, préparation et e-mail de facture faits ; à recetter |
 | 3.2 | blocs d'accueil administrables | Existant | ajout, ordre, désactivation |
 | 3.2 | programmation, date de fin, prévisualisation, visuel mobile | À développer | |
 | 3.2 | texte alternatif des bannières | Fait | |

@@ -80,3 +80,38 @@ describe("Code-39 SVG barcode, thermal labels & picking slip", () => {
     expect(slip).toContain("Appeler 15 min avant");
   });
 });
+
+describe("Arabic documents", () => {
+  it("prints the invoice and the picking slip right to left", async () => {
+    const { buildPickingSlipHtml, buildTunisianInvoiceHtml } =
+      await import("@/lib/ops/tunisia-ops");
+    const base = {
+      orderReference: "MN-1",
+      orderDate: "04/12/2026",
+      customerName: "Ali",
+      phone: "20111222",
+      city: "Tunis",
+      address: "rue 1",
+      storeName: "Maison Noura",
+    };
+    const invoice = buildTunisianInvoiceHtml({
+      ...base,
+      lang: "ar",
+      mode: "invoice",
+      fiscalId: "",
+      supportPhone: "",
+      items: [{ name: "Montre", qty: 1, unitPrice: 10, lineTotal: 10 }],
+      deliveryFee: 7,
+      discountTotal: 0,
+      totalTtc: 17,
+      vatRatePct: 19,
+      stampDutyTnd: 1,
+    });
+    const slip = buildPickingSlipHtml({ ...base, lang: "ar", items: [{ name: "Montre", qty: 1 }] });
+    for (const html of [invoice, slip]) {
+      expect(html).toContain('dir="rtl"');
+      expect(html).not.toMatch(/Client :|Désignation|Préparé par/);
+    }
+    expect(invoice).toMatch(/<bdi dir="ltr">1[78].000 DT</);
+  });
+});

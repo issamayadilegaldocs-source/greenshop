@@ -158,49 +158,53 @@ export function buildInvoiceEmail(p: OrderEmailPayload): {
   const netHt = roundTnd(p.totalTnd / (1 + vatRate / 100));
   const vatAmount = roundTnd(p.totalTnd - netHt);
 
-  const subject = `Facture TTC ${p.orderReference} — ${p.storeName}`;
+  const rtl = p.locale === "ar";
+  const L = (fr: string, ar: string) => (rtl ? ar : fr);
+  const side = rtl ? "left" : "right";
+
+  const subject = `${L("Facture TTC", "فاتورة")} ${p.orderReference} — ${p.storeName}`;
   const rowsHtml = p.items
     .map(
       (i) => `<tr>
         <td style="padding:8px 0;border-bottom:1px solid #f0ece4;font-size:13px;">${esc(i.name)}</td>
         <td align="center" style="padding:8px 0;border-bottom:1px solid #f0ece4;font-size:13px;">${i.qty}</td>
-        <td align="right" style="padding:8px 0;border-bottom:1px solid #f0ece4;font-size:13px;">${fmtDt(i.unitPriceTnd)}</td>
-        <td align="right" style="padding:8px 0;border-bottom:1px solid #f0ece4;font-size:13px;font-weight:600;">${fmtDt(i.lineTotalTnd)}</td>
+        <td align="${side}" style="padding:8px 0;border-bottom:1px solid #f0ece4;font-size:13px;">${fmtDt(i.unitPriceTnd)}</td>
+        <td align="${side}" style="padding:8px 0;border-bottom:1px solid #f0ece4;font-size:13px;font-weight:600;">${fmtDt(i.lineTotalTnd)}</td>
       </tr>`,
     )
     .join("");
 
   const bodyHtml = `
-    <p style="margin-top:0;font-size:15px;">Bonjour <strong>${esc(p.customerName)}</strong>,</p>
-    <p style="font-size:14px;color:#444;">Veuillez trouver ci-dessous le récapitulatif de votre facture pour la commande <strong>${esc(p.orderReference)}</strong>.</p>
-    ${p.fiscalId ? `<p style="font-size:12px;color:#666;">Matricule Fiscal : <strong>${esc(p.fiscalId)}</strong></p>` : ""}
+    <p style="margin-top:0;font-size:15px;">${L("Bonjour", "مرحباً")} <strong>${esc(p.customerName)}</strong>${L(",", "،")}</p>
+    <p style="font-size:14px;color:#444;">${L("Veuillez trouver ci-dessous le récapitulatif de votre facture pour la commande", "تجد أدناه ملخص فاتورة طلبيتك")} <strong>${esc(p.orderReference)}</strong>.</p>
+    ${p.fiscalId ? `<p style="font-size:12px;color:#666;">${L("Matricule Fiscal :", "المعرف الجبائي:")} <strong>${esc(p.fiscalId)}</strong></p>` : ""}
     <table width="100%" cellspacing="0" cellpadding="0" style="margin:18px 0;">
       <thead>
-        <tr style="border-bottom:2px solid #154734;font-size:12px;color:#666;text-align:left;">
-          <th style="padding-bottom:6px;">Article</th>
-          <th align="center" style="padding-bottom:6px;">Qté</th>
-          <th align="right" style="padding-bottom:6px;">P.U.</th>
-          <th align="right" style="padding-bottom:6px;">Total</th>
+        <tr style="border-bottom:2px solid #154734;font-size:12px;color:#666;text-align:${rtl ? "right" : "left"};">
+          <th style="padding-bottom:6px;">${L("Article", "السلعة")}</th>
+          <th align="center" style="padding-bottom:6px;">${L("Qté", "الكمية")}</th>
+          <th align="${side}" style="padding-bottom:6px;">${L("P.U.", "سعر الوحدة")}</th>
+          <th align="${side}" style="padding-bottom:6px;">${L("Total", "المجموع")}</th>
         </tr>
       </thead>
       <tbody>${rowsHtml}</tbody>
     </table>
     <div style="background:#faf8f5;border-radius:12px;padding:14px 16px;font-size:13px;">
-      <p style="margin:4px 0;">Base HT : <strong>${fmtDt(netHt)}</strong></p>
-      <p style="margin:4px 0;">TVA (${vatRate}%) : <strong>${fmtDt(vatAmount)}</strong></p>
-      <p style="margin:4px 0;">Timbre fiscal : <strong>${fmtDt(stamp)}</strong></p>
-      <p style="margin:10px 0 0;font-size:16px;color:#154734;">Net à payer TTC : <strong>${fmtDt(totalWithStamp)}</strong></p>
+      <p style="margin:4px 0;">${L("Base HT :", "المبلغ دون أداءات:")} <strong>${fmtDt(netHt)}</strong></p>
+      <p style="margin:4px 0;">${L("TVA", "الأداء على القيمة المضافة")} (${vatRate}%) : <strong>${fmtDt(vatAmount)}</strong></p>
+      <p style="margin:4px 0;">${L("Timbre fiscal :", "الطابع الجبائي:")} <strong>${fmtDt(stamp)}</strong></p>
+      <p style="margin:10px 0 0;font-size:16px;color:#154734;">${L("Net à payer TTC :", "الصافي للدفع:")} <strong>${fmtDt(totalWithStamp)}</strong></p>
     </div>`;
 
   const html = wrapLayout({
-    title: `Facture N° ${p.orderReference}`,
+    title: `${L("Facture N°", "فاتورة عدد")} ${p.orderReference}`,
     storeName: p.storeName,
     bodyHtml,
-    footerText: `${esc(p.storeName)} · Facture tunisienne en TND · ${esc(p.supportPhone)}`,
-    rtl: false,
+    footerText: `${esc(p.storeName)} · ${L("Facture tunisienne en TND", "فاتورة تونسية بالدينار")} · ${esc(p.supportPhone)}`,
+    rtl,
   });
 
-  const text = `Facture ${p.orderReference} - ${p.storeName}\nBase HT: ${fmtDt(netHt)}\nTVA (${vatRate}%): ${fmtDt(vatAmount)}\nTimbre fiscal: ${fmtDt(stamp)}\nNet TTC: ${fmtDt(totalWithStamp)}`;
+  const text = `${subject}\n${L("Base HT", "المبلغ دون أداءات")}: ${fmtDt(netHt)}\n${L("TVA", "الأداء")} (${vatRate}%): ${fmtDt(vatAmount)}\n${L("Timbre fiscal", "الطابع الجبائي")}: ${fmtDt(stamp)}\n${L("Net TTC", "الصافي")}: ${fmtDt(totalWithStamp)}`;
   return { subject, html, text };
 }
 
