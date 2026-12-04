@@ -1,4 +1,4 @@
-import { createOpenAI } from "@ai-sdk/openai";
+import { chatModel } from "@/lib/ai/text-model.server";
 import { createServerFn } from "@tanstack/react-start";
 import { generateText, Output } from "ai";
 import { z } from "zod";
@@ -64,9 +64,8 @@ export const generateWorkflowFromNaturalLanguage = createServerFn({ method: "POS
     }
 
     try {
-      const openai = createOpenAI({ apiKey: gate.config.openaiApiKey });
       const res = await generateText({
-        model: openai(gate.config.aiModel),
+        model: chatModel(gate.config),
         output: Output.object({ schema: llmWorkflowSchema }),
         system: [
           "Tu es l'architecte d'automatisation e-commerce de Maison Noura (Tunisie, TND, COD).",

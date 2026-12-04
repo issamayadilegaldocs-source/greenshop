@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { createOpenAI } from "@ai-sdk/openai";
+import { chatModel } from "@/lib/ai/text-model.server";
 import { generateText } from "ai";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
@@ -79,7 +79,6 @@ export const generateAuditExecutiveSummary = createServerFn({ method: "POST" })
     }
 
     try {
-      const openai = createOpenAI({ apiKey: gate.config.openaiApiKey });
       const lines = steps
         .map(
           (s) =>
@@ -88,7 +87,7 @@ export const generateAuditExecutiveSummary = createServerFn({ method: "POST" })
         .join("\n");
 
       const result = await generateText({
-        model: openai(gate.config.aiModel),
+        model: chatModel(gate.config),
         temperature: 0.25,
         system: `Tu es directeur opérationnel e-commerce pour Maison Noura.
 Résume les constats d'audit en 3 phrases exécutives maximum (sans inventer de faits).

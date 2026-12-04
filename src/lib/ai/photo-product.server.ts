@@ -1,4 +1,4 @@
-import { createOpenAI } from "@ai-sdk/openai";
+import { chatModel } from "@/lib/ai/text-model.server";
 import { APICallError, generateText, Output } from "ai";
 import type { ResolvedAiConfig } from "./config.server";
 import {
@@ -50,7 +50,6 @@ export async function analyzePhotoToProduct(
     };
   }
 
-  const provider = createOpenAI({ apiKey: config.openaiApiKey });
   const catList = input.categories.map((c) => `- ${c.id} : ${c.label}`).join("\n");
 
   const systemPrompt = [
@@ -83,7 +82,7 @@ export async function analyzePhotoToProduct(
 
   try {
     const { output, usage } = await generateText({
-      model: provider.chat(config.aiModel),
+      model: chatModel(config),
       system: systemPrompt,
       messages: [
         {

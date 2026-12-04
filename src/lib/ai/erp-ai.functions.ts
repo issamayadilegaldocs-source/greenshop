@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { createOpenAI } from "@ai-sdk/openai";
+import { chatModel } from "@/lib/ai/text-model.server";
 import { generateText, Output } from "ai";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
@@ -188,7 +188,6 @@ export const extractSupplierInvoiceDocument = createServerFn({ method: "POST" })
     }
 
     try {
-      const openai = createOpenAI({ apiKey: gate.config.openaiApiKey });
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const contentParts: any[] = [
         {
@@ -209,7 +208,7 @@ ${sanitizeUntrustedPromptData(data.textContent, 8000)}`,
       }
 
       const result = await generateText({
-        model: openai(gate.config.aiModel),
+        model: chatModel(gate.config),
         temperature: 0.1,
         output: Output.object({ schema: llmInvoiceSchema }),
         system:

@@ -1,3 +1,4 @@
+import { chatModel } from "@/lib/ai/text-model.server";
 import { createOpenAI } from "@ai-sdk/openai";
 import { generateText, isStepCount, Output, tool } from "ai";
 import { z } from "zod";
@@ -596,7 +597,7 @@ export async function runShoppingAssistant(
 
   try {
     const result = await generateText({
-      model: provider.chat(config.aiModel),
+      model: chatModel(config),
       system: systemPrompt,
       messages: messages.map((m) => ({
         role: m.role,

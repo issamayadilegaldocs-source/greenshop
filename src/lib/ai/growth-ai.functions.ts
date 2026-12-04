@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { createOpenAI } from "@ai-sdk/openai";
+import { chatModel } from "@/lib/ai/text-model.server";
 import { generateText, Output } from "ai";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
@@ -134,9 +134,8 @@ export const generateSeoBlogPostDraft = createServerFn({ method: "POST" })
     }
 
     try {
-      const openai = createOpenAI({ apiKey: gate.config.openaiApiKey });
       const result = await generateText({
-        model: openai(gate.config.aiModel),
+        model: chatModel(gate.config),
         temperature: 0.45,
         output: Output.object({ schema: llmBlogSchema }),
         system: `Tu es rédacteur SEO bilingue FR/AR pour Maison Noura (e-commerce Tunisie, paiement COD).
@@ -262,9 +261,8 @@ export const draftAbandonedCartRecovery = createServerFn({ method: "POST" })
     }
 
     try {
-      const openai = createOpenAI({ apiKey: gate.config.openaiApiKey });
       const result = await generateText({
-        model: openai(gate.config.aiModel),
+        model: chatModel(gate.config),
         temperature: 0.35,
         system: `Tu rédiges un message WhatsApp de relance panier bienveillant pour ${sanitizeUntrustedPromptData(storeName, 80)} (Tunisie, COD).
 Ne promets aucun code promo non autorisé. 3 à 4 lignes max. ${data.locale === "ar" ? "En arabe clair." : "En français chaleureux."}`,
@@ -340,9 +338,8 @@ export const normalizeSupplierProductsWithAi = createServerFn({ method: "POST" }
         return { csvText: data.rawText, count: 0, source: "local" };
       }
 
-      const openai = createOpenAI({ apiKey: gate.config.openaiApiKey });
       const result = await generateText({
-        model: openai(gate.config.aiModel),
+        model: chatModel(gate.config),
         temperature: 0.2,
         output: Output.object({ schema: llmNormalizedImportSchema }),
         system: `Tu convertis des lignes brutes d'un catalogue fournisseur (anglais, chinois ou français) vers le format e-commerce tunisien Maison Noura (TND).

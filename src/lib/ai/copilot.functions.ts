@@ -1,3 +1,4 @@
+import { chatModel } from "@/lib/ai/text-model.server";
 import { createServerFn } from "@tanstack/react-start";
 import { createOpenAI } from "@ai-sdk/openai";
 import { generateText, isStepCount, tool } from "ai";
@@ -214,7 +215,7 @@ export const askAdminCopilot = createServerFn({ method: "POST" })
       try {
         const openai = createOpenAI({ apiKey: gate.config.openaiApiKey });
         const result = await generateText({
-          model: openai.chat(gate.config.aiModel),
+          model: chatModel(gate.config),
           tools,
           stopWhen: isStepCount(4),
           system: [

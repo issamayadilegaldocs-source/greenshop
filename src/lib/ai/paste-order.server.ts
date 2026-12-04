@@ -1,4 +1,4 @@
-import { createOpenAI } from "@ai-sdk/openai";
+import { chatModel } from "@/lib/ai/text-model.server";
 import { generateText, Output } from "ai";
 import { z } from "zod";
 import { normalizeTunisianPhone } from "@/lib/ops/tunisia-ops";
@@ -548,9 +548,8 @@ export async function parseOrderMessageWithAi(input: {
   ].join("\n");
 
   try {
-    const provider = createOpenAI({ apiKey: input.config.openaiApiKey });
     const { output, usage } = await generateText({
-      model: provider.chat(input.config.aiModel),
+      model: chatModel(input.config),
       system: systemPrompt,
       prompt: `<MESSAGE_CLIENT>\n${cleanMessage}\n</MESSAGE_CLIENT>`,
       output: Output.object({ schema: llmPasteSchema }),

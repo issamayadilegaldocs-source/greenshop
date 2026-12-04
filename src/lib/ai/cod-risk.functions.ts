@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { createOpenAI } from "@ai-sdk/openai";
+import { chatModel } from "@/lib/ai/text-model.server";
 import { generateText } from "ai";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
@@ -101,7 +101,6 @@ export const generateOrderConfirmationScript = createServerFn({ method: "POST" }
     }
 
     try {
-      const openai = createOpenAI({ apiKey: gate.config.openaiApiKey });
       const toneGuide =
         data.tone === "derja"
           ? "Écris en derja tunisienne chaleureuse et polie en caractères latins (style naturel WhatsApp Tunisie, lisible et pro, pas familier à l'excès)."
@@ -122,7 +121,7 @@ export const generateOrderConfirmationScript = createServerFn({ method: "POST" }
             : "L'adresse semble complète : demande une simple confirmation.";
 
       const result = await generateText({
-        model: openai(gate.config.aiModel),
+        model: chatModel(gate.config),
         temperature: 0.35,
         system: `Tu es assistant service client pour ${sanitizeUntrustedPromptData(storeName, 80)} (e-commerce Tunisie, paiement COD).
 ${toneGuide}

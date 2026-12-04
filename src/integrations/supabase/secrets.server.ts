@@ -31,3 +31,20 @@ export function falApiKey(): string | undefined {
 export function replicateApiToken(): string | undefined {
   return process.env["REPLICATE_API_TOKEN"]?.trim() || undefined;
 }
+
+/** Optional: Claude for text generation. Used only when AI_TEXT_PROVIDER=anthropic. */
+export function anthropicApiKey(): string | undefined {
+  return process.env["ANTHROPIC_API_KEY"]?.trim() || undefined;
+}
+
+export function anthropicModel(): string {
+  const model = process.env["ANTHROPIC_MODEL"]?.trim();
+  return model && model.length > 0 ? model : "claude-haiku-5-5";
+}
+
+/** "openai" (default) or "anthropic": which provider answers text prompts. Images and video stay on OpenAI/fal/Replicate. */
+export function aiTextProvider(): "openai" | "anthropic" {
+  return process.env["AI_TEXT_PROVIDER"]?.trim().toLowerCase() === "anthropic"
+    ? "anthropic"
+    : "openai";
+}

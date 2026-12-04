@@ -1,7 +1,7 @@
 import { enforceRateLimit } from "../rate-limit.server";
 import { createServerFn } from "@tanstack/react-start";
 import { createClient } from "@supabase/supabase-js";
-import { createOpenAI } from "@ai-sdk/openai";
+import { chatModel } from "@/lib/ai/text-model.server";
 import { generateText } from "ai";
 import { z } from "zod";
 import type { Database } from "@/integrations/supabase/types";
@@ -52,9 +52,8 @@ export const visualSearchProducts = createServerFn({ method: "POST" })
     const gate = await checkAiFeatureGate("search_semantic", sb);
     try {
       if (gate.allowed && gate.config.openaiApiKey) {
-        const provider = createOpenAI({ apiKey: gate.config.openaiApiKey });
         const { text, usage } = await generateText({
-          model: provider.chat(gate.config.aiModel),
+          model: chatModel(gate.config),
           messages: [
             {
               role: "user",

@@ -1,6 +1,6 @@
 import { createServerFn, createServerOnlyFn } from "@tanstack/react-start";
 import { createClient } from "@supabase/supabase-js";
-import { createOpenAI } from "@ai-sdk/openai";
+import { chatModel } from "@/lib/ai/text-model.server";
 import { generateText, Output } from "ai";
 import { z } from "zod";
 import type { Database } from "@/integrations/supabase/types";
@@ -89,7 +89,6 @@ export const getProductReviewDigest = createServerFn({ method: "GET" })
         }
 
         try {
-          const openai = createOpenAI({ apiKey: gate.config.openaiApiKey });
           const reviewBullets = commented
             .slice(0, 25)
             .map(
@@ -99,7 +98,7 @@ export const getProductReviewDigest = createServerFn({ method: "GET" })
             .join("\n");
 
           const result = await generateText({
-            model: openai(gate.config.aiModel),
+            model: chatModel(gate.config),
             temperature: 0.2,
             output: Output.object({ schema: llmDigestSchema }),
             system: `Tu synthétises les avis clients vérifiés pour Maison Noura (e-commerce Tunisie).

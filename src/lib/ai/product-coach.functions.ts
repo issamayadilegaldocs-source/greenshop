@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { createOpenAI } from "@ai-sdk/openai";
+import { chatModel } from "@/lib/ai/text-model.server";
 import { generateText, Output } from "ai";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
@@ -115,12 +115,10 @@ export const runProductCoachQuickFix = createServerFn({ method: "POST" })
       return fb;
     }
 
-    const provider = createOpenAI({ apiKey: gate.config.openaiApiKey });
-
     try {
       if (data.mode === "complete_arabic") {
         const { output, usage } = await generateText({
-          model: provider.chat(gate.config.aiModel),
+          model: chatModel(gate.config),
           system: [
             "Tu es rédacteur e-commerce bilingue FR→AR pour Maison Noura (Tunisie).",
             "Adapte la fiche produit française ci-dessous en arabe standard moderne naturel et fluide (pas une traduction littérale mot à mot). Conserve les noms de marques/modèles en caractères latins si pertinent.",
@@ -159,7 +157,7 @@ export const runProductCoachQuickFix = createServerFn({ method: "POST" })
       }
 
       const { output, usage } = await generateText({
-        model: provider.chat(gate.config.aiModel),
+        model: chatModel(gate.config),
         system: [
           "Tu es expert SEO e-commerce Tunisie pour Maison Noura.",
           "Génère des balises Meta Title (≤ 60 caractères) et Meta Description (120–155 caractères) en français et en arabe, naturelles et orientées clic, sans inventer de spécification ni de prix.",

@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { createOpenAI } from "@ai-sdk/openai";
+import { chatModel } from "@/lib/ai/text-model.server";
 import { generateText } from "ai";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
@@ -93,14 +93,13 @@ export const draftReturnCustomerMessage = createServerFn({ method: "POST" })
     }
 
     try {
-      const openai = createOpenAI({ apiKey: gate.config.openaiApiKey });
       const langRule =
         data.locale === "ar"
           ? "اكتب رسالة قصيرة ومهنية وودودة باللغة العربية الواضحة (3 إلى 4 أسطر كحد أقصى)."
           : "Écris un message court, empathique et professionnel en français (3 à 4 lignes max).";
 
       const result = await generateText({
-        model: openai(gate.config.aiModel),
+        model: chatModel(gate.config),
         temperature: 0.35,
         system: `Tu rédiges des réponses SAV pour ${sanitizeUntrustedPromptData(storeName, 80)} (e-commerce Tunisie).
 ${langRule}
@@ -207,14 +206,13 @@ export const draftReviewBrandReply = createServerFn({ method: "POST" })
     }
 
     try {
-      const openai = createOpenAI({ apiKey: gate.config.openaiApiKey });
       const langRule =
         data.locale === "ar"
           ? "اكتب رداً رسمياً ودوداً ومختصراً باللغة العربية (جملتان إلى 3 جمل)."
           : "Écris une réponse de marque élégante, chaleureuse et concise en français (2 à 3 phrases).";
 
       const result = await generateText({
-        model: openai(gate.config.aiModel),
+        model: chatModel(gate.config),
         temperature: 0.35,
         system: `Tu réponds aux avis clients au nom de la marque ${sanitizeUntrustedPromptData(storeName, 80)} (e-commerce Tunisie).
 ${langRule}

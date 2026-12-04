@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { createOpenAI } from "@ai-sdk/openai";
+import { chatModel } from "@/lib/ai/text-model.server";
 import { generateText, isStepCount, tool } from "ai";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
@@ -623,9 +623,8 @@ export const askAiBusinessAnalyst = createServerFn({ method: "POST" })
 
     if (gate.allowed && aiConfig.openaiApiKey) {
       try {
-        const provider = createOpenAI({ apiKey: aiConfig.openaiApiKey });
         const result = await generateText({
-          model: provider.chat(aiConfig.aiModel),
+          model: chatModel(aiConfig),
           tools,
           stopWhen: isStepCount(6),
           system: [
