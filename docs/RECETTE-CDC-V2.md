@@ -112,3 +112,5 @@ accessibilité 91-92 puis 96 après correctifs ; performance 63 à 78, plus gran
 - Identité visuelle par campagne (§3) : image et couleur d'accent sur la page campagne (`0146`, à recetter). Manquent : retour automatique à la configuration précédente.
 - WebP/AVIF (§5) : non fait ; demande un service de transformation d'image (plan Supabase payant ou sharp côté serveur).
 - Tokens de design (§5) : non fait ; dépend du choix de thème.
+
+- Documentation administrateur (§10 addendum) : `docs/GUIDE-ADMIN-MODULES.md`, à relire et valider sur les écrans.
