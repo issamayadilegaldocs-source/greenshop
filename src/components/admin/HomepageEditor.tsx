@@ -1,9 +1,19 @@
+import { reorder } from "@/lib/reorder";
 import { deleteHomeDraft, fetchHomeDrafts, saveHomeDraft, withDrafts } from "@/lib/home-drafts";
 import { fromTunisInput, toTunisInput } from "@/lib/home-config";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
-import { ArrowDown, ArrowUp, ExternalLink, ImagePlus, Loader2, Plus, Trash2 } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  ExternalLink,
+  GripVertical,
+  ImagePlus,
+  Loader2,
+  Plus,
+  Trash2,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -37,6 +47,8 @@ type Entry = Record<string, string>;
 
 const SELECT = "h-9 w-full rounded-md border bg-background px-2 text-sm";
 const BUILTIN = ["banner_tri", "banner_wide"];
+
+const DRAG_TYPE = "application/x-home-block";
 
 function sectionName(key: string, tr: Tr) {
   const names: Record<string, string> = {
@@ -93,9 +105,10 @@ export function HomepageCmsPanel() {
   );
   const next = Math.max(0, ...sections.map((s) => s.display_order)) + 1;
 
-  function move(index: number, dir: -1 | 1) {
-    const order = [...sections];
-    [order[index], order[index + dir]] = [order[index + dir]!, order[index]!];
+  function move(from: number, to: number) {
+    // The carousel stays first.
+    if (from === to || [from, to].some((i) => sections[i]?.section_key === "hero_banner")) return;
+    const order = reorder(sections, from, to);
     // Renumber everything: swapping two equal numbers would change nothing.
     run.mutate(() =>
       Promise.all(
@@ -150,32 +163,56 @@ export function HomepageCmsPanel() {
         const hero = s.section_key === "hero_banner";
         const draft = drafts.data?.find((d) => d.section_id === s.id);
         return (
-          <SectionCard
+          <div
             key={`${s.id}:${JSON.stringify(s)}:${JSON.stringify(draft)}`}
-            section={withDrafts([s], drafts.data)[0]!}
-            hasDraft={!!draft}
-            onDraft={(patch) => run.mutate(() => saveHomeDraft(s.id, patch))}
-            onPublish={(patch) =>
-              run.mutate(async () => {
-                await updateHomepageSection(s.id, patch);
-                await deleteHomeDraft(s.id);
-              })
-            }
-            onDiscard={() => run.mutate(() => deleteHomeDraft(s.id))}
-            saving={run.isPending}
-            canUp={!hero && index > 0 && sections[index - 1]!.section_key !== "hero_banner"}
-            canDown={!hero && index < sections.length - 1}
-            onMove={(dir) => move(index, dir)}
-            onSave={(patch) => run.mutate(() => updateHomepageSection(s.id, patch))}
-            {...(isTailKey(s.section_key) && !BUILTIN.includes(s.section_key)
-              ? {
-                  onDelete: () => {
-                    if (window.confirm(tr("Supprimer ce bloc ?", "حذف هذا القسم؟")))
-                      run.mutate(() => deleteHomepageSection(s.id));
-                  },
+            className="flex items-start gap-1"
+            onDragOver={(e) => {
+              if (!hero && e.dataTransfer.types.includes(DRAG_TYPE)) e.preventDefault();
+            }}
+            onDrop={(e) => {
+              const from = e.dataTransfer.getData(DRAG_TYPE);
+              if (!from) return;
+              e.preventDefault();
+              move(Number(from), index);
+            }}
+          >
+            {/* Pointer shortcut only: the arrows on each block do the same from the keyboard. */}
+            <span
+              aria-hidden="true"
+              draggable={!hero && !run.isPending}
+              onDragStart={(e) => e.dataTransfer.setData(DRAG_TYPE, String(index))}
+              className={hero ? "invisible mt-5" : "mt-5 cursor-grab text-muted-foreground"}
+            >
+              <GripVertical className="h-4 w-4" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <SectionCard
+                section={withDrafts([s], drafts.data)[0]!}
+                hasDraft={!!draft}
+                onDraft={(patch) => run.mutate(() => saveHomeDraft(s.id, patch))}
+                onPublish={(patch) =>
+                  run.mutate(async () => {
+                    await updateHomepageSection(s.id, patch);
+                    await deleteHomeDraft(s.id);
+                  })
                 }
-              : {})}
-          />
+                onDiscard={() => run.mutate(() => deleteHomeDraft(s.id))}
+                saving={run.isPending}
+                canUp={!hero && index > 0 && sections[index - 1]!.section_key !== "hero_banner"}
+                canDown={!hero && index < sections.length - 1}
+                onMove={(dir) => move(index, index + dir)}
+                onSave={(patch) => run.mutate(() => updateHomepageSection(s.id, patch))}
+                {...(isTailKey(s.section_key) && !BUILTIN.includes(s.section_key)
+                  ? {
+                      onDelete: () => {
+                        if (window.confirm(tr("Supprimer ce bloc ?", "حذف هذا القسم؟")))
+                          run.mutate(() => deleteHomepageSection(s.id));
+                      },
+                    }
+                  : {})}
+              />
+            </div>
+          </div>
         );
       })}
     </div>
