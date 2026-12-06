@@ -667,7 +667,7 @@ function AdminOrdersPage() {
       if (error) throw error;
       const selectedRefs = new Set(targetRows.map((o) => o.reference));
       const rows = ((data ?? []) as Record<string, unknown>[]).filter((r) =>
-        selectedRefs.has(String(r.Reference ?? r.reference ?? "")),
+        selectedRefs.has(String(r["Reference"] ?? r["reference"] ?? "")),
       );
       if (!rows.length) {
         toast.info(tr("Aucune commande à exporter.", "لا توجد طلبات للتصدير."));

@@ -241,7 +241,8 @@ export const dispatchOrderViaCarrierApi = createServerFn({ method: "POST" })
     if (Array.isArray(degraded) && degraded.includes(provCode)) {
       await sb.from("carrier_sync_failures").insert({
         order_id: data.orderId,
-        provider_code: provCode,
+        carrier_code: provCode,
+        operation: "create_parcel",
         payload: { orderReference: order.reference, providerId: data.providerId },
         error_message: "carrier_degraded_mode_queued",
         status: "pending",

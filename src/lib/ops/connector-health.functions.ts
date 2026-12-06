@@ -33,7 +33,7 @@ export const testConnector = createServerFn({ method: "POST" })
         if (ai?.openai_api_key) dbConfig.openaiApiKey = String(ai.openai_api_key);
       } else if (data.code === "email") {
         const { data: em } = await sb
-          .from("email_settings")
+          .from("email_provider_settings")
           .select("provider, api_key")
           .limit(1)
           .maybeSingle();
@@ -43,7 +43,7 @@ export const testConnector = createServerFn({ method: "POST" })
         }
       } else if (data.code === "sms_whatsapp") {
         const { data: msg } = await sb
-          .from("messaging_settings")
+          .from("messaging_provider_settings")
           .select("whatsapp_access_token, whatsapp_phone_number_id, sms_api_key")
           .limit(1)
           .maybeSingle();
@@ -66,13 +66,16 @@ export const testConnector = createServerFn({ method: "POST" })
       } else if (["aramex_tn", "first_delivery", "navex"].includes(data.code)) {
         const { data: dp } = await sb
           .from("delivery_providers")
-          .select("api_endpoint, api_key")
+          .select("api_base_url, config")
           .ilike("name", `%${data.code.replace("_tn", "").replace("_", " ")}%`)
           .limit(1)
           .maybeSingle();
         if (dp) {
-          dbConfig.carrierEndpoint = dp.api_endpoint;
-          dbConfig.carrierApiKey = dp.api_key;
+          dbConfig.carrierEndpoint = dp.api_base_url;
+          const cfg = dp.config as Record<string, unknown> | null;
+          if (cfg && typeof cfg["api_key"] === "string") {
+            dbConfig.carrierApiKey = cfg["api_key"];
+          }
         }
       }
     }

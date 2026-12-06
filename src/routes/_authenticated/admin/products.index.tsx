@@ -210,7 +210,7 @@ function ProductsPage() {
       importAbortRef.current = ac;
       setImportProgress({ done: 0, total: importable.length });
       return bulkImportCsvProducts(importable, targetCat, {
-        filename: csvFilename || undefined,
+        ...(csvFilename ? { filename: csvFilename } : {}),
         knownCategories: knownCats,
         signal: ac.signal,
         onProgress: (done, total) => setImportProgress({ done, total }),

@@ -145,7 +145,7 @@ security definer
 set search_path = public
 as $$
 declare
-  v_provider text := coalesce(nullif(btrim(new.provider_code), ''), 'carrier');
+  v_provider text := coalesce(nullif(btrim(new.carrier_code), ''), 'carrier');
   v_key text := 'carrier:' || lower(v_provider) || ':' || to_char(now() at time zone 'UTC', 'YYYY-MM-DD');
 begin
   perform public.raise_ops_incident(
@@ -155,7 +155,8 @@ begin
     jsonb_build_object(
       'failure_id', new.id,
       'order_id', new.order_id,
-      'provider_code', v_provider,
+      'carrier_code', v_provider,
+      'operation', new.operation,
       'error', new.error_message
     ),
     v_key,
