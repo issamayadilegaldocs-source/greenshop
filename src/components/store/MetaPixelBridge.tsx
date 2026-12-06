@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { getMetaPublicConfig } from "@/lib/marketing/meta.functions";
+import { buildMetaEventId } from "@/lib/marketing/meta-dedup";
 
 declare global {
   interface Window {
@@ -40,7 +41,7 @@ export function MetaPixelBridge() {
       window._fbq = fn;
       window.fbq("init", pixelId);
     }
-    window.fbq("track", "PageView");
+    window.fbq("track", "PageView", {}, { eventID: buildMetaEventId("PageView", pathname) });
   }, [pixelId, pathname]);
 
   return null;

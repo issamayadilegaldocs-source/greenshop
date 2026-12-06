@@ -141,3 +141,15 @@ ST-18 et RO-03 à RO-06 avec ces protections actives.
 | L6-06 | F-57 | visiteur | Ouvrir une fiche produit (onglets Descriptif / Fiche technique / Avis) puis comparer 2 produits d'une même catégorie et 2 de catégories différentes | Attributs comparés ligne par ligne, avertissement affiché en cas de catégories différentes | — |
 | L6-07 | F-58 | visiteur / entrepôt | S'inscrire à une alerte retour en stock sur un produit épuisé, réapprovisionner, vider, réapprovisionner | Notification envoyée exactement une fois | `db-lot6-quotes-sav-alerts` |
 | L6-08 | F-60 | client / SAV | Déposer un dossier SAV lié à une commande récente puis changer le statut 2 fois et suivre sur `/sav` | `under_warranty` calculé automatiquement, historique étape par étape affiché et retard signalé | `db-lot6-quotes-sav-alerts` |
+
+
+## 8. Lot 8 — Commerce, Transporteurs, CRM & Marketing
+
+| ID | Exigence | Rôle | Étapes | Résultat attendu | Auto |
+|---|---|---|---|---|---|
+| L8-01 | F-33 | admin / client | Créer un pack de 2 produits, vérifier sa marge puis commander le pack | Stock décrémenté sur les 2 composants, prix du pack appliqué, marge calculée | `db-lot8-commerce-crm` |
+| L8-02 | F-32 | admin / client | Créer une règle cadeau dès 90 DT, prévisualiser la marge, réclamer sur une commande éligible | Stock du cadeau décrémenté, ligne à 0 DT ajoutée | `db-lot8-commerce-crm` |
+| L8-03 | F-31 | staff / admin | Soumettre un prix sous le plancher, puis approuver dans Hub Référence → Partenaires & Approbations | Prix appliqué uniquement après approbation admin | `db-lot8-commerce-crm` |
+| L8-04 | F-24 | livraison | Rejouer un échec API transporteur dans la file d'échecs | Statut passe à `resolved`, rejeu supplémentaire sans effet (idempotent) | `db-lot8-commerce-crm`, `aramex-adapter` |
+| L8-05 | F-34 / F-36 | admin | Consulter un client 360° puis consulter le rapport partenaires 30 jours | Lecture tracée dans `sensitive_access_logs`, taux de livraison et achats agrégés | `db-lot8-commerce-crm` |
+| L8-06 | F-37 / F-38 | marketing | Vérifier l'envoi `eventID` du Pixel et ouvrir `/api/meta-catalog.xml` | `eventID` déterministe identique Pixel/CAPI, flux XML RSS valide en TND | `meta-dedup` |

@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { B2bPriceGridPanel, type B2bAccountRow } from "@/components/admin/B2bPriceGridPanel";
 import { QuoteEditorRow, type EditableQuoteLine } from "@/components/admin/QuoteEditorRow";
+import { Lot8OpsPanel } from "@/components/admin/Lot8OpsPanel";
 import { supabase } from "@/integrations/supabase/client";
 import { dbErrorMessage, formatDate, formatTND } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
@@ -268,6 +269,9 @@ function AdminReferenceHub() {
           <TabsTrigger value="stores" className="gap-1.5">
             <MapPin className="h-3.5 w-3.5" /> {tr("Points de vente", "نقاط البيع")} (
             {storesQ.data?.length ?? 0})
+          </TabsTrigger>
+          <TabsTrigger value="ops" className="gap-1.5">
+            {tr("Partenaires & Approbations", "الشركاء والموافقات")}
           </TabsTrigger>
         </TabsList>
 
@@ -569,6 +573,9 @@ function AdminReferenceHub() {
               ))}
             </CardContent>
           </Card>
+        </TabsContent>
+        <TabsContent value="ops">
+          <Lot8OpsPanel />
         </TabsContent>
       </Tabs>
     </div>

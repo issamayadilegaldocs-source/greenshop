@@ -132,3 +132,17 @@ accessibilité 91-92 puis 96 après correctifs ; performance 63 à 78, plus gran
 | F-58 Alerte retour en stock & précommande | Fait | `0160_f58_stock_alerts_idempotent.sql` (`allow_stock_alert`, `supplier_lead_days`, `back_in_stock_dispatches` idempotent au réapprovisionnement), `src/test/db-lot6-quotes-sav-alerts.test.ts` |
 | F-60 SAV complet & garantie | Fait | `0159_f60_sav_history_warranty.sql` (`sav_repair_events`, calcul `under_warranty` produit/marque/défaut, `returns.manage`, retard `is_overdue`), `sav.tsx`, `reference-hub.tsx`, `src/test/db-lot6-quotes-sav-alerts.test.ts` |
 | F-61 Opérations commerciales | Fait | `ProductCard.tsx` (`formatPromoBadge`), `campagne.$slug.tsx` (`order_phone`) |
+
+
+## Lot 8 — Commerce, Transporteurs, CRM & Marketing
+
+| Exigence | Statut | Preuves (migrations, écrans, tests) |
+|---|---|---|
+| F-33 Packs / Bundles | Fait | `0161_lot8_bundles_gifts_price_approvals.sql` (`order_product_bundle` décrémentant le stock de chaque composant + `get_bundle_margin`), `src/test/db-lot8-commerce-crm.test.ts` |
+| F-32 Cadeaux (Free Gifts) | Fait | `0161_lot8_bundles_gifts_price_approvals.sql` (`gift_rules`, `claim_order_gift` avec décrément stock, `preview_gift_margin` + détection conflits promos), `src/test/db-lot8-commerce-crm.test.ts` |
+| F-31 Approbation sous prix plancher | Fait | `0161_lot8_bundles_gifts_price_approvals.sql` (`price_floor_approvals`, `review_price_floor_approval`), `Lot8OpsPanel.tsx`, `src/test/db-lot8-commerce-crm.test.ts` |
+| F-24 Adaptateur Aramex & file d'échecs | Fait | `0162_lot8_crm360_partner_reports_carrier_queue.sql` (`carrier_sync_failures`, `record_carrier_failure_replay` idempotent), `aramex-adapter.server.ts`, `aramex-adapter.test.ts`, `Lot8OpsPanel.tsx` |
+| F-34 CRM 360 & journalisation accès | Fait | `0162_lot8_crm360_partner_reports_carrier_queue.sql` (`sensitive_access_logs`, `get_customer_360` journalisant en base), `src/test/db-lot8-commerce-crm.test.ts` |
+| F-36 Rapports partenaires (fournisseurs & transporteurs) | Fait | `0162_lot8_crm360_partner_reports_carrier_queue.sql` (`get_partner_performance_report`), `Lot8OpsPanel.tsx`, `src/test/db-lot8-commerce-crm.test.ts` |
+| F-37 Déduplication Meta Pixel / CAPI | Fait | `src/lib/marketing/meta-dedup.ts` (`buildMetaEventId`), `MetaPixelBridge.tsx`, `src/lib/marketing/meta-dedup.test.ts` |
+| F-38 Flux catalogue Meta / Instagram | Fait | `src/routes/api/meta-catalog[.]xml.ts` |
