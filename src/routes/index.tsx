@@ -2,7 +2,7 @@ import { HomeEditBar } from "@/components/store/HomeEditBar";
 import { fetchHomeDrafts, withDrafts } from "@/lib/home-drafts";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useSuspenseQuery } from "@tanstack/react-query";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 import {
   Banknote,
@@ -25,7 +25,12 @@ import { CategoryTile } from "@/components/store/CategoryTile";
 import { Showcase3D } from "@/components/store/Showcase3D";
 import { UNIVERSE_SLUGS, UniverseTiles } from "@/components/store/UniverseTiles";
 import { JsonLd } from "@/components/store/JsonLd";
-import { buildOrganizationJsonLd, buildWebsiteSearchJsonLd, canonicalUrl } from "@/lib/growth/seo";
+import {
+  buildHreflangLinks,
+  buildOrganizationJsonLd,
+  buildWebsiteSearchJsonLd,
+  canonicalUrl,
+} from "@/lib/growth/seo";
 import {
   homepageSectionsQuery,
   publicCategoriesQuery,
@@ -48,6 +53,7 @@ import {
 import { useRecentlyViewed } from "@/lib/wishlist";
 import {
   categoryRow,
+  deviceVisibilityClass,
   isShown,
   homeImages,
   homeOrder,
@@ -80,7 +86,7 @@ export const Route = createFileRoute("/")({
       { property: "og:url", content: canonicalUrl("/") },
       { name: "twitter:card", content: "summary_large_image" },
     ],
-    links: [{ rel: "canonical", href: canonicalUrl("/") }],
+    links: buildHreflangLinks("/"),
   }),
   loader: async ({ context }) => {
     await Promise.all([
@@ -376,6 +382,8 @@ function Index() {
         .filter((s) => s.section_key !== "hero_banner")
         .map((section) => {
           const key = section.section_key;
+          const devCls = deviceVisibilityClass(section.config);
+          const renderSection = (): ReactNode => {
           if (key.startsWith("row_")) {
             const row = categoryRow(section.config);
             return (
@@ -640,6 +648,16 @@ function Index() {
           }
 
           return null;
+          };
+          const node = renderSection();
+          if (!node) return null;
+          return devCls ? (
+            <div key={key} className={devCls}>
+              {node}
+            </div>
+          ) : (
+            node
+          );
         })}
 
       {universes.length < 2 && <BrandsStrip brands={brands} />}

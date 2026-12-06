@@ -338,6 +338,7 @@ const FALLBACK_SETTINGS: Database["public"]["Tables"]["store_settings"]["Row"] =
   seller_terms_ar: null,
   seller_terms_fr: null,
   sms_provider: "none",
+  footer_config: {},
   updated_at: new Date().toISOString(),
 };
 
@@ -347,14 +348,25 @@ export const getStoreSettings = createServerFn({ method: "GET" }).handler(async 
     { ttlSeconds: 300, swrSeconds: 900, tags: ["settings"] },
     async () => {
       const sb = publicClient();
-      const { data, error } = await sb.from("store_settings").select("*").maybeSingle();
+      const [{ data, error }, stampRes] = await Promise.all([
+        sb.from("store_settings").select("*").maybeSingle(),
+        (
+          sb.rpc as unknown as (
+            fn: string,
+          ) => PromiseLike<{ data: unknown; error: { message: string } | null }>
+        )("get_public_stamp_duty"),
+      ]);
+      const stampDutyTnd =
+        !stampRes.error && stampRes.data != null && Number.isFinite(Number(stampRes.data))
+          ? Number(stampRes.data)
+          : 0;
       if (error) {
         if (error.message?.includes("schema cache") || error.code === "PGRST205") {
-          return FALLBACK_SETTINGS;
+          return { ...FALLBACK_SETTINGS, stamp_duty_tnd: stampDutyTnd };
         }
         throw new Error(error.message);
       }
-      return data ?? FALLBACK_SETTINGS;
+      return { ...(data ?? FALLBACK_SETTINGS), stamp_duty_tnd: stampDutyTnd };
     },
   ),
 );

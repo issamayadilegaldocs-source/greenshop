@@ -15,6 +15,7 @@ import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { supabase } from "@/integrations/supabase/client";
+import { hydrateAppConfig } from "@/lib/config-center";
 import { I18nProvider } from "@/lib/i18n";
 import { AuthProvider } from "@/hooks/use-auth";
 import { CartProvider } from "@/lib/cart";
@@ -159,6 +160,18 @@ function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const router = useRouter();
   useEffect(watchBrowserErrors, []);
+
+  useEffect(() => {
+    // Hydrate F-50 centralized settings (public keys for shoppers, all keys for staff)
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    void (supabase as any)
+      .from("app_settings")
+      .select("key, value")
+      .then(({ data }: { data: { key: string; value: unknown }[] | null }) => {
+        hydrateAppConfig(data);
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     const { data } = supabase.auth.onAuthStateChange((event) => {

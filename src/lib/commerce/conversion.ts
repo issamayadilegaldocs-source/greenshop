@@ -1,17 +1,23 @@
 import { roundTnd } from "@/lib/erp/landed-cost";
+import { getAppConfig } from "@/lib/config-center";
 
-/** 1 loyalty point per 1 TND of delivered order value. 100 points = 10.000 TND voucher. */
+/** Defaults: 1 loyalty point per 1 TND of delivered order value. 100 points = 10.000 TND voucher. */
 export const LOYALTY_POINTS_PER_TND = 1;
 export const LOYALTY_REDEEM_STEP_POINTS = 100;
 export const LOYALTY_REDEEM_VALUE_TND = 10;
 
 export function computeEarnedPoints(deliveredTotalTnd: number): number {
-  return Math.max(0, Math.floor(Number(deliveredTotalTnd || 0) * LOYALTY_POINTS_PER_TND));
+  const rules = getAppConfig("loyalty.rules");
+  const rate = Math.max(0, Number(rules.points_per_tnd) || LOYALTY_POINTS_PER_TND);
+  return Math.max(0, Math.floor(Number(deliveredTotalTnd || 0) * rate));
 }
 
 export function computeRedeemValueTnd(points: number): number {
-  const blocks = Math.floor(Math.max(0, points) / LOYALTY_REDEEM_STEP_POINTS);
-  return roundTnd(blocks * LOYALTY_REDEEM_VALUE_TND);
+  const rules = getAppConfig("loyalty.rules");
+  const step = Math.max(1, Number(rules.redeem_step_points) || LOYALTY_REDEEM_STEP_POINTS);
+  const val = Math.max(0, Number(rules.redeem_value_tnd) || LOYALTY_REDEEM_VALUE_TND);
+  const blocks = Math.floor(Math.max(0, points) / step);
+  return roundTnd(blocks * val);
 }
 
 export function computeBundleSavings(

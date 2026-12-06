@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Carousel, CarouselContent, CarouselItem } from "@/components/ui/carousel";
 import type { CarouselApi } from "@/components/ui/carousel";
 import { cn } from "@/lib/utils";
+import { getAppConfig } from "@/lib/config-center";
 import { useI18n } from "@/lib/i18n";
 import { PhotoBanner } from "./PhotoBanner";
 
@@ -21,8 +22,6 @@ export type HeroSlide = {
   custom?: { src: string; href: string; eyebrow: string; alt: string };
 };
 
-const AUTOPLAY_MS = 5000;
-
 export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
   const [api, setApi] = useState<CarouselApi>();
   const [index, setIndex] = useState(0);
@@ -34,7 +33,8 @@ export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
     onSelect();
     api.on("select", onSelect);
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const timer = reduce ? undefined : setInterval(() => api.scrollNext(), AUTOPLAY_MS);
+    const intervalMs = Math.max(1, Number(getAppConfig("carousel.interval_sec")) || 5) * 1000;
+    const timer = reduce ? undefined : setInterval(() => api.scrollNext(), intervalMs);
     return () => {
       api.off("select", onSelect);
       if (timer) clearInterval(timer);

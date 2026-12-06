@@ -2115,6 +2115,7 @@ const createOrderInput = z.object({
   loyaltyPoints: z.number().int().min(0).max(100000).default(0),
   giftCardCode: z.string().trim().max(60).nullable().default(null),
   otpToken: z.string().uuid().nullable().default(null),
+  locale: z.enum(["fr", "ar"]).default("fr"),
 });
 
 const otpRequestInput = z.object({ phone: z.string().trim().min(8).max(40) });
@@ -2190,7 +2191,9 @@ const createOrderResult = z.object({
   subtotal: z.number().optional(),
   discount_total: z.number().optional(),
   delivery_fee: z.number().optional(),
+  stamp_duty: z.number().optional(),
   total: z.number(),
+  locale: z.enum(["fr", "ar"]).optional(),
   has_seller_items: z.boolean().optional(),
   pickup_warehouse_id: pgUuid().nullable().optional(),
   payment_method: z.string().optional(),
@@ -2287,6 +2290,7 @@ export const createStoreOrder = createServerFn({ method: "POST" })
       _loyalty_points: data.loyaltyPoints ?? 0,
       _gift_card_code: data.giftCardCode ?? null,
       _otp_token: data.otpToken ?? null,
+      _locale: data.locale ?? "fr",
     });
     if (error) throw new Error(error.message);
     const parsed = createOrderResult.parse(result);

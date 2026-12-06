@@ -10,6 +10,33 @@ export function canonicalUrl(path: string): string {
   return `${getSiteUrl()}${clean === "/" ? "" : clean}`;
 }
 
+/** Build the FR or AR alternate URL for a given path (F-03 hreflang). */
+export function localeAlternateUrl(path: string, locale: "fr" | "ar"): string {
+  const url = new URL(canonicalUrl(path));
+  if (locale === "ar") {
+    url.searchParams.set("lang", "ar");
+  } else {
+    url.searchParams.delete("lang");
+  }
+  return url.toString();
+}
+
+/** Canonical + bidirectional FR/AR hreflang <link> descriptors for TanStack Router head(). */
+export function buildHreflangLinks(
+  path: string,
+): { rel: string; hrefLang?: string; href: string }[] {
+  const frUrl = localeAlternateUrl(path, "fr");
+  const arUrl = localeAlternateUrl(path, "ar");
+  return [
+    { rel: "canonical", href: frUrl },
+    { rel: "alternate", hrefLang: "fr-TN", href: frUrl },
+    { rel: "alternate", hrefLang: "fr", href: frUrl },
+    { rel: "alternate", hrefLang: "ar-TN", href: arUrl },
+    { rel: "alternate", hrefLang: "ar", href: arUrl },
+    { rel: "alternate", hrefLang: "x-default", href: frUrl },
+  ];
+}
+
 export function absoluteAssetUrl(url: string | null | undefined): string | undefined {
   if (!url) return undefined;
   if (url.startsWith("http://") || url.startsWith("https://")) return url;

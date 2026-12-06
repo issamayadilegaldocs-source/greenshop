@@ -4,18 +4,18 @@ import { ErrorState } from "@/components/admin/AdminShell";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
 import { formatTND } from "@/lib/format";
+import { getAppConfig } from "@/lib/config-center";
 import { simulateDiscount } from "@/lib/growth/discount-simulation";
 import { useI18n } from "@/lib/i18n";
-
-const LIMIT = 1000;
 
 /** Read only: shows what a discount would do to margins before anyone creates it. */
 export function DiscountSimulator() {
   const { tr, locale } = useI18n();
+  const limit = Math.max(100, Number(getAppConfig("reports.max_rows")) || 1000);
   const [pct, setPct] = useState(15);
   const [category, setCategory] = useState("");
   const q = useQuery({
-    queryKey: ["admin", "discount-simulation"],
+    queryKey: ["admin", "discount-simulation", limit],
     queryFn: async () => {
       const [variants, costs, floor, categories] = await Promise.all([
         supabase
@@ -25,7 +25,7 @@ export function DiscountSimulator() {
           )
           .eq("is_active", true)
           .eq("products.status", "published")
-          .limit(LIMIT),
+          .limit(limit),
         supabase.from("variant_costs").select("variant_id, cost").limit(5000),
         supabase.from("price_floor_settings").select("margin_pct").single(),
         supabase.from("categories").select("id, name_fr, name_ar").order("name_fr"),
@@ -106,8 +106,8 @@ export function DiscountSimulator() {
           "Indicatif : hors livraison, taxes et cumul avec d'autres avantages.",
           "تقديري: دون التوصيل والأداءات والامتيازات الأخرى.",
         )}
-        {q.data.variants.length === LIMIT &&
-          ` ${tr("1000 variantes au maximum.", "1000 متغير كحد أقصى.")}`}
+        {q.data.variants.length === limit &&
+          ` ${tr(`${limit} variantes au maximum.`, `${limit} متغير كحد أقصى.`)}`}
       </p>
     </div>
   );

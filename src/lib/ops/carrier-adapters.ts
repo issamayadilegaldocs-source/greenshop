@@ -1,3 +1,5 @@
+import { getAppConfig } from "@/lib/config-center";
+
 export type ShipmentStatus =
   | "created"
   | "picked_up"
@@ -89,7 +91,11 @@ export const TUNISIAN_CARRIER_PRESETS: readonly CarrierPreset[] = [
 
 export function findCarrierPreset(code: string): CarrierPreset | undefined {
   const norm = code.trim().toLowerCase();
-  return TUNISIAN_CARRIER_PRESETS.find((p) => p.code === norm);
+  const preset = TUNISIAN_CARRIER_PRESETS.find((p) => p.code === norm);
+  if (!preset) return undefined;
+  const fees = getAppConfig("carriers.default_fees");
+  const defaultFeeTnd = norm === "aramex_tn" ? fees.aramex_tn_tnd : fees.default_tnd;
+  return { ...preset, defaultFeeTnd };
 }
 
 /**

@@ -4,7 +4,7 @@ import { validateCatalogImport } from "@/lib/ops/excel-products";
 import { useStoredState } from "@/hooks/use-stored-state";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   Camera,
@@ -35,7 +35,12 @@ import {
 import { AdminFilterBar } from "@/components/admin/ui";
 import { cn } from "@/lib/utils";
 import { Textarea } from "@/components/ui/textarea";
-import { bulkImportCsvProducts, parseProductsCsv } from "@/lib/ops/warehouse-pos-api";
+import {
+  bulkImportCsvProducts,
+  parseProductsCsv,
+  rollbackImportedProducts,
+  type BulkImportResult,
+} from "@/lib/ops/warehouse-pos-api";
 import { exportProductsToExcel, parseExcelProductsFile } from "@/lib/ops/excel-products";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -119,24 +124,21 @@ function ProductsPage() {
     "name_fr;name_ar;sku;price_tnd;cost_tnd;stock\nLampe LED Design;مصباح LED;LED-001;65.000;28.000;15",
   );
   const [csvCatId, setCsvCatId] = useState("");
+  const [importProgress, setImportProgress] = useState<{ done: number; total: number } | null>(
+    null,
+  );
+  const [lastImport, setLastImport] = useState<BulkImportResult | null>(null);
+  const importAbortRef = useRef<AbortController | null>(null);
   const parsedCsv = parseProductsCsv(csvText);
-  // Dry run (cahier des charges §22): rejected lines are listed and left out of the import.
-  const csvCheck = validateCatalogImport(parsedCsv);
-  const rejectedRows = new Set(csvCheck.errors.map((e) => e.row));
-  const importable = parsedCsv.filter((_, i) => !rejectedRows.has(i + 1));
 
-  const importCsvMut = useMutation({
-    mutationFn: () => {
-      const targetCat = csvCatId || categories.data?.[0]?.id;
-      if (!targetCat) throw new Error("Sélectionnez une catégorie.");
-      return bulkImportCsvProducts(importable, targetCat);
-    },
+  const rollbackImportMut = useMutation({
+    mutationFn: (ids: string[]) => rollbackImportedProducts(ids),
     onSuccess: (res) => {
-      setCsvOpen(false);
+      setLastImport(null);
       toast.success(
         tr(
-          `Import CSV terminé : ${res.imported} produit(s) importé(s), ${res.failed} erreur(s).`,
-          `تم استيراد ${res.imported} منتج بنجاح.`,
+          `Import annulé : ${res.reverted} produit(s) retiré(s).`,
+          `تم التراجع عن الاستيراد: تمت إزالة ${res.reverted} منتج.`,
         ),
       );
       qc.invalidateQueries({ queryKey: ["admin", "products"] });
@@ -183,6 +185,54 @@ function ProductsPage() {
         .order("name_fr");
       if (error) throw error;
       return data as Category[];
+    },
+  });
+
+  // Dry run (cahier des charges §22 & F-11): catches unknown categories, bad images, duplicate SKUs.
+  const knownCats = (categories.data ?? []).map((c) => ({
+    id: c.id,
+    slug: c.slug,
+    name_fr: c.name_fr,
+    name_ar: c.name_ar,
+  }));
+  const csvCheck = validateCatalogImport(parsedCsv, { knownCategories: knownCats });
+  const rejectedRows = new Set(csvCheck.errors.map((e) => e.row));
+  const importable = parsedCsv.filter((_, i) => !rejectedRows.has(i + 1));
+
+  const importCsvMut = useMutation({
+    mutationFn: () => {
+      const targetCat = csvCatId || categories.data?.[0]?.id;
+      if (!targetCat) throw new Error("Sélectionnez une catégorie.");
+      const ac = new AbortController();
+      importAbortRef.current = ac;
+      setImportProgress({ done: 0, total: importable.length });
+      return bulkImportCsvProducts(importable, targetCat, {
+        knownCategories: knownCats,
+        signal: ac.signal,
+        onProgress: (done, total) => setImportProgress({ done, total }),
+      });
+    },
+    onSuccess: (res) => {
+      importAbortRef.current = null;
+      setImportProgress(null);
+      setLastImport(res);
+      toast.success(
+        res.cancelled
+          ? tr(
+              `Import arrêté : ${res.imported} importé(s) avant annulation, ${res.failed} erreur(s).`,
+              `تم إيقاف الاستيراد: ${res.imported} منتج تم استيراده.`,
+            )
+          : tr(
+              `Import CSV terminé : ${res.imported} produit(s) importé(s), ${res.failed} erreur(s).`,
+              `تم استيراد ${res.imported} منتج بنجاح.`,
+            ),
+      );
+      qc.invalidateQueries({ queryKey: ["admin", "products"] });
+    },
+    onError: (e) => {
+      importAbortRef.current = null;
+      setImportProgress(null);
+      toast.error(dbErrorMessage(e));
     },
   });
 
@@ -776,8 +826,8 @@ function ProductsPage() {
             </DialogTitle>
             <DialogDescription>
               {tr(
-                "Colonnes : name_fr;name_ar;sku;price_tnd;cost_tnd;stock (séparateur ; ou ,).",
-                "الأعمدة: name_fr;name_ar;sku;price_tnd;cost_tnd;stock",
+                "Colonnes : name_fr;name_ar;sku;price_tnd;cost_tnd;stock[;category;image_url] (séparateur ; ou ,).",
+                "الأعمدة: name_fr;name_ar;sku;price_tnd;cost_tnd;stock[;category;image_url]",
               )}
             </DialogDescription>
           </DialogHeader>
@@ -889,10 +939,71 @@ function ProductsPage() {
                 ))}
               </ul>
             )}
+            {importProgress && (
+              <div className="rounded-md border bg-muted/40 p-2.5 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span>
+                    {tr("Import en cours :", "جاري الاستيراد:")} {importProgress.done} /{" "}
+                    {importProgress.total}
+                  </span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="destructive"
+                    className="h-7 text-xs"
+                    onClick={() => importAbortRef.current?.abort()}
+                  >
+                    {tr("Arrêter l'import", "إيقاف الاستيراد")}
+                  </Button>
+                </div>
+              </div>
+            )}
+            {lastImport && (
+              <div className="space-y-2 rounded-md border border-primary/30 bg-primary/5 p-3 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-medium">
+                    {tr(
+                      `Dernier lot : ${lastImport.imported} importé(s), ${lastImport.failed} échec(s)`,
+                      `آخر دفعة: ${lastImport.imported} مستورد، ${lastImport.failed} خطأ`,
+                    )}
+                  </span>
+                  <div className="flex flex-wrap gap-2">
+                    <a
+                      className="inline-flex h-7 items-center rounded border bg-background px-2 text-xs underline"
+                      download="rapport-import-catalogue.csv"
+                      href={`data:text/csv;charset=utf-8,${encodeURIComponent(
+                        "\uFEFFrow;sku;status;reason\n" +
+                          lastImport.report
+                            .map((r) => `${r.row};${r.sku};${r.status};"${(r.reason ?? "").replace(/"/g, '""')}"`)
+                            .join("\n"),
+                      )}`}
+                    >
+                      {tr("Télécharger le rapport", "تنزيل التقرير")}
+                    </a>
+                    {lastImport.createdProductIds.length > 0 && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="destructive"
+                        className="h-7 text-xs"
+                        disabled={rollbackImportMut.isPending}
+                        onClick={() => rollbackImportMut.mutate(lastImport.createdProductIds)}
+                      >
+                        {rollbackImportMut.isPending && <Loader2 className="h-3 w-3 animate-spin" />}
+                        {tr(
+                          `Annuler cet import (${lastImport.createdProductIds.length})`,
+                          `التراجع عن هذا الاستيراد (${lastImport.createdProductIds.length})`,
+                        )}
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setCsvOpen(false)}>
-              {tr("Annuler", "إلغاء")}
+              {tr("Fermer", "إغلاق")}
             </Button>
             <Button
               disabled={importCsvMut.isPending || importable.length === 0}

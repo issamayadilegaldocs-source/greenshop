@@ -23,7 +23,7 @@ import {
 import { StoreLayout } from "@/components/store/StoreLayout";
 import { JsonLd } from "@/components/store/JsonLd";
 import { ProductGrid } from "@/components/store/ProductCard";
-import { buildBreadcrumbJsonLd, canonicalUrl } from "@/lib/growth/seo";
+import { buildBreadcrumbJsonLd, buildHreflangLinks } from "@/lib/growth/seo";
 import {
   brandPageQuery,
   SHOP_SORTS,
@@ -98,9 +98,7 @@ export const Route = createFileRoute("/brands/$slug")({
         { property: "og:description", content: description },
         { property: "og:type", content: "website" },
       ],
-      links: loaderData?.slug
-        ? [{ rel: "canonical", href: canonicalUrl(`/brands/${loaderData.slug}`) }]
-        : [],
+      links: loaderData?.slug ? buildHreflangLinks(`/brands/${loaderData.slug}`) : [],
     };
   },
   component: BrandPage,

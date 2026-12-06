@@ -1,4 +1,5 @@
 import { roundTnd } from "@/lib/erp/landed-cost";
+import { getAppConfig } from "@/lib/config-center";
 
 export function normalizeTunisianPhone(phone: string): string {
   const digits = (phone || "").replace(/\D/g, "");
@@ -32,11 +33,16 @@ export function computeCodTrustScore(input: {
       labelAr: "قائمة سوداء (محظور)",
     };
   }
-  const failures = input.cancelledCount + input.returnedCount * 2;
-  const base = 75 + input.deliveredCount * 10 - failures * 20 - (input.isBlacklisted ? 25 : 0);
-  const score = Math.max(5, Math.min(100, base));
+  const cfg = getAppConfig("cod.trust_score");
+  const failures = input.cancelledCount + input.returnedCount * cfg.return_multiplier;
+  const base =
+    cfg.base +
+    input.deliveredCount * cfg.delivered_bonus -
+    failures * cfg.failed_penalty -
+    (input.isBlacklisted ? cfg.blacklist_penalty : 0);
+  const score = Math.max(cfg.floor, Math.min(100, base));
 
-  if (score < 40) {
+  if (score < cfg.high_risk_threshold) {
     return {
       score,
       tier: "high_risk",
@@ -44,7 +50,7 @@ export function computeCodTrustScore(input: {
       labelAr: "خطر مرتفع (تأكيد هاتفي مطلوب)",
     };
   }
-  if (score < 70) {
+  if (score < cfg.caution_threshold) {
     return {
       score,
       tier: "caution",
@@ -64,13 +70,15 @@ export function computeTunisianInvoiceTax(input: {
   totalTtcTnd: number;
   vatRatePct: number;
   stampDutyTnd: number;
+  stampIncluded?: boolean;
 }) {
   const ttc = Math.max(0, roundTnd(input.totalTtcTnd));
   const rate = Math.max(0, input.vatRatePct) / 100;
-  const baseHtTnd = roundTnd(ttc / (1 + rate));
-  const vatAmountTnd = roundTnd(ttc - baseHtTnd);
   const stampDutyTnd = roundTnd(Math.max(0, input.stampDutyTnd));
-  const netToPayTnd = roundTnd(ttc + stampDutyTnd);
+  const ttcExclStamp = input.stampIncluded ? Math.max(0, roundTnd(ttc - stampDutyTnd)) : ttc;
+  const baseHtTnd = roundTnd(ttcExclStamp / (1 + rate));
+  const vatAmountTnd = roundTnd(ttcExclStamp - baseHtTnd);
+  const netToPayTnd = input.stampIncluded ? ttc : roundTnd(ttc + stampDutyTnd);
   return { totalTtcTnd: ttc, baseHtTnd, vatAmountTnd, stampDutyTnd, netToPayTnd };
 }
 
@@ -209,11 +217,13 @@ export function buildTunisianInvoiceHtml(input: {
   totalTtc: number;
   vatRatePct: number;
   stampDutyTnd: number;
+  stampIncluded?: boolean;
 }): string {
   const tax = computeTunisianInvoiceTax({
     totalTtcTnd: input.totalTtc,
     vatRatePct: input.vatRatePct,
     stampDutyTnd: input.mode === "invoice" ? input.stampDutyTnd : 0,
+    ...(input.stampIncluded !== undefined ? { stampIncluded: input.stampIncluded } : {}),
   });
   const L = words(input.lang);
   const money = (n: number) => ltr(`${n.toFixed(3)} DT`);

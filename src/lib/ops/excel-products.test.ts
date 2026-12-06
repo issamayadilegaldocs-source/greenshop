@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseProductsMatrix, validateCatalogImport } from "./excel-products";
+import { parseProductsCsv, resolveCategoryId } from "./warehouse-pos-api";
 
 describe("excel-products", () => {
   it("parses Excel 2D rows with header, commas, and Arabic names into TND product rows", () => {
@@ -48,5 +49,24 @@ describe("excel-products", () => {
     expect(validation.errors).toHaveLength(1);
     expect(validation.errors[0]?.message).toContain("doublon");
     expect(validation.warnings.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("F-11: flags unknown categories and invalid image URLs in CSV/XLSX dry-run", () => {
+    const rows = parseProductsCsv(
+      [
+        "name_fr;name_ar;sku;price_tnd;cost_tnd;stock;category;image_url",
+        "Vase Tunis;مزهرية;VAS-01;50;20;5;maison;https://example.com/vase.jpg",
+        "Objet X;غرض;OBJ-02;40;15;2;categorie-inexistante;ftp://bad-image",
+      ].join("\n"),
+    );
+    const known = [{ id: "cat-1", slug: "maison", name_fr: "Maison", name_ar: "المنزل" }];
+    expect(resolveCategoryId("maison", known, "fallback").categoryId).toBe("cat-1");
+    expect(resolveCategoryId("categorie-inexistante", known, "fallback").categoryId).toBeNull();
+
+    const check = validateCatalogImport(rows, { knownCategories: known });
+    expect(check.validCount).toBe(1);
+    expect(check.errors).toHaveLength(1);
+    expect(check.errors[0]?.message).toContain("Catégorie inconnue");
+    expect(check.warnings.some((w) => w.message.includes("URL d'image invalide"))).toBe(true);
   });
 });

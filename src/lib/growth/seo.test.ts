@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { analyzeSeoScore, buildArticleJsonLd, buildProductJsonLd, canonicalUrl } from "./seo";
+import {
+  analyzeSeoScore,
+  buildArticleJsonLd,
+  buildHreflangLinks,
+  buildProductJsonLd,
+  canonicalUrl,
+  localeAlternateUrl,
+} from "./seo";
 
 describe("growth SEO engine", () => {
   it("builds valid TND Product JSON-LD with promo price and availability", () => {
@@ -52,5 +59,24 @@ describe("growth SEO engine", () => {
     });
     expect(res.score).toBe(100);
     expect(res.readingMinutes).toBeGreaterThanOrEqual(2);
+  });
+
+  it("generates bidirectional FR/AR hreflang links and preserves query params (F-03)", () => {
+    const links = buildHreflangLinks("/shop?c=mode");
+    expect(links.find((l) => l.rel === "canonical")?.href).toBe(
+      "https://greenshop-drab.vercel.app/shop?c=mode",
+    );
+    expect(links.find((l) => l.hrefLang === "fr-TN")?.href).toBe(
+      "https://greenshop-drab.vercel.app/shop?c=mode",
+    );
+    expect(links.find((l) => l.hrefLang === "ar-TN")?.href).toBe(
+      "https://greenshop-drab.vercel.app/shop?c=mode&lang=ar",
+    );
+    expect(links.find((l) => l.hrefLang === "x-default")?.href).toBe(
+      "https://greenshop-drab.vercel.app/shop?c=mode",
+    );
+    expect(localeAlternateUrl("/product/robe?lang=ar", "fr")).toBe(
+      "https://greenshop-drab.vercel.app/product/robe",
+    );
   });
 });

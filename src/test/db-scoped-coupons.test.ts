@@ -161,7 +161,7 @@ describe("0093: scoped coupons", () => {
     ).r;
     await db.query(`select set_config('request.jwt.claim.sub', '', false)`);
     const t = await one<Record<string, string>>(
-      `select o.discount_total, o.total, o.delivery_fee, o.subtotal,
+      `select o.discount_total, o.total, o.delivery_fee, o.stamp_duty, o.subtotal,
          (select sum(discount_amount) from order_items where order_id = o.id) lines,
          (select sum(discount_total) from seller_order_groups where order_id = o.id) groups,
          (select min(line_total - discount_amount) from order_items where order_id = o.id) lowest
@@ -173,7 +173,9 @@ describe("0093: scoped coupons", () => {
     expect(Number(t["lines"])).toBe(100);
     expect(Number(t["groups"])).toBe(100);
     expect(Number(t["lowest"])).toBeGreaterThanOrEqual(0);
-    expect(Number(t["total"])).toBe(Number(t["subtotal"]) - 100 + Number(t["delivery_fee"]) - 30);
+    expect(Number(t["total"])).toBe(
+      Number(t["subtotal"]) - 100 + Number(t["delivery_fee"]) + Number(t["stamp_duty"]) - 30,
+    );
   });
 
   it("leaves a single order function, so a call with few arguments resolves", async () => {

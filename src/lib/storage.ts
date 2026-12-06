@@ -1,10 +1,15 @@
 import { supabase } from "@/integrations/supabase/client";
+import { getAppConfig } from "@/lib/config-center";
 import { fitWithin } from "@/lib/image-fit";
 
 const TEN_YEARS = 60 * 60 * 24 * 365 * 10;
 const ALLOWED = ["image/jpeg", "image/png", "image/webp", "image/avif"];
-const MAX_BYTES = 5 * 1024 * 1024;
-const MAX_SIDE = 2000;
+const imageLimits = () => {
+  const cfg = getAppConfig("storage.image_limits");
+  const maxMb = Math.max(1, Number(cfg.max_mb) || 5);
+  const maxSide = Math.max(200, Number(cfg.max_side_px) || 2000);
+  return { maxMb, maxBytes: maxMb * 1024 * 1024, maxSide };
+};
 
 /**
  * Re-encode a photo in the browser: longest side ≤ 2000 px, AVIF when the browser can encode it,
@@ -14,7 +19,7 @@ const MAX_SIDE = 2000;
 export async function optimizeImage(file: File): Promise<File> {
   try {
     const bitmap = await createImageBitmap(file);
-    const { width, height } = fitWithin(bitmap.width, bitmap.height, MAX_SIDE);
+    const { width, height } = fitWithin(bitmap.width, bitmap.height, imageLimits().maxSide);
     const canvas = document.createElement("canvas");
     canvas.width = width;
     canvas.height = height;
@@ -46,7 +51,8 @@ export async function uploadCatalogImage(
   folder: "categories" | "products" | "home",
 ): Promise<{ path: string; url: string }> {
   if (!ALLOWED.includes(file.type)) throw new Error("Format accepté : JPG, PNG, WEBP ou AVIF.");
-  if (file.size > MAX_BYTES) throw new Error("Image trop lourde (5 Mo maximum).");
+  const { maxMb, maxBytes } = imageLimits();
+  if (file.size > maxBytes) throw new Error(`Image trop lourde (${maxMb} Mo maximum).`);
   const optimized = await optimizeImage(file);
   const ext =
     optimized.name

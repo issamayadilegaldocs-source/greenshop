@@ -113,6 +113,58 @@ const CORE_KEYS = [
 
 export const isTailKey = (key: string) => key.startsWith("row_") || key.startsWith("banner_");
 
+export type DeviceVisibility = "all" | "mobile" | "desktop";
+
+export function deviceVisibility(config: unknown): DeviceVisibility {
+  const v = (config as Record<string, unknown> | null | undefined)?.["device_visibility"];
+  return v === "mobile" || v === "desktop" ? v : "all";
+}
+
+/** Responsive Tailwind visibility class for a homepage section (F-13). */
+export function deviceVisibilityClass(config: unknown): string {
+  const v = deviceVisibility(config);
+  if (v === "mobile") return "lg:hidden";
+  if (v === "desktop") return "hidden lg:block";
+  return "";
+}
+
+const footerConfigSchema = z.object({
+  col1_title_fr: z.string().max(80).catch("Mon compte"),
+  col1_title_ar: z.string().max(80).catch("حسابي"),
+  col2_title_fr: z.string().max(80).catch("Liens utiles"),
+  col2_title_ar: z.string().max(80).catch("روابط مفيدة"),
+  col3_title_fr: z.string().max(80).catch("Contact"),
+  col3_title_ar: z.string().max(80).catch("اتصل بنا"),
+  address_fr: z.string().max(200).catch("Tunis, Tunisie"),
+  address_ar: z.string().max(200).catch("تونس، الجمهورية التونسية"),
+  hours_fr: z.string().max(120).catch(""),
+  hours_ar: z.string().max(120).catch(""),
+  show_newsletter: z.boolean().catch(true),
+  show_account_col: z.boolean().catch(true),
+  show_links_col: z.boolean().catch(true),
+  show_contact_col: z.boolean().catch(true),
+});
+
+export type FooterConfig = z.infer<typeof footerConfigSchema>;
+
+export const DEFAULT_FOOTER_CONFIG: FooterConfig = footerConfigSchema.parse({});
+
+export function parseFooterConfig(raw: unknown): FooterConfig {
+  const obj = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const parsed = footerConfigSchema.parse({ ...DEFAULT_FOOTER_CONFIG, ...obj });
+  return {
+    ...parsed,
+    col1_title_fr: parsed.col1_title_fr.trim() || DEFAULT_FOOTER_CONFIG.col1_title_fr,
+    col1_title_ar: parsed.col1_title_ar.trim() || DEFAULT_FOOTER_CONFIG.col1_title_ar,
+    col2_title_fr: parsed.col2_title_fr.trim() || DEFAULT_FOOTER_CONFIG.col2_title_fr,
+    col2_title_ar: parsed.col2_title_ar.trim() || DEFAULT_FOOTER_CONFIG.col2_title_ar,
+    col3_title_fr: parsed.col3_title_fr.trim() || DEFAULT_FOOTER_CONFIG.col3_title_fr,
+    col3_title_ar: parsed.col3_title_ar.trim() || DEFAULT_FOOTER_CONFIG.col3_title_ar,
+    address_fr: parsed.address_fr.trim() || DEFAULT_FOOTER_CONFIG.address_fr,
+    address_ar: parsed.address_ar.trim() || DEFAULT_FOOTER_CONFIG.address_ar,
+  };
+}
+
 const instant = (config: unknown, key: string) => {
   const raw = (config as Record<string, unknown> | null | undefined)?.[key];
   return typeof raw === "string" ? Date.parse(raw) : NaN;

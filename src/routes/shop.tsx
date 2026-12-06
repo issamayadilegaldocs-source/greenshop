@@ -32,7 +32,7 @@ import { StoreLayout } from "@/components/store/StoreLayout";
 import { JsonLd } from "@/components/store/JsonLd";
 import { ProductGrid } from "@/components/store/ProductCard";
 import { FilterBar } from "@/components/store/FilterBar";
-import { buildBreadcrumbJsonLd, canonicalUrl } from "@/lib/growth/seo";
+import { buildBreadcrumbJsonLd, buildHreflangLinks, canonicalUrl } from "@/lib/growth/seo";
 import { publicCategoriesQuery, type PublicCategory } from "@/lib/catalog.functions";
 import { shopQuery, type ShopSort } from "@/lib/shop.functions";
 import {
@@ -99,7 +99,7 @@ export const Route = createFileRoute("/shop")({
         { property: "og:url", content: canonicalUrl(canonicalPath) },
         { name: "twitter:card", content: "summary_large_image" },
       ],
-      links: [{ rel: "canonical", href: canonicalUrl(canonicalPath) }],
+      links: buildHreflangLinks(canonicalPath),
     };
   },
   component: ShopPage,

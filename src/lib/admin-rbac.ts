@@ -61,6 +61,20 @@ const ROUTE_PERMISSION_RULES: ReadonlyArray<{
 
   // Parametres & Securite
   {
+    prefix: "/admin/configuration",
+    anyOf: [
+      "settings.manage",
+      "orders.manage",
+      "inventory.manage",
+      "finances.manage",
+      "delivery.manage",
+      "marketing.manage",
+      "analytics.view",
+      "rbac.manage",
+      "audit.view",
+    ],
+  },
+  {
     prefix: "/admin/system",
     anyOf: ["settings.manage", "rbac.manage", "audit.view", "automations.manage"],
   },

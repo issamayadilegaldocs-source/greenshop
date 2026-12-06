@@ -114,13 +114,21 @@ export const Route = createFileRoute("/sitemap.xml")({
               });
             }
 
+            const withLang = (loc: string, lang: "fr" | "ar") => {
+              const u = new URL(loc);
+              if (lang === "ar") u.searchParams.set("lang", "ar");
+              else u.searchParams.delete("lang");
+              return u.toString();
+            };
+
             return [
               '<?xml version="1.0" encoding="UTF-8"?>',
-              '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
-              ...urls.map(
-                (u) =>
-                  `  <url><loc>${escapeXml(u.loc)}</loc>${u.lastmod ? `<lastmod>${u.lastmod}</lastmod>` : ""}<priority>${u.priority}</priority></url>`,
-              ),
+              '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">',
+              ...urls.map((u) => {
+                const frLoc = escapeXml(withLang(u.loc, "fr"));
+                const arLoc = escapeXml(withLang(u.loc, "ar"));
+                return `  <url><loc>${frLoc}</loc><xhtml:link rel="alternate" hreflang="fr-TN" href="${frLoc}"/><xhtml:link rel="alternate" hreflang="ar-TN" href="${arLoc}"/><xhtml:link rel="alternate" hreflang="x-default" href="${frLoc}"/>${u.lastmod ? `<lastmod>${u.lastmod}</lastmod>` : ""}<priority>${u.priority}</priority></url>`;
+              }),
               "</urlset>",
             ].join("\n");
           },

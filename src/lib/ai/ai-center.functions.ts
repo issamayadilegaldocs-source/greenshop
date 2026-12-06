@@ -1,3 +1,4 @@
+import { getAppConfig } from "@/lib/config-center";
 import { createServerFn } from "@tanstack/react-start";
 import { chatModel } from "@/lib/ai/text-model.server";
 import { generateText, isStepCount, tool } from "ai";
@@ -143,7 +144,9 @@ export const askAiBusinessAnalyst = createServerFn({ method: "POST" })
       const vc = Array.isArray(v.variant_costs) ? v.variant_costs[0] : v.variant_costs;
       const prod = Array.isArray(v.products) ? v.products[0] : v.products;
       const avail = Number(inv?.available ?? 0);
-      const thresh = Number(inv?.low_stock_threshold ?? 5);
+      const thresh = Number(
+        inv?.low_stock_threshold ?? getAppConfig("inventory.low_stock_threshold"),
+      );
       const unitCost = canSeeFinance
         ? Number(vc?.cost ?? prod?.landed_cost ?? Number(v.price) * 0.5)
         : 0;
@@ -457,7 +460,9 @@ export const askAiBusinessAnalyst = createServerFn({ method: "POST" })
             const inv = Array.isArray(v.inventory) ? v.inventory[0] : v.inventory;
             const prod = Array.isArray(v.products) ? v.products[0] : v.products;
             const avail = Number(inv?.available ?? 0);
-            const thresh = Number(inv?.low_stock_threshold ?? 5);
+            const thresh = Number(
+        inv?.low_stock_threshold ?? getAppConfig("inventory.low_stock_threshold"),
+      );
             if (avail <= 0) outOfStock.push(`${prod?.name_fr ?? v.sku} (${v.sku})`);
             else if (avail <= thresh) {
               lowStock.push({ sku: v.sku, name: prod?.name_fr ?? v.sku, available: avail });

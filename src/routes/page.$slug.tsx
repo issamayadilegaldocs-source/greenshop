@@ -5,7 +5,7 @@ import { StoreLayout } from "@/components/store/StoreLayout";
 import { JsonLd } from "@/components/store/JsonLd";
 import { Button } from "@/components/ui/button";
 import { cmsPageQuery } from "@/lib/growth/cms-blog.functions";
-import { buildBreadcrumbJsonLd, canonicalUrl } from "@/lib/growth/seo";
+import { buildBreadcrumbJsonLd, buildHreflangLinks, canonicalUrl } from "@/lib/growth/seo";
 import { pickLocale, useI18n } from "@/lib/i18n";
 
 export const Route = createFileRoute("/page/$slug")({
@@ -28,9 +28,7 @@ export const Route = createFileRoute("/page/$slug")({
         ? [{ property: "og:url", content: canonicalUrl(`/page/${loaderData.slug}`) }]
         : []),
     ],
-    links: loaderData?.slug
-      ? [{ rel: "canonical", href: canonicalUrl(`/page/${loaderData.slug}`) }]
-      : [],
+    links: loaderData?.slug ? buildHreflangLinks(`/page/${loaderData.slug}`) : [],
   }),
   component: CmsDynamicPage,
 });

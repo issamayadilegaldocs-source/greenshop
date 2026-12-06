@@ -403,6 +403,77 @@ export type Database = {
         }
         Relationships: []
       }
+      app_settings: {
+        Row: {
+          default_value: NonNullable<Json>
+          domain: string
+          is_public: boolean
+          key: string
+          required_permission: string
+          updated_at: string
+          updated_by: string | null
+          value: NonNullable<Json>
+        }
+        ComputedFields: never
+        Insert: {
+          default_value: NonNullable<Json>
+          domain: string
+          is_public?: boolean
+          key: string
+          required_permission?: string
+          updated_at?: string
+          updated_by?: string | null
+          value: NonNullable<Json>
+        }
+        Update: {
+          default_value?: NonNullable<Json>
+          domain?: string
+          is_public?: boolean
+          key?: string
+          required_permission?: string
+          updated_at?: string
+          updated_by?: string | null
+          value?: NonNullable<Json>
+        }
+        Relationships: []
+      }
+      app_settings_audit: {
+        Row: {
+          changed_by: string | null
+          changed_by_email: string | null
+          created_at: string
+          domain: string
+          id: string
+          new_value: NonNullable<Json>
+          old_value: Json | null
+          reason: string | null
+          setting_key: string
+        }
+        ComputedFields: never
+        Insert: {
+          changed_by?: string | null
+          changed_by_email?: string | null
+          created_at?: string
+          domain: string
+          id?: string
+          new_value: NonNullable<Json>
+          old_value?: Json | null
+          reason?: string | null
+          setting_key: string
+        }
+        Update: {
+          changed_by?: string | null
+          changed_by_email?: string | null
+          created_at?: string
+          domain?: string
+          id?: string
+          new_value?: NonNullable<Json>
+          old_value?: Json | null
+          reason?: string | null
+          setting_key?: string
+        }
+        Relationships: []
+      }
       audit_findings: {
         Row: {
           assigned_to: string | null
@@ -4088,6 +4159,7 @@ export type Database = {
           idempotency_key: string | null
           instructions: string | null
           items_signature: string | null
+          locale: string | null
           loyalty_discount: number
           loyalty_points_used: number
           payment_method: string
@@ -4099,6 +4171,7 @@ export type Database = {
           reference: string
           shipped_at: string | null
           split_from_order_id: string | null
+          stamp_duty: number
           status: Database["public"]["Enums"]["order_status"]
           stock_state: Database["public"]["Enums"]["stock_state"]
           subtotal: number
@@ -4128,6 +4201,7 @@ export type Database = {
           idempotency_key?: string | null
           instructions?: string | null
           items_signature?: string | null
+          locale?: string | null
           loyalty_discount?: number
           loyalty_points_used?: number
           payment_method?: string
@@ -4139,6 +4213,7 @@ export type Database = {
           reference: string
           shipped_at?: string | null
           split_from_order_id?: string | null
+          stamp_duty?: number
           status?: Database["public"]["Enums"]["order_status"]
           stock_state?: Database["public"]["Enums"]["stock_state"]
           subtotal?: number
@@ -4167,6 +4242,7 @@ export type Database = {
           idempotency_key?: string | null
           instructions?: string | null
           items_signature?: string | null
+          locale?: string | null
           loyalty_discount?: number
           loyalty_points_used?: number
           payment_method?: string
@@ -4178,6 +4254,7 @@ export type Database = {
           reference?: string
           shipped_at?: string | null
           split_from_order_id?: string | null
+          stamp_duty?: number
           status?: Database["public"]["Enums"]["order_status"]
           stock_state?: Database["public"]["Enums"]["stock_state"]
           subtotal?: number
@@ -6605,6 +6682,7 @@ export type Database = {
           delivery_fee: number
           enforce_segregation_of_duties: boolean
           enforce_staff_mfa: boolean
+          footer_config: NonNullable<Json>
           free_delivery_threshold: number | null
           id: boolean
           loyalty_expiry_enabled: boolean
@@ -6652,6 +6730,7 @@ export type Database = {
           delivery_fee?: number
           enforce_segregation_of_duties?: boolean
           enforce_staff_mfa?: boolean
+          footer_config?: NonNullable<Json>
           free_delivery_threshold?: number | null
           id?: boolean
           loyalty_expiry_enabled?: boolean
@@ -6698,6 +6777,7 @@ export type Database = {
           delivery_fee?: number
           enforce_segregation_of_duties?: boolean
           enforce_staff_mfa?: boolean
+          footer_config?: NonNullable<Json>
           free_delivery_threshold?: number | null
           id?: boolean
           loyalty_expiry_enabled?: boolean
@@ -7809,6 +7889,12 @@ export type Database = {
         }
         Returns: undefined
       }
+      _automation_recipients: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          user_id: string
+        }[]
+      }
       _check_po_followup: {
         Args: { _po_id: string; _what: string }
         Returns: undefined
@@ -7928,6 +8014,16 @@ export type Database = {
       _release_order_batches_internal: {
         Args: { _order_id: string }
         Returns: number
+      }
+      _run_workflow_actions: {
+        Args: {
+          _dry: boolean
+          _wf: Omit<
+            Database["public"]["Tables"]["automation_workflows"]["Row"],
+            Database["public"]["Tables"]["automation_workflows"]["ComputedFields"]
+          >
+        }
+        Returns: Json
       }
       _seller_group_fully_returned: {
         Args: { _group_id: string }
@@ -8465,6 +8561,7 @@ export type Database = {
           _idempotency_key?: string
           _instructions: string
           _items: Json
+          _locale?: string
           _loyalty_points?: number
           _otp_token?: string
           _payment_method?: string
@@ -8602,6 +8699,10 @@ export type Database = {
           provider_code: string
         }[]
       }
+      get_public_stamp_duty: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       get_seller_shop: { Args: { _slug: string }; Returns: Json }
       get_variant_availability: {
         Args: { _product_ids: string[] }
@@ -8707,6 +8808,10 @@ export type Database = {
         Returns: Json
       }
       preorder_info: { Args: { _variant_id: string }; Returns: Json }
+      preview_automation_workflow: {
+        Args: { _workflow_id: string }
+        Returns: Json
+      }
       process_deletion_request: {
         Args: { _approve: boolean; _request_id: string }
         Returns: undefined
@@ -8835,6 +8940,10 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      reset_app_setting: {
+        Args: { _key: string; _reason?: string }
+        Returns: Json
+      }
       resolve_ai_approval: {
         Args: { _approval_id: string; _decision: string; _note?: string }
         Returns: Json
@@ -8924,6 +9033,10 @@ export type Database = {
           _status: Database["public"]["Enums"]["return_status"]
         }
         Returns: undefined
+      }
+      set_app_setting: {
+        Args: { _key: string; _reason?: string; _value: Json }
+        Returns: Json
       }
       set_finance_period_lock: {
         Args: { _note: string; _until: string }

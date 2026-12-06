@@ -697,7 +697,13 @@ function AdminOrderDetailPage() {
         discountTotal: Number(o.discount_total),
         totalTtc: Number(o.total),
         vatRatePct: Number(taxQ.data?.vat_rate_pct ?? 19),
-        stampDutyTnd: mode === "invoice" ? Number(taxQ.data?.stamp_duty_tnd ?? 1) : 0,
+        stampDutyTnd:
+          Number((o as { stamp_duty?: number | null }).stamp_duty ?? 0) > 0
+            ? Number((o as { stamp_duty?: number | null }).stamp_duty)
+            : mode === "invoice"
+              ? Number(taxQ.data?.stamp_duty_tnd ?? 1)
+              : 0,
+        stampIncluded: Number((o as { stamp_duty?: number | null }).stamp_duty ?? 0) > 0,
       }),
     );
   }

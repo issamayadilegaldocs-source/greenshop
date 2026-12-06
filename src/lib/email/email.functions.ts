@@ -157,9 +157,12 @@ export const sendOrderEmailAction = createServerFn({ method: "POST" })
     ]);
 
     if (error || !order) throw new Error(error?.message || "Commande introuvable");
-    // The customer's own language wins when the account has one (cahier des charges V2 §3.2).
-    let locale = data.locale;
-    if (order.user_id) {
+    // F-02: The order's own checkout locale wins (covers both guests and signed-in customers),
+    // falling back to the user profile's preferred_locale for legacy orders, then the admin UI locale.
+    let locale: "fr" | "ar" = data.locale;
+    if (order.locale === "fr" || order.locale === "ar") {
+      locale = order.locale;
+    } else if (order.user_id) {
       const { data: profile } = await sb
         .from("profiles")
         .select("preferred_locale")
@@ -168,6 +171,8 @@ export const sendOrderEmailAction = createServerFn({ method: "POST" })
       if (profile?.preferred_locale === "fr" || profile?.preferred_locale === "ar")
         locale = profile.preferred_locale;
     }
+    const orderStamp = Number(order.stamp_duty ?? 0);
+    const stampIncludedInTotal = orderStamp > 0;
     const to = (data.recipientEmail || order.email || "").trim();
     if (!to) throw new Error("Aucune adresse e-mail renseignée pour cette commande.");
 
@@ -200,7 +205,8 @@ export const sendOrderEmailAction = createServerFn({ method: "POST" })
       deliveryFeeTnd: Number(order.delivery_fee ?? 0),
       totalTnd: Number(order.total),
       vatRatePct: Number(tax?.vat_rate_pct ?? 19),
-      stampDutyTnd: Number(tax?.stamp_duty_tnd ?? 1),
+      stampDutyTnd: stampIncludedInTotal ? orderStamp : Number(tax?.stamp_duty_tnd ?? 1),
+      stampIncludedInTotal,
       fiscalId: tax?.fiscal_id || undefined,
       locale,
     };

@@ -45,6 +45,21 @@ describe("transactional email templates", () => {
     expect(mail.html).toContain("228.000 TND");
   });
 
+  it("renders invoice with stampIncludedInTotal so net matches COD total exactly (F-23)", () => {
+    const mail = buildInvoiceEmail({
+      ...sampleOrder,
+      totalTnd: 206.1,
+      vatRatePct: 19,
+      stampDutyTnd: 1,
+      stampIncludedInTotal: true,
+      locale: "ar",
+    });
+    expect(mail.html).toContain('dir="rtl"');
+    expect(mail.html).toContain("1.000 TND");
+    expect(mail.html).toContain("206.100 TND");
+    expect(mail.html).not.toContain("207.100 TND");
+  });
+
   it("renders abandoned cart recovery email with promo code", () => {
     const mail = buildAbandonedCartEmail({
       storeName: "Maison Noura",

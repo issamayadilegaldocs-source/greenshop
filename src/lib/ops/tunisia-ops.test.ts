@@ -50,5 +50,17 @@ describe("Pack B — Anti-Fake COD Scoring & Tunisian Invoice Tax", () => {
     expect(res.baseHtTnd).toBe(100);
     expect(res.vatAmountTnd).toBe(19);
     expect(res.netToPayTnd).toBe(120);
+
+    // F-23: when stamp duty is already included in order total (e.g. 120 DT = 119 TTC + 1 DT stamp)
+    const incl = computeTunisianInvoiceTax({
+      totalTtcTnd: 120,
+      vatRatePct: 19,
+      stampDutyTnd: 1,
+      stampIncluded: true,
+    });
+    expect(incl.baseHtTnd).toBe(100);
+    expect(incl.vatAmountTnd).toBe(19);
+    expect(incl.stampDutyTnd).toBe(1);
+    expect(incl.netToPayTnd).toBe(120);
   });
 });

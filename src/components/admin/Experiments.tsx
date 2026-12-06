@@ -4,17 +4,18 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
+import { getAppConfig } from "@/lib/config-center";
 import { dbErrorMessage, formatDate } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 
 type Row = { id: string; name: string; label_fr: string; active: boolean; created_at: string };
 type Result = { variant: "a" | "b"; visitors: number; orders: number };
-const MIN_VISITORS = 200;
 const EMPTY = { name: "", label_fr: "", label_ar: "" };
 
 /** A/B test of the "buy now" button text (cahier des charges §10). */
 export function Experiments() {
   const { tr, locale } = useI18n();
+  const minVisitors = Math.max(10, Number(getAppConfig("experiments.min_visitors")) || 200);
   const qc = useQueryClient();
   const key = ["admin", "experiments"];
   const [form, setForm] = useState(EMPTY);
@@ -132,10 +133,10 @@ export function Experiments() {
                     : tr("B (nouveau)", "ب (الجديد)")}{" "}
                   : {visitors} {tr("visiteurs", "زائر")}, {orders} {tr("commandes", "طلبية")},{" "}
                   {visitors ? ((orders / visitors) * 100).toFixed(1) : "0"} %
-                  {visitors < MIN_VISITORS && (
+                  {visitors < minVisitors && (
                     <span className="text-warning">
                       {" "}
-                      · {tr("indicatif (moins de 200 visiteurs)", "إرشادي فقط")}
+                      · {tr(`indicatif (moins de ${minVisitors} visiteurs)`, "إرشادي فقط")}
                     </span>
                   )}
                 </li>

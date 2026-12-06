@@ -189,6 +189,8 @@ export type ParsedCsvProduct = {
   price_tnd: number;
   cost_tnd: number;
   stock: number;
+  category?: string;
+  image_url?: string;
 };
 
 export function parseProductsCsv(raw: string): ParsedCsvProduct[] {
@@ -210,7 +212,18 @@ export function parseProductsCsv(raw: string): ParsedCsvProduct[] {
     const price = roundTnd(Math.max(0, Number((cols[3] || "0").replace(",", ".")) || 0));
     const cost = roundTnd(Math.max(0, Number((cols[4] || "0").replace(",", ".")) || 0));
     const stock = Math.max(0, Math.floor(Number(cols[5] || "0") || 0));
-    out.push({ name_fr: nameFr, name_ar: nameAr, sku, price_tnd: price, cost_tnd: cost, stock });
+    const category = (cols[6] ?? "").trim();
+    const imageUrl = (cols[7] ?? "").trim();
+    out.push({
+      name_fr: nameFr,
+      name_ar: nameAr,
+      sku,
+      price_tnd: price,
+      cost_tnd: cost,
+      stock,
+      ...(category ? { category } : {}),
+      ...(imageUrl ? { image_url: imageUrl } : {}),
+    });
   }
   return out;
 }
@@ -219,22 +232,146 @@ export function computePosChange(totalTnd: number, cashTenderedTnd: number): num
   return roundTnd(Math.max(0, cashTenderedTnd - totalTnd));
 }
 
+export type CategoryRef = {
+  id: string;
+  slug: string;
+  name_fr: string;
+  name_ar?: string | null;
+};
+
+export function resolveCategoryId(
+  rawCategory: string | undefined,
+  knownCategories: CategoryRef[] | undefined,
+  fallbackCategoryId: string,
+): { categoryId: string | null; unknownCategory?: string } {
+  const clean = (rawCategory ?? "").trim();
+  if (!clean) return { categoryId: fallbackCategoryId };
+  if (!knownCategories?.length) return { categoryId: fallbackCategoryId };
+  const needle = clean.toLowerCase();
+  const match = knownCategories.find(
+    (c) =>
+      c.slug.toLowerCase() === needle ||
+      c.name_fr.trim().toLowerCase() === needle ||
+      (c.name_ar ?? "").trim().toLowerCase() === needle,
+  );
+  if (match) return { categoryId: match.id };
+  return { categoryId: null, unknownCategory: clean };
+}
+
+export async function probeImageReachable(
+  url: string,
+  timeoutMs = 3500,
+): Promise<{ ok: boolean; reason?: string }> {
+  const trimmed = url.trim();
+  if (!trimmed) return { ok: false, reason: "empty" };
+  if (trimmed.startsWith("/")) return { ok: true };
+  if (!/^https?:\/\//i.test(trimmed)) return { ok: false, reason: "invalid_protocol" };
+  if (typeof fetch !== "function") return { ok: true };
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), timeoutMs);
+  try {
+    const res = await fetch(trimmed, { method: "HEAD", signal: ac.signal });
+    if (res.ok) return { ok: true };
+    // Some CDNs reject HEAD (405); try a lightweight GET range check
+    if (res.status === 405) {
+      const getRes = await fetch(trimmed, {
+        method: "GET",
+        headers: { Range: "bytes=0-0" },
+        signal: ac.signal,
+      });
+      return getRes.ok ? { ok: true } : { ok: false, reason: `HTTP ${getRes.status}` };
+    }
+    return { ok: false, reason: `HTTP ${res.status}` };
+  } catch (e) {
+    return { ok: false, reason: e instanceof Error ? e.message : "unreachable" };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export type BulkImportRowReport = {
+  row: number;
+  sku: string;
+  status: "imported" | "failed" | "skipped_cancelled";
+  reason?: string;
+  imageSkipped?: boolean;
+};
+
+export type BulkImportResult = {
+  imported: number;
+  failed: number;
+  cancelled: boolean;
+  createdProductIds: string[];
+  report: BulkImportRowReport[];
+};
+
 export async function bulkImportCsvProducts(
   rows: ParsedCsvProduct[],
   categoryId: string,
-): Promise<{ imported: number; failed: number }> {
+  options?: {
+    knownCategories?: CategoryRef[];
+    signal?: AbortSignal;
+    onProgress?: (done: number, total: number) => void;
+    checkImages?: boolean;
+  },
+): Promise<BulkImportResult> {
   let imported = 0;
   let failed = 0;
-  for (const r of rows) {
+  let cancelled = false;
+  const createdProductIds: string[] = [];
+  const report: BulkImportRowReport[] = [];
+
+  for (let idx = 0; idx < rows.length; idx++) {
+    const r = rows[idx]!;
+    if (options?.signal?.aborted) {
+      cancelled = true;
+      report.push({ row: idx + 1, sku: r.sku, status: "skipped_cancelled", reason: "Import annulé" });
+      continue;
+    }
+
+    // Yield periodically on large imports so UI & concurrent checkout stay responsive.
+    if (idx > 0 && idx % 10 === 0) {
+      await new Promise((res) => setTimeout(res, 0));
+    }
+
+    const catRes = resolveCategoryId(r.category, options?.knownCategories, categoryId);
+    if (!catRes.categoryId) {
+      failed += 1;
+      report.push({
+        row: idx + 1,
+        sku: r.sku,
+        status: "failed",
+        reason: `Catégorie inconnue : ${catRes.unknownCategory}`,
+      });
+      options?.onProgress?.(idx + 1, rows.length);
+      continue;
+    }
+
+    let images: { url: string; alt_fr: string; alt_ar: string; position: number }[] = [];
+    let imageSkipped = false;
+    let imageNote: string | undefined;
+    if (r.image_url) {
+      const check =
+        options?.checkImages === false
+          ? { ok: /^https?:\/\/|^\//i.test(r.image_url) }
+          : await probeImageReachable(r.image_url);
+      if (check.ok) {
+        images = [{ url: r.image_url, alt_fr: r.name_fr, alt_ar: r.name_ar, position: 0 }];
+      } else {
+        imageSkipped = true;
+        imageNote = `Image inaccessible ignorée (${check.reason ?? "erreur"})`;
+      }
+    }
+
     try {
       const slug = `${slugify(r.name_fr)}-${Math.floor(100 + Math.random() * 900)}`;
-      const { error } = await sb().rpc("save_product", {
+      const { data: savedId, error } = await sb().rpc("save_product", {
         _product: {
           name_fr: r.name_fr,
           name_ar: r.name_ar,
           slug,
           sku: r.sku,
-          category_id: categoryId,
+          category_id: catRes.categoryId,
           price: r.price_tnd,
           status: "published",
           purchase_price: r.cost_tnd,
@@ -250,13 +387,51 @@ export async function bulkImportCsvProducts(
             options: [],
           },
         ],
-        _images: [],
+        _images: images,
       });
+      if (error) {
+        failed += 1;
+        report.push({ row: idx + 1, sku: r.sku, status: "failed", reason: error.message });
+      } else {
+        imported += 1;
+        if (typeof savedId === "string" && savedId) createdProductIds.push(savedId);
+        report.push({
+          row: idx + 1,
+          sku: r.sku,
+          status: "imported",
+          ...(imageNote ? { reason: imageNote } : {}),
+          ...(imageSkipped ? { imageSkipped: true } : {}),
+        });
+      }
+    } catch (e) {
+      failed += 1;
+      report.push({
+        row: idx + 1,
+        sku: r.sku,
+        status: "failed",
+        reason: e instanceof Error ? e.message : "import_error",
+      });
+    }
+    options?.onProgress?.(idx + 1, rows.length);
+  }
+
+  return { imported, failed, cancelled, createdProductIds, report };
+}
+
+/** Rollback/cancel a completed or partial bulk CSV import by deleting/archiving its created products. */
+export async function rollbackImportedProducts(
+  productIds: string[],
+): Promise<{ reverted: number; failed: number }> {
+  let reverted = 0;
+  let failed = 0;
+  for (const id of productIds) {
+    try {
+      const { error } = await sb().rpc("delete_product", { _product_id: id });
       if (error) failed += 1;
-      else imported += 1;
+      else reverted += 1;
     } catch {
       failed += 1;
     }
   }
-  return { imported, failed };
+  return { reverted, failed };
 }

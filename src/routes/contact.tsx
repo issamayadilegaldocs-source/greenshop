@@ -17,7 +17,7 @@ import {
   X,
 } from "lucide-react";
 import { StoreLayout } from "@/components/store/StoreLayout";
-import { canonicalUrl } from "@/lib/growth/seo";
+import { buildHreflangLinks } from "@/lib/growth/seo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -39,7 +39,7 @@ export const Route = createFileRoute("/contact")({
           "Contactez l'équipe Maison Noura en Tunisie par WhatsApp, téléphone ou formulaire pour toute question produit, livraison ou SAV.",
       },
     ],
-    links: [{ rel: "canonical", href: canonicalUrl("/contact") }],
+    links: buildHreflangLinks("/contact"),
   }),
   component: ContactPage,
 });

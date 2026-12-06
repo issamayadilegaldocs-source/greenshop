@@ -56,6 +56,7 @@ import {
   absoluteAssetUrl,
   buildBreadcrumbJsonLd,
   buildProductJsonLd,
+  buildHreflangLinks,
   canonicalUrl,
 } from "@/lib/growth/seo";
 import {
@@ -144,9 +145,7 @@ export const Route = createFileRoute("/product/$slug")({
           : []),
         { name: "twitter:card", content: "summary_large_image" },
       ],
-      links: loaderData?.slug
-        ? [{ rel: "canonical", href: canonicalUrl(`/product/${loaderData.slug}`) }]
-        : [],
+      links: loaderData?.slug ? buildHreflangLinks(`/product/${loaderData.slug}`) : [],
     };
   },
   notFoundComponent: ProductNotFound,

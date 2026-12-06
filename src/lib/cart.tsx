@@ -1,4 +1,5 @@
 import { recordVisitStep } from "@/lib/marketing/visits";
+import { getAppConfig } from "@/lib/config-center";
 import {
   createContext,
   useCallback,
@@ -42,9 +43,9 @@ type CartCtx = {
 
 const Ctx = createContext<CartCtx | null>(null);
 
-export function clampQty(qty: number, max = MAX_LINE_QTY) {
+export function clampQty(qty: number, max = getAppConfig("cart.max_line_qty")) {
   if (!Number.isFinite(qty)) return 1;
-  return Math.max(1, Math.min(Math.floor(qty), max));
+  return Math.max(1, Math.min(Math.floor(qty), Math.max(1, max)));
 }
 
 /** Adds qty to an existing line or appends a new one, never above MAX_LINE_QTY. */

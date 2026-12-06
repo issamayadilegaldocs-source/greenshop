@@ -1,7 +1,9 @@
+import { getAppConfig } from "@/lib/config-center";
+
 export type Attribution = { source: string; medium?: string; campaign?: string };
 
 const KEY = "weshop.attribution";
-const KEEP_MS = 30 * 86_400_000;
+const keepMs = () => Math.max(1, Number(getAppConfig("marketing.attribution_window_days")) || 30) * 86_400_000;
 
 export function parseUtm(search: string): Attribution | null {
   const p = new URLSearchParams(search);
@@ -24,7 +26,7 @@ export function recallCampaign(now = Date.now()): Attribution | null {
   try {
     if (window.localStorage.getItem("weshop.tracking-consent") === "no") return null;
     const { at, ...saved } = JSON.parse(window.localStorage.getItem(KEY) ?? "null") ?? {};
-    return saved.source && now - at < KEEP_MS ? (saved as Attribution) : null;
+    return saved.source && now - at < keepMs() ? (saved as Attribution) : null;
   } catch {
     return null;
   }

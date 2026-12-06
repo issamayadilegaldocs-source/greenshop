@@ -415,7 +415,14 @@ function CartPage() {
   const freePct =
     freeThreshold && freeThreshold > 0 ? Math.min(100, (goodsToPay / freeThreshold) * 100) : 0;
   const totalSavings = Math.round((discountValue + loyaltyDiscount) * 1000) / 1000;
-  const finalTotal = Math.max(0, Math.round((goodsToPay + effectiveDelivery) * 1000) / 1000);
+  const stampDuty =
+    totals.subtotal > 0
+      ? Math.max(0, Number((settings.data as { stamp_duty_tnd?: number } | undefined)?.stamp_duty_tnd ?? 0))
+      : 0;
+  const finalTotal = Math.max(
+    0,
+    Math.round((goodsToPay + effectiveDelivery + stampDuty) * 1000) / 1000,
+  );
   const isCod = paymentChoice === "cod";
   const requireOtp =
     (settings.data as { require_phone_otp?: boolean } | undefined)?.require_phone_otp === true;
@@ -653,6 +660,7 @@ function CartPage() {
           loyaltyPoints,
           giftCardCode: giftCode.trim() || null,
           otpToken: requireOtp ? otp.token : null,
+          locale,
         },
       });
       idempotencyKey.current = crypto.randomUUID();
@@ -1260,6 +1268,12 @@ function CartPage() {
                         : undefined
                     }
                   />
+                  {stampDuty > 0 && (
+                    <Row
+                      k={tr("Timbre fiscal", "الطابع الجبائي")}
+                      v={formatTND(stampDuty, locale)}
+                    />
+                  )}
                   {appliedPromo && discountValue > 0 && (
                     <div className="flex items-center justify-between text-sm text-[#154734]">
                       <span className="inline-flex items-center gap-1.5 font-medium">
@@ -2065,6 +2079,12 @@ function CartPage() {
                           : undefined
                       }
                     />
+                    {stampDuty > 0 && (
+                      <Row
+                        k={tr("Timbre fiscal", "الطابع الجبائي")}
+                        v={formatTND(stampDuty, locale)}
+                      />
+                    )}
                     {totalSavings > 0 && (
                       <div className="rounded-lg bg-[#e8f3ee] px-3 py-1.5 text-center text-xs font-semibold text-[#154734]">
                         {tr(

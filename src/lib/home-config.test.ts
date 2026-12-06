@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
   categoryRow,
+  deviceVisibilityClass,
   fromTunisInput,
   homeImages,
   homeOrder,
   homeSlides,
   imageFor,
   isShown,
+  parseFooterConfig,
   safeHref,
   toTunisInput,
 } from "./home-config";
@@ -85,4 +87,25 @@ it("shows a block only between its dates, entered in Tunis time", () => {
     at("2026-12-11T23:00:00Z"),
   ]).toEqual([false, true, false]);
   expect(isShown({ ...block, config: { visible_from: "" } })).toBe(true);
+});
+
+it("parses configurable footer labels & device visibility classes (F-13)", () => {
+  expect(deviceVisibilityClass({})).toBe("");
+  expect(deviceVisibilityClass({ device_visibility: "mobile" })).toBe("lg:hidden");
+  expect(deviceVisibilityClass({ device_visibility: "desktop" })).toBe("hidden lg:block");
+
+  const def = parseFooterConfig(null);
+  expect(def.col1_title_fr).toBe("Mon compte");
+  expect(def.address_fr).toBe("Tunis, Tunisie");
+
+  const custom = parseFooterConfig({
+    col3_title_fr: "Service client",
+    address_fr: "Les Berges du Lac 2, Tunis",
+    hours_fr: "Lun-Sam 9h-18h",
+    show_newsletter: false,
+  });
+  expect(custom.col3_title_fr).toBe("Service client");
+  expect(custom.address_fr).toBe("Les Berges du Lac 2, Tunis");
+  expect(custom.hours_fr).toBe("Lun-Sam 9h-18h");
+  expect(custom.show_newsletter).toBe(false);
 });

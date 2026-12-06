@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { getAppConfig } from "@/lib/config-center";
 
 export type CompareItem = {
   id: string;
@@ -16,7 +17,7 @@ export type CompareItem = {
 
 const KEY = "maison-noura.compare.v1";
 const EVENT = "mn:compare-change";
-const MAX_COMPARE = 4;
+const maxCompare = () => Math.max(2, Math.min(10, Number(getAppConfig("compare.max_items")) || 4));
 
 function readItems(): CompareItem[] {
   if (typeof window === "undefined") return [];
@@ -24,7 +25,7 @@ function readItems(): CompareItem[] {
     const raw = window.localStorage.getItem(KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.slice(0, MAX_COMPARE) : [];
+    return Array.isArray(parsed) ? parsed.slice(0, maxCompare()) : [];
   } catch {
     return [];
   }
@@ -59,7 +60,7 @@ export function useCompare() {
       writeItems(current.filter((x) => x.id !== item.id));
       return false;
     }
-    const next = [...current.slice(-(MAX_COMPARE - 1)), item];
+    const next = [...current.slice(-(maxCompare() - 1)), item];
     writeItems(next);
     return true;
   }, []);

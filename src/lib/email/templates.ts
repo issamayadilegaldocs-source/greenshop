@@ -23,6 +23,7 @@ export type OrderEmailPayload = {
   totalTnd: number;
   vatRatePct?: number | undefined;
   stampDutyTnd?: number | undefined;
+  stampIncludedInTotal?: boolean | undefined;
   fiscalId?: string | undefined;
   locale?: "fr" | "ar" | undefined;
 };
@@ -122,6 +123,7 @@ export function buildOrderConfirmationEmail(p: OrderEmailPayload): {
        <p style="font-size:14px;margin:4px 0;">المجموع الفرعي: <strong>${fmtDt(p.subtotalTnd)}</strong></p>
        ${p.discountTnd > 0 ? `<p style="font-size:14px;margin:4px 0;color:#15803d;">تخفيض: <strong>-${fmtDt(p.discountTnd)}</strong></p>` : ""}
        <p style="font-size:14px;margin:4px 0;">التوصيل: <strong>${p.deliveryFeeTnd > 0 ? fmtDt(p.deliveryFeeTnd) : "مجاني"}</strong></p>
+       ${p.stampDutyTnd && p.stampDutyTnd > 0 ? `<p style="font-size:14px;margin:4px 0;">الطابع الجبائي: <strong>${fmtDt(p.stampDutyTnd)}</strong></p>` : ""}
        <p style="font-size:18px;margin:12px 0;color:#154734;">المجموع المستحق: <strong>${fmtDt(p.totalTnd)}</strong></p>
        <p style="margin-top:22px;"><a href="${esc(trackUrl)}" style="display:inline-block;background:#154734;color:#fff;text-decoration:none;padding:12px 22px;border-radius:10px;font-weight:600;font-size:14px;">تتبع طلبيتي</a></p>`
     : `<p style="margin-top:0;font-size:15px;">Bonjour <strong>${esc(p.customerName)}</strong>,</p>
@@ -130,6 +132,7 @@ export function buildOrderConfirmationEmail(p: OrderEmailPayload): {
        <p style="font-size:14px;margin:4px 0;">Sous-total : <strong>${fmtDt(p.subtotalTnd)}</strong></p>
        ${p.discountTnd > 0 ? `<p style="font-size:14px;margin:4px 0;color:#15803d;">Remise : <strong>-${fmtDt(p.discountTnd)}</strong></p>` : ""}
        <p style="font-size:14px;margin:4px 0;">Livraison : <strong>${p.deliveryFeeTnd > 0 ? fmtDt(p.deliveryFeeTnd) : "Offerte"}</strong></p>
+       ${p.stampDutyTnd && p.stampDutyTnd > 0 ? `<p style="font-size:14px;margin:4px 0;">Timbre fiscal : <strong>${fmtDt(p.stampDutyTnd)}</strong></p>` : ""}
        <p style="font-size:18px;margin:12px 0;color:#154734;">Total TTC : <strong>${fmtDt(p.totalTnd)}</strong></p>
        <p style="margin-top:22px;"><a href="${esc(trackUrl)}" style="display:inline-block;background:#154734;color:#fff;text-decoration:none;padding:12px 22px;border-radius:10px;font-weight:600;font-size:14px;">Suivre ma commande</a></p>`;
 
@@ -154,9 +157,12 @@ export function buildInvoiceEmail(p: OrderEmailPayload): {
 } {
   const vatRate = p.vatRatePct ?? 19;
   const stamp = p.stampDutyTnd ?? 1;
-  const totalWithStamp = roundTnd(p.totalTnd + stamp);
-  const netHt = roundTnd(p.totalTnd / (1 + vatRate / 100));
-  const vatAmount = roundTnd(p.totalTnd - netHt);
+  const totalWithStamp = p.stampIncludedInTotal ? roundTnd(p.totalTnd) : roundTnd(p.totalTnd + stamp);
+  const ttcExclStamp = p.stampIncludedInTotal
+    ? Math.max(0, roundTnd(p.totalTnd - stamp))
+    : roundTnd(p.totalTnd);
+  const netHt = roundTnd(ttcExclStamp / (1 + vatRate / 100));
+  const vatAmount = roundTnd(ttcExclStamp - netHt);
 
   const rtl = p.locale === "ar";
   const L = (fr: string, ar: string) => (rtl ? ar : fr);

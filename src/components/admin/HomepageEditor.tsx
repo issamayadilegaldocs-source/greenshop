@@ -1,6 +1,11 @@
 import { reorder } from "@/lib/reorder";
 import { deleteHomeDraft, fetchHomeDrafts, saveHomeDraft, withDrafts } from "@/lib/home-drafts";
-import { fromTunisInput, toTunisInput } from "@/lib/home-config";
+import {
+  deviceVisibility,
+  fromTunisInput,
+  toTunisInput,
+  type DeviceVisibility,
+} from "@/lib/home-config";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -258,6 +263,7 @@ function SectionCard({
   const saved = (section.config ?? {}) as Record<string, unknown>;
   const [from, setFrom] = useState(() => toTunisInput(saved["visible_from"]));
   const [until, setUntil] = useState(() => toTunisInput(saved["visible_until"]));
+  const [device, setDevice] = useState<DeviceVisibility>(() => deviceVisibility(saved));
 
   const banner = key.startsWith("banner_");
   const productRow = key.startsWith("row_");
@@ -295,6 +301,7 @@ function SectionCard({
       ...content,
       visible_from: fromTunisInput(from),
       visible_until: fromTunisInput(until),
+      device_visibility: device,
     };
     apply({
       title_fr: titleFr.trim() || section.title_fr,
@@ -411,6 +418,18 @@ function SectionCard({
                 value={until}
                 onChange={(e) => setUntil(e.target.value)}
               />
+            </label>
+            <label className="space-y-1 text-xs text-muted-foreground sm:col-span-2">
+              <span>{tr("Appareils ciblés", "الأجهزة المستهدفة")}</span>
+              <select
+                className="flex h-9 w-full rounded-md border bg-background px-2 text-xs text-foreground"
+                value={device}
+                onChange={(e) => setDevice(e.target.value as DeviceVisibility)}
+              >
+                <option value="all">{tr("Tous les appareils (mobile & ordinateur)", "جميع الأجهزة")}</option>
+                <option value="mobile">{tr("Mobile uniquement", "الهاتف فقط")}</option>
+                <option value="desktop">{tr("Ordinateur uniquement", "الحاسوب فقط")}</option>
+              </select>
             </label>
           </div>
 

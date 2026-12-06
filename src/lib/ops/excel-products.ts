@@ -1,6 +1,6 @@
 import { roundTnd } from "@/lib/erp/landed-cost";
 import { slugify } from "@/lib/format";
-import type { ParsedCsvProduct } from "./warehouse-pos-api";
+import { resolveCategoryId, type CategoryRef, type ParsedCsvProduct } from "./warehouse-pos-api";
 
 export type ExcelExportProductRow = {
   name_fr: string;
@@ -30,7 +30,10 @@ export type CatalogImportValidation = {
  * Dry-run validation for bulk catalog import (§22):
  * catches duplicate SKUs, invalid prices, negative margins and missing Arabic names.
  */
-export function validateCatalogImport(rows: ParsedCsvProduct[]): CatalogImportValidation {
+export function validateCatalogImport(
+  rows: ParsedCsvProduct[],
+  options?: { knownCategories?: CategoryRef[] },
+): CatalogImportValidation {
   const errors: CatalogImportIssue[] = [];
   const warnings: CatalogImportIssue[] = [];
   const seenSkus = new Set<string>();
@@ -50,6 +53,23 @@ export function validateCatalogImport(rows: ParsedCsvProduct[]): CatalogImportVa
     }
     if (!Number.isFinite(r.price_tnd) || r.price_tnd <= 0) {
       errors.push({ row: rowNum, sku: skuKey || "—", message: "Prix de vente TND doit être > 0" });
+    }
+    if (r.category && options?.knownCategories?.length) {
+      const cat = resolveCategoryId(r.category, options.knownCategories, "");
+      if (!cat.categoryId) {
+        errors.push({
+          row: rowNum,
+          sku: skuKey || "—",
+          message: `Catégorie inconnue : « ${cat.unknownCategory} »`,
+        });
+      }
+    }
+    if (r.image_url && !/^https?:\/\/|^\//i.test(r.image_url.trim())) {
+      warnings.push({
+        row: rowNum,
+        sku: skuKey || "—",
+        message: `URL d'image invalide ignorée (${r.image_url.slice(0, 40)})`,
+      });
     }
     if (r.cost_tnd > 0 && r.cost_tnd >= r.price_tnd) {
       warnings.push({
@@ -144,7 +164,18 @@ export function parseProductsMatrix(rows: unknown[][]): ParsedCsvProduct[] {
     const price = roundTnd(Math.max(0, Number(String(cols[3] ?? "0").replace(",", ".")) || 0));
     const cost = roundTnd(Math.max(0, Number(String(cols[4] ?? "0").replace(",", ".")) || 0));
     const stock = Math.max(0, Math.floor(Number(String(cols[5] ?? "0")) || 0));
-    out.push({ name_fr: nameFr, name_ar: nameAr, sku, price_tnd: price, cost_tnd: cost, stock });
+    const category = String(cols[6] ?? "").trim();
+    const imageUrl = String(cols[7] ?? "").trim();
+    out.push({
+      name_fr: nameFr,
+      name_ar: nameAr,
+      sku,
+      price_tnd: price,
+      cost_tnd: cost,
+      stock,
+      ...(category ? { category } : {}),
+      ...(imageUrl ? { image_url: imageUrl } : {}),
+    });
   }
   return out;
 }

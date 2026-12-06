@@ -8,7 +8,12 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { publicBlogPostsQuery } from "@/lib/growth/cms-blog.functions";
 import { formatBlogCategory, formatReadingMinutes } from "@/lib/growth/blog-i18n";
-import { analyzeSeoScore, buildBreadcrumbJsonLd, canonicalUrl } from "@/lib/growth/seo";
+import {
+  analyzeSeoScore,
+  buildBreadcrumbJsonLd,
+  buildHreflangLinks,
+  canonicalUrl,
+} from "@/lib/growth/seo";
 import { formatDate } from "@/lib/format";
 import { pickLocale, useI18n } from "@/lib/i18n";
 
@@ -26,7 +31,7 @@ export const Route = createFileRoute("/blog/")({
       { property: "og:type", content: "website" },
       { property: "og:url", content: canonicalUrl("/blog") },
     ],
-    links: [{ rel: "canonical", href: canonicalUrl("/blog") }],
+    links: buildHreflangLinks("/blog"),
   }),
   component: BlogIndexPage,
 });

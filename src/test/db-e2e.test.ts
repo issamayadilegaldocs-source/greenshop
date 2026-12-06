@@ -589,7 +589,7 @@ describe("R5 fixes: POS, returns, loyalty, contact, click & collect", () => {
       ),
     );
     expect(Number(res.r.delivery_fee)).toBe(0);
-    expect(Number(res.r.total)).toBe(100);
+    expect(Number(res.r.total)).toBe(101); // 100 goods + 0 delivery + 1 DT timbre fiscal (F-23)
     expect(res.r.pickup_warehouse_id).toBe(wh.id);
     expect(res.r.items.length).toBe(1);
     expect(res.r.items[0]?.quantity).toBe(1);
@@ -837,7 +837,7 @@ describe("Plan 2 / Lot 1: delivery zones, idempotency, duplicates, loyalty, gift
   it("create_order charges the server-side zone fee", async () => {
     const o = await place(null, { city: "Sfax" });
     expect(Number(o.delivery_fee)).toBe(9);
-    expect(Number(o.total)).toBe(109);
+    expect(Number(o.total)).toBe(110); // 100 goods + 9 delivery + 1 DT timbre fiscal (F-23)
     await cancel(o.order_id);
   });
 
@@ -879,7 +879,7 @@ describe("Plan 2 / Lot 1: delivery zones, idempotency, duplicates, loyalty, gift
     );
     const o = await place(null, { gift: "gc-e2e-50" });
     expect(Number(o.gift_card_amount)).toBe(50);
-    expect(Number(o.total)).toBe(100 + 7 - 50);
+    expect(Number(o.total)).toBe(100 + 7 + 1 - 50); // includes 1 DT timbre fiscal (F-23)
     const left = await one<{ remaining_balance_tnd: string }>(
       `select remaining_balance_tnd from gift_cards where code='GC-E2E-50'`,
     );

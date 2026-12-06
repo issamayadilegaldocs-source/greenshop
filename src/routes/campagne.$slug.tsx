@@ -4,7 +4,7 @@ import { ProductGrid } from "@/components/store/ProductCard";
 import { getProductsByIds } from "@/lib/catalog.functions";
 import type { ProductCardData } from "@/lib/shop.functions";
 import { getCampaignLanding } from "@/lib/growth/campaign-landing.functions";
-import { canonicalUrl } from "@/lib/growth/seo";
+import { buildHreflangLinks } from "@/lib/growth/seo";
 import { pickLocale, useI18n } from "@/lib/i18n";
 
 export const Route = createFileRoute("/campagne/$slug")({
@@ -23,7 +23,7 @@ export const Route = createFileRoute("/campagne/$slug")({
         { title: `${title} — Maison Noura` },
         { name: "description", content: loaderData?.landing.text_fr?.slice(0, 160) ?? "" },
       ],
-      links: [{ rel: "canonical", href: canonicalUrl(`/campagne/${params.slug}`) }],
+      links: buildHreflangLinks(`/campagne/${params.slug}`),
     };
   },
   component: CampaignPage,

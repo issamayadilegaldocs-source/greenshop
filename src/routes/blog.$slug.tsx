@@ -12,6 +12,7 @@ import {
   analyzeSeoScore,
   buildArticleJsonLd,
   buildBreadcrumbJsonLd,
+  buildHreflangLinks,
   canonicalUrl,
 } from "@/lib/growth/seo";
 import { formatDate } from "@/lib/format";
@@ -45,9 +46,7 @@ export const Route = createFileRoute("/blog/$slug")({
         : []),
       { name: "twitter:card", content: "summary_large_image" },
     ],
-    links: loaderData?.slug
-      ? [{ rel: "canonical", href: canonicalUrl(`/blog/${loaderData.slug}`) }]
-      : [],
+    links: loaderData?.slug ? buildHreflangLinks(`/blog/${loaderData.slug}`) : [],
   }),
   component: BlogArticlePage,
 });

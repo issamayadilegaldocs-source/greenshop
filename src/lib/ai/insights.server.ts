@@ -1,3 +1,4 @@
+import { getAppConfig } from "@/lib/config-center";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/integrations/supabase/types";
 import { roundTnd } from "@/lib/erp/landed-cost";
@@ -215,7 +216,9 @@ export async function refreshOperationalInsights(
     const prod = Array.isArray(v.products) ? v.products[0] : v.products;
     if (!prod || prod.status !== "published") return false;
     return (
-      Number(row.available) <= Number(row.low_stock_threshold ?? 3) && !openPoVariants.has(v.id)
+      Number(row.available) <=
+        Number(row.low_stock_threshold ?? getAppConfig("inventory.low_stock_threshold")) &&
+      !openPoVariants.has(v.id)
     );
   });
 

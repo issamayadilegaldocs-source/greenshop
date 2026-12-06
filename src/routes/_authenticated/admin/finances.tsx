@@ -472,6 +472,7 @@ function AdminFinancesPage() {
           {/* TAB 2: IMPORT / LOCAL / CONSOLIDÉ */}
           <TabsContent value="consolidation" className="space-y-4">
             {originSummaryQ.data ? (
+              <>
               <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
                 {(
                   [
@@ -550,6 +551,52 @@ function AdminFinancesPage() {
                   );
                 })}
               </div>
+              {(() => {
+                const s = originSummaryQ.data;
+                const imp = s.import;
+                const loc = s.local;
+                const una = s.unassigned ?? EMPTY_ORIGIN_BLOCK;
+                const con = s.consolidated;
+                const keys = [
+                  "purchases_tnd",
+                  "paid_tnd",
+                  "payable_tnd",
+                  "stock_value_tnd",
+                  "revenue_tnd",
+                  "cogs_tnd",
+                  "gross_margin_tnd",
+                ] as const;
+                const balanced = keys.every(
+                  (k) =>
+                    Math.abs(
+                      Number(con[k]) - (Number(imp[k]) + Number(loc[k]) + Number(una[k])),
+                    ) < 0.001,
+                );
+                return (
+                  <div
+                    className={`rounded-xl border px-4 py-2.5 text-xs font-medium ${
+                      balanced
+                        ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                        : "border-destructive/30 bg-destructive/10 text-destructive"
+                    }`}
+                  >
+                    {balanced
+                      ? tr(
+                          "Contrôle F-28 OK : Consolidé = Import + Local + Non affecté au millime près, sans double comptage (méthode " +
+                            s.valuation_method +
+                            ").",
+                          "التحقق F-28 سليم: المجمّع = الاستيراد + المحلي + غير المصنّف بدقة المليم دون احتساب مزدوج (" +
+                            s.valuation_method +
+                            ").",
+                        )
+                      : tr(
+                          "Écart détecté entre le consolidé et la somme Import + Local + Non affecté.",
+                          "تم رصد فارق بين المجمّع ومجموع الاستيراد والمحلي.",
+                        )}
+                  </div>
+                );
+              })()}
+            </>
             ) : (
               <Card>
                 <CardContent className="p-6 text-sm text-muted-foreground">

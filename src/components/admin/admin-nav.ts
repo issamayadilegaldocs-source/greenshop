@@ -54,6 +54,7 @@ export type AdminPath =
   | "/admin/homepage"
   | "/admin/blog"
   | "/admin/influencers"
+  | "/admin/configuration"
   | "/admin/settings"
   | "/admin/orders"
   | "/admin/delivery"
@@ -205,6 +206,12 @@ export const SYSTEM_ITEM: NavItem = {
   fr: "Système",
   ar: "النظام",
   children: [
+    {
+      to: "/admin/configuration",
+      icon: Settings,
+      fr: "Configuration unique",
+      ar: "الإعدادات الموحدة",
+    },
     { to: "/admin/settings", icon: Settings, fr: "Paramètres & sécurité", ar: "الإعدادات والأمان" },
     { to: "/admin/automations", icon: Workflow, fr: "Automatisations", ar: "الأتمتة" },
     { to: "/admin/notifications", icon: Bell, fr: "Notifications", ar: "الإشعارات" },

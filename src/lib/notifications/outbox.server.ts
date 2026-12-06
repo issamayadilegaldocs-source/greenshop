@@ -84,13 +84,30 @@ export async function processOutbox(
       const { data: order } = await admin
         .from("orders")
         .select(
-          "reference, customer_name, total, payment_method, city, address, subtotal, discount_total, delivery_fee",
+          "reference, customer_name, total, payment_method, city, address, subtotal, discount_total, delivery_fee, stamp_duty, locale, user_id",
         )
         .eq("id", row.order_id ?? "")
         .maybeSingle();
       if (!order) {
         await rpc("complete_notification", { _id: row.id, _ok: true });
         continue;
+      }
+      const orderRec = order as typeof order & {
+        locale?: string | null;
+        stamp_duty?: number | null;
+        user_id?: string | null;
+      };
+      let orderLocale: "fr" | "ar" =
+        orderRec.locale === "ar" ? "ar" : orderRec.locale === "fr" ? "fr" : "fr";
+      if (!orderRec.locale && orderRec.user_id) {
+        const { data: prof } = await admin
+          .from("profiles")
+          .select("preferred_locale")
+          .eq("id", orderRec.user_id)
+          .maybeSingle();
+        if (prof?.preferred_locale === "ar" || prof?.preferred_locale === "fr") {
+          orderLocale = prof.preferred_locale;
+        }
       }
       const ctx: RenderCtx = {
         storeName: String(s["store_name"] || "Maison Noura"),
@@ -164,7 +181,10 @@ export async function processOutbox(
             subtotalTnd: Number(order.subtotal),
             discountTnd: Number(order.discount_total),
             deliveryFeeTnd: Number(order.delivery_fee),
+            stampDutyTnd: Number(orderRec.stamp_duty ?? 0),
+            stampIncludedInTotal: Number(orderRec.stamp_duty ?? 0) > 0,
             totalTnd: Number(order.total),
+            locale: orderLocale,
           });
           const res = await sendTransactionalEmail({
             to: row.recipient,
@@ -181,7 +201,7 @@ export async function processOutbox(
           const res = await sendTransactionalEmail({
             to: row.recipient,
             subject: custom?.subject ?? statusEmailSubject(row.event, ctx),
-            html: `<div style="font-family:system-ui,sans-serif;font-size:14px;line-height:1.6">${esc(text)}</div>`,
+            html: `<div dir="${orderLocale === "ar" ? "rtl" : "ltr"}" style="font-family:system-ui,sans-serif;font-size:14px;line-height:1.6">${esc(text)}</div>`,
             text,
             overrideConfig,
           });

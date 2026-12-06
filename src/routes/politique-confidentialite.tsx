@@ -4,7 +4,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Lock } from "lucide-react";
 import { StoreLayout } from "@/components/store/StoreLayout";
-import { canonicalUrl } from "@/lib/growth/seo";
+import { buildHreflangLinks } from "@/lib/growth/seo";
 import { storeSettingsQuery } from "@/lib/catalog.functions";
 import { useI18n } from "@/lib/i18n";
 
@@ -19,7 +19,7 @@ export const Route = createFileRoute("/politique-confidentialite")({
           "Comment Maison Noura protège vos données personnelles en Tunisie conformément à la loi organique sur la protection des données (INPDP).",
       },
     ],
-    links: [{ rel: "canonical", href: canonicalUrl("/politique-confidentialite") }],
+    links: buildHreflangLinks("/politique-confidentialite"),
   }),
   component: PrivacyPolicyPage,
 });

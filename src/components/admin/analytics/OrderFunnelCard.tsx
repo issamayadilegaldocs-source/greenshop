@@ -2,22 +2,22 @@ import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { supabase } from "@/integrations/supabase/client";
 import { orderFunnel } from "@/lib/bi/funnel";
+import { getAppConfig } from "@/lib/config-center";
 import { dbErrorMessage } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 
-const LIMIT = 1000;
-
 export function OrderFunnelCard({ days }: { days: number | null }) {
   const { tr } = useI18n();
+  const limit = Math.max(100, Number(getAppConfig("reports.max_rows")) || 1000);
   const q = useQuery({
-    queryKey: ["admin", "order-funnel", days],
+    queryKey: ["admin", "order-funnel", days, limit],
     queryFn: async () => {
       let query = supabase
         .from("orders")
         .select("status, order_status_history(to_status)")
         .is("archived_at", null)
         .order("created_at", { ascending: false })
-        .limit(LIMIT);
+        .limit(limit);
       if (days)
         query = query.gte("created_at", new Date(Date.now() - days * 86_400_000).toISOString());
       const { data, error } = await query;
@@ -56,9 +56,12 @@ export function OrderFunnelCard({ days }: { days: number | null }) {
             </div>
           ))
         )}
-        {q.data?.length === LIMIT && (
+        {q.data?.length === limit && (
           <p className="text-xs text-muted-foreground">
-            {tr("Calculé sur les 1000 commandes les plus récentes.", "محسوب على آخر 1000 طلبية.")}
+            {tr(
+              `Calculé sur les ${limit} commandes les plus récentes.`,
+              `محسوب على آخر ${limit} طلبية.`,
+            )}
           </p>
         )}
       </CardContent>

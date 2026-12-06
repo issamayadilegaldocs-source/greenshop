@@ -1,4 +1,5 @@
 import { useVisitBeacon } from "@/lib/marketing/visits";
+import { parseFooterConfig } from "@/lib/home-config";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -856,94 +857,109 @@ export function StoreLayout({ children }: { children: ReactNode }) {
         {children}
       </main>
       <footer className="mt-16 bg-black pb-16 text-white lg:pb-0">
-        <div className="mx-auto grid max-w-[1400px] gap-10 px-6 py-12 md:grid-cols-[1.6fr_1fr_1fr_1.2fr]">
-          <div className="space-y-5">
-            <Logo inverted label={settings?.store_name || "Maison Noura"} />
-            <FooterNewsletter />
-          </div>
-          <div className="text-[13px]">
-            <p className="text-sm font-bold uppercase tracking-widest text-white">
-              {tr("Mon compte", "حسابي")}
-            </p>
-            <ul className="mt-4 space-y-2.5 text-white/75">
-              <li>
-                <Link to="/auth" search={{ redirect: undefined }} className="hover:text-white">
-                  {tr("Connexion", "تسجيل الدخول")}
-                </Link>
-              </li>
-              <li>
-                <Link to="/my-account" className="hover:text-white">
-                  {tr("Créer un compte", "إنشاء حساب")}
-                </Link>
-              </li>
-              <li>
-                <Link to="/track-order" className="hover:text-white">
-                  {t("nav.track")}
-                </Link>
-              </li>
-              <li>
-                <Link to="/cart" className="hover:text-white">
-                  {tr("Mon panier", "سلتي")}
-                </Link>
-              </li>
-              <li>
-                <button
-                  type="button"
-                  onClick={() => setCompareOpen(true)}
-                  className="hover:text-white"
-                >
-                  {tr("Comparateur", "المقارنة")}
-                </button>
-              </li>
-            </ul>
-          </div>
-          <div className="text-[13px]">
-            <p className="text-sm font-bold uppercase tracking-widest text-white">
-              {tr("Liens utiles", "روابط مفيدة")}
-            </p>
-            <ul className="mt-4 space-y-2.5 text-white/75">
-              {navLinks
-                ?.filter((x) => x.location === "footer")
-                .map((x) => (
-                  <li key={x.id}>
-                    <a href={x.href} className="hover:text-white">
-                      {pickLocale(x, "label", locale)}
-                    </a>
-                  </li>
-                ))}
-              {cmsPages
-                ?.filter((p) => p.show_in_footer)
-                .map((p) => (
-                  <li key={p.slug}>
-                    <Link to="/page/$slug" params={{ slug: p.slug }} className="hover:text-white">
-                      {pickLocale(p, "title", locale)}
-                    </Link>
-                  </li>
-                ))}
-            </ul>
-          </div>
-          <div className="text-[13px]">
-            <p className="text-sm font-bold uppercase tracking-widest text-white">
-              {tr("Contact", "اتصل بنا")}
-            </p>
-            <ul className="mt-4 space-y-2.5 text-white/75">
-              <li className="flex items-center gap-2">
-                <MapPin className="h-4 w-4 shrink-0" />{" "}
-                {tr("Tunis, Tunisie", "تونس، الجمهورية التونسية")}
-              </li>
-              {settings?.support_phone && (
-                <li className="flex items-center gap-2" dir="ltr">
-                  <Phone className="h-4 w-4 shrink-0" /> {settings.support_phone}
-                </li>
+        {(() => {
+          const fc = parseFooterConfig(
+            (settings as { footer_config?: unknown } | undefined)?.footer_config,
+          );
+          return (
+            <div className="mx-auto grid max-w-[1400px] gap-10 px-6 py-12 md:grid-cols-[1.6fr_1fr_1fr_1.2fr]">
+              <div className="space-y-5">
+                <Logo inverted label={settings?.store_name || "Maison Noura"} />
+                {fc.show_newsletter && <FooterNewsletter />}
+              </div>
+              {fc.show_account_col && (
+                <div className="text-[13px]">
+                  <p className="text-sm font-bold uppercase tracking-widest text-white">
+                    {tr(fc.col1_title_fr, fc.col1_title_ar)}
+                  </p>
+                  <ul className="mt-4 space-y-2.5 text-white/75">
+                    <li>
+                      <Link to="/auth" search={{ redirect: undefined }} className="hover:text-white">
+                        {tr("Connexion", "تسجيل الدخول")}
+                      </Link>
+                    </li>
+                    <li>
+                      <Link to="/my-account" className="hover:text-white">
+                        {tr("Créer un compte", "إنشاء حساب")}
+                      </Link>
+                    </li>
+                    <li>
+                      <Link to="/track-order" className="hover:text-white">
+                        {t("nav.track")}
+                      </Link>
+                    </li>
+                    <li>
+                      <Link to="/cart" className="hover:text-white">
+                        {tr("Mon panier", "سلتي")}
+                      </Link>
+                    </li>
+                    <li>
+                      <button
+                        type="button"
+                        onClick={() => setCompareOpen(true)}
+                        className="hover:text-white"
+                      >
+                        {tr("Comparateur", "المقارنة")}
+                      </button>
+                    </li>
+                  </ul>
+                </div>
               )}
-              {settings?.support_email && (
-                <li className="flex items-center gap-2" dir="ltr">
-                  <Mail className="h-4 w-4 shrink-0" /> {settings.support_email}
-                </li>
+              {fc.show_links_col && (
+                <div className="text-[13px]">
+                  <p className="text-sm font-bold uppercase tracking-widest text-white">
+                    {tr(fc.col2_title_fr, fc.col2_title_ar)}
+                  </p>
+                  <ul className="mt-4 space-y-2.5 text-white/75">
+                    {navLinks
+                      ?.filter((x) => x.location === "footer")
+                      .map((x) => (
+                        <li key={x.id}>
+                          <a href={x.href} className="hover:text-white">
+                            {pickLocale(x, "label", locale)}
+                          </a>
+                        </li>
+                      ))}
+                    {cmsPages
+                      ?.filter((p) => p.show_in_footer)
+                      .map((p) => (
+                        <li key={p.slug}>
+                          <Link to="/page/$slug" params={{ slug: p.slug }} className="hover:text-white">
+                            {pickLocale(p, "title", locale)}
+                          </Link>
+                        </li>
+                      ))}
+                  </ul>
+                </div>
               )}
-            </ul>
-          </div>
-        </div>
+              {fc.show_contact_col && (
+                <div className="text-[13px]">
+                  <p className="text-sm font-bold uppercase tracking-widest text-white">
+                    {tr(fc.col3_title_fr, fc.col3_title_ar)}
+                  </p>
+                  <ul className="mt-4 space-y-2.5 text-white/75">
+                    <li className="flex items-center gap-2">
+                      <MapPin className="h-4 w-4 shrink-0" /> {tr(fc.address_fr, fc.address_ar)}
+                    </li>
+                    {(fc.hours_fr || fc.hours_ar) && (
+                      <li className="text-xs text-white/65">{tr(fc.hours_fr, fc.hours_ar)}</li>
+                    )}
+                    {settings?.support_phone && (
+                      <li className="flex items-center gap-2" dir="ltr">
+                        <Phone className="h-4 w-4 shrink-0" /> {settings.support_phone}
+                      </li>
+                    )}
+                    {settings?.support_email && (
+                      <li className="flex items-center gap-2" dir="ltr">
+                        <Mail className="h-4 w-4 shrink-0" /> {settings.support_email}
+                      </li>
+                    )}
+                  </ul>
+                </div>
+              )}
+            </div>
+          );
+        })()}
         <div className="border-t border-white/10">
           <div className="mx-auto flex max-w-[1400px] flex-wrap items-center justify-between gap-3 px-6 py-4 text-[11px] text-white/80">
             <span>
