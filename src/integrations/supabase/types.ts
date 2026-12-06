@@ -805,6 +805,101 @@ export type Database = {
         }
         Relationships: []
       }
+      b2b_accounts: {
+        Row: {
+          approved_at: string | null
+          approved_by: string | null
+          company_name: string
+          contact_name: string
+          created_at: string
+          credit_limit_tnd: number
+          credit_used_tnd: number
+          discount_pct: number
+          email: string
+          id: string
+          payment_terms_days: number
+          phone: string
+          status: string
+          tax_id: string
+          updated_at: string
+          user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          approved_at?: string | null
+          approved_by?: string | null
+          company_name: string
+          contact_name: string
+          created_at?: string
+          credit_limit_tnd?: number
+          credit_used_tnd?: number
+          discount_pct?: number
+          email: string
+          id?: string
+          payment_terms_days?: number
+          phone: string
+          status?: string
+          tax_id: string
+          updated_at?: string
+          user_id?: string | null
+        }
+        Update: {
+          approved_at?: string | null
+          approved_by?: string | null
+          company_name?: string
+          contact_name?: string
+          created_at?: string
+          credit_limit_tnd?: number
+          credit_used_tnd?: number
+          discount_pct?: number
+          email?: string
+          id?: string
+          payment_terms_days?: number
+          phone?: string
+          status?: string
+          tax_id?: string
+          updated_at?: string
+          user_id?: string | null
+        }
+        Relationships: []
+      }
+      b2b_price_overrides: {
+        Row: {
+          b2b_account_id: string
+          custom_price_tnd: number
+          id: string
+          variant_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          b2b_account_id: string
+          custom_price_tnd: number
+          id?: string
+          variant_id: string
+        }
+        Update: {
+          b2b_account_id?: string
+          custom_price_tnd?: number
+          id?: string
+          variant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "b2b_price_overrides_b2b_account_id_fkey"
+            columns: ["b2b_account_id"]
+            isOneToOne: false
+            referencedRelation: "b2b_accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "b2b_price_overrides_variant_id_fkey"
+            columns: ["variant_id"]
+            isOneToOne: false
+            referencedRelation: "product_variants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       back_in_stock_alerts: {
         Row: {
           created_at: string
@@ -1763,6 +1858,81 @@ export type Database = {
           note?: string
         }
         Relationships: []
+      }
+      customer_quotes: {
+        Row: {
+          address: string
+          city: string
+          company_name: string | null
+          converted_order_id: string | null
+          created_at: string
+          customer_name: string
+          discount_tnd: number
+          email: string | null
+          id: string
+          items: NonNullable<Json>
+          notes: string | null
+          phone: string
+          quote_number: string
+          status: string
+          subtotal_tnd: number
+          total_tnd: number
+          updated_at: string
+          user_id: string | null
+          valid_until: string
+        }
+        ComputedFields: never
+        Insert: {
+          address?: string
+          city?: string
+          company_name?: string | null
+          converted_order_id?: string | null
+          created_at?: string
+          customer_name: string
+          discount_tnd?: number
+          email?: string | null
+          id?: string
+          items: NonNullable<Json>
+          notes?: string | null
+          phone: string
+          quote_number: string
+          status?: string
+          subtotal_tnd?: number
+          total_tnd?: number
+          updated_at?: string
+          user_id?: string | null
+          valid_until?: string
+        }
+        Update: {
+          address?: string
+          city?: string
+          company_name?: string | null
+          converted_order_id?: string | null
+          created_at?: string
+          customer_name?: string
+          discount_tnd?: number
+          email?: string | null
+          id?: string
+          items?: NonNullable<Json>
+          notes?: string | null
+          phone?: string
+          quote_number?: string
+          status?: string
+          subtotal_tnd?: number
+          total_tnd?: number
+          updated_at?: string
+          user_id?: string | null
+          valid_until?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "customer_quotes_converted_order_id_fkey"
+            columns: ["converted_order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       customer_segments: {
         Row: {
@@ -2928,6 +3098,52 @@ export type Database = {
           platform?: string
           promo_code?: string
           updated_at?: string
+        }
+        Relationships: []
+      }
+      installment_partners: {
+        Row: {
+          annual_rate_pct: number
+          category_ids: string[] | null
+          conditions_ar: string | null
+          conditions_fr: string | null
+          created_at: string
+          durations_months: number[]
+          has_signed_convention: boolean
+          id: string
+          is_active: boolean
+          logo_url: string | null
+          min_amount_tnd: number
+          name: string
+        }
+        ComputedFields: never
+        Insert: {
+          annual_rate_pct?: number
+          category_ids?: string[] | null
+          conditions_ar?: string | null
+          conditions_fr?: string | null
+          created_at?: string
+          durations_months?: number[]
+          has_signed_convention?: boolean
+          id?: string
+          is_active?: boolean
+          logo_url?: string | null
+          min_amount_tnd?: number
+          name: string
+        }
+        Update: {
+          annual_rate_pct?: number
+          category_ids?: string[] | null
+          conditions_ar?: string | null
+          conditions_fr?: string | null
+          created_at?: string
+          durations_months?: number[]
+          has_signed_convention?: boolean
+          id?: string
+          is_active?: boolean
+          logo_url?: string | null
+          min_amount_tnd?: number
+          name?: string
         }
         Relationships: []
       }
@@ -4149,9 +4365,11 @@ export type Database = {
           customer_name: string
           delivered_at: string | null
           delivery_fee: number
+          delivery_mode: string
           delivery_zone_id: string | null
           discount_total: number
           email: string | null
+          estimated_dispatch_at: string | null
           gift_card_amount: number
           gift_card_id: string | null
           has_seller_items: boolean
@@ -4191,9 +4409,11 @@ export type Database = {
           customer_name: string
           delivered_at?: string | null
           delivery_fee?: number
+          delivery_mode?: string
           delivery_zone_id?: string | null
           discount_total?: number
           email?: string | null
+          estimated_dispatch_at?: string | null
           gift_card_amount?: number
           gift_card_id?: string | null
           has_seller_items?: boolean
@@ -4232,9 +4452,11 @@ export type Database = {
           customer_name?: string
           delivered_at?: string | null
           delivery_fee?: number
+          delivery_mode?: string
           delivery_zone_id?: string | null
           discount_total?: number
           email?: string | null
+          estimated_dispatch_at?: string | null
           gift_card_amount?: number
           gift_card_id?: string | null
           has_seller_items?: boolean
@@ -4997,6 +5219,7 @@ export type Database = {
       }
       promotions: {
         Row: {
+          badge_format: string
           category_id: string | null
           code: string
           created_at: string
@@ -5007,6 +5230,7 @@ export type Database = {
           max_uses: number | null
           max_uses_per_customer: number | null
           min_order_amount: number
+          order_phone: string | null
           product_ids: string[] | null
           starts_at: string | null
           type: Database["public"]["Enums"]["promotion_type"]
@@ -5015,6 +5239,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          badge_format?: string
           category_id?: string | null
           code: string
           created_at?: string
@@ -5025,6 +5250,7 @@ export type Database = {
           max_uses?: number | null
           max_uses_per_customer?: number | null
           min_order_amount?: number
+          order_phone?: string | null
           product_ids?: string[] | null
           starts_at?: string | null
           type?: Database["public"]["Enums"]["promotion_type"]
@@ -5032,6 +5258,7 @@ export type Database = {
           value: number
         }
         Update: {
+          badge_format?: string
           category_id?: string | null
           code?: string
           created_at?: string
@@ -5042,6 +5269,7 @@ export type Database = {
           max_uses?: number | null
           max_uses_per_customer?: number | null
           min_order_amount?: number
+          order_phone?: string | null
           product_ids?: string[] | null
           starts_at?: string | null
           type?: Database["public"]["Enums"]["promotion_type"]
@@ -5602,6 +5830,85 @@ export type Database = {
             columns: ["seller_id"]
             isOneToOne: false
             referencedRelation: "seller_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sav_repairs: {
+        Row: {
+          created_at: string
+          customer_name: string
+          email: string | null
+          id: string
+          issue_description: string
+          order_id: string | null
+          phone: string
+          product_id: string | null
+          product_name: string
+          serial_number: string | null
+          status: string
+          target_date: string
+          technician_notes: string | null
+          ticket_number: string
+          under_warranty: boolean
+          updated_at: string
+          user_id: string | null
+          warranty_months: number
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          customer_name: string
+          email?: string | null
+          id?: string
+          issue_description: string
+          order_id?: string | null
+          phone: string
+          product_id?: string | null
+          product_name: string
+          serial_number?: string | null
+          status?: string
+          target_date?: string
+          technician_notes?: string | null
+          ticket_number: string
+          under_warranty?: boolean
+          updated_at?: string
+          user_id?: string | null
+          warranty_months?: number
+        }
+        Update: {
+          created_at?: string
+          customer_name?: string
+          email?: string | null
+          id?: string
+          issue_description?: string
+          order_id?: string | null
+          phone?: string
+          product_id?: string | null
+          product_name?: string
+          serial_number?: string | null
+          status?: string
+          target_date?: string
+          technician_notes?: string | null
+          ticket_number?: string
+          under_warranty?: boolean
+          updated_at?: string
+          user_id?: string | null
+          warranty_months?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sav_repairs_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sav_repairs_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
             referencedColumns: ["id"]
           },
         ]
@@ -7586,6 +7893,43 @@ export type Database = {
           },
         ]
       }
+      warehouse_stock: {
+        Row: {
+          quantity: number
+          updated_at: string
+          variant_id: string
+          warehouse_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          quantity?: number
+          updated_at?: string
+          variant_id: string
+          warehouse_id: string
+        }
+        Update: {
+          quantity?: number
+          updated_at?: string
+          variant_id?: string
+          warehouse_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "warehouse_stock_variant_id_fkey"
+            columns: ["variant_id"]
+            isOneToOne: false
+            referencedRelation: "product_variants"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "warehouse_stock_warehouse_id_fkey"
+            columns: ["warehouse_id"]
+            isOneToOne: false
+            referencedRelation: "warehouses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       warehouse_transfers: {
         Row: {
           created_at: string
@@ -7655,42 +7999,66 @@ export type Database = {
         Row: {
           address: string | null
           allow_click_collect: boolean
+          b2b_phone: string | null
           city: string
           code: string
           created_at: string
+          dispatch_delay_ar: string
+          dispatch_delay_fr: string
           id: string
           is_active: boolean
           is_default: boolean
+          is_public_store: boolean
+          latitude: number | null
+          longitude: number | null
           name_ar: string
           name_fr: string
+          opening_hours: NonNullable<Json>
           phone: string | null
+          sav_phone: string | null
         }
         ComputedFields: never
         Insert: {
           address?: string | null
           allow_click_collect?: boolean
+          b2b_phone?: string | null
           city?: string
           code: string
           created_at?: string
+          dispatch_delay_ar?: string
+          dispatch_delay_fr?: string
           id?: string
           is_active?: boolean
           is_default?: boolean
+          is_public_store?: boolean
+          latitude?: number | null
+          longitude?: number | null
           name_ar: string
           name_fr: string
+          opening_hours?: NonNullable<Json>
           phone?: string | null
+          sav_phone?: string | null
         }
         Update: {
           address?: string | null
           allow_click_collect?: boolean
+          b2b_phone?: string | null
           city?: string
           code?: string
           created_at?: string
+          dispatch_delay_ar?: string
+          dispatch_delay_fr?: string
           id?: string
           is_active?: boolean
           is_default?: boolean
+          is_public_store?: boolean
+          latitude?: number | null
+          longitude?: number | null
           name_ar?: string
           name_fr?: string
+          opening_hours?: NonNullable<Json>
           phone?: string | null
+          sav_phone?: string | null
         }
         Relationships: []
       }
@@ -8502,6 +8870,10 @@ export type Database = {
         Returns: boolean
       }
       cash_forecast: { Args: Record<PropertyKey, never>; Returns: Json }
+      check_b2b_credit_order: {
+        Args: { _order_total_tnd: number; _user_id: string }
+        Returns: Json
+      }
       check_promo: { Args: { _code: string; _subtotal: number }; Returns: Json }
       check_promo_items: {
         Args: { _code: string; _items: Json }
@@ -8550,6 +8922,7 @@ export type Database = {
       }
       conversion_stats: { Args: { _days?: number }; Returns: Json }
       convert_preorder: { Args: { _id: string }; Returns: string }
+      convert_quote_to_order: { Args: { _quote_id: string }; Returns: Json }
       create_order: {
         Args: {
           _address: string
@@ -8594,6 +8967,19 @@ export type Database = {
           _variant_id: string
         }
         Returns: undefined
+      }
+      create_sav_repair: {
+        Args: {
+          _customer_name: string
+          _email: string
+          _issue_description: string
+          _order_id?: string
+          _phone: string
+          _product_id?: string
+          _product_name: string
+          _serial_number?: string
+        }
+        Returns: Json
       }
       current_seller_id: { Args: Record<PropertyKey, never>; Returns: string }
       decide_quarantine: {
@@ -8689,6 +9075,10 @@ export type Database = {
       }
       get_origin_financial_summary: {
         Args: { _from?: string; _to?: string }
+        Returns: Json
+      }
+      get_product_store_availability: {
+        Args: { _product_id: string }
         Returns: Json
       }
       get_public_payment_methods: {
@@ -8886,6 +9276,19 @@ export type Database = {
       redeem_loyalty_points: { Args: { _points?: number }; Returns: Json }
       replay_notification: { Args: { _id: string }; Returns: undefined }
       request_account_deletion: { Args: { _note?: string }; Returns: undefined }
+      request_customer_quote: {
+        Args: {
+          _address: string
+          _city: string
+          _company_name: string
+          _customer_name: string
+          _email: string
+          _items: Json
+          _notes: string
+          _phone: string
+        }
+        Returns: Json
+      }
       request_return: {
         Args: {
           _description?: string
@@ -9259,6 +9662,10 @@ export type Database = {
       }
       track_order: {
         Args: { _phone: string; _reference: string }
+        Returns: Json
+      }
+      track_sav_repair: {
+        Args: { _phone: string; _ticket_number: string }
         Returns: Json
       }
       unmerge_customers: { Args: { _merge_id: string }; Returns: undefined }

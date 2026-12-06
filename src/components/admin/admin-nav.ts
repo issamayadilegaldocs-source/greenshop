@@ -54,6 +54,7 @@ export type AdminPath =
   | "/admin/homepage"
   | "/admin/blog"
   | "/admin/influencers"
+  | "/admin/reference-hub"
   | "/admin/configuration"
   | "/admin/settings"
   | "/admin/orders"
@@ -211,6 +212,12 @@ export const SYSTEM_ITEM: NavItem = {
       icon: Settings,
       fr: "Configuration unique",
       ar: "الإعدادات الموحدة",
+    },
+    {
+      to: "/admin/reference-hub",
+      icon: Settings,
+      fr: "Devis, SAV & B2B",
+      ar: "العروض والصيانة والشركات",
     },
     { to: "/admin/settings", icon: Settings, fr: "Paramètres & sécurité", ar: "الإعدادات والأمان" },
     { to: "/admin/automations", icon: Workflow, fr: "Automatisations", ar: "الأتمتة" },

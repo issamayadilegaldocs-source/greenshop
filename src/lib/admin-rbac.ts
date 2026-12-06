@@ -61,6 +61,10 @@ const ROUTE_PERMISSION_RULES: ReadonlyArray<{
 
   // Parametres & Securite
   {
+    prefix: "/admin/reference-hub",
+    anyOf: ["orders.manage", "returns.manage", "customers.manage", "finances.manage"],
+  },
+  {
     prefix: "/admin/configuration",
     anyOf: [
       "settings.manage",

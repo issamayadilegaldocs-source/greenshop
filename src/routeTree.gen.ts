@@ -18,9 +18,13 @@ import { Route as CategoriesRouteImport } from './routes/categories'
 import { Route as CgvRouteImport } from './routes/cgv'
 import { Route as ContactRouteImport } from './routes/contact'
 import { Route as DesinscriptionRouteImport } from './routes/desinscription'
+import { Route as DevisRouteImport } from './routes/devis'
+import { Route as EspaceEntrepriseRouteImport } from './routes/espace-entreprise'
 import { Route as LivraisonRetoursRouteImport } from './routes/livraison-retours'
+import { Route as PointsDeVenteRouteImport } from './routes/points-de-vente'
 import { Route as PolitiqueConfidentialiteRouteImport } from './routes/politique-confidentialite'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
+import { Route as SavRouteImport } from './routes/sav'
 import { Route as ShopRouteImport } from './routes/shop'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as TrackOrderRouteImport } from './routes/track-order'
@@ -63,6 +67,7 @@ import { Route as AuthenticatedAdminPosRouteImport } from './routes/_authenticat
 import { Route as AuthenticatedAdminPromosRouteImport } from './routes/_authenticated/admin/promos'
 import { Route as AuthenticatedAdminPurchasesRouteImport } from './routes/_authenticated/admin/purchases'
 import { Route as AuthenticatedAdminQueueRouteImport } from './routes/_authenticated/admin/queue'
+import { Route as AuthenticatedAdminReferenceHubRouteImport } from './routes/_authenticated/admin/reference-hub'
 import { Route as AuthenticatedAdminReturnsRouteImport } from './routes/_authenticated/admin/returns'
 import { Route as AuthenticatedAdminReviewsRouteImport } from './routes/_authenticated/admin/reviews'
 import { Route as AuthenticatedAdminSettingsRouteImport } from './routes/_authenticated/admin/settings'
@@ -122,9 +127,24 @@ const DesinscriptionRoute = DesinscriptionRouteImport.update({
   path: '/desinscription',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DevisRoute = DevisRouteImport.update({
+  id: '/devis',
+  path: '/devis',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EspaceEntrepriseRoute = EspaceEntrepriseRouteImport.update({
+  id: '/espace-entreprise',
+  path: '/espace-entreprise',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const LivraisonRetoursRoute = LivraisonRetoursRouteImport.update({
   id: '/livraison-retours',
   path: '/livraison-retours',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PointsDeVenteRoute = PointsDeVenteRouteImport.update({
+  id: '/points-de-vente',
+  path: '/points-de-vente',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PolitiqueConfidentialiteRoute =
@@ -136,6 +156,11 @@ const PolitiqueConfidentialiteRoute =
 const ResetPasswordRoute = ResetPasswordRouteImport.update({
   id: '/reset-password',
   path: '/reset-password',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SavRoute = SavRouteImport.update({
+  id: '/sav',
+  path: '/sav',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ShopRoute = ShopRouteImport.update({
@@ -367,6 +392,12 @@ const AuthenticatedAdminQueueRoute = AuthenticatedAdminQueueRouteImport.update({
   path: '/queue',
   getParentRoute: () => AuthenticatedAdminRouteRoute,
 } as any)
+const AuthenticatedAdminReferenceHubRoute =
+  AuthenticatedAdminReferenceHubRouteImport.update({
+    id: '/reference-hub',
+    path: '/reference-hub',
+    getParentRoute: () => AuthenticatedAdminRouteRoute,
+  } as any)
 const AuthenticatedAdminReturnsRoute =
   AuthenticatedAdminReturnsRouteImport.update({
     id: '/returns',
@@ -459,9 +490,13 @@ export interface FileRoutesByFullPath {
   '/cgv': typeof CgvRoute
   '/contact': typeof ContactRoute
   '/desinscription': typeof DesinscriptionRoute
+  '/devis': typeof DevisRoute
+  '/espace-entreprise': typeof EspaceEntrepriseRoute
   '/livraison-retours': typeof LivraisonRetoursRoute
+  '/points-de-vente': typeof PointsDeVenteRoute
   '/politique-confidentialite': typeof PolitiqueConfidentialiteRoute
   '/reset-password': typeof ResetPasswordRoute
+  '/sav': typeof SavRoute
   '/shop': typeof ShopRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/track-order': typeof TrackOrderRoute
@@ -503,6 +538,7 @@ export interface FileRoutesByFullPath {
   '/admin/promos': typeof AuthenticatedAdminPromosRoute
   '/admin/purchases': typeof AuthenticatedAdminPurchasesRoute
   '/admin/queue': typeof AuthenticatedAdminQueueRoute
+  '/admin/reference-hub': typeof AuthenticatedAdminReferenceHubRoute
   '/admin/returns': typeof AuthenticatedAdminReturnsRoute
   '/admin/reviews': typeof AuthenticatedAdminReviewsRoute
   '/admin/settings': typeof AuthenticatedAdminSettingsRoute
@@ -528,9 +564,13 @@ export interface FileRoutesByTo {
   '/cgv': typeof CgvRoute
   '/contact': typeof ContactRoute
   '/desinscription': typeof DesinscriptionRoute
+  '/devis': typeof DevisRoute
+  '/espace-entreprise': typeof EspaceEntrepriseRoute
   '/livraison-retours': typeof LivraisonRetoursRoute
+  '/points-de-vente': typeof PointsDeVenteRoute
   '/politique-confidentialite': typeof PolitiqueConfidentialiteRoute
   '/reset-password': typeof ResetPasswordRoute
+  '/sav': typeof SavRoute
   '/shop': typeof ShopRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/track-order': typeof TrackOrderRoute
@@ -571,6 +611,7 @@ export interface FileRoutesByTo {
   '/admin/promos': typeof AuthenticatedAdminPromosRoute
   '/admin/purchases': typeof AuthenticatedAdminPurchasesRoute
   '/admin/queue': typeof AuthenticatedAdminQueueRoute
+  '/admin/reference-hub': typeof AuthenticatedAdminReferenceHubRoute
   '/admin/returns': typeof AuthenticatedAdminReturnsRoute
   '/admin/reviews': typeof AuthenticatedAdminReviewsRoute
   '/admin/settings': typeof AuthenticatedAdminSettingsRoute
@@ -598,9 +639,13 @@ export interface FileRoutesById {
   '/cgv': typeof CgvRoute
   '/contact': typeof ContactRoute
   '/desinscription': typeof DesinscriptionRoute
+  '/devis': typeof DevisRoute
+  '/espace-entreprise': typeof EspaceEntrepriseRoute
   '/livraison-retours': typeof LivraisonRetoursRoute
+  '/points-de-vente': typeof PointsDeVenteRoute
   '/politique-confidentialite': typeof PolitiqueConfidentialiteRoute
   '/reset-password': typeof ResetPasswordRoute
+  '/sav': typeof SavRoute
   '/shop': typeof ShopRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/track-order': typeof TrackOrderRoute
@@ -642,6 +687,7 @@ export interface FileRoutesById {
   '/_authenticated/admin/promos': typeof AuthenticatedAdminPromosRoute
   '/_authenticated/admin/purchases': typeof AuthenticatedAdminPurchasesRoute
   '/_authenticated/admin/queue': typeof AuthenticatedAdminQueueRoute
+  '/_authenticated/admin/reference-hub': typeof AuthenticatedAdminReferenceHubRoute
   '/_authenticated/admin/returns': typeof AuthenticatedAdminReturnsRoute
   '/_authenticated/admin/reviews': typeof AuthenticatedAdminReviewsRoute
   '/_authenticated/admin/settings': typeof AuthenticatedAdminSettingsRoute
@@ -669,9 +715,13 @@ export interface FileRouteTypes {
     | '/cgv'
     | '/contact'
     | '/desinscription'
+    | '/devis'
+    | '/espace-entreprise'
     | '/livraison-retours'
+    | '/points-de-vente'
     | '/politique-confidentialite'
     | '/reset-password'
+    | '/sav'
     | '/shop'
     | '/sitemap.xml'
     | '/track-order'
@@ -713,6 +763,7 @@ export interface FileRouteTypes {
     | '/admin/promos'
     | '/admin/purchases'
     | '/admin/queue'
+    | '/admin/reference-hub'
     | '/admin/returns'
     | '/admin/reviews'
     | '/admin/settings'
@@ -738,9 +789,13 @@ export interface FileRouteTypes {
     | '/cgv'
     | '/contact'
     | '/desinscription'
+    | '/devis'
+    | '/espace-entreprise'
     | '/livraison-retours'
+    | '/points-de-vente'
     | '/politique-confidentialite'
     | '/reset-password'
+    | '/sav'
     | '/shop'
     | '/sitemap.xml'
     | '/track-order'
@@ -781,6 +836,7 @@ export interface FileRouteTypes {
     | '/admin/promos'
     | '/admin/purchases'
     | '/admin/queue'
+    | '/admin/reference-hub'
     | '/admin/returns'
     | '/admin/reviews'
     | '/admin/settings'
@@ -807,9 +863,13 @@ export interface FileRouteTypes {
     | '/cgv'
     | '/contact'
     | '/desinscription'
+    | '/devis'
+    | '/espace-entreprise'
     | '/livraison-retours'
+    | '/points-de-vente'
     | '/politique-confidentialite'
     | '/reset-password'
+    | '/sav'
     | '/shop'
     | '/sitemap.xml'
     | '/track-order'
@@ -851,6 +911,7 @@ export interface FileRouteTypes {
     | '/_authenticated/admin/promos'
     | '/_authenticated/admin/purchases'
     | '/_authenticated/admin/queue'
+    | '/_authenticated/admin/reference-hub'
     | '/_authenticated/admin/returns'
     | '/_authenticated/admin/reviews'
     | '/_authenticated/admin/settings'
@@ -878,9 +939,13 @@ export interface RootRouteChildren {
   CgvRoute: typeof CgvRoute
   ContactRoute: typeof ContactRoute
   DesinscriptionRoute: typeof DesinscriptionRoute
+  DevisRoute: typeof DevisRoute
+  EspaceEntrepriseRoute: typeof EspaceEntrepriseRoute
   LivraisonRetoursRoute: typeof LivraisonRetoursRoute
+  PointsDeVenteRoute: typeof PointsDeVenteRoute
   PolitiqueConfidentialiteRoute: typeof PolitiqueConfidentialiteRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
+  SavRoute: typeof SavRoute
   ShopRoute: typeof ShopRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   TrackOrderRoute: typeof TrackOrderRoute
@@ -964,11 +1029,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DesinscriptionRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/devis': {
+      id: '/devis'
+      path: '/devis'
+      fullPath: '/devis'
+      preLoaderRoute: typeof DevisRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/espace-entreprise': {
+      id: '/espace-entreprise'
+      path: '/espace-entreprise'
+      fullPath: '/espace-entreprise'
+      preLoaderRoute: typeof EspaceEntrepriseRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/livraison-retours': {
       id: '/livraison-retours'
       path: '/livraison-retours'
       fullPath: '/livraison-retours'
       preLoaderRoute: typeof LivraisonRetoursRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/points-de-vente': {
+      id: '/points-de-vente'
+      path: '/points-de-vente'
+      fullPath: '/points-de-vente'
+      preLoaderRoute: typeof PointsDeVenteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/politique-confidentialite': {
@@ -983,6 +1069,13 @@ declare module '@tanstack/react-router' {
       path: '/reset-password'
       fullPath: '/reset-password'
       preLoaderRoute: typeof ResetPasswordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sav': {
+      id: '/sav'
+      path: '/sav'
+      fullPath: '/sav'
+      preLoaderRoute: typeof SavRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/shop': {
@@ -1279,6 +1372,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAdminQueueRouteImport
       parentRoute: typeof AuthenticatedAdminRouteRoute
     }
+    '/_authenticated/admin/reference-hub': {
+      id: '/_authenticated/admin/reference-hub'
+      path: '/reference-hub'
+      fullPath: '/admin/reference-hub'
+      preLoaderRoute: typeof AuthenticatedAdminReferenceHubRouteImport
+      parentRoute: typeof AuthenticatedAdminRouteRoute
+    }
     '/_authenticated/admin/returns': {
       id: '/_authenticated/admin/returns'
       path: '/returns'
@@ -1403,6 +1503,7 @@ interface AuthenticatedAdminRouteRouteChildren {
   AuthenticatedAdminPromosRoute: typeof AuthenticatedAdminPromosRoute
   AuthenticatedAdminPurchasesRoute: typeof AuthenticatedAdminPurchasesRoute
   AuthenticatedAdminQueueRoute: typeof AuthenticatedAdminQueueRoute
+  AuthenticatedAdminReferenceHubRoute: typeof AuthenticatedAdminReferenceHubRoute
   AuthenticatedAdminReturnsRoute: typeof AuthenticatedAdminReturnsRoute
   AuthenticatedAdminReviewsRoute: typeof AuthenticatedAdminReviewsRoute
   AuthenticatedAdminSettingsRoute: typeof AuthenticatedAdminSettingsRoute
@@ -1442,6 +1543,7 @@ const AuthenticatedAdminRouteRouteChildren: AuthenticatedAdminRouteRouteChildren
     AuthenticatedAdminPromosRoute: AuthenticatedAdminPromosRoute,
     AuthenticatedAdminPurchasesRoute: AuthenticatedAdminPurchasesRoute,
     AuthenticatedAdminQueueRoute: AuthenticatedAdminQueueRoute,
+    AuthenticatedAdminReferenceHubRoute: AuthenticatedAdminReferenceHubRoute,
     AuthenticatedAdminReturnsRoute: AuthenticatedAdminReturnsRoute,
     AuthenticatedAdminReviewsRoute: AuthenticatedAdminReviewsRoute,
     AuthenticatedAdminSettingsRoute: AuthenticatedAdminSettingsRoute,
@@ -1492,9 +1594,13 @@ const rootRouteChildren: RootRouteChildren = {
   CgvRoute: CgvRoute,
   ContactRoute: ContactRoute,
   DesinscriptionRoute: DesinscriptionRoute,
+  DevisRoute: DevisRoute,
+  EspaceEntrepriseRoute: EspaceEntrepriseRoute,
   LivraisonRetoursRoute: LivraisonRetoursRoute,
+  PointsDeVenteRoute: PointsDeVenteRoute,
   PolitiqueConfidentialiteRoute: PolitiqueConfidentialiteRoute,
   ResetPasswordRoute: ResetPasswordRoute,
+  SavRoute: SavRoute,
   ShopRoute: ShopRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   TrackOrderRoute: TrackOrderRoute,
