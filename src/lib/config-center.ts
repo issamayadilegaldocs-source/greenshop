@@ -250,6 +250,10 @@ export type AppConfigMap = {
   };
   "catalog.import_rollback_days": number;
   "promotions.stack_with_bundles": boolean;
+  "ops.incidents": {
+    auto_resolve: boolean;
+    sources: Record<string, { enabled: boolean; severity: "low" | "medium" | "high" | "critical" }>;
+  };
   "storage.image_limits": StorageImageLimitsConfig;
   "reports.max_rows": number;
   "features.pos_availability": PosAvailabilityFeatureConfig;
@@ -317,6 +321,16 @@ export const APP_CONFIG_DEFAULTS: AppConfigMap = {
   },
   "catalog.import_rollback_days": 7,
   "promotions.stack_with_bundles": false,
+  "ops.incidents": {
+    auto_resolve: true,
+    sources: {
+      carrier_failure: { enabled: true, severity: "high" },
+      ai_budget: { enabled: true, severity: "medium" },
+      stock_mismatch: { enabled: true, severity: "high" },
+      daily_ops_cron: { enabled: true, severity: "critical" },
+      expired_pickup: { enabled: true, severity: "medium" },
+    },
+  },
   "storage.image_limits": {
     max_mb: 5,
     max_side_px: 2000,
@@ -642,6 +656,19 @@ export const APP_SETTING_REGISTRY: readonly AppSettingDescriptor[] = [
     requiredPermission: "promos.manage",
     isPublic: true,
     defaultValue: APP_CONFIG_DEFAULTS["promotions.stack_with_bundles"],
+  },
+  {
+    key: "ops.incidents",
+    domain: "technologie",
+    label_fr: "Incidents d'exploitation automatiques",
+    label_ar: "حوادث التشغيل التلقائية",
+    description_fr: "Activation, gravité et résolution automatique des incidents détectés.",
+    description_ar: "تفعيل ودرجة خطورة وإغلاق حوادث التشغيل المكتشفة تلقائياً.",
+    impact_fr: "Contrôle les alertes transporteur, budget IA, stock, cron et retraits expirés.",
+    impact_ar: "يتحكم في تنبيهات الشحن وميزانية الذكاء والمخزون والمهام اليومية.",
+    requiredPermission: "settings.manage",
+    isPublic: false,
+    defaultValue: APP_CONFIG_DEFAULTS["ops.incidents"],
   },
   {
     key: "storage.image_limits",

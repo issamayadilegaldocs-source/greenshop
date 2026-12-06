@@ -227,6 +227,30 @@ export const dispatchOrderViaCarrierApi = createServerFn({ method: "POST" })
       items.map((i) => `${i.product_name} ×${i.quantity}`).join(", ") ||
       `Commande ${order.reference}`;
 
+    // Point 3: When carrier connector is in degraded mode, enqueue in carrier_sync_failures retry queue
+    const { data: degraded } = await sb.rpc("get_degraded_connectors");
+    const provCode = String(prov.name || "")
+      .toLowerCase()
+      .includes("aramex")
+      ? "aramex_tn"
+      : String(prov.name || "")
+            .toLowerCase()
+            .includes("navex")
+        ? "navex"
+        : "first_delivery";
+    if (Array.isArray(degraded) && degraded.includes(provCode)) {
+      await sb.from("carrier_sync_failures").insert({
+        order_id: data.orderId,
+        provider_code: provCode,
+        payload: { orderReference: order.reference, providerId: data.providerId },
+        error_message: "carrier_degraded_mode_queued",
+        status: "pending",
+      });
+      throw new Error(
+        "Connecteur transporteur en mode dégradé : expédition placée en file de relance.",
+      );
+    }
+
     const parcel = await createCarrierParcel({
       provider: prov as CarrierProviderRecord,
       orderReference: String(order.reference),

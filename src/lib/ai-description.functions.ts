@@ -17,6 +17,17 @@ export const generateDescription = createServerFn({ method: "POST" })
     if (roleError || !isAdmin)
       return { ok: false, code: "forbidden", error: "Fonction réservée aux administrateurs." };
 
+    // Point 3: Refuse AI generation when OpenAI connector is in degraded mode
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { data: degraded } = await (context.supabase as any).rpc("get_degraded_connectors");
+    if (Array.isArray(degraded) && degraded.includes("openai")) {
+      return {
+        ok: false,
+        code: "denied",
+        error: "Service IA momentanément indisponible (mode dégradé).",
+      };
+    }
+
     const { data: template, error } = await context.supabase
       .from("description_templates")
       .select("name, instructions, target_length, is_active")

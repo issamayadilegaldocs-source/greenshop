@@ -7,8 +7,10 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { useServerFn } from "@tanstack/react-start";
 import { useI18n } from "@/lib/i18n";
 import { dbErrorMessage } from "@/lib/format";
+import { testConnector } from "@/lib/ops/connector-health.functions";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const sb = supabase as any;
@@ -100,19 +102,32 @@ export function IncidentsAndConnectorsPanel() {
     onError: (e) => toast.error(dbErrorMessage(e)),
   });
 
+  const runTestConnector = useServerFn(testConnector);
   const testConnMut = useMutation({
-    mutationFn: async (code: string) => {
-      const res = await fetch("/api/health", { cache: "no-store" });
-      const ok = res.ok;
-      const { error } = await sb.rpc("record_connector_health", {
-        _connector_code: code,
-        _ok: ok,
-        _error: ok ? null : `http_${res.status}`,
-      });
-      if (error) throw error;
-    },
-    onSuccess: () => {
-      toast.success(tr("Test connecteur enregistré", "تم اختبار الموصل"));
+    mutationFn: async (code: string) => runTestConnector({ data: { code } }),
+    onSuccess: (res) => {
+      if (res.status === "not_configured") {
+        toast.info(
+          tr(
+            "Connecteur non configuré (aucune panne enregistrée).",
+            "الموصل غير مهيأ (لم يتم تسجيل عطل).",
+          ),
+        );
+      } else if (res.status === "ok") {
+        toast.success(
+          tr(
+            `Connecteur opérationnel (${res.latencyMs ?? 0} ms)`,
+            `الموصل يعمل بنجاح (${res.latencyMs ?? 0} مللي ثانية)`,
+          ),
+        );
+      } else {
+        toast.error(
+          tr(
+            `Échec du test connecteur (${res.detail ?? "erreur"})`,
+            `فشل اختبار الموصل (${res.detail ?? "خطأ"})`,
+          ),
+        );
+      }
       void qc.invalidateQueries({ queryKey: ["admin", "connector-health"] });
       void qc.invalidateQueries({ queryKey: ["admin", "ops-incidents"] });
     },

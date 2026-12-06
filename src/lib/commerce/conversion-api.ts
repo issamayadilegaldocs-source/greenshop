@@ -297,9 +297,15 @@ export async function savePaymentGatewayAdmin(input: {
 export async function fetchPublicPaymentMethods(): Promise<
   { provider_code: string; display_name: string; mode: string }[]
 > {
-  const { data, error } = await sb().rpc("get_public_payment_methods");
+  const [{ data, error }, degradedRes] = await Promise.all([
+    sb().rpc("get_public_payment_methods"),
+    sb().rpc("get_degraded_connectors"),
+  ]);
   if (error) return [];
-  return (data ?? []) as { provider_code: string; display_name: string; mode: string }[];
+  const degraded = new Set<string>(Array.isArray(degradedRes.data) ? degradedRes.data : []);
+  const methods = (data ?? []) as { provider_code: string; display_name: string; mode: string }[];
+  if (degraded.has("online_payment")) return [];
+  return methods.filter((m) => !degraded.has(m.provider_code));
 }
 
 export async function fetchMyLoyaltySummary(): Promise<LoyaltySummary> {

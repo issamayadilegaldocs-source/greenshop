@@ -14,6 +14,7 @@ import { processOutbox, serviceClient } from "@/lib/notifications/outbox.server"
 import { refreshOperationalInsights } from "@/lib/ai/insights.server";
 import { extractCartItemsSummaryText } from "@/lib/ai/crm-ai";
 import { expireUnpaidOnlineOrders } from "@/lib/payments/expiry.server";
+import { probeConnector } from "@/lib/ops/connector-health.server";
 
 /**
  * Scheduled daily operations endpoint (Vercel Schedules / Cron or external scheduler).
@@ -51,6 +52,7 @@ async function handleDailyOps({ request }: { request: Request }) {
 
   const admin = createClient<Database>(url, serviceKey, { auth: { persistSession: false } });
   const nowIso = new Date().toISOString();
+  try {
   // Also run by the frequent notifications cron; this is the once-a-day safety net.
   await expireUnpaidOnlineOrders(admin);
   await runScheduledPrices(admin);
@@ -171,6 +173,35 @@ async function handleDailyOps({ request }: { request: Request }) {
       () => ({ data: null }),
     );
 
+  // Point 3: Probe active external connectors daily
+  const connectorCodes = ["email", "sms_whatsapp", "aramex_tn", "online_payment", "openai"];
+  const connectorResults: Record<string, string> = {};
+  for (const code of connectorCodes) {
+    try {
+      const probe = await probeConnector(code);
+      connectorResults[code] = probe.status;
+      if (probe.status !== "not_configured") {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        await (admin as any).rpc("record_connector_health", {
+          _connector_code: code,
+          _ok: probe.status === "ok",
+          _error: probe.status === "ok" ? null : (probe.detail ?? "cron_probe_failed"),
+        });
+      }
+    } catch {
+      connectorResults[code] = "error";
+    }
+  }
+
+  // Point 6: Check stock anomalies & unhandled expired pickups
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data: opsChecks } = await (admin as any)
+    .rpc("check_ops_stock_and_pickup_incidents")
+    .then(
+      (r: { data: unknown }) => r,
+      () => ({ data: null }),
+    );
+
   return new Response(
     JSON.stringify({
       ok: true,
@@ -179,6 +210,8 @@ async function handleDailyOps({ request }: { request: Request }) {
       automation_sweep: automationSweep ?? null,
       notification_outbox: outbox,
       ai_insights: aiInsights,
+      connectors: connectorResults,
+      ops_checks: opsChecks ?? null,
       deactivated_flash_sales: deactivatedFlashSales,
       pending_abandoned_carts_24h: abandonedRes.data?.length ?? 0,
       recovery_emails_sent: recoveryEmailsSent,
@@ -192,6 +225,34 @@ async function handleDailyOps({ request }: { request: Request }) {
       },
     },
   );
+  } catch (err) {
+    const today = nowIso.slice(0, 10);
+    // Point 6: Raise automatic incident if daily-ops cron fails
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    await (admin as any)
+      .rpc("raise_ops_incident", {
+        _category: "cron",
+        _severity: "critical",
+        _title: "Échec du cron daily-ops",
+        _details: { error: err instanceof Error ? err.message : String(err) },
+        _dedupe_key: `cron:daily-ops:${today}`,
+        _source_key: "daily_ops_cron",
+      })
+      .then(
+        () => undefined,
+        () => undefined,
+      );
+    return new Response(
+      JSON.stringify({ ok: false, error: err instanceof Error ? err.message : "daily_ops_failed" }),
+      {
+        status: 500,
+        headers: {
+          "Content-Type": "application/json",
+          "Cache-Control": "private, no-store",
+        },
+      },
+    );
+  }
 }
 
 export const Route = createFileRoute("/api/cron/daily-ops")({
@@ -219,6 +280,20 @@ async function warnAiBudget(admin: ReturnType<typeof createClient<Database>>) {
   const { data: spent } = await sb.rpc("get_ai_monthly_spend_usd");
   const month = new Date().toISOString().slice(0, 7);
   if (Number(spent ?? 0) < (budget * pct) / 100 || cfg?.budget_alert_month === month) return;
+  // Point 6: Raise automatic deduped ops incident for AI budget threshold
+  await sb
+    .rpc("raise_ops_incident", {
+      _category: "ai",
+      _severity: "medium",
+      _title: `Budget IA atteint (${pct} % : ${Number(spent).toFixed(2)} / ${budget.toFixed(2)} USD)`,
+      _details: { spent_usd: Number(spent), budget_usd: budget, pct },
+      _dedupe_key: `ai:budget:${month}`,
+      _source_key: "ai_budget",
+    })
+    .then(
+      () => undefined,
+      () => undefined,
+    );
   const { data: store } = await sb
     .from("store_settings")
     .select("support_email, store_name")

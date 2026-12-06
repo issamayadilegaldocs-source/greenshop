@@ -65,6 +65,17 @@ export function DescriptionGenerator({
   const [languages, setLanguages] = useState<Languages>("both");
   const [result, setResult] = useState<DescriptionResult | null>(null);
 
+  const aiDegradedQ = useQuery({
+    queryKey: ["public", "degraded-connectors"],
+    staleTime: 30_000,
+    queryFn: async () => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { data } = await (supabase as any).rpc("get_degraded_connectors");
+      return Array.isArray(data) ? (data as string[]) : [];
+    },
+  });
+  const aiUnavailable = (aiDegradedQ.data ?? []).includes("openai");
+
   const categories = useQuery({
     queryKey: ["admin", "categories"],
     queryFn: async () => {
@@ -392,14 +403,16 @@ export function DescriptionGenerator({
           type="submit"
           className="w-full"
           size="lg"
-          disabled={generate.isPending || !templateId}
+          disabled={generate.isPending || !templateId || aiUnavailable}
         >
           {generate.isPending ? <Loader2 className="animate-spin" /> : <Wand2 />}
-          {generate.isPending
-            ? tr("Rédaction en cours…", "جارٍ التحرير…")
-            : result
-              ? tr("Régénérer", "إعادة الإنشاء")
-              : tr("Générer la description", "إنشاء الوصف")}
+          {aiUnavailable
+            ? tr("IA momentanément indisponible", "الذكاء الاصطناعي غير متوفر حالياً")
+            : generate.isPending
+              ? tr("Rédaction en cours…", "جارٍ التحرير…")
+              : result
+                ? tr("Régénérer", "إعادة الإنشاء")
+                : tr("Générer la description", "إنشاء الوصف")}
         </Button>
       </form>
 
