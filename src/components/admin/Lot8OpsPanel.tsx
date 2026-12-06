@@ -20,17 +20,25 @@ export function Lot8OpsPanel() {
     queryKey: ["admin", "price-floor-approvals"],
     queryFn: async () => {
       const { data, error } = await tbl("price_floor_approvals")
-        .select("*")
+        .select(
+          "*, products(name_fr), product_variants(sku), profiles:requested_by(full_name)",
+        )
         .order("created_at", { ascending: false })
         .limit(50);
       if (error) throw error;
       return (data ?? []) as Array<{
         id: string;
         product_id: string;
+        variant_id?: string | null;
+        field?: string;
         requested_price: number;
         floor_price: number;
         reason: string;
         status: string;
+        created_at: string;
+        products?: { name_fr?: string } | null;
+        product_variants?: { sku?: string } | null;
+        profiles?: { full_name?: string } | null;
       }>;
     },
   });
@@ -125,14 +133,32 @@ export function Lot8OpsPanel() {
               {tr("Aucune demande en attente.", "لا توجد طلبات معلقة.")}
             </p>
           ) : (
-            (approvalsQ.data ?? []).map((a) => (
+            (approvalsQ.data ?? []).map((a) => {
+              const gapPct =
+                Number(a.floor_price) > 0
+                  ? Math.round(((Number(a.requested_price) - Number(a.floor_price)) / Number(a.floor_price)) * 100)
+                  : 0;
+              return (
               <div key={a.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
-                <div>
-                  <p className="font-medium">
-                    {formatTND(Number(a.requested_price), locale)} ({tr("plancher", "الأدنى")}{" "}
-                    {formatTND(Number(a.floor_price), locale)})
+                <div className="space-y-0.5">
+                  <p className="font-semibold">
+                    {a.products?.name_fr ?? a.product_id}
+                    {a.product_variants?.sku ? ` · ${a.product_variants.sku}` : ""}{" "}
+                    <span className="text-xs font-normal text-muted-foreground">
+                      ({a.field === "promo_price" ? tr("Prix promo", "سعر العرض") : tr("Prix", "السعر")})
+                    </span>
                   </p>
-                  <p className="text-xs text-muted-foreground">{a.reason}</p>
+                  <p className="text-xs">
+                    {formatTND(Number(a.requested_price), locale)}{" "}
+                    <span className="text-muted-foreground">
+                      ({tr("minimum", "الأدنى")} {formatTND(Number(a.floor_price), locale)} · {gapPct}%)
+                    </span>
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {a.reason}
+                    {a.profiles?.full_name ? ` — ${a.profiles.full_name}` : ""} ·{" "}
+                    {new Date(a.created_at).toLocaleDateString(locale === "ar" ? "ar-TN" : "fr-TN")}
+                  </p>
                 </div>
                 <div className="flex items-center gap-2">
                   <Badge variant="outline">{a.status}</Badge>
@@ -143,7 +169,7 @@ export function Lot8OpsPanel() {
                         onClick={() => reviewMut.mutate({ id: a.id, approve: true })}
                       >
                         <Check className="me-1 h-3.5 w-3.5" />
-                        {tr("Approuver", "موافقة")}
+                        {tr("Valider", "موافقة")}
                       </Button>
                       <Button
                         size="sm"
@@ -157,7 +183,8 @@ export function Lot8OpsPanel() {
                   )}
                 </div>
               </div>
-            ))
+              );
+            })
           )}
         </CardContent>
       </Card>

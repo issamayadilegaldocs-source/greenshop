@@ -97,13 +97,14 @@ describe("Lot 6 — F-52, F-53, F-56", () => {
     );
     whSousse = (await one<{ id: string }>(`select id from warehouses where code = 'SH-SOUSSE'`)).id;
     await db.query(
-      `insert into warehouse_stock(warehouse_id, variant_id, quantity) values ($1, $2, 10)
-       on conflict (warehouse_id, variant_id) do update set quantity = 10`,
-      [whSousse, varA],
+      `insert into stock_batches(batch_code, variant_id, product_id, warehouse_id, origin_type, quantity_initial, quantity_remaining, unit_landed_cost_tnd)
+       select 'LOT-SOUSSE-1', pv.id, pv.product_id, $2, 'LOCAL', 10, 10, 50.000
+         from product_variants pv where pv.id = $1`,
+      [varA, whSousse],
     );
   });
 
-  it("F-52: Click & Collect charges configured fee_tnd, decrements pickup store stock, notifies ready once, and flags expired", async () => {
+  it("F-52: Click & Collect charges configured fee_tnd, decrements pickup store stock on confirmation, notifies ready once, and flags expired", async () => {
     await act(ADMIN_ID);
     await db.query(
       `select public.set_app_setting('features.click_collect', '{"enabled":true,"fee_tnd":2.5,"ready_hours":4,"hold_days":5,"expired_action":"flag"}'::jsonb, 'test')`,
@@ -121,6 +122,17 @@ describe("Lot 6 — F-52, F-53, F-56", () => {
     expect(Number(r.delivery_fee)).toBe(2.5);
     expect(Number(r.total)).toBe(300 + 2.5 + 1); // 3*100 + 2.5 fee + 1 stamp
 
+    // Stock stays at 10 on creation, then decrements once to 7 on confirmation (Bug 1 fix)
+    const wsBefore = await one<{ quantity: number }>(
+      `select quantity from warehouse_stock where warehouse_id = $1 and variant_id = $2`,
+      [whSousse, varA],
+    );
+    expect(wsBefore.quantity).toBe(10);
+
+    await act(ADMIN_ID);
+    await db.query(`select public.update_order_status($1::uuid, 'confirmed'::order_status, 'ok')`, [
+      r.order_id,
+    ]);
     const ws = await one<{ quantity: number }>(
       `select quantity from warehouse_stock where warehouse_id = $1 and variant_id = $2`,
       [whSousse, varA],

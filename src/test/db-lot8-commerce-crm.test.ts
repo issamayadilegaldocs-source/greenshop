@@ -197,16 +197,15 @@ describe("Lot 8 — F-33 (Bundles), F-32 (Gifts), F-31 (Price Approvals), F-34 (
     expect(claimed.r.remaining_stock).toBe(9);
   });
 
-  it("F-31: admin approves a blocked price floor request and applies the promo price", async () => {
+  it("F-31: admin approves a blocked price floor request and applies the variant price", async () => {
     await act(adminId);
-    const req = await one<{ id: string }>(
-      `insert into price_floor_approvals(product_id, requested_price, floor_price, reason, requested_by)
-       values ($1, 55.000, 60.000, 'Déstockage fin de saison', $2) returning id`,
-      [prodA, adminId],
+    const req = await one<{ r: { id: string } }>(
+      `select public.request_price_floor_approval($1, 'promo_price', 55.000, 'Déstockage fin de saison') as r`,
+      [varA],
     );
     const rev = await one<{ r: { status: string; applied_price: number } }>(
       `select public.review_price_floor_approval($1, true) as r`,
-      [req.id],
+      [req.r.id],
     );
     expect(rev.r.status).toBe("approved");
     expect(Number(rev.r.applied_price)).toBe(55);
