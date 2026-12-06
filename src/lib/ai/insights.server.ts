@@ -1,4 +1,5 @@
 import { getAppConfig } from "@/lib/config-center";
+import { ensureServerAppConfig } from "@/lib/config-center.server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/integrations/supabase/types";
 import { roundTnd } from "@/lib/erp/landed-cost";
@@ -57,6 +58,7 @@ function fmtTnd(v: number): string {
 export async function refreshOperationalInsights(
   sb: SupabaseClient<Database>,
 ): Promise<{ generated: number; resolved: number }> {
+  await ensureServerAppConfig();
   const now = Date.now();
   const nowIso = new Date(now).toISOString();
   const cutoff12hIso = new Date(now - 12 * 3600_000).toISOString();

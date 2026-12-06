@@ -216,7 +216,7 @@ function AdminReferenceHub() {
       <PageHeader
         title={tr("Services commerciaux (Devis, SAV, B2B, Facilités)", "الخدمات التجارية (العروض، الصيانة، الشركات، التقسيط)")}
         description={tr(
-          "Gestion centralisée des devis (F-55), réparations SAV (F-60), comptes entreprise (F-56) et partenaires paiement en plusieurs fois (F-54).",
+          "Gestion centralisée des devis, réparations SAV, comptes entreprise et partenaires paiement en plusieurs fois.",
           "إدارة عروض الأسعار، الصيانة، حسابات الشركات وشركاء الدفع بالتقسيط.",
         )}
       />
@@ -224,19 +224,19 @@ function AdminReferenceHub() {
       <Tabs defaultValue="quotes" className="space-y-4">
         <TabsList className="flex flex-wrap">
           <TabsTrigger value="quotes" className="gap-1.5">
-            <FileText className="h-3.5 w-3.5" /> {tr("Devis (F-55)", "عروض الأسعار")} ({quotesQ.data?.length ?? 0})
+            <FileText className="h-3.5 w-3.5" /> {tr("Devis", "عروض الأسعار")} ({quotesQ.data?.length ?? 0})
           </TabsTrigger>
           <TabsTrigger value="sav" className="gap-1.5">
-            <Wrench className="h-3.5 w-3.5" /> {tr("SAV (F-60)", "الصيانة")} ({savQ.data?.length ?? 0})
+            <Wrench className="h-3.5 w-3.5" /> {tr("SAV", "الصيانة")} ({savQ.data?.length ?? 0})
           </TabsTrigger>
           <TabsTrigger value="b2b" className="gap-1.5">
-            <Building2 className="h-3.5 w-3.5" /> {tr("Entreprises B2B (F-56)", "الشركات")} ({b2bQ.data?.length ?? 0})
+            <Building2 className="h-3.5 w-3.5" /> {tr("Entreprises B2B", "الشركات")} ({b2bQ.data?.length ?? 0})
           </TabsTrigger>
           <TabsTrigger value="installments" className="gap-1.5">
-            <CreditCard className="h-3.5 w-3.5" /> {tr("Paiement plusieurs fois (F-54)", "التقسيط")}
+            <CreditCard className="h-3.5 w-3.5" /> {tr("Paiement plusieurs fois", "التقسيط")}
           </TabsTrigger>
           <TabsTrigger value="stores" className="gap-1.5">
-            <MapPin className="h-3.5 w-3.5" /> {tr("Points de vente (F-51 / F-59)", "نقاط البيع")} ({storesQ.data?.length ?? 0})
+            <MapPin className="h-3.5 w-3.5" /> {tr("Points de vente", "نقاط البيع")} ({storesQ.data?.length ?? 0})
           </TabsTrigger>
         </TabsList>
 
@@ -423,7 +423,7 @@ function AdminReferenceHub() {
           <Card>
             <CardHeader>
               <CardTitle className="text-base">
-                {tr("Points de vente & horaires (F-51 / F-59)", "نقاط البيع وأوقات العمل")}
+                {tr("Points de vente & horaires", "نقاط البيع وأوقات العمل")}
               </CardTitle>
             </CardHeader>
             <CardContent className="divide-y text-sm">

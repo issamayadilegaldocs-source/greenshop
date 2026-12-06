@@ -14,12 +14,12 @@ import { buildHreflangLinks } from "@/lib/growth/seo";
 import { useI18n } from "@/lib/i18n";
 
 export const Route = createFileRoute("/espace-entreprise")({
-  head: () => ({
+  head: ({ match }) => ({
     meta: [
       { title: "Espace Entreprise (B2B) — Maison Noura" },
       { name: "description", content: "Compte professionnel, remises dédiées, plafond de crédit et paiement à terme en Tunisie." },
     ],
-    links: buildHreflangLinks("/espace-entreprise"),
+    links: buildHreflangLinks("/espace-entreprise", match.search),
   }),
   component: B2bPortalPage,
 });

@@ -77,7 +77,7 @@ export const Route = createFileRoute("/shop")({
       q: deps.q ?? null,
     };
   },
-  head: ({ loaderData }) => {
+  head: ({ loaderData, match }) => {
     const title = loaderData?.categoryName
       ? `${loaderData.categoryName} — Maison Noura`
       : loaderData?.q
@@ -99,7 +99,7 @@ export const Route = createFileRoute("/shop")({
         { property: "og:url", content: canonicalUrl(canonicalPath) },
         { name: "twitter:card", content: "summary_large_image" },
       ],
-      links: buildHreflangLinks(canonicalPath),
+      links: buildHreflangLinks(canonicalPath, match.search),
     };
   },
   component: ShopPage,

@@ -10,7 +10,7 @@ import { useI18n } from "@/lib/i18n";
 
 export const Route = createFileRoute("/politique-confidentialite")({
   loader: ({ context }) => context.queryClient.ensureQueryData(storeSettingsQuery()),
-  head: () => ({
+  head: ({ match }) => ({
     meta: [
       { title: "Politique de confidentialité — Maison Noura" },
       {
@@ -19,7 +19,7 @@ export const Route = createFileRoute("/politique-confidentialite")({
           "Comment Maison Noura protège vos données personnelles en Tunisie conformément à la loi organique sur la protection des données (INPDP).",
       },
     ],
-    links: buildHreflangLinks("/politique-confidentialite"),
+    links: buildHreflangLinks("/politique-confidentialite", match.search),
   }),
   component: PrivacyPolicyPage,
 });

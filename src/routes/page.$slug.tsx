@@ -18,7 +18,7 @@ export const Route = createFileRoute("/page/$slug")({
       description: page.seo_description_fr || page.title_fr,
     };
   },
-  head: ({ loaderData }) => ({
+  head: ({ loaderData, match }) => ({
     meta: [
       { title: loaderData?.title ?? "Page — Maison Noura" },
       { name: "description", content: loaderData?.description ?? "" },
@@ -28,7 +28,7 @@ export const Route = createFileRoute("/page/$slug")({
         ? [{ property: "og:url", content: canonicalUrl(`/page/${loaderData.slug}`) }]
         : []),
     ],
-    links: loaderData?.slug ? buildHreflangLinks(`/page/${loaderData.slug}`) : [],
+    links: loaderData?.slug ? buildHreflangLinks(`/page/${loaderData.slug}`, match.search) : [],
   }),
   component: CmsDynamicPage,
 });

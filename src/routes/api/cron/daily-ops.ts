@@ -1,6 +1,8 @@
 import { refreshCustomerSegments } from "@/lib/crm/segments.server";
 import { runScheduledPrices } from "@/lib/ops/scheduled-prices.server";
 import { APP_VERSION } from "@/lib/app-version";
+import { aiBudgetAlertPct } from "@/lib/config-center";
+import { ensureServerAppConfig } from "@/lib/config-center.server";
 import { createFileRoute } from "@tanstack/react-router";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
@@ -184,8 +186,10 @@ export const Route = createFileRoute("/api/cron/daily-ops")({
   },
 });
 
-/** Mails the store contact once a month when AI spend passes 80 % of the monthly budget. */
+/** Mails the store contact once a month when AI spend passes the configured share (80 % by default) of the budget. */
 async function warnAiBudget(admin: ReturnType<typeof createClient<Database>>) {
+  await ensureServerAppConfig();
+  const pct = aiBudgetAlertPct();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const sb = admin as any;
   const { data: cfg } = await sb
@@ -197,7 +201,7 @@ async function warnAiBudget(admin: ReturnType<typeof createClient<Database>>) {
   if (!(budget > 0)) return;
   const { data: spent } = await sb.rpc("get_ai_monthly_spend_usd");
   const month = new Date().toISOString().slice(0, 7);
-  if (Number(spent ?? 0) < budget * 0.8 || cfg?.budget_alert_month === month) return;
+  if (Number(spent ?? 0) < (budget * pct) / 100 || cfg?.budget_alert_month === month) return;
   const { data: store } = await sb
     .from("store_settings")
     .select("support_email, store_name")
@@ -205,7 +209,7 @@ async function warnAiBudget(admin: ReturnType<typeof createClient<Database>>) {
   if (!store?.support_email) return;
   const sent = await sendTransactionalEmail({
     to: String(store.support_email),
-    subject: "Maison Noura : 80 % du budget IA mensuel atteint",
+    subject: `Maison Noura : ${pct} % du budget IA mensuel atteint`,
     text: `Dépense IA du mois : ${Number(spent).toFixed(2)} USD sur ${budget.toFixed(2)} USD. L'IA s'arrête à 100 %.`,
     html: `<p>Dépense IA du mois : ${Number(spent).toFixed(2)} USD sur ${budget.toFixed(2)} USD. L'IA s'arrête à 100 %.</p>`,
   });

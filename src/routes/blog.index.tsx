@@ -19,7 +19,7 @@ import { pickLocale, useI18n } from "@/lib/i18n";
 
 export const Route = createFileRoute("/blog/")({
   loader: ({ context }) => context.queryClient.ensureQueryData(publicBlogPostsQuery()),
-  head: () => ({
+  head: ({ match }) => ({
     meta: [
       { title: "Blog & Guides d'achat Tunisie — Maison Noura" },
       {
@@ -31,7 +31,7 @@ export const Route = createFileRoute("/blog/")({
       { property: "og:type", content: "website" },
       { property: "og:url", content: canonicalUrl("/blog") },
     ],
-    links: buildHreflangLinks("/blog"),
+    links: buildHreflangLinks("/blog", match.search),
   }),
   component: BlogIndexPage,
 });

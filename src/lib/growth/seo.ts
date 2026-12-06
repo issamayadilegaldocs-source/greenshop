@@ -21,14 +21,23 @@ export function localeAlternateUrl(path: string, locale: "fr" | "ar"): string {
   return url.toString();
 }
 
+/** Reads ?lang= from a router search object or a query string ("fr" when absent). */
+export function searchLocale(search: unknown): "fr" | "ar" {
+  if (typeof search === "string") return new URLSearchParams(search).get("lang") === "ar" ? "ar" : "fr";
+  if (search && typeof search === "object" && (search as Record<string, unknown>)["lang"] === "ar") return "ar";
+  return "fr";
+}
+
 /** Canonical + bidirectional FR/AR hreflang <link> descriptors for TanStack Router head(). */
 export function buildHreflangLinks(
   path: string,
+  search?: unknown,
 ): { rel: string; hrefLang?: string; href: string }[] {
   const frUrl = localeAlternateUrl(path, "fr");
   const arUrl = localeAlternateUrl(path, "ar");
+  // The Arabic page is its own canonical, otherwise search engines treat it as a copy of the French one.
   return [
-    { rel: "canonical", href: frUrl },
+    { rel: "canonical", href: searchLocale(search) === "ar" ? arUrl : frUrl },
     { rel: "alternate", hrefLang: "fr-TN", href: frUrl },
     { rel: "alternate", hrefLang: "fr", href: frUrl },
     { rel: "alternate", hrefLang: "ar-TN", href: arUrl },

@@ -96,6 +96,8 @@ describe("Lot 4 (F-51 to F-61) DB workflows", () => {
     );
     expect(q.quote_number).toMatch(/^DEV-/);
     expect(Number(q.total_tnd)).toBe(3000);
+    // The shop answers the quote before the customer can turn it into an order.
+    await db.query(`update customer_quotes set status = 'sent' where id = $1`, [q.id]);
 
     const { o } = await one<{ o: { order_id: string; reference: string } }>(
       `select public.convert_quote_to_order($1::uuid) as o`,

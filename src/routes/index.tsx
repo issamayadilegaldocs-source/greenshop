@@ -66,7 +66,7 @@ import { dbErrorMessage } from "@/lib/format";
 import { discountPercent } from "@/components/store/PriceTag";
 
 export const Route = createFileRoute("/")({
-  head: () => ({
+  head: ({ match }) => ({
     meta: [
       { title: "Maison Noura — Mode, Audio, Électroménager & Maison" },
       {
@@ -86,7 +86,7 @@ export const Route = createFileRoute("/")({
       { property: "og:url", content: canonicalUrl("/") },
       { name: "twitter:card", content: "summary_large_image" },
     ],
-    links: buildHreflangLinks("/"),
+    links: buildHreflangLinks("/", match.search),
   }),
   loader: async ({ context }) => {
     await Promise.all([

@@ -252,7 +252,11 @@ describe("integrity & invariants", () => {
     const before = await stock();
     const cnt = await one<{ c: string }>("select count(*)::text c from orders");
     await fails(placeOrder(null, 9999), /invalid_quantity|insufficient_stock/);
+    // Above the configured line maximum (20 by default) the line is refused before stock is checked.
+    await fails(placeOrder(null, 50), /invalid_quantity/);
+    await db.query(`update app_settings set value = '100'::jsonb where key = 'cart.max_line_qty'`);
     await fails(placeOrder(null, 50), /insufficient_stock/);
+    await db.query(`update app_settings set value = '20'::jsonb where key = 'cart.max_line_qty'`);
     expect(await stock()).toEqual(before);
     expect((await one<{ c: string }>("select count(*)::text c from orders")).c).toBe(cnt.c);
   });

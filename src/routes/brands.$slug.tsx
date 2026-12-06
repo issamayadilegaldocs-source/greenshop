@@ -83,7 +83,7 @@ export const Route = createFileRoute("/brands/$slug")({
       ? { brandName: cached.brand.name, slug: cached.brand.slug }
       : { brandName: params.slug, slug: params.slug };
   },
-  head: ({ loaderData }) => {
+  head: ({ loaderData, match }) => {
     const title = loaderData
       ? `${loaderData.brandName} — Marque — Maison Noura`
       : "Marque — Maison Noura";
@@ -98,7 +98,7 @@ export const Route = createFileRoute("/brands/$slug")({
         { property: "og:description", content: description },
         { property: "og:type", content: "website" },
       ],
-      links: loaderData?.slug ? buildHreflangLinks(`/brands/${loaderData.slug}`) : [],
+      links: loaderData?.slug ? buildHreflangLinks(`/brands/${loaderData.slug}`, match.search) : [],
     };
   },
   component: BrandPage,

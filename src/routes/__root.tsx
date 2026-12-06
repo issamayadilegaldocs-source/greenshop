@@ -7,6 +7,7 @@ import {
   Link,
   createRootRouteWithContext,
   useRouter,
+  useRouterState,
   HeadContent,
   Scripts,
   type ErrorComponentProps,
@@ -16,6 +17,7 @@ import { useEffect, type ReactNode } from "react";
 import appCss from "../styles.css?url";
 import { supabase } from "@/integrations/supabase/client";
 import { hydrateAppConfig } from "@/lib/config-center";
+import { searchLocale } from "@/lib/growth/seo";
 import { I18nProvider } from "@/lib/i18n";
 import { AuthProvider } from "@/hooks/use-auth";
 import { CartProvider } from "@/lib/cart";
@@ -143,8 +145,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 });
 
 function RootShell({ children }: { children: ReactNode }) {
+  // ?lang=ar is rendered in Arabic by the server too, so the hreflang alternate is a real Arabic page.
+  const lang = useRouterState({ select: (s) => searchLocale(s.location.searchStr) });
   return (
-    <html lang="fr" dir="ltr">
+    <html lang={lang} dir={lang === "ar" ? "rtl" : "ltr"}>
       <head>
         <HeadContent />
       </head>
@@ -159,6 +163,7 @@ function RootShell({ children }: { children: ReactNode }) {
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const router = useRouter();
+  const initialLocale = useRouterState({ select: (s) => searchLocale(s.location.searchStr) });
   useEffect(watchBrowserErrors, []);
 
   useEffect(() => {
@@ -184,7 +189,7 @@ function RootComponent() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <I18nProvider>
+      <I18nProvider initialLocale={initialLocale}>
         <AuthProvider>
           <CartProvider>
             <Outlet />

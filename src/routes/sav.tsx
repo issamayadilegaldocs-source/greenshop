@@ -12,14 +12,15 @@ import { supabase } from "@/integrations/supabase/client";
 import { dbErrorMessage, formatDate } from "@/lib/format";
 import { buildHreflangLinks } from "@/lib/growth/seo";
 import { useI18n } from "@/lib/i18n";
+import { getAppConfig } from "@/lib/config-center";
 
 export const Route = createFileRoute("/sav")({
-  head: () => ({
+  head: ({ match }) => ({
     meta: [
       { title: "SAV & Suivi de réparation — Maison Noura" },
       { name: "description", content: "Déposez une demande de SAV ou suivez l'avancement de votre réparation sous garantie." },
     ],
-    links: buildHreflangLinks("/sav"),
+    links: buildHreflangLinks("/sav", match.search),
   }),
   component: SavPage,
 });
@@ -93,6 +94,16 @@ function SavPage() {
     },
     onError: (e) => toast.error(dbErrorMessage(e)),
   });
+
+  if (!getAppConfig("features.sav_warranty").enabled) {
+    return (
+      <StoreLayout>
+        <p className="mx-auto max-w-2xl px-4 py-16 text-center text-sm text-muted-foreground">
+          {tr("Le service après-vente en ligne n'est pas ouvert pour le moment.", "خدمة ما بعد البيع عبر الإنترنت غير متاحة حالياً.")}
+        </p>
+      </StoreLayout>
+    );
+  }
 
   return (
     <StoreLayout>

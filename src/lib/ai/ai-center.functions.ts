@@ -1,4 +1,5 @@
 import { getAppConfig } from "@/lib/config-center";
+import { ensureServerAppConfig } from "@/lib/config-center.server";
 import { createServerFn } from "@tanstack/react-start";
 import { chatModel } from "@/lib/ai/text-model.server";
 import { generateText, isStepCount, tool } from "ai";
@@ -52,6 +53,7 @@ export const askAiBusinessAnalyst = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: z.input<typeof analystInputSchema>) => analystInputSchema.parse(input))
   .handler(async ({ data, context }): Promise<AnalystResponse> => {
+    await ensureServerAppConfig();
     const sb = context.supabase;
     const [staffRes, adminRes, rbacRes] = await Promise.all([
       sb.rpc("is_staff"),

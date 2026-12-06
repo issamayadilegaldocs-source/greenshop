@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
 import { purgeStorefrontCache } from "@/lib/cache/cache.functions";
+import { allowedThemeFontKeys } from "@/lib/config-center";
 import { dbErrorMessage } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import {
@@ -273,7 +274,9 @@ export function ThemesCard() {
                 value={tokens.font}
                 onChange={(e) => updateToken({ font: e.target.value as ThemeFont })}
               >
-                {Object.keys(THEME_FONTS).map((f) => (
+                {Object.keys(THEME_FONTS)
+                  .filter((f) => f === tokens.font || allowedThemeFontKeys().includes(f))
+                  .map((f) => (
                   <option key={f} value={f}>
                     {f}
                   </option>

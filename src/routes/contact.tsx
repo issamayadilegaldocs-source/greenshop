@@ -30,7 +30,7 @@ import { useI18n } from "@/lib/i18n";
 
 export const Route = createFileRoute("/contact")({
   loader: ({ context }) => context.queryClient.ensureQueryData(storeSettingsQuery()),
-  head: () => ({
+  head: ({ match }) => ({
     meta: [
       { title: "Contact & Service Client — Maison Noura" },
       {
@@ -39,7 +39,7 @@ export const Route = createFileRoute("/contact")({
           "Contactez l'équipe Maison Noura en Tunisie par WhatsApp, téléphone ou formulaire pour toute question produit, livraison ou SAV.",
       },
     ],
-    links: buildHreflangLinks("/contact"),
+    links: buildHreflangLinks("/contact", match.search),
   }),
   component: ContactPage,
 });

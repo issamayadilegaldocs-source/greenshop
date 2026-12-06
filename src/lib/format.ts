@@ -125,6 +125,11 @@ export function dbErrorMessage(error: unknown): string {
     maintenance_mode: "La boutique est en maintenance : réessayez un peu plus tard.",
     staff_account: "Un compte du personnel ne peut pas être anonymisé.",
     too_many_requests: "Trop de demandes. Réessayez dans une heure.",
+    feature_disabled: "Ce service n'est pas disponible pour le moment.",
+    price_below_floor:
+      "Prix sous le minimum autorisé (coût + marge minimale) : un administrateur doit valider ce prix.",
+    quote_expired: "Ce devis a expiré.",
+    quote_not_found: "Devis introuvable.",
     invalid_action: "Opération inconnue.",
     product_variants_sku_key: "Une référence de variante est déjà utilisée par un autre produit.",
     products_sku_key: "Cette référence produit est déjà utilisée.",

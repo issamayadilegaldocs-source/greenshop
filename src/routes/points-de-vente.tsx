@@ -7,7 +7,7 @@ import { buildHreflangLinks } from "@/lib/growth/seo";
 import { pickLocale, useI18n } from "@/lib/i18n";
 
 export const Route = createFileRoute("/points-de-vente")({
-  head: () => ({
+  head: ({ match }) => ({
     meta: [
       { title: "Nos points de vente — Maison Noura" },
       {
@@ -15,7 +15,7 @@ export const Route = createFileRoute("/points-de-vente")({
         content: "Adresses, horaires d'ouverture, téléphones, SAV et service entreprise Maison Noura en Tunisie.",
       },
     ],
-    links: buildHreflangLinks("/points-de-vente"),
+    links: buildHreflangLinks("/points-de-vente", match.search),
   }),
   component: StoreLocatorPage,
 });

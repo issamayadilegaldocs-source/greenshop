@@ -30,7 +30,7 @@ export const Route = createFileRoute("/blog/$slug")({
       publishedAt: post.published_at,
     };
   },
-  head: ({ loaderData }) => ({
+  head: ({ loaderData, match }) => ({
     meta: [
       { title: loaderData?.title ?? "Article — Maison Noura" },
       { name: "description", content: loaderData?.description ?? "" },
@@ -46,7 +46,7 @@ export const Route = createFileRoute("/blog/$slug")({
         : []),
       { name: "twitter:card", content: "summary_large_image" },
     ],
-    links: loaderData?.slug ? buildHreflangLinks(`/blog/${loaderData.slug}`) : [],
+    links: loaderData?.slug ? buildHreflangLinks(`/blog/${loaderData.slug}`, match.search) : [],
   }),
   component: BlogArticlePage,
 });

@@ -122,7 +122,7 @@ export const Route = createFileRoute("/product/$slug")({
       price: Number(effectivePrice).toFixed(3),
     };
   },
-  head: ({ loaderData }) => {
+  head: ({ loaderData, match }) => {
     const title = loaderData?.title ?? "Produit — Maison Noura";
     const description =
       loaderData?.description ||
@@ -146,7 +146,7 @@ export const Route = createFileRoute("/product/$slug")({
           : []),
         { name: "twitter:card", content: "summary_large_image" },
       ],
-      links: loaderData?.slug ? buildHreflangLinks(`/product/${loaderData.slug}`) : [],
+      links: loaderData?.slug ? buildHreflangLinks(`/product/${loaderData.slug}`, match.search) : [],
     };
   },
   notFoundComponent: ProductNotFound,

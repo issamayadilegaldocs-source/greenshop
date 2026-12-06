@@ -8,6 +8,8 @@ import type { Database, Json } from "@/integrations/supabase/types";
 import { supabasePublishableKey, supabaseUrl } from "@/integrations/supabase/env";
 import { createSupabaseFetch } from "@/integrations/supabase/fetch";
 import { withServerCache } from "./cache/server-cache.server";
+import { getAppConfig } from "./config-center";
+import { ensureServerAppConfig } from "./config-center.server";
 import { buildOrderConfirmationEmail } from "./email/templates";
 import { sendTransactionalEmail } from "./email/transactional.server";
 import { buildCarrierTrackingUrl } from "./ops/carrier-adapters";
@@ -452,6 +454,11 @@ export const SHOP_SORTS = [
 ] as const;
 export type ShopSort = (typeof SHOP_SORTS)[number];
 export const SHOP_PAGE_SIZE = 64;
+/** F-50: products per page come from the configuration centre (64 and 48 by default). */
+const pageSizeFrom = (v: unknown, fallback: number) =>
+  Math.min(200, Math.max(8, Math.floor(Number(v)) || fallback));
+const shopPageSize = () => pageSizeFrom(getAppConfig("shop.page_sizes").shop, SHOP_PAGE_SIZE);
+const brandPageSize = () => pageSizeFrom(getAppConfig("shop.page_sizes").brand, 48);
 
 const pgUuid = () =>
   z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
@@ -534,12 +541,12 @@ function getMockShopResult(data: ShopInput, category: PublicCategory | null) {
     filtered.sort((a, b) => (b.promo_price ?? b.price) - (a.promo_price ?? a.price));
   const page = data.page ?? 1;
   const total = filtered.length;
-  const offset = (page - 1) * SHOP_PAGE_SIZE;
+  const offset = (page - 1) * shopPageSize();
   return {
-    items: filtered.slice(offset, offset + SHOP_PAGE_SIZE),
+    items: filtered.slice(offset, offset + shopPageSize()),
     total,
     page,
-    pageSize: SHOP_PAGE_SIZE,
+    pageSize: shopPageSize(),
     category,
     facets: [] as Facet[],
     brands,
@@ -648,6 +655,7 @@ function canonicalShopCacheKey(data: ShopInput): string {
 export const listShopProducts = createServerFn({ method: "GET" })
   .inputValidator((input: ShopInput) => shopInput.parse(input))
   .handler(async ({ data }) => {
+    await ensureServerAppConfig();
     // Public catalog read with the publishable key: same answer for every visitor, so the
     // Vercel CDN can share it (the per-instance memory cache misses on cold instances).
     setResponseHeader("CDN-Cache-Control", "public, s-maxage=60, stale-while-revalidate=600");
@@ -691,8 +699,8 @@ export const listShopProducts = createServerFn({ method: "GET" })
         const args: Database["public"]["Functions"]["search_products"]["Args"] = {
           _filters: (data.f ?? {}) as Json,
           _sort: data.sort ?? "relevance",
-          _limit: SHOP_PAGE_SIZE,
-          _offset: (page - 1) * SHOP_PAGE_SIZE,
+          _limit: shopPageSize(),
+          _offset: (page - 1) * shopPageSize(),
         };
         if (category) args._category_id = category.id;
         if (data.q?.trim()) args._q = data.q.trim();
@@ -812,7 +820,7 @@ export const listShopProducts = createServerFn({ method: "GET" })
               });
 
             if (items.length === 0 && scored.length > 0) {
-              const matchedIds = scored.slice(0, SHOP_PAGE_SIZE).map((x) => x.c.id);
+              const matchedIds = scored.slice(0, shopPageSize()).map((x) => x.c.id);
               items = await loadCards(sb, matchedIds, activeCatIds);
               total = scored.length;
               smartMeta = {
@@ -935,7 +943,7 @@ export const listShopProducts = createServerFn({ method: "GET" })
           items,
           total,
           page,
-          pageSize: SHOP_PAGE_SIZE,
+          pageSize: shopPageSize(),
           category,
           facets: filterMeta.facets,
           brands: filterMeta.brands,
@@ -956,7 +964,6 @@ export const shopQuery = (input: ShopInput) =>
 
 /* ---------------- Brand page ---------------- */
 
-const BRAND_PAGE_SIZE = 48;
 
 const brandPageInput = z.object({
   slug: z.string().min(1).max(120),
@@ -990,8 +997,9 @@ export type BrandCategoryCount = {
 
 export const getBrandPage = createServerFn({ method: "GET" })
   .inputValidator((input: BrandPageInput) => brandPageInput.parse(input))
-  .handler(async ({ data }) =>
-    withServerCache(
+  .handler(async ({ data }) => {
+    await ensureServerAppConfig();
+    return withServerCache(
       `brand:page:${JSON.stringify({
         slug: data.slug,
         c: data.c ?? "",
@@ -1043,7 +1051,7 @@ export const getBrandPage = createServerFn({ method: "GET" })
             list.sort((a, b) => (a.promo_price ?? a.price) - (b.promo_price ?? b.price));
           if (data.sort === "price_desc")
             list.sort((a, b) => (b.promo_price ?? b.price) - (a.promo_price ?? a.price));
-          const offset = (page - 1) * BRAND_PAGE_SIZE;
+          const offset = (page - 1) * brandPageSize();
           return {
             brand: {
               name: first.brand,
@@ -1052,10 +1060,10 @@ export const getBrandPage = createServerFn({ method: "GET" })
               description_fr: null as string | null,
               description_ar: null as string | null,
             },
-            items: list.slice(offset, offset + BRAND_PAGE_SIZE),
+            items: list.slice(offset, offset + brandPageSize()),
             total: list.length,
             page,
-            pageSize: BRAND_PAGE_SIZE,
+            pageSize: brandPageSize(),
             counts: {
               all: mockMatches.length,
               isNew: mockMatches.filter((p) => p.is_new).length,
@@ -1225,8 +1233,8 @@ export const getBrandPage = createServerFn({ method: "GET" })
         const args: Database["public"]["Functions"]["search_products"]["Args"] = {
           _filters: (data.f ?? {}) as Json,
           _sort: data.isNew ? "new" : (data.sort ?? "relevance"),
-          _limit: BRAND_PAGE_SIZE,
-          _offset: (page - 1) * BRAND_PAGE_SIZE,
+          _limit: brandPageSize(),
+          _offset: (page - 1) * brandPageSize(),
         };
         if (catFilter) args._category_id = catFilter;
         if (data.min != null) args._min_price = data.min;
@@ -1261,7 +1269,7 @@ export const getBrandPage = createServerFn({ method: "GET" })
           items,
           total,
           page,
-          pageSize: BRAND_PAGE_SIZE,
+          pageSize: brandPageSize(),
           counts: {
             all: brandProds.length,
             isNew: newCount,
@@ -1272,8 +1280,8 @@ export const getBrandPage = createServerFn({ method: "GET" })
           facets,
         };
       },
-    ),
-  );
+    );
+  });
 
 export const brandPageQuery = (input: BrandPageInput) =>
   queryOptions({
@@ -2116,6 +2124,7 @@ const createOrderInput = z.object({
   giftCardCode: z.string().trim().max(60).nullable().default(null),
   otpToken: z.string().uuid().nullable().default(null),
   locale: z.enum(["fr", "ar"]).default("fr"),
+  deliveryMode: z.enum(["standard", "express"]).default("standard"),
 });
 
 const otpRequestInput = z.object({ phone: z.string().trim().min(8).max(40) });
@@ -2192,6 +2201,7 @@ const createOrderResult = z.object({
   discount_total: z.number().optional(),
   delivery_fee: z.number().optional(),
   stamp_duty: z.number().optional(),
+  delivery_mode: z.enum(["standard", "express"]).optional(),
   total: z.number(),
   locale: z.enum(["fr", "ar"]).optional(),
   has_seller_items: z.boolean().optional(),
@@ -2291,6 +2301,7 @@ export const createStoreOrder = createServerFn({ method: "POST" })
       _gift_card_code: data.giftCardCode ?? null,
       _otp_token: data.otpToken ?? null,
       _locale: data.locale ?? "fr",
+      _delivery_mode: data.deliveryMode ?? "standard",
     });
     if (error) throw new Error(error.message);
     const parsed = createOrderResult.parse(result);

@@ -52,6 +52,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { useI18n } from "@/lib/i18n";
 import { ADMIN_MFA_REQUIRED } from "@/lib/admin-rbac";
 import { dbErrorMessage, formatDate } from "@/lib/format";
+import { aiBudgetAlertPct } from "@/lib/config-center";
 import { getAiSettingsStatus, saveAiSettings, testAiConnection } from "@/lib/ai-settings.functions";
 
 export const Route = createFileRoute("/_authenticated/admin/settings")({
@@ -953,11 +954,12 @@ function AiSettingsCard() {
                   )}
                 </p>
                 {Number(monthlyBudget) > 0 &&
-                  (status?.monthlySpendUsd ?? 0) >= Number(monthlyBudget) * 0.8 && (
+                  (status?.monthlySpendUsd ?? 0) >=
+                    (Number(monthlyBudget) * aiBudgetAlertPct()) / 100 && (
                     <p role="alert" className="text-[11px] font-semibold text-destructive">
                       {tr(
-                        "Au moins 80 % du plafond est consommé. L'IA s'arrête à 100 %.",
-                        "استُهلك 80 % على الأقل من السقف. يتوقف الذكاء الاصطناعي عند 100 %.",
+                        `Au moins ${aiBudgetAlertPct()} % du plafond est consommé. L'IA s'arrête à 100 %.`,
+                        `استُهلك ${aiBudgetAlertPct()} % على الأقل من السقف. يتوقف الذكاء الاصطناعي عند 100 %.`,
                       )}
                     </p>
                   )}

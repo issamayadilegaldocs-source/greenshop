@@ -16,14 +16,14 @@ export const Route = createFileRoute("/campagne/$slug")({
       : [];
     return { landing, products };
   },
-  head: ({ params, loaderData }) => {
+  head: ({ params, loaderData, match }) => {
     const title = loaderData?.landing.title_fr ?? "Campagne — Maison Noura";
     return {
       meta: [
         { title: `${title} — Maison Noura` },
         { name: "description", content: loaderData?.landing.text_fr?.slice(0, 160) ?? "" },
       ],
-      links: buildHreflangLinks(`/campagne/${params.slug}`),
+      links: buildHreflangLinks(`/campagne/${params.slug}`, match.search),
     };
   },
   component: CampaignPage,

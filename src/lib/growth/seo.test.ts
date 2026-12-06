@@ -3,6 +3,7 @@ import {
   analyzeSeoScore,
   buildArticleJsonLd,
   buildHreflangLinks,
+  searchLocale,
   buildProductJsonLd,
   canonicalUrl,
   localeAlternateUrl,
@@ -78,5 +79,17 @@ describe("growth SEO engine", () => {
     expect(localeAlternateUrl("/product/robe?lang=ar", "fr")).toBe(
       "https://greenshop-drab.vercel.app/product/robe",
     );
+  });
+
+  it("makes the Arabic page its own canonical and reads ?lang from search or query string", () => {
+    expect(searchLocale({ lang: "ar" })).toBe("ar");
+    expect(searchLocale("?lang=ar&x=1")).toBe("ar");
+    expect(searchLocale(undefined)).toBe("fr");
+    const ar = buildHreflangLinks("/contact", { lang: "ar" });
+    expect(ar.find((l) => l.rel === "canonical")?.href).toBe(
+      "https://greenshop-drab.vercel.app/contact?lang=ar",
+    );
+    const fr = buildHreflangLinks("/contact", {});
+    expect(fr.find((l) => l.rel === "canonical")?.href).toBe("https://greenshop-drab.vercel.app/contact");
   });
 });

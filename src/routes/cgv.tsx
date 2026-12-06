@@ -9,7 +9,7 @@ import { useI18n } from "@/lib/i18n";
 
 export const Route = createFileRoute("/cgv")({
   loader: ({ context }) => context.queryClient.ensureQueryData(storeSettingsQuery()),
-  head: () => ({
+  head: ({ match }) => ({
     meta: [
       { title: "Conditions Générales de Vente (CGV) — Maison Noura" },
       {
@@ -18,7 +18,7 @@ export const Route = createFileRoute("/cgv")({
           "Conditions générales de vente en Tunisie (TND TTC), paiement à la livraison, paiement en ligne sécurisé, livraison 24 gouvernorats et retours.",
       },
     ],
-    links: buildHreflangLinks("/cgv"),
+    links: buildHreflangLinks("/cgv", match.search),
   }),
   component: CgvPage,
 });

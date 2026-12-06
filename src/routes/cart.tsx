@@ -682,6 +682,7 @@ function CartPage() {
           giftCardCode: giftCode.trim() || null,
           otpToken: requireOtp ? otp.token : null,
           locale,
+          deliveryMode: !isPickup && expressCfg.enabled ? deliveryMode : "standard",
         },
       });
       idempotencyKey.current = crypto.randomUUID();
@@ -1405,7 +1406,7 @@ function CartPage() {
                   {!isPickup && expressCfg.enabled && expressPromise && (
                     <div className="space-y-1.5 rounded-lg border bg-muted/30 p-2.5 text-xs">
                       <p className="font-semibold">
-                        {tr("Mode d'expédition (F-53)", "طريقة الشحن")}
+                        {tr("Mode d'expédition", "طريقة الشحن")}
                       </p>
                       <div className="grid grid-cols-2 gap-1.5">
                         <button

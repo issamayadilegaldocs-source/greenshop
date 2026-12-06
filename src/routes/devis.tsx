@@ -13,14 +13,15 @@ import { useCart } from "@/lib/cart";
 import { dbErrorMessage, formatTND } from "@/lib/format";
 import { buildHreflangLinks } from "@/lib/growth/seo";
 import { useI18n } from "@/lib/i18n";
+import { getAppConfig } from "@/lib/config-center";
 
 export const Route = createFileRoute("/devis")({
-  head: () => ({
+  head: ({ match }) => ({
     meta: [
       { title: "Demande de devis — Maison Noura" },
       { name: "description", content: "Demandez un devis officiel en TND depuis votre panier et convertissez-le en commande en un clic." },
     ],
-    links: buildHreflangLinks("/devis"),
+    links: buildHreflangLinks("/devis", match.search),
   }),
   component: QuoteRequestPage,
 });
@@ -69,12 +70,22 @@ function QuoteRequestPage() {
     onError: (e) => toast.error(dbErrorMessage(e)),
   });
 
+  if (!getAppConfig("features.quotes").enabled) {
+    return (
+      <StoreLayout>
+        <p className="mx-auto max-w-2xl px-4 py-16 text-center text-sm text-muted-foreground">
+          {tr("Les demandes de devis ne sont pas ouvertes pour le moment.", "طلبات عروض الأسعار غير متاحة حالياً.")}
+        </p>
+      </StoreLayout>
+    );
+  }
+
   return (
     <StoreLayout>
       <div className="mx-auto max-w-4xl space-y-6 px-4 py-10">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">
-            {tr("Demande de devis (F-55)", "طلب عرض سعر")}
+            {tr("Demande de devis", "طلب عرض سعر")}
           </h1>
           <p className="mt-2 text-sm text-muted-foreground">
             {tr(

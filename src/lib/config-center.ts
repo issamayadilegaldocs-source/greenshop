@@ -698,6 +698,28 @@ export function getAppConfig<K extends AppConfigKey>(key: K): AppConfigMap[K] {
   return override as AppConfigMap[K];
 }
 
+/** AI budget alert threshold in % of the monthly ceiling (80 by default). */
+export function aiBudgetAlertPct(): number {
+  return Math.min(100, Math.max(1, Number(getAppConfig("ai.budget_alert_pct")) || 80));
+}
+
+const FONT_LABEL_TO_KEY: Record<string, string> = {
+  montserrat: "montserrat",
+  georgia: "georgia",
+  fraunces: "fraunces",
+  "ibm plex sans arabic": "ibm_arabic",
+  ibm_arabic: "ibm_arabic",
+};
+
+/** Theme font keys the owner allows in the theme editor (configuration centre, all four by default). */
+export function allowedThemeFontKeys(): string[] {
+  const list = getAppConfig("themes.allowed_fonts");
+  const keys = (Array.isArray(list) ? list : [])
+    .map((f) => FONT_LABEL_TO_KEY[String(f).trim().toLowerCase()])
+    .filter((k): k is string => Boolean(k));
+  return keys.length ? Array.from(new Set(keys)) : ["montserrat"];
+}
+
 export function resetRuntimeAppConfig(): void {
   for (const k of Object.keys(runtimeOverrides) as AppConfigKey[]) {
     delete runtimeOverrides[k];

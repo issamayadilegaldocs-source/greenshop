@@ -17,7 +17,7 @@ import { useI18n } from "@/lib/i18n";
 
 export const Route = createFileRoute("/livraison-retours")({
   loader: ({ context }) => context.queryClient.ensureQueryData(storeSettingsQuery()),
-  head: () => ({
+  head: ({ match }) => ({
     meta: [
       { title: "Livraison, Retours & FAQ — Maison Noura" },
       {
@@ -26,7 +26,7 @@ export const Route = createFileRoute("/livraison-retours")({
           "Frais et délais de livraison sur les 24 gouvernorats de Tunisie, paiement à la livraison (COD), retours simples et réponses aux questions fréquentes.",
       },
     ],
-    links: buildHreflangLinks("/livraison-retours"),
+    links: buildHreflangLinks("/livraison-retours", match.search),
   }),
   component: ShippingReturnsFaqPage,
 });
