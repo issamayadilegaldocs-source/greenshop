@@ -66,6 +66,8 @@ import { pickLocale, useI18n } from "@/lib/i18n";
 import { fetchMyLoyaltySummary, fetchPublicPaymentMethods } from "@/lib/commerce/conversion-api";
 import { fetchPublicPickupWarehouses } from "@/lib/ops/warehouse-pos-api";
 import { computeCartTotals } from "@/lib/cart-totals";
+import { computeExpressDispatchPromise } from "@/lib/commerce/reference-features";
+import { getAppConfig } from "@/lib/config-center";
 import { isOnlineMethod, type OnlineMethod } from "@/lib/payments/methods";
 import { analyzeTunisianAddress } from "@/lib/ai/checkout-coach";
 import { getFreeDeliveryBridgeSuggestions } from "@/lib/ai/cart-upsell.functions";
@@ -414,14 +416,33 @@ function CartPage() {
       : null;
   const freePct =
     freeThreshold && freeThreshold > 0 ? Math.min(100, (goodsToPay / freeThreshold) * 100) : 0;
+  const [deliveryMode, setDeliveryMode] = useState<"standard" | "express">("standard");
+  const expressCfg = getAppConfig("features.express_delivery");
+  const quotesCfg = getAppConfig("features.quotes");
   const totalSavings = Math.round((discountValue + loyaltyDiscount) * 1000) / 1000;
+  const expressPromise =
+    !isPickup && expressCfg.enabled
+      ? computeExpressDispatchPromise({
+          cutoffHourTunis: expressCfg.cutoff_hour_tunis,
+          workingDays: expressCfg.working_days,
+          mode: deliveryMode,
+          baseFeeTnd: effectiveDelivery,
+          expressSurchargeTnd: expressCfg.surcharge_tnd,
+          subtotalTnd: goodsToPay,
+          expressFreeThresholdTnd: expressCfg.free_threshold_tnd,
+        })
+      : null;
+  const effectiveShippingWithMode =
+    !isPickup && deliveryMode === "express" && expressPromise
+      ? expressPromise.feeTnd
+      : effectiveDelivery;
   const stampDuty =
     totals.subtotal > 0
       ? Math.max(0, Number((settings.data as { stamp_duty_tnd?: number } | undefined)?.stamp_duty_tnd ?? 0))
       : 0;
   const finalTotal = Math.max(
     0,
-    Math.round((goodsToPay + effectiveDelivery + stampDuty) * 1000) / 1000,
+    Math.round((goodsToPay + effectiveShippingWithMode + stampDuty) * 1000) / 1000,
   );
   const isCod = paymentChoice === "cod";
   const requireOtp =
@@ -1381,6 +1402,49 @@ function CartPage() {
                     </span>
                   </div>
 
+                  {!isPickup && expressCfg.enabled && expressPromise && (
+                    <div className="space-y-1.5 rounded-lg border bg-muted/30 p-2.5 text-xs">
+                      <p className="font-semibold">
+                        {tr("Mode d'expédition (F-53)", "طريقة الشحن")}
+                      </p>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setDeliveryMode("standard")}
+                          className={`rounded-md border px-2 py-1.5 text-start transition ${
+                            deliveryMode === "standard"
+                              ? "border-black bg-black text-white"
+                              : "bg-white text-foreground"
+                          }`}
+                        >
+                          <span className="block font-semibold">{tr("Standard", "عادي")}</span>
+                          <span className="text-[10px] opacity-80">
+                            {effectiveDelivery === 0 ? tr("Offerte", "مجاني") : formatTND(effectiveDelivery, locale)}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeliveryMode("express")}
+                          className={`rounded-md border px-2 py-1.5 text-start transition ${
+                            deliveryMode === "express"
+                              ? "border-[#154734] bg-[#154734] text-white"
+                              : "bg-white text-foreground"
+                          }`}
+                        >
+                          <span className="block font-semibold">{tr("Express 24 h", "سريع 24 ساعة")}</span>
+                          <span className="text-[10px] opacity-80">
+                            {expressPromise.feeTnd === 0
+                              ? tr("Offerte", "مجاني")
+                              : formatTND(expressPromise.feeTnd, locale)}
+                          </span>
+                        </button>
+                      </div>
+                      <p className="text-[11px] text-[#154734]">
+                        {locale === "ar" ? expressPromise.promiseAr : expressPromise.promiseFr}
+                      </p>
+                    </div>
+                  )}
+
                   <Button
                     size="lg"
                     className="w-full rounded-lg bg-black text-xs font-semibold uppercase tracking-wider text-white hover:bg-[#1a1a1a]"
@@ -1393,6 +1457,13 @@ function CartPage() {
                     {lines.isFetching && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
                     {tr("Passer à la livraison", "المتابعة إلى التوصيل")} →
                   </Button>
+                  {quotesCfg.enabled && sellable.length > 0 && (
+                    <Button asChild variant="outline" size="sm" className="w-full rounded-lg text-xs">
+                      <Link to="/devis">
+                        {tr("Demander un devis pour ce panier", "طلب عرض سعر لهذه السلة")}
+                      </Link>
+                    </Button>
+                  )}
                 </div>
 
                 {/* COD Trust Box */}

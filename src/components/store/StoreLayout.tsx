@@ -1,4 +1,5 @@
 import { useVisitBeacon } from "@/lib/marketing/visits";
+import { getAppConfig } from "@/lib/config-center";
 import { parseFooterConfig } from "@/lib/home-config";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -929,6 +930,34 @@ export function StoreLayout({ children }: { children: ReactNode }) {
                           </Link>
                         </li>
                       ))}
+                    {getAppConfig("features.store_locator").enabled && (
+                      <li>
+                        <Link to="/points-de-vente" className="hover:text-white">
+                          {tr("Nos points de vente", "نقاط البيع")}
+                        </Link>
+                      </li>
+                    )}
+                    {getAppConfig("features.sav_warranty").enabled && (
+                      <li>
+                        <Link to="/sav" className="hover:text-white">
+                          {tr("SAV & Garantie", "خدمة ما بعد البيع والضمان")}
+                        </Link>
+                      </li>
+                    )}
+                    {getAppConfig("features.quotes").enabled && (
+                      <li>
+                        <Link to="/devis" className="hover:text-white">
+                          {tr("Demander un devis", "طلب عرض سعر")}
+                        </Link>
+                      </li>
+                    )}
+                    {getAppConfig("features.b2b_portal").enabled && (
+                      <li>
+                        <Link to="/espace-entreprise" className="hover:text-white">
+                          {tr("Espace Entreprise (B2B)", "فضاء الشركات")}
+                        </Link>
+                      </li>
+                    )}
                   </ul>
                 </div>
               )}

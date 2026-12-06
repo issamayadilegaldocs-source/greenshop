@@ -147,6 +147,66 @@ export type StorageImageLimitsConfig = {
   max_side_px: number;
 };
 
+export type PosAvailabilityFeatureConfig = {
+  enabled: boolean;
+  low_stock_threshold: number;
+  online_dispatch_hours: number;
+};
+
+export type ClickCollectFeatureConfig = {
+  enabled: boolean;
+  fee_tnd: number;
+  ready_hours: number;
+  hold_days: number;
+};
+
+export type ExpressDeliveryFeatureConfig = {
+  enabled: boolean;
+  surcharge_tnd: number;
+  free_threshold_tnd: number;
+  cutoff_hour_tunis: number;
+  working_days: number[];
+};
+
+export type InstallmentsFeatureConfig = {
+  enabled: boolean;
+  min_order_tnd: number;
+};
+
+export type QuotesFeatureConfig = {
+  enabled: boolean;
+  validity_days: number;
+  response_sla_hours: number;
+};
+
+export type B2bPortalFeatureConfig = {
+  enabled: boolean;
+  default_payment_terms_days: number;
+  require_admin_validation: boolean;
+};
+
+export type StoreLocatorFeatureConfig = {
+  enabled: boolean;
+};
+
+export type StockAlertsPreorderFeatureConfig = {
+  enabled: boolean;
+  supplier_lead_days: number;
+  channel: string;
+};
+
+export type SavWarrantyFeatureConfig = {
+  enabled: boolean;
+  default_warranty_months: number;
+  target_repair_days: number;
+};
+
+export type CommercialOpsFeatureConfig = {
+  enabled: boolean;
+  badge_format: "percent" | "amount";
+  order_phone: string;
+};
+
 export type AppConfigMap = {
   "cod.trust_score": CodTrustScoreConfig;
   "inventory.low_stock_threshold": number;
@@ -163,6 +223,16 @@ export type AppConfigMap = {
   "ai.budget_alert_pct": number;
   "storage.image_limits": StorageImageLimitsConfig;
   "reports.max_rows": number;
+  "features.pos_availability": PosAvailabilityFeatureConfig;
+  "features.click_collect": ClickCollectFeatureConfig;
+  "features.express_delivery": ExpressDeliveryFeatureConfig;
+  "features.installments": InstallmentsFeatureConfig;
+  "features.quotes": QuotesFeatureConfig;
+  "features.b2b_portal": B2bPortalFeatureConfig;
+  "features.store_locator": StoreLocatorFeatureConfig;
+  "features.stock_alerts_preorder": StockAlertsPreorderFeatureConfig;
+  "features.sav_warranty": SavWarrantyFeatureConfig;
+  "features.commercial_ops": CommercialOpsFeatureConfig;
 };
 
 export type AppConfigKey = keyof AppConfigMap;
@@ -209,6 +279,56 @@ export const APP_CONFIG_DEFAULTS: AppConfigMap = {
     max_side_px: 2000,
   },
   "reports.max_rows": 1000,
+  "features.pos_availability": {
+    enabled: false,
+    low_stock_threshold: 3,
+    online_dispatch_hours: 24,
+  },
+  "features.click_collect": {
+    enabled: false,
+    fee_tnd: 0,
+    ready_hours: 4,
+    hold_days: 5,
+  },
+  "features.express_delivery": {
+    enabled: true,
+    surcharge_tnd: 5,
+    free_threshold_tnd: 250,
+    cutoff_hour_tunis: 15,
+    working_days: [1, 2, 3, 4, 5, 6],
+  },
+  "features.installments": {
+    enabled: true,
+    min_order_tnd: 200,
+  },
+  "features.quotes": {
+    enabled: true,
+    validity_days: 15,
+    response_sla_hours: 24,
+  },
+  "features.b2b_portal": {
+    enabled: true,
+    default_payment_terms_days: 30,
+    require_admin_validation: true,
+  },
+  "features.store_locator": {
+    enabled: false,
+  },
+  "features.stock_alerts_preorder": {
+    enabled: true,
+    supplier_lead_days: 5,
+    channel: "email",
+  },
+  "features.sav_warranty": {
+    enabled: true,
+    default_warranty_months: 12,
+    target_repair_days: 7,
+  },
+  "features.commercial_ops": {
+    enabled: true,
+    badge_format: "percent",
+    order_phone: "",
+  },
 };
 
 export type AppSettingDescriptor<K extends AppConfigKey = AppConfigKey> = {
@@ -422,6 +542,137 @@ export const APP_SETTING_REGISTRY: readonly AppSettingDescriptor[] = [
     requiredPermission: "analytics.view",
     isPublic: false,
     defaultValue: APP_CONFIG_DEFAULTS["reports.max_rows"],
+  },
+  // Lot 4 (F-51 to F-61) activable reference features
+  {
+    key: "features.pos_availability",
+    domain: "commerce",
+    label_fr: "F-51 · Disponibilité par point de vente (fiche produit)",
+    label_ar: "F-51 · التوفر حسب نقطة البيع",
+    description_fr: "Affiche le stock par dépôt/magasin sur la fiche produit (désactivé par défaut tant qu'aucun magasin n'est ouvert — H8).",
+    description_ar: "يعرض توفر المنتج في كل نقطة بيع على صفحة المنتج.",
+    impact_fr: "Active ou masque le bloc « Disponibilité en magasin » sur les fiches produit.",
+    impact_ar: "يفعّل أو يخفي قسم التوفر في الفروع.",
+    requiredPermission: "inventory.manage",
+    isPublic: true,
+    defaultValue: APP_CONFIG_DEFAULTS["features.pos_availability"],
+  },
+  {
+    key: "features.click_collect",
+    domain: "commerce",
+    label_fr: "F-52 · Retrait en magasin (Click & Collect)",
+    label_ar: "F-52 · السحب من المتجر",
+    description_fr: "Active le choix d'un point de retrait au checkout, les frais et la durée de garde (H8 : désactivé par défaut).",
+    description_ar: "يفعّل خيار السحب من المتجر ومدة الاحتفاظ بالطلبية.",
+    impact_fr: "Permet aux clients de choisir un point de retrait lors de la commande.",
+    impact_ar: "يسمح للحرفاء باختيار نقطة السحب عند إتمام الطلب.",
+    requiredPermission: "delivery.manage",
+    isPublic: true,
+    defaultValue: APP_CONFIG_DEFAULTS["features.click_collect"],
+  },
+  {
+    key: "features.express_delivery",
+    domain: "commerce",
+    label_fr: "F-53 · Livraison Express 24 h & heure limite Tunis",
+    label_ar: "F-53 · التوصيل السريع 24 ساعة وساعة القطع",
+    description_fr: "Supplément express, seuil de gratuité express et heure limite de commande (Africa/Tunis).",
+    description_ar: "معلوم التوصيل السريع وعتبة المجانية وساعة القطع بتوقيت تونس.",
+    impact_fr: "Met à jour le tarif express et la date d'expédition promise sur la fiche et au panier.",
+    impact_ar: "يحدّث تعريفة التوصيل السريع وتاريخ الشحن المتوقع.",
+    requiredPermission: "delivery.manage",
+    isPublic: true,
+    defaultValue: APP_CONFIG_DEFAULTS["features.express_delivery"],
+  },
+  {
+    key: "features.installments",
+    domain: "commerce",
+    label_fr: "F-54 · Paiement en plusieurs fois (simulateur fiche)",
+    label_ar: "F-54 · الدفع بالتقسيط",
+    description_fr: "Affiche le tableau de mensualités pour les partenaires ayant une convention signée.",
+    description_ar: "يعرض جدول الأقساط الشهرية للشركاء ذوي الاتفاقية الموقعة.",
+    impact_fr: "Aucun partenaire n'est affiché sans convention signée cochée en base.",
+    impact_ar: "لا يُعرض أي شريك دون اتفاقية موقعة.",
+    requiredPermission: "finances.manage",
+    isPublic: true,
+    defaultValue: APP_CONFIG_DEFAULTS["features.installments"],
+  },
+  {
+    key: "features.quotes",
+    domain: "clients",
+    label_fr: "F-55 · Demandes de devis & conversion en 1 clic",
+    label_ar: "F-55 · طلبات عروض الأسعار",
+    description_fr: "Durée de validité d'un devis (jours) et SLA de réponse.",
+    description_ar: "مدة صلاحية عرض السعر ومهلة الرد.",
+    impact_fr: "Active le bouton « Demander un devis » sur la boutique et fixe la validité par défaut.",
+    impact_ar: "يفعّل زر طلب عرض السعر ويضبط مدة الصلاحية.",
+    requiredPermission: "orders.manage",
+    isPublic: true,
+    defaultValue: APP_CONFIG_DEFAULTS["features.quotes"],
+  },
+  {
+    key: "features.b2b_portal",
+    domain: "clients",
+    label_fr: "F-56 · Espace Entreprise (B2B)",
+    label_ar: "F-56 · فضاء الشركات",
+    description_fr: "Délai de paiement par défaut et validation admin des comptes professionnels.",
+    description_ar: "أجل الدفع الافتراضي والمصادقة على حسابات الشركات.",
+    impact_fr: "Active l'accès /espace-entreprise et les règles de crédit pro.",
+    impact_ar: "يفعّل فضاء الشركات وقواعد الائتمان المهني.",
+    requiredPermission: "customers.manage",
+    isPublic: true,
+    defaultValue: APP_CONFIG_DEFAULTS["features.b2b_portal"],
+  },
+  {
+    key: "features.store_locator",
+    domain: "commerce",
+    label_fr: "F-59 · Page « Nos points de vente »",
+    label_ar: "F-59 · صفحة نقاط البيع",
+    description_fr: "Affiche le lien vers /points-de-vente dans la boutique (H8 : désactivé par défaut).",
+    description_ar: "يعرض رابط صفحة نقاط البيع في المتجر.",
+    impact_fr: "Rend visible le lien « Nos points de vente » dans le pied de page.",
+    impact_ar: "يُظهر رابط نقاط البيع في أسفل الصفحة.",
+    requiredPermission: "settings.manage",
+    isPublic: true,
+    defaultValue: APP_CONFIG_DEFAULTS["features.store_locator"],
+  },
+  {
+    key: "features.stock_alerts_preorder",
+    domain: "commerce",
+    label_fr: "F-58 · Alertes retour en stock & précommande fournisseur",
+    label_ar: "F-58 · تنبيهات العودة للمخزون والطلب المسبق",
+    description_fr: "Délai fournisseur annoncé et canal de notification (e-mail/SMS).",
+    description_ar: "الأجل المعلن للتزويد وقناة التنبيه.",
+    impact_fr: "Centralise le délai affiché sur les articles en rupture réapprovisionnables.",
+    impact_ar: "يوحّد الأجل المعروض للمنتجات غير المتوفرة مؤقتاً.",
+    requiredPermission: "inventory.manage",
+    isPublic: true,
+    defaultValue: APP_CONFIG_DEFAULTS["features.stock_alerts_preorder"],
+  },
+  {
+    key: "features.sav_warranty",
+    domain: "clients",
+    label_fr: "F-60 · SAV & suivi de garantie / réparation",
+    label_ar: "F-60 · خدمة ما بعد البيع والضمان",
+    description_fr: "Durée de garantie par défaut (mois) et délai cible de réparation (jours).",
+    description_ar: "مدة الضمان الافتراضية وأجل الإصلاح المستهدف.",
+    impact_fr: "Met à jour la garantie affichée sur les fiches produit et l'échéance des dossiers SAV.",
+    impact_ar: "يحدّث مدة الضمان المعروضة وآجال ملفات الصيانة.",
+    requiredPermission: "returns.manage",
+    isPublic: true,
+    defaultValue: APP_CONFIG_DEFAULTS["features.sav_warranty"],
+  },
+  {
+    key: "features.commercial_ops",
+    domain: "croissance",
+    label_fr: "F-61 · Opérations commerciales (badges % ou DT & tél.)",
+    label_ar: "F-61 · العمليات التجارية وشارات التخفيض",
+    description_fr: "Format du badge de remise (pourcentage ou montant TND) et numéro de commande téléphonique.",
+    description_ar: "صيغة شارة التخفيض (نسبة أو مبلغ) ورقم الطلب الهاتفي.",
+    impact_fr: "Adapte l'affichage des badges promotionnels sur les cartes produit.",
+    impact_ar: "يغيّر عرض شارات التخفيض على بطاقات المنتجات.",
+    requiredPermission: "marketing.manage",
+    isPublic: true,
+    defaultValue: APP_CONFIG_DEFAULTS["features.commercial_ops"],
   },
 ];
 

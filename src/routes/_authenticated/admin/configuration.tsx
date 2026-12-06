@@ -534,7 +534,17 @@ function SettingEditor({
         {Object.entries(obj).map(([k, v]) => (
           <label key={k} className="space-y-1 text-xs">
             <span className="block text-muted-foreground">{k}</span>
-            {k === "mode" ? (
+            {typeof v === "boolean" ? (
+              <div className="flex h-9 items-center gap-2 rounded-md border px-2.5">
+                <input
+                  type="checkbox"
+                  disabled={disabled}
+                  checked={v}
+                  onChange={(e) => onChange({ ...obj, [k]: e.target.checked })}
+                />
+                <span>{v ? tr("Activé", "مفعّل") : tr("Désactivé", "معطّل")}</span>
+              </div>
+            ) : k === "mode" ? (
               <select
                 disabled={disabled}
                 className="flex h-9 w-full rounded-md border bg-background px-2 text-xs"
@@ -544,6 +554,36 @@ function SettingEditor({
                 <option value="alert">{tr("Alerte seulement", "تنبيه فقط")}</option>
                 <option value="block">{tr("Blocage avec validation admin", "منع مع موافقة الإدارة")}</option>
               </select>
+            ) : k === "badge_format" ? (
+              <select
+                disabled={disabled}
+                className="flex h-9 w-full rounded-md border bg-background px-2 text-xs"
+                value={String(v)}
+                onChange={(e) => onChange({ ...obj, [k]: e.target.value })}
+              >
+                <option value="percent">{tr("Pourcentage (-20%)", "نسبة مئوية")}</option>
+                <option value="amount">{tr("Montant (-45.000 DT)", "مبلغ بالدينار")}</option>
+              </select>
+            ) : Array.isArray(v) ? (
+              <Input
+                disabled={disabled}
+                value={v.join(",")}
+                onChange={(e) =>
+                  onChange({
+                    ...obj,
+                    [k]: e.target.value
+                      .split(",")
+                      .map((x) => Number(x.trim()))
+                      .filter((n) => Number.isFinite(n)),
+                  })
+                }
+              />
+            ) : typeof v === "string" ? (
+              <Input
+                disabled={disabled}
+                value={v}
+                onChange={(e) => onChange({ ...obj, [k]: e.target.value })}
+              />
             ) : (
               <Input
                 type="number"

@@ -24,7 +24,7 @@ describe("F-50: centralized configuration registry & 15 configurable business ru
       "technologie",
       "management",
     ]);
-    expect(APP_SETTING_REGISTRY).toHaveLength(15);
+    expect(APP_SETTING_REGISTRY).toHaveLength(25);
   });
 
   it("applies runtime overrides to COD trust score, loyalty, cart max qty, and carrier fees", () => {

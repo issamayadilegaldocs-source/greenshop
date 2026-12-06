@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Building2, CreditCard, FileText, Loader2, Wrench } from "lucide-react";
+import { Building2, CreditCard, FileText, Loader2, MapPin, Wrench } from "lucide-react";
 import { PageHeader } from "@/components/admin/AdminShell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -107,6 +107,46 @@ function AdminReferenceHub() {
     },
   });
 
+  const storesQ = useQuery({
+    queryKey: ["admin", "warehouses-stores"],
+    queryFn: async () => {
+      const { data, error } = await sb.from("warehouses").select("*").order("name_fr");
+      if (error) throw error;
+      return data as Array<{
+        id: string;
+        name_fr: string;
+        name_ar: string | null;
+        city: string;
+        address: string | null;
+        phone: string | null;
+        sav_phone: string | null;
+        b2b_phone: string | null;
+        is_public_store: boolean;
+        allow_click_collect: boolean;
+        opening_hours: Record<string, string> | null;
+      }>;
+    },
+  });
+
+  const updateStoreMut = useMutation({
+    mutationFn: async (patch: {
+      id: string;
+      is_public_store?: boolean;
+      allow_click_collect?: boolean;
+      opening_hours?: Record<string, string>;
+    }) => {
+      const { id, ...rest } = patch;
+      const { error } = await sb.from("warehouses").update(rest).eq("id", id);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      toast.success(tr("Point de vente mis à jour", "تم تحديث نقطة البيع"));
+      qc.invalidateQueries({ queryKey: ["admin", "warehouses-stores"] });
+      qc.invalidateQueries({ queryKey: ["public", "store-locator"] });
+    },
+    onError: (e) => toast.error(dbErrorMessage(e)),
+  });
+
   const convertQuoteMut = useMutation({
     mutationFn: async (id: string) => {
       const { data, error } = await sb.rpc("convert_quote_to_order", { _quote_id: id });
@@ -194,6 +234,9 @@ function AdminReferenceHub() {
           </TabsTrigger>
           <TabsTrigger value="installments" className="gap-1.5">
             <CreditCard className="h-3.5 w-3.5" /> {tr("Paiement plusieurs fois (F-54)", "التقسيط")}
+          </TabsTrigger>
+          <TabsTrigger value="stores" className="gap-1.5">
+            <MapPin className="h-3.5 w-3.5" /> {tr("Points de vente (F-51 / F-59)", "نقاط البيع")} ({storesQ.data?.length ?? 0})
           </TabsTrigger>
         </TabsList>
 
@@ -372,6 +415,59 @@ function AdminReferenceHub() {
                   </div>
                 ))}
               </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="stores">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">
+                {tr("Points de vente & horaires (F-51 / F-59)", "نقاط البيع وأوقات العمل")}
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="divide-y text-sm">
+              {(storesQ.data ?? []).map((st) => (
+                <div key={st.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                  <div>
+                    <p className="font-semibold">
+                      {st.name_fr} ({st.city})
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {st.address ?? "—"} · {st.phone ?? "—"}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      size="sm"
+                      variant={st.is_public_store ? "default" : "outline"}
+                      onClick={() =>
+                        updateStoreMut.mutate({ id: st.id, is_public_store: !st.is_public_store })
+                      }
+                    >
+                      {st.is_public_store
+                        ? tr("Visible sur /points-de-vente", "ظاهر في نقاط البيع")
+                        : tr("Masqué (entrepôt interne)", "مخفي (مستودع داخلي)")}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() =>
+                        updateStoreMut.mutate({
+                          id: st.id,
+                          opening_hours: {
+                            "Lun-Ven": "09h00 - 18h30",
+                            Samedi: "09h00 - 14h00",
+                            Dimanche: "Fermé",
+                          },
+                        })
+                      }
+                    >
+                      {tr("Appliquer horaires standard", "تطبيق أوقات العمل القياسية")}
+                    </Button>
+                  </div>
+                </div>
+              ))}
             </CardContent>
           </Card>
         </TabsContent>

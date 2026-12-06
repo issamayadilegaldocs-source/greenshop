@@ -45,6 +45,7 @@ import { StoreLayout } from "@/components/store/StoreLayout";
 import { JsonLd } from "@/components/store/JsonLd";
 import { discountPercent } from "@/components/store/PriceTag";
 import { ProductAccordions } from "@/components/store/ProductAccordions";
+import { ProductReferenceWidgets } from "@/components/store/ProductReferenceWidgets";
 import { FitInfo } from "@/components/store/FitInfo";
 import { MIN_SPIN_FRAMES, Spin360 } from "@/components/store/Spin360";
 import { FIT_LABELS, readFit } from "@/lib/fit";
@@ -1004,6 +1005,12 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
                 </p>
               </div>
             </div>
+
+            <ProductReferenceWidgets
+              productId={product.id}
+              priceTnd={Number(selected?.promo_price ?? selected?.price ?? product.promo_price ?? product.price)}
+              warrantyText={product.warranty}
+            />
 
             <ProductAccordions
               onSizeGuide={sizeAxis ? () => setSizeGuideOpen(true) : null}
