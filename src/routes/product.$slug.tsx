@@ -1008,7 +1008,7 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
 
             <ProductReferenceWidgets
               productId={product.id}
-              priceTnd={Number(selected?.promo_price ?? selected?.price ?? product.promo_price ?? product.price)}
+              priceTnd={Number(promo ?? price)}
               warrantyText={product.warranty}
             />
 
