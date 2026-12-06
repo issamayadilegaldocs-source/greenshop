@@ -229,6 +229,9 @@ export function ProductForm({
   const [uploading, setUploading] = useState(0);
   const [aiOpen, setAiOpen] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
+  const [floorBlocked, setFloorBlocked] = useState<string | null>(null);
+  const [floorReason, setFloorReason] = useState("");
+  const [floorBusy, setFloorBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const attrsQuery = useQuery({
@@ -530,6 +533,11 @@ export function ProductForm({
         navigate({ to: "/admin/products/$productId", params: { productId: id }, replace: true });
     },
     onError: (e) => {
+      const errObj = e as { message?: string; details?: string };
+      const raw = `${errObj?.message ?? ""} ${errObj?.details ?? ""}`;
+      if (raw.includes("price_below_floor")) {
+        setFloorBlocked(errObj?.details || dbErrorMessage(e));
+      }
       const msg = dbErrorMessage(e);
       setErrors([msg]);
       toast.error(msg);
@@ -633,6 +641,58 @@ export function ProductForm({
         </div>
       </div>
 
+      {floorBlocked && variants.some((v) => v.id) && (
+        <div className="space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950">
+          <p className="font-semibold">{floorBlocked}</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <Input
+              className="h-8 max-w-md bg-white text-xs"
+              placeholder={tr(
+                "Motif de la demande (min. 5 caractères, ex. fin de série)…",
+                "سبب الطلب (5 أحرف على الأقل)…",
+              )}
+              value={floorReason}
+              onChange={(e) => setFloorReason(e.target.value)}
+            />
+            <Button
+              type="button"
+              size="sm"
+              disabled={floorBusy || floorReason.trim().length < 5}
+              onClick={async () => {
+                const target = variants.find((v) => v.id);
+                if (!target?.id) return;
+                const reqPrice = Number(target.promo_price || target.price);
+                const field = target.promo_price ? "promo_price" : "price";
+                setFloorBusy(true);
+                try {
+                  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                  const { error } = await (supabase as any).rpc("request_price_floor_approval", {
+                    _variant_id: target.id,
+                    _field: field,
+                    _requested_price: reqPrice,
+                    _reason: floorReason.trim(),
+                  });
+                  if (error) throw error;
+                  toast.success(
+                    tr(
+                      "Demande de validation envoyée à l'administrateur",
+                      "تم إرسال طلب الموافقة إلى المدير",
+                    ),
+                  );
+                  setFloorBlocked(null);
+                  setFloorReason("");
+                } catch (err) {
+                  toast.error(dbErrorMessage(err));
+                } finally {
+                  setFloorBusy(false);
+                }
+              }}
+            >
+              {tr("Demander une validation", "طلب موافقة")}
+            </Button>
+          </div>
+        </div>
+      )}
       {errors.length > 0 && (
         <div
           role="alert"

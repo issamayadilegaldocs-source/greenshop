@@ -45,6 +45,7 @@ import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { CarrierManifestExportButton } from "@/components/admin/DbExportsAndExpensesPanel";
 import {
   Select,
   SelectContent,
@@ -540,6 +541,9 @@ function DeliveryPage() {
         </div>
 
         <TabsContent value="shipments">
+          <div className="mb-3 flex justify-end">
+            <CarrierManifestExportButton />
+          </div>
           {shipments.length > 0 && (
             <AdminFilterBar>
               <div className="relative min-w-[220px] flex-1">

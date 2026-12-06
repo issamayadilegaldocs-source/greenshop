@@ -41,6 +41,7 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { BundlesAndGiftsPanel } from "@/components/admin/BundlesAndGiftsPanel";
 import { supabase } from "@/integrations/supabase/client";
 import {
   deleteFlashSale,
@@ -343,6 +344,10 @@ function AdminPromosPage() {
           <TabsTrigger value="loyalty">
             <Award className="me-1.5 h-4 w-4" />
             {tr("Fidélité", "الولاء")} ({loyaltyQ.data?.length ?? 0})
+          </TabsTrigger>
+          <TabsTrigger value="packs-gifts">
+            <Gift className="me-1.5 h-4 w-4" />
+            {tr("Packs & Cadeaux", "الباقات والهدايا")}
           </TabsTrigger>
         </TabsList>
 
@@ -844,6 +849,9 @@ function AdminPromosPage() {
               )}
             </CardContent>
           </Card>
+        </TabsContent>
+        <TabsContent value="packs-gifts" className="space-y-4">
+          <BundlesAndGiftsPanel />
         </TabsContent>
       </Tabs>
 

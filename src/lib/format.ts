@@ -63,6 +63,8 @@ export function dbErrorMessage(error: unknown): string {
     too_many_variants: "200 variantes maximum par produit.",
     invalid_quantity: "Quantité invalide.",
     insufficient_stock: "Stock insuffisant pour cette opération.",
+    insufficient_stock_at_pickup:
+      "Stock insuffisant dans ce point de retrait. Choisissez un autre magasin ou la livraison.",
     reason_required: "Indiquez un motif (5 caractères minimum).",
     table_not_deletable: "Cet enregistrement ne peut pas être supprimé.",
     record_not_found: "Enregistrement introuvable.",

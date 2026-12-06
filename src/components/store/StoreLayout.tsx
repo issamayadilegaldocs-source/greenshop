@@ -1,4 +1,5 @@
 import { useVisitBeacon } from "@/lib/marketing/visits";
+import { CmsPreviewBanner } from "./CmsPreviewBanner";
 import { getAppConfig } from "@/lib/config-center";
 import { parseFooterConfig } from "@/lib/home-config";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
@@ -840,6 +841,7 @@ export function StoreLayout({ children }: { children: ReactNode }) {
           <SearchBox />
         </div>
       </header>
+      <CmsPreviewBanner />
       <main key={pathname} className="flex-1 animate-in fade-in overflow-x-clip duration-300">
         <ThemeStyle />
         <SitePopups />
@@ -875,7 +877,11 @@ export function StoreLayout({ children }: { children: ReactNode }) {
                   </p>
                   <ul className="mt-4 space-y-2.5 text-white/75">
                     <li>
-                      <Link to="/auth" search={{ redirect: undefined }} className="hover:text-white">
+                      <Link
+                        to="/auth"
+                        search={{ redirect: undefined }}
+                        className="hover:text-white"
+                      >
                         {tr("Connexion", "تسجيل الدخول")}
                       </Link>
                     </li>
@@ -925,7 +931,11 @@ export function StoreLayout({ children }: { children: ReactNode }) {
                       ?.filter((p) => p.show_in_footer)
                       .map((p) => (
                         <li key={p.slug}>
-                          <Link to="/page/$slug" params={{ slug: p.slug }} className="hover:text-white">
+                          <Link
+                            to="/page/$slug"
+                            params={{ slug: p.slug }}
+                            className="hover:text-white"
+                          >
                             {pickLocale(p, "title", locale)}
                           </Link>
                         </li>

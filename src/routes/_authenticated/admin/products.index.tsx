@@ -1,4 +1,5 @@
 import { SavedViews } from "@/components/admin/SavedViews";
+import { ImportRollbackPanel } from "@/components/admin/ImportRollbackPanel";
 import { useExportGuard } from "@/hooks/use-export-guard";
 import { validateCatalogImport } from "@/lib/ops/excel-products";
 import { useStoredState } from "@/hooks/use-stored-state";
@@ -468,6 +469,7 @@ function ProductsPage() {
         ))}
       </div>
 
+      <ImportRollbackPanel />
       <SavedViews
         storageKey="saved-views:products"
         current={{ q, status, cat }}
@@ -974,7 +976,10 @@ function ProductsPage() {
                       href={`data:text/csv;charset=utf-8,${encodeURIComponent(
                         "\uFEFFrow;sku;status;reason\n" +
                           lastImport.report
-                            .map((r) => `${r.row};${r.sku};${r.status};"${(r.reason ?? "").replace(/"/g, '""')}"`)
+                            .map(
+                              (r) =>
+                                `${r.row};${r.sku};${r.status};"${(r.reason ?? "").replace(/"/g, '""')}"`,
+                            )
                             .join("\n"),
                       )}`}
                     >
@@ -989,7 +994,9 @@ function ProductsPage() {
                         disabled={rollbackImportMut.isPending}
                         onClick={() => rollbackImportMut.mutate(lastImport.createdProductIds)}
                       >
-                        {rollbackImportMut.isPending && <Loader2 className="h-3 w-3 animate-spin" />}
+                        {rollbackImportMut.isPending && (
+                          <Loader2 className="h-3 w-3 animate-spin" />
+                        )}
                         {tr(
                           `Annuler cet import (${lastImport.createdProductIds.length})`,
                           `التراجع عن هذا الاستيراد (${lastImport.createdProductIds.length})`,

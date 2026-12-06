@@ -601,6 +601,40 @@ function AdminAutomationsPage() {
                         )}
                       </div>
                       <div className="flex items-center gap-2">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-7 text-xs"
+                          onClick={async () => {
+                            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                            const { data, error } = await (supabase as any).rpc(
+                              "simulate_automation_dry_run",
+                              {
+                                _trigger_type:
+                                  (wf as { trigger_event?: string; code?: string }).trigger_event ??
+                                  (wf as { code?: string }).code ??
+                                  "pending_order",
+                                _days: 7,
+                              },
+                            );
+                            if (error) {
+                              toast.error(dbErrorMessage(error));
+                              return;
+                            }
+                            const res = data as {
+                              matched_count?: number;
+                              simulated_days?: number;
+                            } | null;
+                            toast.info(
+                              tr(
+                                `Simulation (${res?.simulated_days ?? 7} j) : ${res?.matched_count ?? 0} événement(s) éligible(s) — aucune notification envoyée.`,
+                                `محاكاة (${res?.simulated_days ?? 7} أيام): ${res?.matched_count ?? 0} حدث مؤهل — لم يُرسل أي إشعار.`,
+                              ),
+                            );
+                          }}
+                        >
+                          {tr("Simuler (7 j)", "محاكاة (7 أيام)")}
+                        </Button>
                         <Switch
                           checked={wf.is_active}
                           onCheckedChange={(checked) =>

@@ -40,6 +40,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { B2bReceivablesPanel } from "@/components/admin/B2bReceivablesPanel";
+import { FinancesCompliancePanel } from "@/components/admin/DbExportsAndExpensesPanel";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
 import { useAuth } from "@/hooks/use-auth";
@@ -1120,6 +1121,7 @@ function AdminFinancesPage() {
             </Card>
           </TabsContent>
           <TabsContent value="b2b" className="space-y-4">
+            <FinancesCompliancePanel />
             <B2bReceivablesPanel />
           </TabsContent>
         </Tabs>

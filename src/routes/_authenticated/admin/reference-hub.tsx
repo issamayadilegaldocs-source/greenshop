@@ -30,6 +30,17 @@ function AdminReferenceHub() {
   const [partnerRate, setPartnerRate] = useState("0");
   const [partnerMin, setPartnerMin] = useState("200");
 
+  const [onlyOverdueQuotes, setOnlyOverdueQuotes] = useState(false);
+  const overdueQuotesQ = useQuery({
+    queryKey: ["admin", "overdue-quotes"],
+    queryFn: async () => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { data, error } = await (supabase as any).rpc("get_overdue_quotes");
+      if (error || !Array.isArray(data)) return new Set<string>();
+      return new Set<string>((data as Array<{ id: string }>).map((r) => r.id));
+    },
+  });
+
   const quotesQ = useQuery({
     queryKey: ["admin", "customer-quotes"],
     queryFn: async () => {
@@ -277,8 +288,15 @@ function AdminReferenceHub() {
 
         <TabsContent value="quotes">
           <Card>
-            <CardHeader>
+            <CardHeader className="flex flex-row items-center justify-between gap-2">
               <CardTitle className="text-base">{tr("Devis clients", "عروض الأسعار")}</CardTitle>
+              <Button
+                size="sm"
+                variant={onlyOverdueQuotes ? "destructive" : "outline"}
+                onClick={() => setOnlyOverdueQuotes((v) => !v)}
+              >
+                {tr("En retard", "متأخرة")} ({overdueQuotesQ.data?.size ?? 0})
+              </Button>
             </CardHeader>
             <CardContent className="divide-y text-sm">
               {!quotesQ.data?.length ? (
@@ -286,45 +304,49 @@ function AdminReferenceHub() {
                   {tr("Aucun devis.", "لا توجد عروض.")}
                 </p>
               ) : (
-                quotesQ.data.map((q) => (
-                  <div key={q.id} className="py-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <p className="font-semibold">
-                          {q.quote_number} · {q.customer_name}{" "}
-                          {q.company_name ? `(${q.company_name})` : ""}
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                          {q.phone} · {formatTND(Number(q.total_tnd), locale)} ·{" "}
-                          {tr("Valide jusqu'au", "صالح إلى")} {formatDate(q.valid_until, locale)}
-                        </p>
+                quotesQ.data
+                  .filter((q) => !onlyOverdueQuotes || overdueQuotesQ.data?.has(q.id))
+                  .map((q) => (
+                    <div key={q.id} className="py-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <p className="font-semibold">
+                            {q.quote_number} · {q.customer_name}{" "}
+                            {q.company_name ? `(${q.company_name})` : ""}
+                          </p>
+                          <p className="text-xs text-muted-foreground">
+                            {q.phone} · {formatTND(Number(q.total_tnd), locale)} ·{" "}
+                            {tr("Valide jusqu'au", "صالح إلى")} {formatDate(q.valid_until, locale)}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Badge variant="outline">{q.status}</Badge>
+                          {q.status !== "converted" && (
+                            <Button
+                              size="sm"
+                              disabled={convertQuoteMut.isPending}
+                              onClick={() => convertQuoteMut.mutate(q.id)}
+                            >
+                              {convertQuoteMut.isPending && (
+                                <Loader2 className="me-1 h-3.5 w-3.5 animate-spin" />
+                              )}
+                              {tr("Convertir en commande", "تحويل إلى طلبية")}
+                            </Button>
+                          )}
+                        </div>
                       </div>
-                      <div className="flex items-center gap-2">
-                        <Badge variant="outline">{q.status}</Badge>
-                        {q.status !== "converted" && (
-                          <Button
-                            size="sm"
-                            disabled={convertQuoteMut.isPending}
-                            onClick={() => convertQuoteMut.mutate(q.id)}
-                          >
-                            {convertQuoteMut.isPending && (
-                              <Loader2 className="me-1 h-3.5 w-3.5 animate-spin" />
-                            )}
-                            {tr("Convertir en commande", "تحويل إلى طلبية")}
-                          </Button>
-                        )}
-                      </div>
+                      {q.status !== "converted" && (
+                        <QuoteEditorRow
+                          quoteId={q.id}
+                          initialItems={(q as { items?: EditableQuoteLine[] }).items ?? []}
+                          initialDiscount={Number(
+                            (q as { discount_tnd?: number }).discount_tnd ?? 0,
+                          )}
+                          initialValidUntil={q.valid_until}
+                        />
+                      )}
                     </div>
-                    {q.status !== "converted" && (
-                      <QuoteEditorRow
-                        quoteId={q.id}
-                        initialItems={(q as { items?: EditableQuoteLine[] }).items ?? []}
-                        initialDiscount={Number((q as { discount_tnd?: number }).discount_tnd ?? 0)}
-                        initialValidUntil={q.valid_until}
-                      />
-                    )}
-                  </div>
-                ))
+                  ))
               )}
             </CardContent>
           </Card>

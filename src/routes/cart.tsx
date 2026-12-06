@@ -2,6 +2,7 @@ import { recallVisitor } from "@/lib/marketing/visits";
 import { recallEnrolment } from "@/lib/marketing/experiment";
 import { recallCampaign } from "@/lib/marketing/attribution";
 import { useB2bPricing } from "@/lib/commerce/use-b2b-pricing";
+import { CartGiftBanner } from "@/components/store/CartGiftBanner";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -1419,6 +1420,8 @@ function CartPage() {
                     </button>
                   )}
 
+                  <CartGiftBanner subtotalTnd={totals.subtotal} />
+
                   <div className="flex items-center justify-between border-t pt-3">
                     <span className="font-semibold text-black">
                       {tr("Total TTC", "المجموع النهائي")}
@@ -2264,6 +2267,8 @@ function CartPage() {
                         )}
                       </div>
                     )}
+                    <CartGiftBanner subtotalTnd={totals.subtotal} />
+
                     <div className="flex items-center justify-between border-t pt-3">
                       <span className="font-semibold text-black">
                         {isCod

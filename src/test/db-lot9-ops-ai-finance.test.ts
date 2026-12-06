@@ -119,6 +119,8 @@ describe("Lot 9 — F-42 (Incidents), F-43 (Saved Views), F-45 (Dry-Run), F-48 (
     expect(dry.r.dry_run).toBe(true);
     expect(dry.r.simulated_days).toBe(7);
 
+    // Two consecutive failures put the connector into degraded_mode (B9)
+    await db.query(`select public.record_connector_health('aramex_tn', false, 'http_503')`);
     const degraded = await one<{ r: { degraded_mode: boolean; last_status: string } }>(
       `select public.record_connector_health('aramex_tn', false, 'http_503') as r`,
     );

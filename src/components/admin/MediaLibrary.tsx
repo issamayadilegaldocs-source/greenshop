@@ -123,9 +123,50 @@ export function MediaLibrary() {
               {isAdmin && (
                 <MediaMetaForm path={m.path} initial={m.meta} onSaved={() => q.refetch()} />
               )}
-              <Button size="sm" variant="outline" onClick={() => copy(m.path)}>
-                {tr("Copier le lien", "نسخ الرابط")}
-              </Button>
+              <div className="flex flex-wrap gap-1.5">
+                <Button size="sm" variant="outline" onClick={() => copy(m.path)}>
+                  {tr("Copier le lien", "نسخ الرابط")}
+                </Button>
+                {isAdmin && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="text-destructive"
+                    onClick={async () => {
+                      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                      const { data, error } = await (supabase as any).rpc(
+                        "check_media_usage_before_delete",
+                        { _url: m.path },
+                      );
+                      if (error) {
+                        toast.error(error.message);
+                        return;
+                      }
+                      const u = data as {
+                        in_use?: boolean;
+                        product_images?: number;
+                        campaigns?: number;
+                      } | null;
+                      if (u?.in_use) {
+                        toast.error(
+                          tr(
+                            `Média utilisé (${u.product_images ?? 0} produit(s), ${u.campaigns ?? 0} catégorie(s)) : suppression bloquée.`,
+                            `الملف مستخدم (${u.product_images ?? 0} منتج) — لا يمكن الحذف.`,
+                          ),
+                        );
+                        return;
+                      }
+                      if (window.confirm(tr("Supprimer ce média ?", "حذف هذا الملف؟"))) {
+                        await supabase.storage.from("catalog").remove([m.path]);
+                        toast.success(tr("Média supprimé", "تم حذف الملف"));
+                        void q.refetch();
+                      }
+                    }}
+                  >
+                    {tr("Supprimer", "حذف")}
+                  </Button>
+                )}
+              </div>
             </li>
           ))}
         </ul>

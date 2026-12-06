@@ -242,6 +242,13 @@ export type AppConfigMap = {
     sensitive_access_logs: number;
     site_visits: number;
   };
+  "cms.preview_ttl_hours": number;
+  "storefront.trending_block": {
+    enabled: boolean;
+    days: number;
+    limit: number;
+  };
+  "catalog.import_rollback_days": number;
   "storage.image_limits": StorageImageLimitsConfig;
   "reports.max_rows": number;
   "features.pos_availability": PosAvailabilityFeatureConfig;
@@ -301,6 +308,13 @@ export const APP_CONFIG_DEFAULTS: AppConfigMap = {
     sensitive_access_logs: 365,
     site_visits: 400,
   },
+  "cms.preview_ttl_hours": 24,
+  "storefront.trending_block": {
+    enabled: true,
+    days: 7,
+    limit: 8,
+  },
+  "catalog.import_rollback_days": 7,
   "storage.image_limits": {
     max_mb: 5,
     max_side_px: 2000,
@@ -551,7 +565,8 @@ export const APP_SETTING_REGISTRY: readonly AppSettingDescriptor[] = [
     domain: "management",
     label_fr: "Seuil double validation dépenses (TND)",
     label_ar: "حد المصادقة المزدوجة للمصاريف (د.ت)",
-    description_fr: "Montant à partir duquel une charge d'exploitation requiert un second valideur.",
+    description_fr:
+      "Montant à partir duquel une charge d'exploitation requiert un second valideur.",
     description_ar: "المبلغ الذي يتطلب مصادقة ثانية على المصاريف التشغيلية.",
     impact_fr: "Empêche l'auto-validation des charges importantes par un seul membre.",
     impact_ar: "يمنع المصادقة الذاتية على المصاريف الكبيرة من طرف شخص واحد.",
@@ -572,6 +587,46 @@ export const APP_SETTING_REGISTRY: readonly AppSettingDescriptor[] = [
     requiredPermission: "settings.manage",
     isPublic: false,
     defaultValue: APP_CONFIG_DEFAULTS["privacy.retention_days"],
+  },
+  {
+    key: "cms.preview_ttl_hours",
+    domain: "croissance",
+    label_fr: "Durée de validité d'un aperçu CMS (heures)",
+    label_ar: "مدة صلاحية رابط المعاينة (ساعات)",
+    description_fr: "Durée d'expiration par défaut des jetons d'aperçu avant publication.",
+    description_ar: "مدة صلاحية رموز المعاينة قبل النشر.",
+    impact_fr: "Expire automatiquement les liens d'aperçu partagés.",
+    impact_ar: "تنتهي صلاحية روابط المعاينة تلقائياً.",
+    requiredPermission: "content.manage",
+    isPublic: false,
+    defaultValue: APP_CONFIG_DEFAULTS["cms.preview_ttl_hours"],
+  },
+  {
+    key: "storefront.trending_block",
+    domain: "croissance",
+    label_fr: "Bloc Tendances sur l'accueil",
+    label_ar: "قسم المنتجات الرائجة في الرئيسية",
+    description_fr:
+      "Active le bloc Tendances et règle la fenêtre en jours et le nombre de produits.",
+    description_ar: "تفعيل قسم المنتجات الرائجة وتحديد عدد الأيام والمنتجات.",
+    impact_fr: "Affiché sur la page d'accueil avec les produits en stock les plus vendus.",
+    impact_ar: "يعرض أكثر المنتجات المتوفرة مبيعاً في الصفحة الرئيسية.",
+    requiredPermission: "content.manage",
+    isPublic: true,
+    defaultValue: APP_CONFIG_DEFAULTS["storefront.trending_block"],
+  },
+  {
+    key: "catalog.import_rollback_days",
+    domain: "commerce",
+    label_fr: "Délai d'annulation d'un import produits (jours)",
+    label_ar: "مهلة إلغاء استيراد المنتجات (أيام)",
+    description_fr: "Nombre maximum de jours pour annuler un lot d'import produits.",
+    description_ar: "أقصى عدد أيام مسموح به لإلغاء دفعة استيراد منتجات.",
+    impact_fr: "Protège le catalogue contre l'annulation accidentelle d'anciens imports.",
+    impact_ar: "يحمي الكتالوج من إلغاء دفعات استيراد قديمة عن طريق الخطأ.",
+    requiredPermission: "products.manage",
+    isPublic: false,
+    defaultValue: APP_CONFIG_DEFAULTS["catalog.import_rollback_days"],
   },
   {
     key: "storage.image_limits",

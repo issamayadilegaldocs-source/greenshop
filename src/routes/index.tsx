@@ -50,6 +50,7 @@ import {
   TriBanners,
   WideBanner,
 } from "@/components/store/HomeSections";
+import { TrendingProductsBlock } from "@/components/store/TrendingProductsBlock";
 import { useRecentlyViewed } from "@/lib/wishlist";
 import {
   categoryRow,
@@ -391,270 +392,274 @@ function Index() {
           const key = section.section_key;
           const devCls = deviceVisibilityClass(section.config);
           const renderSection = (): ReactNode => {
-          if (key.startsWith("row_")) {
-            const row = categoryRow(section.config);
-            return (
-              <CategoryRow
-                key={key}
-                title={pickLocale(section as Record<string, unknown>, "title", locale)}
-                {...(row.slug ? { slug: row.slug } : {})}
-                sort={row.sort}
-                sale={row.sale}
-              />
-            );
-          }
-          if (key.startsWith("banner_")) {
-            const items = homeImages(section.config);
-            if (items.length) return <ImageBanners key={key} items={items} />;
-            if (key === "banner_tri") return <TriBanners key={key} />;
-            if (key === "banner_wide")
-              return <WideBanner key={key} photoId={20752060} to="Urban Lab" />;
-            return null;
-          }
-          if (key === "featured_categories") {
-            if (universes.length >= 2)
+            if (key.startsWith("row_")) {
+              const row = categoryRow(section.config);
+              return (
+                <CategoryRow
+                  key={key}
+                  title={pickLocale(section as Record<string, unknown>, "title", locale)}
+                  {...(row.slug ? { slug: row.slug } : {})}
+                  sort={row.sort}
+                  sale={row.sale}
+                />
+              );
+            }
+            if (key.startsWith("banner_")) {
+              const items = homeImages(section.config);
+              if (items.length) return <ImageBanners key={key} items={items} />;
+              if (key === "banner_tri") return <TriBanners key={key} />;
+              if (key === "banner_wide")
+                return <WideBanner key={key} photoId={20752060} to="Urban Lab" />;
+              return null;
+            }
+            if (key === "featured_categories") {
+              if (universes.length >= 2)
+                return (
+                  <div key={key}>
+                    <UniverseTiles
+                      universes={universes}
+                      categories={categories}
+                      title={sectionTitle(
+                        "featured_categories",
+                        "Acheter par catégorie",
+                        "أقسامنا",
+                      )}
+                    />
+                    <BrandsStrip brands={brands} />
+                    <ProductSection
+                      title={tr("Tendances du moment", "الأكثر رواجاً الآن")}
+                      products={home.best.items}
+                      search={{ sort: "popular" }}
+                    />
+                  </div>
+                );
+              return (
+                <section key={key} className="mx-auto max-w-7xl px-4 pt-16">
+                  <div className="flex items-end justify-between gap-4">
+                    <div>
+                      <h2 className="text-2xl font-semibold md:text-3xl">
+                        {sectionTitle("featured_categories", t("home.categories.title"), "أقسامنا")}
+                      </h2>
+                      <p className="mt-1 text-sm text-muted-foreground">
+                        {sectionSub("featured_categories", "Explorez nos univers", "اكتشف أقسامنا")}
+                      </p>
+                    </div>
+                    {roots.length > 0 && (
+                      <Link
+                        to="/categories"
+                        className="text-sm font-medium text-primary hover:underline"
+                      >
+                        {t("categories.title")} →
+                      </Link>
+                    )}
+                  </div>
+                  {collections.length === 0 ? (
+                    <div className="mt-6 rounded-2xl border border-dashed p-12 text-center text-muted-foreground">
+                      {t("home.categories.empty")}
+                    </div>
+                  ) : (
+                    <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3">
+                      {collections.map((c) => (
+                        <CategoryTile key={c.id} category={c} />
+                      ))}
+                    </div>
+                  )}
+                </section>
+              );
+            }
+
+            if (key === "best_sellers") {
+              return (
+                <ProductSection
+                  key={key}
+                  title={sectionTitle("best_sellers", "Nos Meilleures Offres", "أفضل عروضنا")}
+                  subtitle={sectionSub(
+                    "best_sellers",
+                    "Les pièces préférées de nos clients",
+                    "المنتجات المفضلة لدى حرفائنا",
+                  )}
+                  products={home.featured.length ? home.featured : home.best.items}
+                  search={{ sort: "popular" }}
+                />
+              );
+            }
+
+            if (key === "special_offers") {
+              return (
+                <ProductSection
+                  key={key}
+                  title={sectionTitle("special_offers", "Ventes Flash", "تخفيضات سريعة")}
+                  subtitle={sectionSub(
+                    "special_offers",
+                    "Profitez de nos remises du moment",
+                    "استفد من تخفيضاتنا الحالية",
+                  )}
+                  products={promoProducts}
+                  search={{ sort: "price_asc" }}
+                />
+              );
+            }
+
+            if (key === "new_arrivals") {
               return (
                 <div key={key}>
-                  <UniverseTiles
-                    universes={universes}
-                    categories={categories}
-                    title={sectionTitle("featured_categories", "Acheter par catégorie", "أقسامنا")}
+                  <Showcase3D
+                    products={home.newest}
+                    title={tr("Nouvelle collection", "التشكيلة الجديدة")}
                   />
-                  <BrandsStrip brands={brands} />
+                  {homeImages(sectionMap.get("new_arrivals")?.config).length ? (
+                    <ImageBanners items={homeImages(sectionMap.get("new_arrivals")?.config)} />
+                  ) : (
+                    <PromoBanners brands={brands} />
+                  )}
                   <ProductSection
-                    title={tr("Tendances du moment", "الأكثر رواجاً الآن")}
-                    products={home.best.items}
-                    search={{ sort: "popular" }}
+                    title={sectionTitle("new_arrivals", "Nouveautés", "وصل حديثاً")}
+                    subtitle={sectionSub(
+                      "new_arrivals",
+                      "Derniers arrivages prêts à expédier",
+                      "أحدث المنتجات الجاهزة للشحن",
+                    )}
+                    products={home.newest}
+                    search={{ sort: "new" }}
                   />
                 </div>
               );
-            return (
-              <section key={key} className="mx-auto max-w-7xl px-4 pt-16">
-                <div className="flex items-end justify-between gap-4">
-                  <div>
-                    <h2 className="text-2xl font-semibold md:text-3xl">
-                      {sectionTitle("featured_categories", t("home.categories.title"), "أقسامنا")}
-                    </h2>
-                    <p className="mt-1 text-sm text-muted-foreground">
-                      {sectionSub("featured_categories", "Explorez nos univers", "اكتشف أقسامنا")}
-                    </p>
-                  </div>
-                  {roots.length > 0 && (
-                    <Link
-                      to="/categories"
-                      className="text-sm font-medium text-primary hover:underline"
-                    >
-                      {t("categories.title")} →
-                    </Link>
+            }
+
+            if (key === "recently_viewed") {
+              if (recent.length === 0) return null;
+              return (
+                <ProductSection
+                  key={key}
+                  title={sectionTitle("recently_viewed", "Récemment consultés", "شاهدتها مؤخراً")}
+                  subtitle={sectionSub(
+                    "recently_viewed",
+                    "Reprenez là où vous vous êtes arrêté",
+                    "تابع التصفح من حيث توقفت",
                   )}
-                </div>
-                {collections.length === 0 ? (
-                  <div className="mt-6 rounded-2xl border border-dashed p-12 text-center text-muted-foreground">
-                    {t("home.categories.empty")}
+                  products={recent}
+                  search={{ sort: "relevance" }}
+                />
+              );
+            }
+
+            if (key === "testimonials") {
+              return (
+                <section key={key} className="mx-auto max-w-7xl px-4 pt-20">
+                  <div className="mb-6">
+                    <p className="label-stamp text-xs text-primary">
+                      {tr("Confiance vérifiée", "ثقة مضمونة")}
+                    </p>
+                    <h2 className="mt-2 text-2xl font-semibold md:text-3xl">
+                      {sectionTitle("testimonials", "Avis de nos clients", "آراء حرفائنا")}
+                    </h2>
                   </div>
-                ) : (
-                  <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3">
-                    {collections.map((c) => (
-                      <CategoryTile key={c.id} category={c} />
+                  <div className="grid gap-4 md:grid-cols-3">
+                    {[
+                      {
+                        name: "Amira B. — Tunis",
+                        text: tr(
+                          "Commande reçue en 24h à Tunis, emballage soigné et paiement à la livraison très rassurant.",
+                          "وصلت الطلبية في 24 ساعة بتونس، تغليف ممتاز والدفع عند الاستلام مريح جداً.",
+                        ),
+                      },
+                      {
+                        name: "Mehdi K. — Sousse",
+                        text: tr(
+                          "Excellente qualité sur la machine espresso et suivi clair de la commande du début à la fin.",
+                          "جودة رائعة لماكينة القهوة وتتبع واضح للطلبية من البداية إلى الاستلام.",
+                        ),
+                      },
+                      {
+                        name: "Ines M. — Sfax",
+                        text: tr(
+                          "Service client réactif et articles exactement conformes aux photos. Je recommande Maison Noura.",
+                          "خدمة حرفاء سريعة ومنتجات مطابقة تماماً للصور. أنصح بدار نورة.",
+                        ),
+                      },
+                    ].map((rev) => (
+                      <div key={rev.name} className="rounded-2xl border bg-card p-5 shadow-card">
+                        <div className="flex items-center justify-between">
+                          <div className="flex gap-0.5 text-warning">
+                            {Array.from({ length: 5 }).map((_, i) => (
+                              <Star key={i} className="h-4 w-4 fill-current" />
+                            ))}
+                          </div>
+                          <Quote className="h-5 w-5 text-primary/20" />
+                        </div>
+                        <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
+                          « {rev.text} »
+                        </p>
+                        <p className="mt-4 text-xs font-semibold">{rev.name}</p>
+                      </div>
                     ))}
                   </div>
-                )}
-              </section>
-            );
-          }
 
-          if (key === "best_sellers") {
-            return (
-              <ProductSection
-                key={key}
-                title={sectionTitle("best_sellers", "Nos Meilleures Offres", "أفضل عروضنا")}
-                subtitle={sectionSub(
-                  "best_sellers",
-                  "Les pièces préférées de nos clients",
-                  "المنتجات المفضلة لدى حرفائنا",
-                )}
-                products={home.featured.length ? home.featured : home.best.items}
-                search={{ sort: "popular" }}
-              />
-            );
-          }
-
-          if (key === "special_offers") {
-            return (
-              <ProductSection
-                key={key}
-                title={sectionTitle("special_offers", "Ventes Flash", "تخفيضات سريعة")}
-                subtitle={sectionSub(
-                  "special_offers",
-                  "Profitez de nos remises du moment",
-                  "استفد من تخفيضاتنا الحالية",
-                )}
-                products={promoProducts}
-                search={{ sort: "price_asc" }}
-              />
-            );
-          }
-
-          if (key === "new_arrivals") {
-            return (
-              <div key={key}>
-                <Showcase3D
-                  products={home.newest}
-                  title={tr("Nouvelle collection", "التشكيلة الجديدة")}
-                />
-                {homeImages(sectionMap.get("new_arrivals")?.config).length ? (
-                  <ImageBanners items={homeImages(sectionMap.get("new_arrivals")?.config)} />
-                ) : (
-                  <PromoBanners brands={brands} />
-                )}
-                <ProductSection
-                  title={sectionTitle("new_arrivals", "Nouveautés", "وصل حديثاً")}
-                  subtitle={sectionSub(
-                    "new_arrivals",
-                    "Derniers arrivages prêts à expédier",
-                    "أحدث المنتجات الجاهزة للشحن",
-                  )}
-                  products={home.newest}
-                  search={{ sort: "new" }}
-                />
-              </div>
-            );
-          }
-
-          if (key === "recently_viewed") {
-            if (recent.length === 0) return null;
-            return (
-              <ProductSection
-                key={key}
-                title={sectionTitle("recently_viewed", "Récemment consultés", "شاهدتها مؤخراً")}
-                subtitle={sectionSub(
-                  "recently_viewed",
-                  "Reprenez là où vous vous êtes arrêté",
-                  "تابع التصفح من حيث توقفت",
-                )}
-                products={recent}
-                search={{ sort: "relevance" }}
-              />
-            );
-          }
-
-          if (key === "testimonials") {
-            return (
-              <section key={key} className="mx-auto max-w-7xl px-4 pt-20">
-                <div className="mb-6">
-                  <p className="label-stamp text-xs text-primary">
-                    {tr("Confiance vérifiée", "ثقة مضمونة")}
-                  </p>
-                  <h2 className="mt-2 text-2xl font-semibold md:text-3xl">
-                    {sectionTitle("testimonials", "Avis de nos clients", "آراء حرفائنا")}
-                  </h2>
-                </div>
-                <div className="grid gap-4 md:grid-cols-3">
-                  {[
-                    {
-                      name: "Amira B. — Tunis",
-                      text: tr(
-                        "Commande reçue en 24h à Tunis, emballage soigné et paiement à la livraison très rassurant.",
-                        "وصلت الطلبية في 24 ساعة بتونس، تغليف ممتاز والدفع عند الاستلام مريح جداً.",
-                      ),
-                    },
-                    {
-                      name: "Mehdi K. — Sousse",
-                      text: tr(
-                        "Excellente qualité sur la machine espresso et suivi clair de la commande du début à la fin.",
-                        "جودة رائعة لماكينة القهوة وتتبع واضح للطلبية من البداية إلى الاستلام.",
-                      ),
-                    },
-                    {
-                      name: "Ines M. — Sfax",
-                      text: tr(
-                        "Service client réactif et articles exactement conformes aux photos. Je recommande Maison Noura.",
-                        "خدمة حرفاء سريعة ومنتجات مطابقة تماماً للصور. أنصح بدار نورة.",
-                      ),
-                    },
-                  ].map((rev) => (
-                    <div key={rev.name} className="rounded-2xl border bg-card p-5 shadow-card">
-                      <div className="flex items-center justify-between">
-                        <div className="flex gap-0.5 text-warning">
-                          {Array.from({ length: 5 }).map((_, i) => (
-                            <Star key={i} className="h-4 w-4 fill-current" />
-                          ))}
+                  {/* How it works strip */}
+                  <ol className="mt-10 grid gap-4 md:grid-cols-3">
+                    {[
+                      {
+                        icon: Ruler,
+                        title: tr("Choisissez vos options", "اختر المواصفات"),
+                        text: tr(
+                          "Comparez les couleurs, tailles et caractéristiques disponibles.",
+                          "قارن الألوان والمقاسات والمواصفات المتوفرة.",
+                        ),
+                      },
+                      {
+                        icon: ShoppingBag,
+                        title: tr("Ajoutez vos articles", "أضف منتجاتك"),
+                        text: tr(
+                          "Sélectionnez la quantité souhaitée, à l'unité.",
+                          "حدد الكمية التي تريدها بالقطعة.",
+                        ),
+                      },
+                      {
+                        icon: PackageCheck,
+                        title: tr("Commandez sereinement", "أكمل طلبك بسهولة"),
+                        text: tr(
+                          "Payez à la livraison, partout en Tunisie.",
+                          "ادفع عند الاستلام أينما كنت في تونس.",
+                        ),
+                      },
+                    ].map(({ icon: Icon, title, text }, index) => (
+                      <li key={title} className="rounded-2xl border bg-card p-5 shadow-card">
+                        <div className="flex items-center justify-between">
+                          <span className="grid h-11 w-11 place-items-center rounded-xl bg-primary-soft text-primary">
+                            <Icon className="h-5 w-5" />
+                          </span>
+                          <span className="font-display text-4xl font-semibold text-primary">
+                            {String(index + 1).padStart(2, "0")}
+                          </span>
                         </div>
-                        <Quote className="h-5 w-5 text-primary/20" />
-                      </div>
-                      <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-                        « {rev.text} »
-                      </p>
-                      <p className="mt-4 text-xs font-semibold">{rev.name}</p>
-                    </div>
-                  ))}
-                </div>
+                        <h3 className="mt-4 font-semibold">{title}</h3>
+                        <p className="mt-1 text-sm text-muted-foreground">{text}</p>
+                      </li>
+                    ))}
+                  </ol>
+                </section>
+              );
+            }
 
-                {/* How it works strip */}
-                <ol className="mt-10 grid gap-4 md:grid-cols-3">
-                  {[
-                    {
-                      icon: Ruler,
-                      title: tr("Choisissez vos options", "اختر المواصفات"),
-                      text: tr(
-                        "Comparez les couleurs, tailles et caractéristiques disponibles.",
-                        "قارن الألوان والمقاسات والمواصفات المتوفرة.",
-                      ),
-                    },
-                    {
-                      icon: ShoppingBag,
-                      title: tr("Ajoutez vos articles", "أضف منتجاتك"),
-                      text: tr(
-                        "Sélectionnez la quantité souhaitée, à l'unité.",
-                        "حدد الكمية التي تريدها بالقطعة.",
-                      ),
-                    },
-                    {
-                      icon: PackageCheck,
-                      title: tr("Commandez sereinement", "أكمل طلبك بسهولة"),
-                      text: tr(
-                        "Payez à la livraison, partout en Tunisie.",
-                        "ادفع عند الاستلام أينما كنت في تونس.",
-                      ),
-                    },
-                  ].map(({ icon: Icon, title, text }, index) => (
-                    <li key={title} className="rounded-2xl border bg-card p-5 shadow-card">
-                      <div className="flex items-center justify-between">
-                        <span className="grid h-11 w-11 place-items-center rounded-xl bg-primary-soft text-primary">
-                          <Icon className="h-5 w-5" />
-                        </span>
-                        <span className="font-display text-4xl font-semibold text-primary">
-                          {String(index + 1).padStart(2, "0")}
-                        </span>
-                      </div>
-                      <h3 className="mt-4 font-semibold">{title}</h3>
-                      <p className="mt-1 text-sm text-muted-foreground">{text}</p>
-                    </li>
-                  ))}
-                </ol>
-              </section>
-            );
-          }
+            if (key === "newsletter") {
+              return (
+                <NewsletterSection
+                  key={key}
+                  title={sectionTitle(
+                    "newsletter",
+                    "Restez informé de nos arrivages",
+                    "اشترك في نشرتنا البريدية",
+                  )}
+                  subtitle={sectionSub(
+                    "newsletter",
+                    "Recevez nos offres privées et nouveaux produits en avant-première",
+                    "احصل على عروضنا الخاصة وأحدث المنتجات أولاً",
+                  )}
+                />
+              );
+            }
 
-          if (key === "newsletter") {
-            return (
-              <NewsletterSection
-                key={key}
-                title={sectionTitle(
-                  "newsletter",
-                  "Restez informé de nos arrivages",
-                  "اشترك في نشرتنا البريدية",
-                )}
-                subtitle={sectionSub(
-                  "newsletter",
-                  "Recevez nos offres privées et nouveaux produits en avant-première",
-                  "احصل على عروضنا الخاصة وأحدث المنتجات أولاً",
-                )}
-              />
-            );
-          }
-
-          return null;
+            return null;
           };
           const node = renderSection();
           if (!node) return null;
@@ -686,6 +691,7 @@ function Index() {
 
       {universes.length < 2 && <BrandsStrip brands={brands} />}
       <SeoBlock storeName={settings.store_name || "Maison Noura"} />
+      <TrendingProductsBlock />
     </StoreLayout>
   );
 }
