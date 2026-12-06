@@ -220,7 +220,7 @@ export async function createHomepageSection(
   section: Pick<
     HomepageSectionRow,
     "section_key" | "title_fr" | "title_ar" | "display_order" | "is_enabled"
-  >,
+  > & { config?: HomepageSectionRow["config"] },
 ) {
   const { error } = await sbAny().from("homepage_sections").insert(section);
   if (error) throw error;

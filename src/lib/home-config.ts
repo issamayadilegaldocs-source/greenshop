@@ -113,6 +113,77 @@ const CORE_KEYS = [
 
 export const isTailKey = (key: string) => key.startsWith("row_") || key.startsWith("banner_");
 
+/** F-49: Ready-to-insert section library templates for non-technical admins. */
+export type HomeSectionTemplate = {
+  id: string;
+  kind: "row" | "banner";
+  label_fr: string;
+  label_ar: string;
+  desc_fr: string;
+  desc_ar: string;
+  title_fr: string;
+  title_ar: string;
+  config: Record<string, unknown>;
+};
+
+export const HOME_SECTION_TEMPLATES: readonly HomeSectionTemplate[] = [
+  {
+    id: "tpl_flash_sale",
+    kind: "row",
+    label_fr: "Sélection Promos Flash",
+    label_ar: "عروض فلاش",
+    desc_fr: "Rangée dynamique affichant automatiquement les articles en promotion.",
+    desc_ar: "صف ديناميكي يعرض المنتجات المخفضة تلقائياً.",
+    title_fr: "Ventes Flash du moment",
+    title_ar: "عروض فلاش اليوم",
+    config: { slug: "", sort: "price_asc", sale: true, device_visibility: "all" },
+  },
+  {
+    id: "tpl_trending",
+    kind: "row",
+    label_fr: "Bloc Tendances & Meilleures ventes",
+    label_ar: "الأكثر رواجاً ومبيعاً",
+    desc_fr: "Met en avant les articles les plus populaires du catalogue.",
+    desc_ar: "يعرض أكثر المنتجات شعبية في المتجر.",
+    title_fr: "Tendances de la semaine",
+    title_ar: "الأكثر طلباً هذا الأسبوع",
+    config: { slug: "", sort: "popular", sale: false, device_visibility: "all" },
+  },
+  {
+    id: "tpl_new_arrivals",
+    kind: "row",
+    label_fr: "Nouveautés arrivage",
+    label_ar: "وصل حديثاً",
+    desc_fr: "Derniers produits publiés, triés du plus récent au plus ancien.",
+    desc_ar: "أحدث المنتجات المنشورة بالترتيب الزمني.",
+    title_fr: "Nouveautés Maison Noura",
+    title_ar: "جديد دار نورة",
+    config: { slug: "", sort: "new", sale: false, device_visibility: "all" },
+  },
+  {
+    id: "tpl_banner_campaign",
+    kind: "banner",
+    label_fr: "Bannière campagne saisonnière",
+    label_ar: "لافتة حملة موسمية",
+    desc_fr: "Visuel plein format (Ramadan, Aïd, Rentrée, Black Friday) cliquable.",
+    desc_ar: "لافتة ترويجية للمناسبات والحملات الموسمية.",
+    title_fr: "Bannière campagne",
+    title_ar: "لافتة الحملة",
+    config: { items: [], device_visibility: "all" },
+  },
+  {
+    id: "tpl_mobile_banner",
+    kind: "banner",
+    label_fr: "Bannière mobile dédiée",
+    label_ar: "لافتة مخصصة للهاتف",
+    desc_fr: "Visible uniquement sur smartphone (F-13 contenu par appareil).",
+    desc_ar: "تظهر على الهواتف الذكية فقط.",
+    title_fr: "Offre mobile exclusive",
+    title_ar: "عرض حصري للهاتف",
+    config: { items: [], device_visibility: "mobile" },
+  },
+];
+
 export type DeviceVisibility = "all" | "mobile" | "desktop";
 
 export function deviceVisibility(config: unknown): DeviceVisibility {

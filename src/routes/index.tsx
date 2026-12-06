@@ -107,6 +107,8 @@ function Index() {
   const { data: liveSections } = useSuspenseQuery(homepageSectionsQuery());
   // ?apercu=1 shows the saved drafts; only home page editors receive any.
   const [preview, setPreview] = useState(false);
+  const [clickEditMode, setClickEditMode] = useState(false);
+  const [focusSectionKey, setFocusSectionKey] = useState<string | null>(null);
   useEffect(
     () => setPreview(new URLSearchParams(window.location.search).get("apercu") === "1"),
     [],
@@ -178,7 +180,12 @@ function Index() {
           buildWebsiteSearchJsonLd(settings.store_name || "Maison Noura"),
         ]}
       />
-      <HomeEditBar />
+      <HomeEditBar
+        editMode={clickEditMode}
+        onToggleEditMode={() => setClickEditMode((v) => !v)}
+        focusSectionKey={focusSectionKey}
+        onClearFocus={() => setFocusSectionKey(null)}
+      />
       {isSectionOn("hero_banner") && (
         <>
           <div className="grid lg:grid-cols-[2fr_1fr]">
@@ -651,6 +658,23 @@ function Index() {
           };
           const node = renderSection();
           if (!node) return null;
+          if (clickEditMode) {
+            return (
+              <div
+                key={key}
+                className={`group/edit relative rounded-lg ring-2 ring-dashed ring-primary/40 transition hover:ring-primary ${devCls}`}
+              >
+                <button
+                  type="button"
+                  onClick={() => setFocusSectionKey(key)}
+                  className="absolute end-3 top-3 z-30 rounded-full bg-primary px-3 py-1 text-[11px] font-semibold text-primary-foreground shadow-md"
+                >
+                  {tr("Modifier ce bloc", "تعديل هذا القسم")} · {key}
+                </button>
+                {node}
+              </div>
+            );
+          }
           return devCls ? (
             <div key={key} className={devCls}>
               {node}

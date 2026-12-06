@@ -12,12 +12,19 @@ import { toast } from "sonner";
 import {
   ArrowDown,
   ArrowUp,
+  Columns2,
   ExternalLink,
   GripVertical,
+  HelpCircle,
   ImagePlus,
+  LayoutTemplate,
   Loader2,
+  Monitor,
   Plus,
+  Redo2,
+  Smartphone,
   Trash2,
+  Undo2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -29,11 +36,13 @@ import { purgeStorefrontCache } from "@/lib/cache/cache.functions";
 import { publicCategoriesQuery } from "@/lib/catalog.functions";
 import {
   categoryRow,
+  HOME_SECTION_TEMPLATES,
   homeImages,
   homeSlides,
   isTailKey,
   ROW_SORTS,
   safeHref,
+  type HomeSectionTemplate,
 } from "@/lib/home-config";
 import { pickLocale, useI18n } from "@/lib/i18n";
 import { dbErrorMessage } from "@/lib/format";
@@ -72,11 +81,20 @@ function sectionName(key: string, tr: Tr) {
   return key.startsWith("row_") ? tr("Rangée de produits", "صف منتجات") : tr("Bannière", "لافتة");
 }
 
-export function HomepageCmsPanel() {
+type HistoryEntry = {
+  undo: () => Promise<unknown>;
+  redo: () => Promise<unknown>;
+};
+
+export function HomepageCmsPanel({ initialFocusKey }: { initialFocusKey?: string | null } = {}) {
   const { tr } = useI18n();
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["admin", "homepage-sections"], queryFn: fetchHomepageSections });
   const drafts = useQuery({ queryKey: ["admin", "homepage-drafts"], queryFn: fetchHomeDrafts });
+  const [libraryOpen, setLibraryOpen] = useState(false);
+  const [splitPreview, setSplitPreview] = useState<"off" | "mobile" | "desktop">("off");
+  const [undoStack, setUndoStack] = useState<HistoryEntry[]>([]);
+  const [redoStack, setRedoStack] = useState<HistoryEntry[]>([]);
   const preview = (lang: "fr" | "ar", mobile: boolean) =>
     window.open(
       `/?apercu=1&lang=${lang}`,
@@ -110,18 +128,42 @@ export function HomepageCmsPanel() {
   );
   const next = Math.max(0, ...sections.map((s) => s.display_order)) + 1;
 
+  function recordAction(entry: HistoryEntry) {
+    setUndoStack((s) => [...s.slice(-19), entry]);
+    setRedoStack([]);
+  }
+
+  function handleUndo() {
+    const last = undoStack[undoStack.length - 1];
+    if (!last || run.isPending) return;
+    setUndoStack((s) => s.slice(0, -1));
+    setRedoStack((s) => [...s, last]);
+    run.mutate(last.undo);
+  }
+
+  function handleRedo() {
+    const nextEntry = redoStack[redoStack.length - 1];
+    if (!nextEntry || run.isPending) return;
+    setRedoStack((s) => s.slice(0, -1));
+    setUndoStack((s) => [...s, nextEntry]);
+    run.mutate(nextEntry.redo);
+  }
+
   function move(from: number, to: number) {
     // The carousel stays first.
     if (from === to || [from, to].some((i) => sections[i]?.section_key === "hero_banner")) return;
+    const prevOrders = sections.map((s) => ({ id: s.id, display_order: s.display_order }));
     const order = reorder(sections, from, to);
-    // Renumber everything: swapping two equal numbers would change nothing.
-    run.mutate(() =>
+    const applyOrder = () =>
       Promise.all(
         order.map((s, i) =>
           s.display_order === i + 1 ? null : updateHomepageSection(s.id, { display_order: i + 1 }),
         ),
-      ),
-    );
+      );
+    const revertOrder = () =>
+      Promise.all(prevOrders.map((p) => updateHomepageSection(p.id, { display_order: p.display_order })));
+    recordAction({ undo: revertOrder, redo: applyOrder });
+    run.mutate(applyOrder);
   }
 
   const add = (kind: "row" | "banner") =>
@@ -136,34 +178,155 @@ export function HomepageCmsPanel() {
       }),
     );
 
+  const addFromTemplate = (tpl: HomeSectionTemplate) => {
+    setLibraryOpen(false);
+    run.mutate(() =>
+      createHomepageSection({
+        section_key: `${tpl.kind}_${crypto.randomUUID().slice(0, 8)}`,
+        title_fr: tpl.title_fr,
+        title_ar: tpl.title_ar,
+        display_order: next,
+        is_enabled: true,
+        config: tpl.config as HomepageSectionRow["config"],
+      }),
+    );
+  };
+
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap gap-2">
-        <Button size="sm" disabled={run.isPending} onClick={() => add("row")}>
-          <Plus className="h-4 w-4" /> {tr("Rangée de produits", "صف منتجات")}
+      {/* Contextual help for non-technical users (F-49) */}
+      <div className="flex items-start gap-2 rounded-xl border border-primary/20 bg-primary/5 px-3.5 py-2.5 text-xs text-foreground">
+        <HelpCircle className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+        <p>
+          <strong>{tr("Guide rapide :", "دليل سريع:")}</strong>{" "}
+          {tr(
+            "1. Ajoutez un bloc prêt à l'emploi ou cliquez sur « Modifier » · 2. Glissez-déposez ou utilisez les flèches pour réordonner · 3. Prévisualisez FR & AR côte à côte avant de publier.",
+            "1. أضف قسماً جاهزاً أو اضغط «تعديل» · 2. اسحب وأفلت لإعادة الترتيب · 3. عاين النسختين الفرنسية والعربية معاً قبل النشر.",
+          )}
+        </p>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <Button size="sm" disabled={run.isPending} onClick={() => setLibraryOpen((v) => !v)}>
+          <LayoutTemplate className="h-4 w-4" />{" "}
+          {tr("Bibliothèque de sections", "مكتبة الأقسام الجاهزة")}
+        </Button>
+        <Button size="sm" variant="outline" disabled={run.isPending} onClick={() => add("row")}>
+          <Plus className="h-4 w-4" /> {tr("Rangée vide", "صف فارغ")}
         </Button>
         <Button size="sm" variant="outline" disabled={run.isPending} onClick={() => add("banner")}>
           <ImagePlus className="h-4 w-4" /> {tr("Bannière", "لافتة")}
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={undoStack.length === 0 || run.isPending}
+          onClick={handleUndo}
+        >
+          <Undo2 className="h-4 w-4" /> {tr("Annuler", "تراجع")}
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={redoStack.length === 0 || run.isPending}
+          onClick={handleRedo}
+        >
+          <Redo2 className="h-4 w-4" /> {tr("Rétablir", "إعادة")}
+        </Button>
+        <Button
+          size="sm"
+          variant={splitPreview !== "off" ? "default" : "outline"}
+          onClick={() => setSplitPreview((p) => (p === "off" ? "desktop" : "off"))}
+        >
+          <Columns2 className="h-4 w-4" />{" "}
+          {tr("Aperçu FR / AR côte à côte", "معاينة فرنسية / عربية معاً")}
         </Button>
         {(["fr", "ar"] as const).flatMap((lang) =>
           [true, false].map((mobile) => (
             <Button
               key={`${lang}-${mobile}`}
               size="sm"
-              variant="outline"
+              variant="ghost"
               onClick={() => preview(lang, mobile)}
             >
-              {tr("Aperçu", "معاينة")} {lang.toUpperCase()}{" "}
-              {mobile ? tr("mobile", "الجوال") : tr("ordinateur", "الحاسوب")}
+              {lang.toUpperCase()} {mobile ? tr("mobile", "جوال") : tr("PC", "حاسوب")}
             </Button>
           )),
         )}
         <Button size="sm" variant="ghost" asChild>
           <a href="/" target="_blank" rel="noreferrer">
-            <ExternalLink className="h-4 w-4" /> {tr("Voir la boutique", "عرض المتجر")}
+            <ExternalLink className="h-4 w-4" /> {tr("Boutique", "المتجر")}
           </a>
         </Button>
       </div>
+
+      {/* Ready-made section library (F-49) */}
+      {libraryOpen && (
+        <div className="grid gap-2.5 rounded-xl border bg-muted/30 p-3 sm:grid-cols-2 lg:grid-cols-3">
+          {HOME_SECTION_TEMPLATES.map((tpl) => (
+            <button
+              key={tpl.id}
+              type="button"
+              onClick={() => addFromTemplate(tpl)}
+              className="flex flex-col items-start gap-1 rounded-lg border bg-card p-3 text-start transition hover:border-primary hover:shadow-xs"
+            >
+              <span className="text-xs font-semibold text-foreground">
+                {tr(tpl.label_fr, tpl.label_ar)}
+              </span>
+              <span className="text-[11px] text-muted-foreground">
+                {tr(tpl.desc_fr, tpl.desc_ar)}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Side-by-side FR/AR + Mobile/Desktop live preview (F-49) */}
+      {splitPreview !== "off" && (
+        <div className="space-y-2 rounded-xl border bg-muted/20 p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-semibold">
+              {tr("Aperçu en direct FR / AR (brouillons inclus)", "معاينة مباشرة فرنسية / عربية")}
+            </span>
+            <div className="flex gap-1.5">
+              <Button
+                size="sm"
+                variant={splitPreview === "mobile" ? "default" : "outline"}
+                className="h-7 text-xs"
+                onClick={() => setSplitPreview("mobile")}
+              >
+                <Smartphone className="me-1 h-3.5 w-3.5" /> {tr("Mobile (390 px)", "جوال")}
+              </Button>
+              <Button
+                size="sm"
+                variant={splitPreview === "desktop" ? "default" : "outline"}
+                className="h-7 text-xs"
+                onClick={() => setSplitPreview("desktop")}
+              >
+                <Monitor className="me-1 h-3.5 w-3.5" /> {tr("Ordinateur", "حاسوب")}
+              </Button>
+            </div>
+          </div>
+          <div className="grid gap-3 md:grid-cols-2">
+            {(["fr", "ar"] as const).map((lang) => (
+              <div key={lang} className="space-y-1">
+                <p className="text-[11px] font-semibold uppercase text-muted-foreground">
+                  {lang === "fr" ? "Français (LTR)" : "العربية (RTL)"}
+                </p>
+                <div className="flex justify-center overflow-hidden rounded-lg border bg-white">
+                  <iframe
+                    title={`preview-${lang}`}
+                    src={`/?apercu=1&lang=${lang}`}
+                    className={
+                      splitPreview === "mobile" ? "h-[520px] w-[390px] border-0" : "h-[520px] w-full border-0"
+                    }
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
       {sections.map((s, index) => {
         const hero = s.section_key === "hero_banner";
         const draft = drafts.data?.find((d) => d.section_id === s.id);
@@ -193,6 +356,7 @@ export function HomepageCmsPanel() {
             <div className="min-w-0 flex-1">
               <SectionCard
                 section={withDrafts([s], drafts.data)[0]!}
+                initialOpen={initialFocusKey === s.section_key}
                 hasDraft={!!draft}
                 onDraft={(patch) => run.mutate(() => saveHomeDraft(s.id, patch))}
                 onPublish={(patch) =>
@@ -226,6 +390,7 @@ export function HomepageCmsPanel() {
 
 function SectionCard({
   section,
+  initialOpen = false,
   saving,
   canUp,
   canDown,
@@ -237,6 +402,7 @@ function SectionCard({
   onPublish,
   onDiscard,
 }: {
+  initialOpen?: boolean;
   hasDraft: boolean;
   onDraft: (patch: HomepageSectionPatch) => void;
   onPublish: (patch: HomepageSectionPatch) => void;
@@ -251,7 +417,7 @@ function SectionCard({
 }) {
   const { tr, locale } = useI18n();
   const key = section.section_key;
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(initialOpen);
   const [titleFr, setTitleFr] = useState(section.title_fr);
   const [titleAr, setTitleAr] = useState(section.title_ar);
   const [subFr, setSubFr] = useState(section.subtitle_fr ?? "");

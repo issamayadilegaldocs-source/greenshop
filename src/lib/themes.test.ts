@@ -13,10 +13,15 @@ describe("theme tokens", () => {
     expect(t.font).toBe("montserrat");
   });
 
-  it("writes CSS only from validated values", () => {
-    const css = themeCss({ primary: "#123456", font: "georgia" });
+  it("writes CSS only from validated values including Fraunces font and radius tokens (F-49)", () => {
+    const css = themeCss({ primary: "#123456", font: "georgia", radius: "lg" });
     expect(css).toContain("--primary:#123456");
     expect(css).toContain("Georgia");
+    expect(css).toContain("--radius:1rem");
     expect(css).not.toContain("display:none");
+
+    const f = sanitizeTheme({ font: "fraunces", radius: "evil" });
+    expect(f.font).toBe("fraunces");
+    expect(f.radius).toBe("md");
   });
 });
