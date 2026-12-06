@@ -5,6 +5,7 @@ import { MerchandisingRules } from "@/components/admin/marketing/MerchandisingRu
 import { CampaignCalendar } from "@/components/admin/marketing/CampaignCalendar";
 import { useExportGuard } from "@/hooks/use-export-guard";
 import { Experiments } from "@/components/admin/Experiments";
+import { supabase } from "@/integrations/supabase/client";
 import { downloadCsv, toCsv } from "@/lib/csv";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -360,18 +361,31 @@ function MarketingCenterPage() {
       ? `${window.location.origin}/api/google-merchant.xml`
       : "https://greenshop-drab.vercel.app/api/google-merchant.xml";
 
-  // Unsubscribed addresses never leave the shop (cahier des charges §9).
-  function exportNewsletterCsv() {
+  // Unsubscribed addresses never leave the shop (DB-enforced RBAC + sensitive_access_logs).
+  async function exportNewsletterCsv() {
     if (!canExport()) return;
-    const subs = (newsQ.data ?? []).filter((s) => s.is_subscribed);
-    if (!subs.length) return;
-    downloadCsv(
-      "newsletter-maison-noura",
-      toCsv(
-        ["Email", "Locale", "Date"],
-        subs.map((s) => [s.email, s.locale, s.subscribed_at]),
-      ),
-    );
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { data, error } = await (supabase as any).rpc("export_newsletter_csv");
+      if (error) throw error;
+      const rows = (data ?? []) as Array<{ Email: string; Locale: string; Date: string }>;
+      if (!rows.length) {
+        toast.info(tr("Aucun abonné actif à exporter.", "لا يوجد مشتركون نشطون للتصدير."));
+        return;
+      }
+      downloadCsv(
+        "newsletter-maison-noura",
+        toCsv(
+          ["Email", "Locale", "Date"],
+          rows.map((s) => [s.Email, s.Locale, s.Date]),
+        ),
+      );
+      toast.success(
+        tr(`Export newsletter téléchargé (${rows.length})`, `تم تنزيل قائمة المشتركين (${rows.length})`),
+      );
+    } catch (e) {
+      toast.error(dbErrorMessage(e));
+    }
   }
 
   return (
