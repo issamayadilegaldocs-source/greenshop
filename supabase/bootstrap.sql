@@ -156,6 +156,28 @@
 --   0141_campaign_landing.sql
 --   0142_product_views.sql
 --   0143_footer_links_seed.sql
+--   0144_anthropic_settings.sql
+--   0145_site_popups.sql
+--   0146_campaign_identity.sql
+--   0147_site_themes.sql
+--   0148_automation_actions_executor.sql
+--   0149_order_locale_and_stamp_duty.sql
+--   0150_footer_config_f13.sql
+--   0151_fifo_and_origin_consolidation.sql
+--   0152_configuration_center_f50.sql
+--   0153_mytek_reference_features_f51_f61.sql
+--   0154_performance_indexes_and_search_nf19_nf20.sql
+--   0155_review_fixes_lots_1_5.sql
+--   0156_f51_warehouse_stock_sync.sql
+--   0157_f52_f53_f56_order_b2b_pickup_express.sql
+--   0158_f55_quotes_complete.sql
+--   0159_f60_sav_history_warranty.sql
+--   0160_f58_stock_alerts_idempotent.sql
+--   0161_lot8_bundles_gifts_price_approvals.sql
+--   0162_lot8_crm360_partner_reports_carrier_queue.sql
+--   0163_lot7_cms_preview_campaign_snapshot_import_rollback.sql
+--   0164_lot9_ops_saved_views_dryrun_connectors_dual_expense.sql
+--   0165_lot10_export_rbac_and_retention.sql
 -- =========================================================
 
 -- ===== 0000_clean_old_supabase =====
@@ -30194,6 +30216,5639 @@ from (values
   ('footer', 'Conditions générales de vente', 'الشروط العامة للبيع', '/cgv', 4)
 ) as v(location, label_fr, label_ar, href, ord)
 where not exists (select 1 from public.nav_links where location = 'footer');
+
+-- ===== 0144_anthropic_settings.sql =====
+-- 0144: Claude (Anthropic) key and text-provider choice, set from the admin AI settings screen.
+-- The key is stored like the OpenAI key: admin-only table, read through security definer functions only.
+alter table public.ai_provider_settings
+  add column if not exists anthropic_api_key text,
+  add column if not exists anthropic_model text not null default 'claude-haiku-5-5',
+  add column if not exists text_provider text not null default 'openai'
+    check (text_provider in ('openai', 'anthropic'));
+
+create or replace function public.admin_get_anthropic_settings()
+returns table (has_key boolean, key_hint text, model text, text_provider text)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'forbidden'; end if;
+  return query
+  select nullif(btrim(coalesce(s.anthropic_api_key, '')), '') is not null,
+         public.mask_secret_hint(s.anthropic_api_key),
+         s.anthropic_model, s.text_provider
+  from public.ai_provider_settings s where s.id = true;
+end $$;
+revoke all on function public.admin_get_anthropic_settings() from public, anon;
+grant execute on function public.admin_get_anthropic_settings() to authenticated;
+
+create or replace function public.admin_save_anthropic_settings(
+  _api_key text default null,
+  _clear_key boolean default false,
+  _model text default null,
+  _text_provider text default null
+)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'forbidden'; end if;
+  if _text_provider is not null and _text_provider not in ('openai', 'anthropic') then
+    raise exception 'invalid_text_provider';
+  end if;
+  if _model is not null and length(btrim(_model)) not between 2 and 80 then
+    raise exception 'invalid_model';
+  end if;
+  update public.ai_provider_settings set
+    anthropic_api_key = case
+      when _clear_key then null
+      when nullif(btrim(coalesce(_api_key, '')), '') is not null then btrim(_api_key)
+      else anthropic_api_key end,
+    anthropic_model = coalesce(nullif(btrim(coalesce(_model, '')), ''), anthropic_model),
+    text_provider = coalesce(_text_provider, text_provider),
+    updated_at = now()
+  where id = true;
+  if not found then raise exception 'ai_settings_missing'; end if;
+end $$;
+revoke all on function public.admin_save_anthropic_settings(text, boolean, text, text) from public, anon;
+grant execute on function public.admin_save_anthropic_settings(text, boolean, text, text) to authenticated;
+
+-- Server-side runtime read for staff clients (no service role key): same rule as staff_get_ai_runtime_config_v2.
+create or replace function public.staff_get_anthropic_runtime()
+returns table (anthropic_api_key text, anthropic_model text, text_provider text)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_staff() then raise exception 'forbidden'; end if;
+  return query
+  select s.anthropic_api_key, s.anthropic_model, s.text_provider
+  from public.ai_provider_settings s where s.id = true;
+end $$;
+revoke all on function public.staff_get_anthropic_runtime() from public, anon;
+grant execute on function public.staff_get_anthropic_runtime() to authenticated;
+
+-- ===== 0145_site_popups.sql =====
+-- 0145: pop-ups and announcements for visitors (addendum §2). Admin manages them; visitors read only
+-- active pop-ups inside their window. The link follows the same rule as navigation links.
+create table if not exists public.site_popups (
+  id uuid primary key default gen_random_uuid(),
+  title_fr text not null check (length(btrim(title_fr)) between 1 and 120),
+  title_ar text not null check (length(btrim(title_ar)) between 1 and 120),
+  body_fr text not null default '' check (length(body_fr) <= 600),
+  body_ar text not null default '' check (length(body_ar) <= 600),
+  cta_label_fr text check (length(cta_label_fr) <= 40),
+  cta_label_ar text check (length(cta_label_ar) <= 40),
+  cta_href text check (cta_href is null or (length(cta_href) <= 300 and cta_href ~ '^(/($|[^/\])|https://)' and cta_href !~ '\s')),
+  devices text[] not null default '{desktop,tablet,mobile}' check (devices <@ array['desktop','tablet','mobile']::text[] and cardinality(devices) >= 1),
+  show_once boolean not null default true,
+  starts_at timestamptz,
+  ends_at timestamptz,
+  is_active boolean not null default true,
+  created_at timestamptz not null default now(),
+  check (ends_at is null or starts_at is null or ends_at > starts_at)
+);
+alter table public.site_popups enable row level security;
+revoke all on public.site_popups from anon, authenticated;
+grant select on public.site_popups to anon, authenticated;
+grant insert, update, delete on public.site_popups to authenticated;
+grant all on public.site_popups to service_role;
+create policy "Live pop-ups are public" on public.site_popups for select to anon, authenticated
+  using (is_active and (starts_at is null or starts_at <= now()) and (ends_at is null or ends_at > now()));
+create policy "Admins manage pop-ups" on public.site_popups for all to authenticated
+  using (public.is_admin()) with check (public.is_admin());
+
+-- ===== 0146_campaign_identity.sql =====
+-- 0146: visual identity of a campaign landing page (addendum §3): hero image and accent colour.
+alter table public.marketing_campaigns
+  add column if not exists landing_image_url text
+    check (landing_image_url is null or (length(landing_image_url) <= 300 and (landing_image_url ~ '^https://' or landing_image_url ~ '^/[^/\]'))),
+  add column if not exists landing_accent text
+    check (landing_accent is null or landing_accent ~ '^#[0-9a-fA-F]{6}$');
+
+create or replace function public.campaign_landing(_slug text)
+returns jsonb language sql stable security definer set search_path = public as $$
+  select jsonb_build_object(
+    'slug', landing_slug, 'title_fr', landing_title_fr, 'title_ar', landing_title_ar,
+    'text_fr', landing_text_fr, 'text_ar', landing_text_ar, 'product_ids', landing_product_ids,
+    'image_url', landing_image_url, 'accent', landing_accent)
+  from public.marketing_campaigns
+  where landing_slug = _slug and status = 'active'
+    and (starts_at is null or starts_at <= now()) and (ends_at is null or ends_at > now())
+  limit 1;
+$$;
+
+-- ===== 0147_site_themes.sql =====
+-- 0147: configurable storefront themes (cahier des charges V2 §5.6). One theme is active at a time.
+-- The four presets are placeholders to be validated by the owner; the admin edits them without code.
+create table if not exists public.site_themes (
+  id uuid primary key default gen_random_uuid(),
+  slug text not null unique check (slug ~ '^[a-z0-9-]{3,40}$'),
+  name_fr text not null check (length(btrim(name_fr)) between 1 and 60),
+  name_ar text not null check (length(btrim(name_ar)) between 1 and 60),
+  tokens jsonb not null,
+  is_active boolean not null default false,
+  created_at timestamptz not null default now()
+);
+create unique index if not exists uq_site_themes_one_active on public.site_themes(is_active) where is_active;
+alter table public.site_themes enable row level security;
+revoke all on public.site_themes from anon, authenticated;
+grant select on public.site_themes to anon, authenticated;
+grant insert, update, delete on public.site_themes to authenticated;
+grant all on public.site_themes to service_role;
+create policy "Active theme is public" on public.site_themes for select to anon, authenticated using (is_active);
+create policy "Admins manage themes" on public.site_themes for all to authenticated
+  using (public.is_admin()) with check (public.is_admin());
+
+insert into public.site_themes (slug, name_fr, name_ar, tokens, is_active) values
+  ('classique', 'Classique noir et blanc', 'كلاسيكي أبيض وأسود',
+   '{"primary":"#000000","primary_foreground":"#ffffff","background":"#ffffff","foreground":"#222222","highlight":"#c42020","highlight_foreground":"#ffffff","font":"montserrat"}', true),
+  ('premium-minimal', 'Premium minimal (à valider)', 'مينيمال فاخر (للمراجعة)',
+   '{"primary":"#1c1c1c","primary_foreground":"#ffffff","background":"#fbfaf7","foreground":"#1c1c1c","highlight":"#8a7452","highlight_foreground":"#ffffff","font":"georgia"}', false),
+  ('saisonniere', 'Campagne saisonnière (à valider)', 'موسمي (للمراجعة)',
+   '{"primary":"#1f4d3a","primary_foreground":"#ffffff","background":"#fffdf7","foreground":"#1f2a24","highlight":"#d08c2c","highlight_foreground":"#ffffff","font":"montserrat"}', false),
+  ('promotion', 'Promotion (à valider)', 'ترويج (للمراجعة)',
+   '{"primary":"#000000","primary_foreground":"#ffffff","background":"#ffffff","foreground":"#111111","highlight":"#e0301e","highlight_foreground":"#ffffff","font":"montserrat"}', false),
+  ('editorial', 'Éditorial (à valider)', 'تحريري (للمراجعة)',
+   '{"primary":"#2b2b2b","primary_foreground":"#ffffff","background":"#f7f3ee","foreground":"#222222","highlight":"#6b2d3c","highlight_foreground":"#ffffff","font":"georgia"}', false)
+on conflict (slug) do nothing;
+
+create or replace function public.admin_set_active_theme(_id uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'forbidden'; end if;
+  if not exists (select 1 from public.site_themes where id = _id) then raise exception 'theme_not_found'; end if;
+  update public.site_themes set is_active = false where is_active and id <> _id;
+  update public.site_themes set is_active = true where id = _id;
+end $$;
+revoke all on function public.admin_set_active_theme(uuid) from public, anon;
+grant execute on function public.admin_set_active_theme(uuid) to authenticated;
+
+-- ===== 0148_automation_actions_executor.sql =====
+-- 0148: the automation sweep really runs its actions and records what happened.
+-- Before: run_automation_sweep copied the configured actions into steps_executed and stamped every
+-- run 'completed', so the history claimed work that never ran. Triggers were mislabeled
+-- (order_created fired on orders older than 24 h, cod_collected on overdue COD, order_delivered never).
+-- Now: each trigger counts what its name says; notify_admin creates in-app notifications (once per
+-- workflow per day); other actions are recorded as not executed; the run status tells the truth.
+-- Ceilings: conditions and delay_minutes are not evaluated by the sweep (it runs once a day from
+-- daily-ops); cod_collected has no matching event yet and never fires.
+
+-- 1. Trigger events: keep the five existing values, add the ones the sweep already counts.
+alter table public.automation_workflows drop constraint if exists automation_workflows_trigger_event_check;
+alter table public.automation_workflows add constraint automation_workflows_trigger_event_check
+  check (trigger_event in (
+    'order_created', 'late_order', 'order_delivered', 'low_stock', 'product_unavailable',
+    'abandoned_cart', 'cod_overdue', 'audit_critical', 'cod_collected'
+  ));
+
+-- 2. Run status: 'partial' when some actions ran and others did not.
+alter table public.automation_executions drop constraint if exists automation_executions_status_check;
+alter table public.automation_executions add constraint automation_executions_status_check
+  check (status in ('completed', 'partial', 'skipped', 'failed'));
+
+-- 3. Recipients of admin notifications: holders of automations.manage and admins.
+create or replace function public._automation_recipients()
+returns table (user_id uuid)
+language sql stable security definer set search_path = public as $$
+  select ur.user_id
+  from public.user_rbac_roles ur
+  join public.rbac_role_permissions rp on rp.role_code = ur.role_code
+  where rp.permission_code = 'automations.manage'
+  union
+  select ur.user_id from public.user_roles ur where ur.role = 'admin';
+$$;
+revoke all on function public._automation_recipients() from public, anon, authenticated;
+
+-- 4. Shared executor: used by the sweep (_dry = false) and by the dry-run test (_dry = true).
+create or replace function public._run_workflow_actions(_wf public.automation_workflows, _dry boolean)
+returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  a jsonb;
+  v_steps jsonb := '[]'::jsonb;
+  v_total integer := 0;
+  v_ok integer := 0;
+  v_n integer;
+  v_title text := '[Automatisation] ' || _wf.name_fr;
+begin
+  for a in select value from jsonb_array_elements(coalesce(_wf.actions, '[]'::jsonb)) loop
+    v_total := v_total + 1;
+    if a->>'type' = 'notify_admin' then
+      if _dry then
+        select count(*) into v_n from public._automation_recipients();
+        v_steps := v_steps || jsonb_build_array(jsonb_build_object(
+          'type', a->>'type', 'label', a->>'label', 'ok', true,
+          'detail', format('Notifierait %s destinataire(s)', v_n)));
+      else
+        insert into public.notifications (user_id, title, body, link)
+        select r.user_id, v_title, format('Déclencheur : %s', _wf.trigger_event), '/admin/automations'
+        from public._automation_recipients() r
+        where not exists (
+          select 1 from public.notifications x
+          where x.user_id = r.user_id and x.title = v_title and x.created_at >= date_trunc('day', now())
+        );
+        get diagnostics v_n = row_count;
+        v_steps := v_steps || jsonb_build_array(jsonb_build_object(
+          'type', a->>'type', 'label', a->>'label', 'ok', true,
+          'detail', format('%s notification(s) créée(s)', v_n)));
+      end if;
+      v_ok := v_ok + 1;
+    else
+      v_steps := v_steps || jsonb_build_array(jsonb_build_object(
+        'type', a->>'type', 'label', a->>'label', 'ok', false,
+        'detail', 'Non exécutée : action non branchée côté serveur'));
+    end if;
+  end loop;
+
+  return jsonb_build_object(
+    'steps', v_steps,
+    'status', case
+      when v_total = 0 or v_ok = 0 then 'skipped'
+      when v_ok = v_total then 'completed'
+      else 'partial' end
+  );
+end $$;
+revoke all on function public._run_workflow_actions(public.automation_workflows, boolean) from public, anon, authenticated;
+
+-- 5. Dry run for the admin "Tester" button: same executor, writes nothing.
+create or replace function public.preview_automation_workflow(_workflow_id uuid)
+returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare wf public.automation_workflows;
+begin
+  if not (public.has_staff_permission('automations.manage') or public.is_admin()) then
+    raise exception 'forbidden';
+  end if;
+  select * into wf from public.automation_workflows where id = _workflow_id;
+  if not found then raise exception 'not_found'; end if;
+  return public._run_workflow_actions(wf, true);
+end $$;
+revoke all on function public.preview_automation_workflow(uuid) from public, anon;
+grant execute on function public.preview_automation_workflow(uuid) to authenticated, service_role;
+
+-- 6. Sweep: real counts per trigger, real execution per matching workflow.
+create or replace function public.run_automation_sweep()
+returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_alert_days integer := 7;
+  v_low_stock integer := 0;
+  v_unavailable integer := 0;
+  v_back_in_stock integer := 0;
+  v_new_orders integer := 0;
+  v_delivered integer := 0;
+  v_pending_orders integer := 0;
+  v_cod_overdue integer := 0;
+  v_supplier_due integer := 0;
+  v_import_unalloc integer := 0;
+  v_abandoned integer := 0;
+  v_audit_alerts integer := 0;
+  v_bis record;
+  v_ch text;
+  v_rec text;
+  v_wf public.automation_workflows;
+  v_res jsonb;
+  v_events jsonb;
+  v_fires boolean;
+begin
+  if auth.uid() is not null and not (
+    public.has_staff_permission('automations.manage')
+    or public.has_staff_permission('settings.manage')
+    or public.is_admin()
+  ) then
+    raise exception 'forbidden';
+  end if;
+
+  select coalesce(cod_reconcile_alert_days, 7) into v_alert_days from public.store_settings limit 1;
+
+  -- 1. Low stock variants
+  select count(*) into v_low_stock
+  from public.inventory i
+  join public.product_variants pv on pv.id = i.variant_id and pv.is_active
+  where i.available <= i.low_stock_threshold;
+
+  -- 1b. Active variants with nothing available
+  select count(*) into v_unavailable
+  from public.inventory i
+  join public.product_variants pv on pv.id = i.variant_id and pv.is_active
+  where i.available <= 0;
+
+  -- 2. Back-in-stock alerts -> enqueue notification_outbox & mark notified
+  for v_bis in
+    select b.id, b.product_id, b.variant_id, b.phone, b.email, b.locale, p.name_fr, p.slug
+    from public.back_in_stock_alerts b
+    join public.products p on p.id = b.product_id
+    left join public.inventory i on i.variant_id = b.variant_id
+    where b.status = 'pending'
+      and (
+        (b.variant_id is not null and coalesce(i.available, 0) > 0)
+        or (b.variant_id is null and exists (
+          select 1 from public.product_variants pv2
+          join public.inventory i2 on i2.variant_id = pv2.id
+          where pv2.product_id = b.product_id and pv2.is_active and i2.available > 0
+        ))
+      )
+    for update of b skip locked
+    limit 50
+  loop
+    v_ch := case when coalesce(v_bis.email, '') <> '' then 'email' else 'sms' end;
+    v_rec := case when v_ch = 'email' then v_bis.email else v_bis.phone end;
+    if v_rec is not null then
+      insert into public.notification_outbox (channel, event, recipient, payload, dedupe_key)
+      values (
+        v_ch,
+        'back_in_stock',
+        v_rec,
+        jsonb_build_object('product_name', v_bis.name_fr, 'slug', v_bis.slug, 'locale', v_bis.locale),
+        'bis:' || v_bis.id::text
+      )
+      on conflict (dedupe_key) do nothing;
+    end if;
+    update public.back_in_stock_alerts
+    set status = 'notified', notified_at = now()
+    where id = v_bis.id;
+    v_back_in_stock := v_back_in_stock + 1;
+  end loop;
+
+  -- 3. New orders in the last 24 h
+  select count(*) into v_new_orders
+  from public.orders
+  where archived_at is null and created_at >= now() - interval '24 hours';
+
+  -- 3b. Pending orders older than 24 h
+  select count(*) into v_pending_orders
+  from public.orders
+  where archived_at is null and status = 'pending' and created_at < now() - interval '24 hours';
+
+  -- 3c. Shipments delivered in the last 24 h
+  select count(*) into v_delivered
+  from public.delivery_shipments
+  where status = 'delivered' and coalesce(delivered_at, updated_at) >= now() - interval '24 hours';
+
+  -- 4. COD delivered unreconciled > threshold
+  select count(*) into v_cod_overdue
+  from public.delivery_shipments
+  where status = 'delivered'
+    and reconciliation_status = 'unreconciled'
+    and coalesce(delivered_at, updated_at) < now() - make_interval(days => v_alert_days);
+
+  -- 5. Supplier overdue payables (PO + supplier_invoices)
+  select (
+    (select count(*) from public.purchase_orders where payment_status != 'paid' and due_date is not null and due_date < current_date)
+    +
+    (select count(*) from public.supplier_invoices where status not in ('paid', 'cancelled') and due_date is not null and due_date < current_date)
+  ) into v_supplier_due;
+
+  -- 6. Import shipments with expenses not allocated
+  select count(*) into v_import_unalloc
+  from public.import_shipments s
+  where s.total_expenses_tnd > 0
+    and not exists (select 1 from public.landed_cost_allocations l where l.shipment_id = s.id);
+
+  -- 7. Abandoned carts > 2h
+  select count(*) into v_abandoned
+  from public.abandoned_carts
+  where status = 'abandoned' and updated_at < now() - interval '2 hours';
+
+  -- 8. Latest audit run score < 80 or critical > 0
+  select count(*) into v_audit_alerts
+  from (
+    select score_100, coalesce((summary->>'critique')::int, 0) as crit
+    from public.audit_runs
+    order by started_at desc
+    limit 1
+  ) last_run
+  where last_run.score_100 < 80 or last_run.crit > 0;
+
+  v_events := jsonb_build_object(
+    'low_stock', v_low_stock,
+    'product_unavailable', v_unavailable,
+    'back_in_stock_notified', v_back_in_stock,
+    'new_orders_24h', v_new_orders,
+    'delivered_24h', v_delivered,
+    'pending_orders_24h', v_pending_orders,
+    'cod_overdue', v_cod_overdue,
+    'supplier_due_overdue', v_supplier_due,
+    'import_unallocated', v_import_unalloc,
+    'abandoned_carts_2h', v_abandoned,
+    'audit_critical_alert', v_audit_alerts
+  );
+
+  -- Run each active workflow whose trigger event fired in this sweep
+  for v_wf in
+    select * from public.automation_workflows where is_active = true
+  loop
+    v_fires := case v_wf.trigger_event
+      when 'order_created' then v_new_orders > 0
+      when 'late_order' then v_pending_orders > 0
+      when 'order_delivered' then v_delivered > 0
+      when 'low_stock' then v_low_stock > 0
+      when 'product_unavailable' then v_unavailable > 0
+      when 'abandoned_cart' then v_abandoned > 0
+      when 'cod_overdue' then v_cod_overdue > 0
+      when 'audit_critical' then v_audit_alerts > 0
+      else false
+    end;
+    if v_fires then
+      v_res := public._run_workflow_actions(v_wf, false);
+      insert into public.automation_executions (
+        workflow_id, workflow_name, trigger_event, trigger_payload, status, steps_executed, executed_by
+      )
+      values (
+        v_wf.id, v_wf.name_fr, v_wf.trigger_event, v_events,
+        v_res->>'status', coalesce(v_res->'steps', '[]'::jsonb), auth.uid()
+      );
+      update public.automation_workflows
+      set run_count = run_count + 1, last_run_at = now(), updated_at = now()
+      where id = v_wf.id;
+    end if;
+  end loop;
+
+  -- One summary line per sweep
+  insert into public.automation_executions (
+    workflow_id, workflow_name, trigger_event, trigger_payload, status, steps_executed, executed_by
+  )
+  values (
+    null,
+    'Balayage automatique',
+    'system_sweep',
+    v_events,
+    'completed',
+    jsonb_build_array(
+      jsonb_build_object('type', 'sweep', 'label', format(
+        'Stock bas: %s · Indisponibles: %s · Retour stock: %s · Nouvelles cmd 24h: %s · Cmd en attente >24h: %s · COD en retard: %s',
+        v_low_stock, v_unavailable, v_back_in_stock, v_new_orders, v_pending_orders, v_cod_overdue))
+    ),
+    auth.uid()
+  );
+
+  return v_events;
+end;
+$$;
+revoke all on function public.run_automation_sweep() from public;
+grant execute on function public.run_automation_sweep() to authenticated, service_role;
+
+notify pgrst, 'reload schema';
+
+-- ===== 0149_order_locale_and_stamp_duty.sql =====
+-- 0149: Lot 1 (F-02 & F-23)
+-- F-02: Persist customer locale ('fr' | 'ar') on every order so guest confirmation & invoice emails
+--       always match the language chosen at checkout (even when sent from an admin screen).
+-- F-23: Include Tunisian fiscal stamp duty (timbre fiscal from tax_settings) in orders.total and
+--       record it in orders.stamp_duty so invoice net-to-pay and COD amount collected are identical.
+
+alter table public.orders
+  add column if not exists locale text check (locale in ('fr', 'ar')),
+  add column if not exists stamp_duty numeric(12,3) not null default 0 check (stamp_duty >= 0);
+
+create or replace function public.get_public_stamp_duty()
+returns numeric(12,3)
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select coalesce((select stamp_duty_tnd from public.tax_settings order by id limit 1), 0)::numeric(12,3);
+$$;
+revoke all on function public.get_public_stamp_duty() from public;
+grant execute on function public.get_public_stamp_duty() to anon, authenticated;
+
+create or replace function public._order_result(_order_id uuid)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select jsonb_build_object(
+    'order_id', o.id,
+    'reference', o.reference,
+    'subtotal', o.subtotal,
+    'discount_total', o.discount_total,
+    'delivery_fee', o.delivery_fee,
+    'stamp_duty', o.stamp_duty,
+    'total', o.total,
+    'locale', coalesce(o.locale, 'fr'),
+    'gift_card_amount', o.gift_card_amount,
+    'loyalty_points_used', o.loyalty_points_used,
+    'has_seller_items', o.has_seller_items,
+    'pickup_warehouse_id', o.pickup_warehouse_id,
+    'payment_method', o.payment_method,
+    'items', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'name', oi.product_name,
+        'variant_label', oi.variant_label,
+        'quantity', oi.quantity,
+        'unit_price', oi.unit_price,
+        'line_total', oi.line_total
+      ))
+      from public.order_items oi where oi.order_id = o.id
+    ), '[]'::jsonb)
+  )
+  from public.orders o where o.id = _order_id
+$$;
+revoke all on function public._order_result(uuid) from public, anon, authenticated;
+
+-- Drop previous 16-argument overload so pg_proc has a single unambiguous create_order signature.
+drop function if exists public.create_order(
+  text, text, text, text, text, text, jsonb, text, boolean, uuid, text, text, uuid, integer, text, uuid
+);
+
+CREATE OR REPLACE FUNCTION public.create_order(
+  _customer_name text,
+  _phone text,
+  _city text,
+  _address text,
+  _instructions text,
+  _email text,
+  _items jsonb,
+  _promo_code text default null,
+  _save_address boolean default false,
+  _pickup_warehouse_id uuid default null,
+  _payment_method text default 'cod',
+  _delegation text default null,
+  _idempotency_key uuid default null,
+  _loyalty_points integer default 0,
+  _gift_card_code text default null,
+  _otp_token uuid default null,
+  _locale text default 'fr'
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_uid uuid := auth.uid();
+  v_phone text := public.normalize_phone(_phone);
+  v_pay_method text := coalesce(nullif(lower(btrim(_payment_method)), ''), 'cod');
+  v_locale text := CASE WHEN lower(btrim(coalesce(_locale, ''))) = 'ar' THEN 'ar' ELSE 'fr' END;
+  v_wh public.warehouses;
+  v_order_id uuid;
+  v_ref text;
+  r record;
+  v_var record;
+  v_unit numeric(12,3);
+  v_subtotal numeric(12,3) := 0;
+  v_discount numeric(12,3) := 0;
+  v_fee numeric(12,3) := 0;
+  v_stamp numeric(12,3) := 0;
+  v_settings public.store_settings;
+  v_promo public.promotions;
+  v_lines int := 0;
+  v_group_id uuid;
+  v_rate numeric(5,2);
+  v_fixed numeric(12,3);
+  v_group_commission numeric(12,3);
+  v_group_subtotal numeric(12,3);
+  v_group_discount numeric(12,3);
+  v_has_seller boolean := false;
+  v_sig text;
+  v_existing uuid;
+  v_quote jsonb;
+  v_zone uuid;
+  v_acc public.loyalty_accounts%rowtype;
+  v_blocks integer;
+  v_pts integer := 0;
+  v_loy numeric(12,3) := 0;
+  v_eligible numeric(12,3) := 0;
+  v_gift_card public.gift_cards;
+  v_gift numeric(12,3) := 0;
+  v_pre_gift numeric(12,3);
+  v_otp_id uuid;
+BEGIN
+  IF coalesce(length(trim(_customer_name)), 0) < 2 OR length(_customer_name) > 120 THEN RAISE EXCEPTION 'invalid_name'; END IF;
+  IF v_phone IS NULL THEN RAISE EXCEPTION 'invalid_phone'; END IF;
+  IF coalesce(length(trim(_city)), 0) < 2 OR length(_city) > 80 THEN RAISE EXCEPTION 'invalid_city'; END IF;
+  IF coalesce(length(trim(_address)), 0) < 5 OR length(_address) > 500 THEN RAISE EXCEPTION 'invalid_address'; END IF;
+  IF length(coalesce(_instructions, '')) > 500 THEN RAISE EXCEPTION 'invalid_instructions'; END IF;
+  IF _email IS NOT NULL AND length(trim(_email)) > 0 AND _email !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' THEN RAISE EXCEPTION 'invalid_email'; END IF;
+  IF _items IS NULL OR jsonb_typeof(_items) <> 'array' OR jsonb_array_length(_items) = 0 OR jsonb_array_length(_items) > 50 THEN
+    RAISE EXCEPTION 'invalid_items';
+  END IF;
+
+  IF v_pay_method NOT IN ('cod', 'konnect', 'flouci', 'paymee', 'clictopay') THEN
+    RAISE EXCEPTION 'invalid_payment_method';
+  END IF;
+  IF v_pay_method <> 'cod' THEN
+    IF NOT EXISTS (
+      SELECT 1 FROM public.payment_gateway_settings
+      WHERE provider_code = v_pay_method AND is_enabled = true
+    ) THEN
+      RAISE EXCEPTION 'payment_method_disabled';
+    END IF;
+  END IF;
+
+  IF _pickup_warehouse_id IS NOT NULL THEN
+    SELECT * INTO v_wh
+    FROM public.warehouses
+    WHERE id = _pickup_warehouse_id AND is_active = true AND allow_click_collect = true;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'invalid_pickup_warehouse';
+    END IF;
+  END IF;
+
+  SELECT * INTO v_settings FROM public.store_settings WHERE id;
+
+  -- Idempotency: the same checkout attempt (same key) always returns the same order.
+  IF _idempotency_key IS NOT NULL THEN
+    PERFORM pg_advisory_xact_lock(hashtext('order-key:' || _idempotency_key::text));
+    SELECT id INTO v_existing FROM public.orders WHERE idempotency_key = _idempotency_key;
+    IF FOUND THEN
+      RETURN public._order_result(v_existing);
+    END IF;
+  END IF;
+
+  -- Phone verification (optional, store setting): a verified, unused proof for this exact phone is required.
+  IF coalesce(v_settings.require_phone_otp, false) THEN
+    SELECT id INTO v_otp_id FROM public.phone_otps
+     WHERE phone = v_phone AND proof_token IS NOT NULL AND proof_token = _otp_token
+       AND verified_at IS NOT NULL AND consumed_at IS NULL
+       AND verified_at > now() - interval '15 minutes'
+     FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'phone_not_verified'; END IF;
+    UPDATE public.phone_otps SET consumed_at = now() WHERE id = v_otp_id;
+  END IF;
+
+  -- Duplicate guard: same phone + same lines within 10 minutes is refused.
+  SELECT md5(string_agg(variant_id || ':' || qty, ',' ORDER BY variant_id))
+    INTO v_sig
+  FROM (
+    SELECT (e->>'variant_id') AS variant_id, sum((e->>'quantity')::int) AS qty
+    FROM jsonb_array_elements(_items) e
+    GROUP BY 1
+  ) s;
+  PERFORM pg_advisory_xact_lock(hashtext('order-dup:' || v_phone || ':' || coalesce(v_sig, '')));
+  IF EXISTS (
+    SELECT 1 FROM public.orders
+     WHERE phone = v_phone AND items_signature = v_sig
+       AND created_at > now() - interval '10 minutes'
+       AND status <> 'cancelled'
+  ) THEN
+    RAISE EXCEPTION 'duplicate_order';
+  END IF;
+
+  v_ref := 'WS' || to_char(now(), 'YYMM') || '-' || lpad(nextval('public.order_ref_seq')::text, 6, '0');
+
+  INSERT INTO public.orders (
+    reference, user_id, customer_name, phone, email, city, address, instructions,
+    status, payment_method, pickup_warehouse_id, stock_state, idempotency_key, items_signature, locale
+  )
+  VALUES (
+    v_ref, v_uid, trim(_customer_name), v_phone, nullif(trim(coalesce(_email, '')), ''),
+    trim(_city), trim(_address), nullif(trim(coalesce(_instructions, '')), ''),
+    'pending', v_pay_method, _pickup_warehouse_id, 'reserved', _idempotency_key, v_sig, v_locale
+  )
+  RETURNING id INTO v_order_id;
+
+  FOR r IN
+    SELECT (e->>'variant_id')::uuid AS variant_id, sum((e->>'quantity')::int) AS qty
+    FROM jsonb_array_elements(_items) e
+    GROUP BY 1 ORDER BY 1
+  LOOP
+    IF r.variant_id IS NULL OR r.qty IS NULL OR r.qty < 1 OR r.qty > 100 THEN RAISE EXCEPTION 'invalid_quantity'; END IF;
+
+    SELECT v.id, v.sku, v.price, v.promo_price, v.is_active, p.id AS product_id, p.name_fr, p.status,
+           p.seller_id,
+           coalesce(c.cost, 0) AS cost,
+           (SELECT string_agg(coalesce(o.label_fr, o.value), ' / ' ORDER BY a.display_order, a.name_fr)
+              FROM public.variant_attribute_values vav
+              JOIN public.category_attribute_options o ON o.id = vav.option_id
+              JOIN public.category_attributes a ON a.id = vav.attribute_id
+             WHERE vav.variant_id = v.id) AS label,
+           (SELECT pi.url FROM public.product_images pi WHERE pi.product_id = p.id ORDER BY pi.position LIMIT 1) AS image
+      INTO v_var
+      FROM public.product_variants v
+      JOIN public.products p ON p.id = v.product_id
+      LEFT JOIN public.variant_costs c ON c.variant_id = v.id
+     WHERE v.id = r.variant_id;
+
+    IF NOT FOUND OR NOT v_var.is_active OR v_var.status <> 'published' THEN
+      RAISE EXCEPTION 'variant_unavailable';
+    END IF;
+
+    IF v_var.seller_id IS NOT NULL AND NOT EXISTS (
+      SELECT 1 FROM public.seller_profiles sp WHERE sp.id = v_var.seller_id AND sp.status = 'approved'
+    ) THEN
+      RAISE EXCEPTION 'variant_unavailable';
+    END IF;
+
+    PERFORM 1 FROM public.inventory WHERE variant_id = r.variant_id AND available >= r.qty FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'insufficient_stock:%', v_var.sku; END IF;
+
+    PERFORM public._move_stock(r.variant_id, 'available', 'reserved', r.qty::int, 'reservation', 'Commande ' || v_ref, v_order_id, null, v_uid);
+
+    v_unit := coalesce(v_var.promo_price, v_var.price);
+    INSERT INTO public.order_items (
+      order_id, product_id, variant_id, product_name, variant_label, sku, image_url,
+      unit_price, unit_cost, quantity, line_total, seller_id
+    )
+    VALUES (
+      v_order_id, v_var.product_id, r.variant_id, v_var.name_fr, v_var.label, v_var.sku, v_var.image,
+      v_unit, v_var.cost, r.qty, v_unit * r.qty, v_var.seller_id
+    );
+
+    IF v_var.seller_id IS NOT NULL THEN v_has_seller := true; END IF;
+    v_subtotal := v_subtotal + v_unit * r.qty;
+    v_lines := v_lines + 1;
+  END LOOP;
+
+  IF v_lines = 0 THEN RAISE EXCEPTION 'invalid_items'; END IF;
+
+  IF _promo_code IS NOT NULL AND length(trim(_promo_code)) > 0 THEN
+    SELECT * INTO v_promo FROM public.promotions
+     WHERE code = upper(trim(_promo_code)) AND is_active
+       AND (starts_at IS NULL OR starts_at <= now())
+       AND (ends_at IS NULL OR ends_at >= now())
+       AND (max_uses IS NULL OR used_count < max_uses)
+     FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'invalid_promo'; END IF;
+    IF v_subtotal < v_promo.min_order_amount THEN RAISE EXCEPTION 'promo_min_not_met'; END IF;
+    IF v_promo.max_uses_per_customer IS NOT NULL AND (
+         SELECT count(*) FROM public.orders o
+          WHERE o.promotion_id = v_promo.id AND o.phone = v_phone AND o.status <> 'cancelled' AND o.id <> v_order_id
+       ) >= v_promo.max_uses_per_customer THEN
+      RAISE EXCEPTION 'promo_customer_limit';
+    END IF;
+    SELECT coalesce(sum(oi.line_total), 0) INTO v_eligible
+      FROM public.order_items oi
+     WHERE oi.order_id = v_order_id AND public._promo_covers(v_promo, oi.product_id);
+    IF v_eligible <= 0 THEN RAISE EXCEPTION 'promo_not_applicable'; END IF;
+    v_discount := CASE WHEN v_promo.type = 'percent' THEN round(v_eligible * v_promo.value / 100, 3)
+                       ELSE least(v_promo.value, v_eligible) END;
+    PERFORM public._spread_discount(v_order_id, v_discount, v_promo.id);
+    UPDATE public.promotions SET used_count = used_count + 1 WHERE id = v_promo.id;
+  END IF;
+
+  -- Loyalty points: 100 points = 10 DT, capped to what is left to pay on the goods.
+  IF coalesce(_loyalty_points, 0) > 0 THEN
+    IF v_uid IS NULL THEN RAISE EXCEPTION 'loyalty_login_required'; END IF;
+    v_blocks := floor(_loyalty_points / 100.0);
+    IF v_blocks < 1 THEN RAISE EXCEPTION 'loyalty_min_points'; END IF;
+    SELECT * INTO v_acc FROM public.loyalty_accounts WHERE user_id = v_uid FOR UPDATE;
+    IF NOT FOUND OR v_acc.points_balance < v_blocks * 100 THEN RAISE EXCEPTION 'loyalty_insufficient'; END IF;
+    v_loy := least(v_blocks * 10.000, v_subtotal - v_discount);
+    v_pts := ceil(v_loy * 10)::int;
+    IF v_loy > 0 THEN
+      UPDATE public.loyalty_accounts
+         SET points_balance = points_balance - v_pts, updated_at = now()
+       WHERE user_id = v_uid;
+      INSERT INTO public.loyalty_transactions (user_id, points_delta, reason, order_id)
+      VALUES (v_uid, -v_pts, 'Points utilisés sur la commande ' || v_ref, v_order_id);
+      v_discount := v_discount + v_loy;
+    ELSE
+      v_pts := 0;
+    END IF;
+  END IF;
+
+  IF _pickup_warehouse_id IS NOT NULL THEN
+    v_fee := 0;
+  ELSE
+    v_quote := public.quote_delivery(trim(_city), v_subtotal - v_discount, _delegation, _items);
+    v_fee := (v_quote->>'fee')::numeric;
+    v_zone := nullif(v_quote->>'zone_id', '')::uuid;
+  END IF;
+
+  -- F-23: Timbre fiscal included in order total so invoice and COD amount collected match exactly.
+  v_stamp := greatest(0, coalesce((SELECT stamp_duty_tnd FROM public.tax_settings ORDER BY id LIMIT 1), 0));
+
+  -- Gift card: settles part (or all) of what remains to pay, never more.
+  v_pre_gift := v_subtotal - v_discount + v_fee + v_stamp;
+  IF _gift_card_code IS NOT NULL AND length(trim(_gift_card_code)) > 0 THEN
+    SELECT * INTO v_gift_card FROM public.gift_cards
+     WHERE upper(code) = upper(trim(_gift_card_code)) AND is_active
+       AND (expires_at IS NULL OR expires_at >= current_date)
+     FOR UPDATE;
+    IF NOT FOUND OR v_gift_card.remaining_balance_tnd <= 0 THEN RAISE EXCEPTION 'invalid_gift_card'; END IF;
+    v_gift := least(v_gift_card.remaining_balance_tnd, v_pre_gift);
+    UPDATE public.gift_cards SET remaining_balance_tnd = remaining_balance_tnd - v_gift WHERE id = v_gift_card.id;
+  END IF;
+
+  -- Coupon shares are already on the lines; loyalty points go over every line.
+  IF v_loy > 0 THEN
+    PERFORM public._spread_discount(v_order_id, v_loy, NULL);
+  END IF;
+
+  FOR r IN
+    SELECT oi.seller_id,
+           sum(oi.line_total) AS subtotal,
+           sum(oi.discount_amount) AS discount
+    FROM public.order_items oi
+    WHERE oi.order_id = v_order_id AND oi.seller_id IS NOT NULL
+    GROUP BY oi.seller_id
+    ORDER BY oi.seller_id
+  LOOP
+    SELECT coalesce((SELECT scs.commission_pct FROM public.seller_commission_settings scs WHERE scs.seller_id = r.seller_id),
+                    (SELECT scs.commission_pct FROM public.seller_commission_settings scs WHERE scs.seller_id IS NULL),
+                    v_settings.default_commission_pct, 0)
+      INTO v_rate;
+    SELECT coalesce((SELECT scs.fixed_fee FROM public.seller_commission_settings scs WHERE scs.seller_id = r.seller_id),
+                    (SELECT scs.fixed_fee FROM public.seller_commission_settings scs WHERE scs.seller_id IS NULL),
+                    v_settings.commission_fixed_fee, 0)
+      INTO v_fixed;
+
+    INSERT INTO public.seller_order_groups (
+      order_id, seller_id, status, subtotal, discount_total,
+      commission_rate, commission_fixed, commission_total, net_amount, stock_state
+    ) VALUES (
+      v_order_id, r.seller_id, 'pending', r.subtotal, r.discount,
+      v_rate, v_fixed, 0, 0, 'reserved'
+    ) RETURNING id INTO v_group_id;
+
+    UPDATE public.order_items SET
+      seller_group_id = v_group_id,
+      commission_rate = v_rate,
+      commission_amount = round((line_total - discount_amount) * v_rate / 100, 3)
+    WHERE order_id = v_order_id AND seller_id = r.seller_id;
+
+    SELECT coalesce(sum(commission_amount), 0) INTO v_group_commission
+    FROM public.order_items WHERE seller_group_id = v_group_id;
+
+    UPDATE public.seller_order_groups SET
+      commission_total = v_group_commission,
+      net_amount = r.subtotal - r.discount - v_group_commission - v_fixed
+    WHERE id = v_group_id;
+
+    INSERT INTO public.seller_order_status_history (seller_group_id, from_status, to_status, note, changed_by)
+    VALUES (v_group_id, null, 'pending', 'Commande passée', v_uid);
+  END LOOP;
+
+  SELECT sum(oi.line_total), sum(oi.discount_amount)
+    INTO v_group_subtotal, v_group_discount
+  FROM public.order_items oi
+  WHERE oi.order_id = v_order_id AND oi.seller_id IS NULL;
+
+  IF v_group_subtotal IS NOT NULL THEN
+    INSERT INTO public.seller_order_groups (
+      order_id, seller_id, status, subtotal, discount_total,
+      commission_rate, commission_fixed, commission_total, net_amount, stock_state
+    ) VALUES (
+      v_order_id, null, 'pending', v_group_subtotal, v_group_discount,
+      0, 0, 0, v_group_subtotal - v_group_discount, 'reserved'
+    ) RETURNING id INTO v_group_id;
+
+    UPDATE public.order_items SET seller_group_id = v_group_id
+    WHERE order_id = v_order_id AND seller_id IS NULL;
+
+    INSERT INTO public.seller_order_status_history (seller_group_id, from_status, to_status, note, changed_by)
+    VALUES (v_group_id, null, 'pending', 'Commande passée', v_uid);
+  END IF;
+
+  UPDATE public.orders SET
+    subtotal = v_subtotal, discount_total = v_discount, delivery_fee = v_fee,
+    stamp_duty = v_stamp,
+    total = v_subtotal - v_discount + v_fee + v_stamp - v_gift,
+    promotion_id = v_promo.id, promo_code = v_promo.code,
+    has_seller_items = v_has_seller,
+    delivery_zone_id = v_zone, loyalty_points_used = v_pts, loyalty_discount = v_loy,
+    gift_card_id = v_gift_card.id, gift_card_amount = v_gift
+  WHERE id = v_order_id;
+
+  INSERT INTO public.order_status_history (order_id, from_status, to_status, note, changed_by)
+  VALUES (v_order_id, null, 'pending', 'Commande passée', v_uid);
+
+  IF v_uid IS NOT NULL AND _save_address THEN
+    IF NOT EXISTS (SELECT 1 FROM public.addresses WHERE user_id = v_uid AND address_line = trim(_address) AND city = trim(_city)) THEN
+      INSERT INTO public.addresses (user_id, full_name, phone, city, address_line, instructions, is_default)
+      VALUES (
+        v_uid, trim(_customer_name), v_phone, trim(_city), trim(_address),
+        nullif(trim(coalesce(_instructions, '')), ''),
+        NOT EXISTS (SELECT 1 FROM public.addresses WHERE user_id = v_uid)
+      );
+    END IF;
+  END IF;
+
+  RETURN public._order_result(v_order_id);
+END;
+$$;
+
+revoke all on function public.create_order(
+  text, text, text, text, text, text, jsonb, text, boolean, uuid, text, text, uuid, integer, text, uuid, text
+) from public;
+grant execute on function public.create_order(
+  text, text, text, text, text, text, jsonb, text, boolean, uuid, text, text, uuid, integer, text, uuid, text
+) to anon, authenticated;
+
+-- ===== 0150_footer_config_f13.sql =====
+-- 0150: Lot 1 (F-13) — Configurable footer column labels, contact block & device visibility support.
+-- Stores bilingual footer labels and contact info in store_settings.footer_config so non-technical
+-- admins can edit every footer column heading, address, and opening hours without code changes.
+
+alter table public.store_settings
+  add column if not exists footer_config jsonb not null default '{}'::jsonb;
+
+-- ===== 0151_fifo_and_origin_consolidation.sql =====
+-- 0151: Lot 1 (F-28 & F-30)
+-- F-30: Ensure deterministic FIFO lot consumption (received_at asc, id asc) and default FIFO valuation.
+-- F-28: Ensure consolidated payable_tnd equals import.payable_tnd + local.payable_tnd to the millime
+--       even when one circuit has an overpayment/credit, with zero double counting.
+
+update public.store_settings
+   set stock_valuation_method = 'FIFO'
+ where stock_valuation_method is null;
+
+create or replace function public._allocate_order_batches_internal(_order_id uuid)
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_method text;
+  v_item record;
+  v_batch record;
+  v_needed integer;
+  v_take integer;
+  v_cmp_cost numeric(12,3);
+  v_count integer := 0;
+  v_alloc_total_cost numeric(14,3);
+  v_alloc_qty integer;
+  v_has_real_batch boolean;
+begin
+  select coalesce(stock_valuation_method, 'FIFO')
+  into v_method
+  from public.store_settings
+  limit 1;
+  v_method := coalesce(v_method, 'FIFO');
+
+  for v_item in
+    select oi.id, oi.variant_id, oi.quantity, oi.unit_cost
+    from public.order_items oi
+    where oi.order_id = _order_id
+      and not exists (
+        select 1 from public.order_batch_allocations oba
+        where oba.order_item_id = oi.id and oba.released_at is null
+      )
+  loop
+    v_needed := v_item.quantity;
+    v_alloc_total_cost := 0;
+    v_alloc_qty := 0;
+    v_has_real_batch := false;
+
+    if v_method = 'CMP' then
+      select coalesce(
+        sum(sb.quantity_remaining * sb.unit_landed_cost_tnd) / nullif(sum(sb.quantity_remaining), 0),
+        coalesce(v_item.unit_cost, 0)
+      )::numeric(12,3)
+      into v_cmp_cost
+      from public.stock_batches sb
+      where sb.variant_id = v_item.variant_id and sb.quantity_remaining > 0;
+    end if;
+
+    for v_batch in
+      select sb.id, sb.origin_type, sb.quantity_remaining, sb.unit_landed_cost_tnd
+      from public.stock_batches sb
+      where sb.variant_id = v_item.variant_id and sb.quantity_remaining > 0
+      order by sb.received_at asc, sb.id asc
+      for update
+    loop
+      exit when v_needed <= 0;
+      v_take := least(v_needed, v_batch.quantity_remaining);
+
+      update public.stock_batches
+      set quantity_remaining = quantity_remaining - v_take
+      where id = v_batch.id;
+
+      insert into public.order_batch_allocations (
+        order_id, order_item_id, batch_id, origin_type, quantity, unit_cost_tnd, valuation_method
+      ) values (
+        _order_id,
+        v_item.id,
+        v_batch.id,
+        v_batch.origin_type,
+        v_take,
+        case when v_method = 'CMP' then coalesce(v_cmp_cost, v_batch.unit_landed_cost_tnd) else v_batch.unit_landed_cost_tnd end,
+        v_method
+      );
+
+      v_alloc_total_cost := v_alloc_total_cost + (v_take * case when v_method = 'CMP' then coalesce(v_cmp_cost, v_batch.unit_landed_cost_tnd) else v_batch.unit_landed_cost_tnd end);
+      v_alloc_qty := v_alloc_qty + v_take;
+      v_has_real_batch := true;
+      v_needed := v_needed - v_take;
+      v_count := v_count + 1;
+    end loop;
+
+    if v_needed > 0 then
+      insert into public.order_batch_allocations (
+        order_id, order_item_id, batch_id, origin_type, quantity, unit_cost_tnd, valuation_method
+      ) values (
+        _order_id, v_item.id, null, 'UNASSIGNED', v_needed, coalesce(v_item.unit_cost, 0), v_method
+      );
+      v_alloc_total_cost := v_alloc_total_cost + (v_needed * coalesce(v_item.unit_cost, 0));
+      v_alloc_qty := v_alloc_qty + v_needed;
+      v_count := v_count + 1;
+    end if;
+
+    if v_has_real_batch and v_alloc_qty > 0 then
+      update public.order_items
+      set unit_cost = round(v_alloc_total_cost / v_alloc_qty, 3)
+      where id = v_item.id;
+    end if;
+  end loop;
+
+  return v_count;
+end;
+$$;
+revoke all on function public._allocate_order_batches_internal(uuid) from public, anon, authenticated;
+
+create or replace function public.get_origin_financial_summary(
+  _from timestamptz default null,
+  _to timestamptz default null
+) returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_method text;
+  v_imp_po numeric(12,3) := 0;
+  v_loc_po numeric(12,3) := 0;
+  v_imp_paid numeric(12,3) := 0;
+  v_loc_paid numeric(12,3) := 0;
+  v_imp_payable numeric(12,3) := 0;
+  v_loc_payable numeric(12,3) := 0;
+  v_imp_stock numeric(12,3) := 0;
+  v_loc_stock numeric(12,3) := 0;
+  v_una_stock numeric(12,3) := 0;
+  v_imp_cogs numeric(12,3) := 0;
+  v_loc_cogs numeric(12,3) := 0;
+  v_una_cogs numeric(12,3) := 0;
+  v_imp_rev numeric(12,3) := 0;
+  v_loc_rev numeric(12,3) := 0;
+  v_una_rev numeric(12,3) := 0;
+begin
+  if not (
+    public.has_staff_permission('finances.view')
+    or public.has_staff_permission('finances.manage')
+    or public.has_staff_permission('analytics.view')
+  ) then
+    raise exception 'forbidden';
+  end if;
+
+  select coalesce(stock_valuation_method, 'FIFO') into v_method from public.store_settings limit 1;
+
+  select
+    coalesce(sum(case when origin_type = 'IMPORT' then total_tnd else 0 end), 0),
+    coalesce(sum(case when origin_type = 'LOCAL' then total_tnd else 0 end), 0)
+  into v_imp_po, v_loc_po
+  from public.purchase_orders
+  where status != 'CANCELLED'
+    and (_from is null or created_at >= _from)
+    and (_to is null or created_at <= _to);
+
+  select
+    coalesce(sum(case when s.origin_type = 'IMPORT' then sp.amount_tnd else 0 end), 0),
+    coalesce(sum(case when s.origin_type = 'LOCAL' then sp.amount_tnd else 0 end), 0)
+  into v_imp_paid, v_loc_paid
+  from public.supplier_payments sp
+  join public.suppliers s on s.id = sp.supplier_id
+  where (_from is null or sp.paid_at >= _from)
+    and (_to is null or sp.paid_at <= _to);
+
+  v_imp_payable := greatest(v_imp_po - v_imp_paid, 0);
+  v_loc_payable := greatest(v_loc_po - v_loc_paid, 0);
+
+  select
+    coalesce(sum(case when origin_type = 'IMPORT' then quantity_remaining * unit_landed_cost_tnd else 0 end), 0),
+    coalesce(sum(case when origin_type = 'LOCAL' then quantity_remaining * unit_landed_cost_tnd else 0 end), 0),
+    coalesce(sum(case when origin_type = 'UNASSIGNED' then quantity_remaining * unit_landed_cost_tnd else 0 end), 0)
+  into v_imp_stock, v_loc_stock, v_una_stock
+  from public.stock_batches
+  where quantity_remaining > 0;
+
+  select
+    coalesce(sum(case when oba.origin_type = 'IMPORT' then oba.quantity * oba.unit_cost_tnd else 0 end), 0),
+    coalesce(sum(case when oba.origin_type = 'LOCAL' then oba.quantity * oba.unit_cost_tnd else 0 end), 0),
+    coalesce(sum(case when oba.origin_type = 'UNASSIGNED' then oba.quantity * oba.unit_cost_tnd else 0 end), 0),
+    coalesce(sum(case when oba.origin_type = 'IMPORT' then oba.quantity * oi.unit_price else 0 end), 0),
+    coalesce(sum(case when oba.origin_type = 'LOCAL' then oba.quantity * oi.unit_price else 0 end), 0),
+    coalesce(sum(case when oba.origin_type = 'UNASSIGNED' then oba.quantity * oi.unit_price else 0 end), 0)
+  into v_imp_cogs, v_loc_cogs, v_una_cogs, v_imp_rev, v_loc_rev, v_una_rev
+  from public.order_batch_allocations oba
+  join public.order_items oi on oi.id = oba.order_item_id
+  join public.orders o on o.id = oba.order_id
+  where oba.released_at is null
+    and o.archived_at is null
+    and o.status not in ('cancelled', 'returned')
+    and (_from is null or o.created_at >= _from)
+    and (_to is null or o.created_at <= _to);
+
+  return jsonb_build_object(
+    'valuation_method', coalesce(v_method, 'FIFO'),
+    'import', jsonb_build_object(
+      'purchases_tnd', round(v_imp_po, 3),
+      'paid_tnd', round(v_imp_paid, 3),
+      'payable_tnd', round(v_imp_payable, 3),
+      'stock_value_tnd', round(v_imp_stock, 3),
+      'cogs_tnd', round(v_imp_cogs, 3),
+      'revenue_tnd', round(v_imp_rev, 3),
+      'gross_margin_tnd', round(v_imp_rev - v_imp_cogs, 3)
+    ),
+    'local', jsonb_build_object(
+      'purchases_tnd', round(v_loc_po, 3),
+      'paid_tnd', round(v_loc_paid, 3),
+      'payable_tnd', round(v_loc_payable, 3),
+      'stock_value_tnd', round(v_loc_stock, 3),
+      'cogs_tnd', round(v_loc_cogs, 3),
+      'revenue_tnd', round(v_loc_rev, 3),
+      'gross_margin_tnd', round(v_loc_rev - v_loc_cogs, 3)
+    ),
+    'unassigned', jsonb_build_object(
+      'purchases_tnd', 0,
+      'paid_tnd', 0,
+      'payable_tnd', 0,
+      'stock_value_tnd', round(v_una_stock, 3),
+      'cogs_tnd', round(v_una_cogs, 3),
+      'revenue_tnd', round(v_una_rev, 3),
+      'gross_margin_tnd', round(v_una_rev - v_una_cogs, 3)
+    ),
+    'consolidated', jsonb_build_object(
+      'purchases_tnd', round(v_imp_po + v_loc_po, 3),
+      'paid_tnd', round(v_imp_paid + v_loc_paid, 3),
+      'payable_tnd', round(v_imp_payable + v_loc_payable, 3),
+      'stock_value_tnd', round(v_imp_stock + v_loc_stock + v_una_stock, 3),
+      'cogs_tnd', round(v_imp_cogs + v_loc_cogs + v_una_cogs, 3),
+      'revenue_tnd', round(v_imp_rev + v_loc_rev + v_una_rev, 3),
+      'gross_margin_tnd', round((v_imp_rev + v_loc_rev + v_una_rev) - (v_imp_cogs + v_loc_cogs + v_una_cogs), 3)
+    )
+  );
+end;
+$$;
+revoke all on function public.get_origin_financial_summary(timestamptz, timestamptz) from public;
+grant execute on function public.get_origin_financial_summary(timestamptz, timestamptz) to authenticated;
+
+-- ===== 0152_configuration_center_f50.sql =====
+-- 0152: Lot 2 (F-50) — Centre de configuration unique + journal des modifications + 15 règles configurables.
+-- Stores all centralized business settings across the 6 domains (§16.1), with default values,
+-- role-based permission checks, public/private visibility, and an immutable change journal.
+
+create table if not exists public.app_settings (
+  key text primary key,
+  domain text not null check (domain in ('commerce', 'clients', 'croissance', 'intelligence', 'technologie', 'management')),
+  value jsonb not null,
+  default_value jsonb not null,
+  is_public boolean not null default false,
+  required_permission text not null default 'settings.manage',
+  updated_by uuid references auth.users(id),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_app_settings_domain on public.app_settings(domain);
+
+create table if not exists public.app_settings_audit (
+  id uuid primary key default gen_random_uuid(),
+  setting_key text not null,
+  domain text not null,
+  old_value jsonb,
+  new_value jsonb not null,
+  changed_by uuid references auth.users(id),
+  changed_by_email text,
+  reason text,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_app_settings_audit_key_created
+  on public.app_settings_audit(setting_key, created_at desc);
+
+alter table public.app_settings enable row level security;
+alter table public.app_settings_audit enable row level security;
+
+revoke all on table public.app_settings from anon, authenticated;
+grant select on table public.app_settings to anon, authenticated;
+grant all on table public.app_settings to service_role;
+
+drop policy if exists "Public read public app_settings" on public.app_settings;
+create policy "Public read public app_settings" on public.app_settings
+  for select to anon, authenticated
+  using (is_public = true or public.is_staff());
+
+revoke all on table public.app_settings_audit from anon, authenticated;
+grant select on table public.app_settings_audit to authenticated;
+grant all on table public.app_settings_audit to service_role;
+
+drop policy if exists "Staff read app_settings_audit" on public.app_settings_audit;
+create policy "Staff read app_settings_audit" on public.app_settings_audit
+  for select to authenticated
+  using (public.is_staff());
+
+-- Seed all 15 hardcoded business rules from PRD F-50 inventory (pages 12-14)
+insert into public.app_settings (key, domain, value, default_value, is_public, required_permission)
+values
+  -- 01 Commerce
+  (
+    'cod.trust_score',
+    'commerce',
+    '{"base":75,"delivered_bonus":10,"failed_penalty":20,"return_multiplier":2,"blacklist_penalty":25,"floor":5,"high_risk_threshold":40,"caution_threshold":70}'::jsonb,
+    '{"base":75,"delivered_bonus":10,"failed_penalty":20,"return_multiplier":2,"blacklist_penalty":25,"floor":5,"high_risk_threshold":40,"caution_threshold":70}'::jsonb,
+    false,
+    'orders.manage'
+  ),
+  (
+    'inventory.low_stock_threshold',
+    'commerce',
+    '5'::jsonb,
+    '5'::jsonb,
+    false,
+    'inventory.manage'
+  ),
+  (
+    'cart.max_line_qty',
+    'commerce',
+    '20'::jsonb,
+    '20'::jsonb,
+    true,
+    'settings.manage'
+  ),
+  (
+    'pricing.floor_policy',
+    'commerce',
+    '{"trigger_amount_tnd":500,"min_margin_pct":15,"mode":"alert"}'::jsonb,
+    '{"trigger_amount_tnd":500,"min_margin_pct":15,"mode":"alert"}'::jsonb,
+    false,
+    'finances.manage'
+  ),
+  (
+    'carriers.default_fees',
+    'commerce',
+    '{"default_tnd":7,"aramex_tn_tnd":8}'::jsonb,
+    '{"default_tnd":7,"aramex_tn_tnd":8}'::jsonb,
+    false,
+    'delivery.manage'
+  ),
+  -- 02 Clients
+  (
+    'loyalty.rules',
+    'clients',
+    '{"points_per_tnd":1,"redeem_step_points":100,"redeem_value_tnd":10}'::jsonb,
+    '{"points_per_tnd":1,"redeem_step_points":100,"redeem_value_tnd":10}'::jsonb,
+    true,
+    'marketing.manage'
+  ),
+  -- 03 Croissance
+  (
+    'marketing.attribution_window_days',
+    'croissance',
+    '30'::jsonb,
+    '30'::jsonb,
+    true,
+    'marketing.manage'
+  ),
+  (
+    'experiments.min_visitors',
+    'croissance',
+    '200'::jsonb,
+    '200'::jsonb,
+    false,
+    'marketing.manage'
+  ),
+  (
+    'carousel.interval_sec',
+    'croissance',
+    '5'::jsonb,
+    '5'::jsonb,
+    true,
+    'settings.manage'
+  ),
+  (
+    'compare.max_items',
+    'croissance',
+    '4'::jsonb,
+    '4'::jsonb,
+    true,
+    'settings.manage'
+  ),
+  (
+    'shop.page_sizes',
+    'croissance',
+    '{"shop":64,"brand":48}'::jsonb,
+    '{"shop":64,"brand":48}'::jsonb,
+    true,
+    'settings.manage'
+  ),
+  (
+    'themes.allowed_fonts',
+    'croissance',
+    '["Montserrat","Georgia","Fraunces","IBM Plex Sans Arabic"]'::jsonb,
+    '["Montserrat","Georgia"]'::jsonb,
+    true,
+    'settings.manage'
+  ),
+  -- 04 Intelligence
+  (
+    'ai.budget_alert_pct',
+    'intelligence',
+    '80'::jsonb,
+    '80'::jsonb,
+    false,
+    'settings.manage'
+  ),
+  -- 05 Technologie
+  (
+    'storage.image_limits',
+    'technologie',
+    '{"max_mb":5,"max_side_px":2000}'::jsonb,
+    '{"max_mb":5,"max_side_px":2000}'::jsonb,
+    true,
+    'settings.manage'
+  ),
+  -- 06 Management
+  (
+    'reports.max_rows',
+    'management',
+    '1000'::jsonb,
+    '1000'::jsonb,
+    false,
+    'analytics.view'
+  )
+on conflict (key) do nothing;
+
+-- SECURITY DEFINER setter with RBAC + immutable audit journal
+create or replace function public.set_app_setting(
+  _key text,
+  _value jsonb,
+  _reason text default null
+) returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_row public.app_settings%rowtype;
+  v_uid uuid := auth.uid();
+  v_email text;
+begin
+  select * into v_row from public.app_settings where key = _key for update;
+  if not found then
+    raise exception 'setting_not_found:%', _key;
+  end if;
+
+  if not (public.is_admin() or public.has_staff_permission(v_row.required_permission)) then
+    raise exception 'forbidden';
+  end if;
+
+  if _value is null then
+    raise exception 'invalid_setting_value';
+  end if;
+
+  select email into v_email from auth.users where id = v_uid;
+
+  update public.app_settings
+     set value = _value,
+         updated_by = v_uid,
+         updated_at = now()
+   where key = _key;
+
+  insert into public.app_settings_audit (
+    setting_key, domain, old_value, new_value, changed_by, changed_by_email, reason
+  ) values (
+    _key, v_row.domain, v_row.value, _value, v_uid, v_email, nullif(btrim(coalesce(_reason, '')), '')
+  );
+
+  -- Mirror to central audit_logs when available
+  begin
+    insert into public.audit_logs (actor_id, action, entity_type, entity_id, details)
+    values (
+      v_uid,
+      'config.updated',
+      'app_settings',
+      _key,
+      jsonb_build_object(
+        'domain', v_row.domain,
+        'old_value', v_row.value,
+        'new_value', _value,
+        'reason', _reason
+      )
+    );
+  exception when others then
+    -- Never fail config save if audit_logs schema differs
+    null;
+  end;
+
+  return jsonb_build_object(
+    'key', _key,
+    'domain', v_row.domain,
+    'old_value', v_row.value,
+    'new_value', _value,
+    'updated_at', now()
+  );
+end;
+$$;
+revoke all on function public.set_app_setting(text, jsonb, text) from public;
+grant execute on function public.set_app_setting(text, jsonb, text) to authenticated;
+
+create or replace function public.reset_app_setting(
+  _key text,
+  _reason text default 'Rétablissement valeur par défaut'
+) returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_default jsonb;
+begin
+  select default_value into v_default from public.app_settings where key = _key;
+  if not found then
+    raise exception 'setting_not_found:%', _key;
+  end if;
+  return public.set_app_setting(_key, v_default, _reason);
+end;
+$$;
+revoke all on function public.reset_app_setting(text, text) from public;
+grant execute on function public.reset_app_setting(text, text) to authenticated;
+
+-- ===== 0153_mytek_reference_features_f51_f61.sql =====
+-- 0153: Lot 4 (F-51 to F-61) — Reference e-commerce features (mytek.tn inspired),
+-- all activable & configurable via F-50 app_settings (with H8: POS features off by default).
+
+-- =====================================================================
+-- 1. Seed F-51..F-61 feature flags & settings into app_settings (F-50)
+-- =====================================================================
+insert into public.app_settings (key, domain, value, default_value, is_public, required_permission)
+values
+  (
+    'features.pos_availability',
+    'commerce',
+    '{"enabled":false,"low_stock_threshold":3,"online_dispatch_hours":24}'::jsonb,
+    '{"enabled":false,"low_stock_threshold":3,"online_dispatch_hours":24}'::jsonb,
+    true,
+    'inventory.manage'
+  ),
+  (
+    'features.click_collect',
+    'commerce',
+    '{"enabled":false,"fee_tnd":0,"ready_hours":4,"hold_days":5}'::jsonb,
+    '{"enabled":false,"fee_tnd":0,"ready_hours":4,"hold_days":5}'::jsonb,
+    true,
+    'delivery.manage'
+  ),
+  (
+    'features.express_delivery',
+    'commerce',
+    '{"enabled":true,"surcharge_tnd":5,"free_threshold_tnd":250,"cutoff_hour_tunis":15,"working_days":[1,2,3,4,5,6]}'::jsonb,
+    '{"enabled":true,"surcharge_tnd":5,"free_threshold_tnd":250,"cutoff_hour_tunis":15,"working_days":[1,2,3,4,5,6]}'::jsonb,
+    true,
+    'delivery.manage'
+  ),
+  (
+    'features.installments',
+    'commerce',
+    '{"enabled":true,"min_order_tnd":200}'::jsonb,
+    '{"enabled":true,"min_order_tnd":200}'::jsonb,
+    true,
+    'finances.manage'
+  ),
+  (
+    'features.quotes',
+    'clients',
+    '{"enabled":true,"validity_days":15,"response_sla_hours":24}'::jsonb,
+    '{"enabled":true,"validity_days":15,"response_sla_hours":24}'::jsonb,
+    true,
+    'orders.manage'
+  ),
+  (
+    'features.b2b_portal',
+    'clients',
+    '{"enabled":true,"default_payment_terms_days":30,"require_admin_validation":true}'::jsonb,
+    '{"enabled":true,"default_payment_terms_days":30,"require_admin_validation":true}'::jsonb,
+    true,
+    'customers.manage'
+  ),
+  (
+    'features.store_locator',
+    'commerce',
+    '{"enabled":false}'::jsonb,
+    '{"enabled":false}'::jsonb,
+    true,
+    'settings.manage'
+  ),
+  (
+    'features.stock_alerts_preorder',
+    'commerce',
+    '{"enabled":true,"supplier_lead_days":5,"channel":"email"}'::jsonb,
+    '{"enabled":true,"supplier_lead_days":5,"channel":"email"}'::jsonb,
+    true,
+    'inventory.manage'
+  ),
+  (
+    'features.sav_warranty',
+    'clients',
+    '{"enabled":true,"default_warranty_months":12,"target_repair_days":7}'::jsonb,
+    '{"enabled":true,"default_warranty_months":12,"target_repair_days":7}'::jsonb,
+    true,
+    'returns.manage'
+  ),
+  (
+    'features.commercial_ops',
+    'croissance',
+    '{"enabled":true,"badge_format":"percent","order_phone":""}'::jsonb,
+    '{"enabled":true,"badge_format":"percent","order_phone":""}'::jsonb,
+    true,
+    'marketing.manage'
+  )
+on conflict (key) do nothing;
+
+-- =====================================================================
+-- 2. F-51 & F-59: Store locator metadata on warehouses + availability RPC
+-- =====================================================================
+alter table public.warehouses
+  add column if not exists is_public_store boolean not null default false,
+  add column if not exists opening_hours jsonb not null default '{}'::jsonb,
+  add column if not exists phone text,
+  add column if not exists sav_phone text,
+  add column if not exists b2b_phone text,
+  add column if not exists latitude numeric(9,6),
+  add column if not exists longitude numeric(9,6),
+  add column if not exists dispatch_delay_fr text not null default 'Expédié sous 24 h',
+  add column if not exists dispatch_delay_ar text not null default 'يشحن خلال 24 ساعة';
+
+drop policy if exists "Public read active public stores" on public.warehouses;
+create policy "Public read active public stores" on public.warehouses
+  for select to anon, authenticated
+  using (is_active = true and (is_public_store = true or allow_click_collect = true));
+
+create table if not exists public.warehouse_stock (
+  warehouse_id uuid not null references public.warehouses(id) on delete cascade,
+  variant_id uuid not null references public.product_variants(id) on delete cascade,
+  quantity integer not null default 0 check (quantity >= 0),
+  updated_at timestamptz not null default now(),
+  primary key (warehouse_id, variant_id)
+);
+
+alter table public.warehouse_stock enable row level security;
+revoke all on table public.warehouse_stock from anon, authenticated;
+grant select on table public.warehouse_stock to anon, authenticated;
+grant insert, update, delete on table public.warehouse_stock to authenticated;
+grant all on table public.warehouse_stock to service_role;
+
+drop policy if exists "Public read warehouse_stock" on public.warehouse_stock;
+create policy "Public read warehouse_stock" on public.warehouse_stock
+  for select to anon, authenticated using (true);
+
+drop policy if exists "Staff manage warehouse_stock" on public.warehouse_stock;
+create policy "Staff manage warehouse_stock" on public.warehouse_stock
+  for all to authenticated
+  using (public.is_admin() or public.has_staff_permission('inventory.manage'))
+  with check (public.is_admin() or public.has_staff_permission('inventory.manage'));
+
+create or replace function public.get_product_store_availability(_product_id uuid)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  with prod_stock as (
+    select
+      w.id as warehouse_id,
+      w.name_fr,
+      w.name_ar,
+      w.city,
+      w.address,
+      w.phone,
+      w.allow_click_collect,
+      w.dispatch_delay_fr,
+      w.dispatch_delay_ar,
+      coalesce(
+        sum(
+          case
+            when ws.quantity is not null then ws.quantity
+            when w.is_default then coalesce(inv.available, 0)
+            else 0
+          end
+        ),
+        0
+      )::int as qty
+    from public.warehouses w
+    left join public.product_variants pv on pv.product_id = _product_id and pv.is_active = true
+    left join public.warehouse_stock ws on ws.warehouse_id = w.id and ws.variant_id = pv.id
+    left join public.inventory inv on inv.variant_id = pv.id
+    where w.is_active = true and (w.is_public_store = true or w.allow_click_collect = true)
+    group by w.id
+    order by w.name_fr
+  )
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'warehouse_id', warehouse_id,
+    'name_fr', name_fr,
+    'name_ar', name_ar,
+    'city', city,
+    'address', address,
+    'phone', phone,
+    'allow_click_collect', allow_click_collect,
+    'dispatch_delay_fr', dispatch_delay_fr,
+    'dispatch_delay_ar', dispatch_delay_ar,
+    'quantity', qty,
+    'status', case when qty > 0 then 'in_stock' else 'order_48h' end
+  )), '[]'::jsonb)
+  from prod_stock;
+$$;
+revoke all on function public.get_product_store_availability(uuid) from public;
+grant execute on function public.get_product_store_availability(uuid) to anon, authenticated;
+
+-- =====================================================================
+-- 3. F-53: Express delivery columns on orders
+-- =====================================================================
+alter table public.orders
+  add column if not exists delivery_mode text not null default 'standard'
+    check (delivery_mode in ('standard', 'express')),
+  add column if not exists estimated_dispatch_at timestamptz;
+
+-- =====================================================================
+-- 4. F-54: Installment payment partners (only shown when convention signed)
+-- =====================================================================
+create table if not exists public.installment_partners (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  logo_url text,
+  durations_months integer[] not null default array[3, 6, 9, 12],
+  annual_rate_pct numeric(5,2) not null default 0 check (annual_rate_pct >= 0),
+  min_amount_tnd numeric(12,3) not null default 200 check (min_amount_tnd >= 0),
+  conditions_fr text,
+  conditions_ar text,
+  category_ids uuid[] default null,
+  has_signed_convention boolean not null default false,
+  is_active boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
+alter table public.installment_partners enable row level security;
+revoke all on table public.installment_partners from anon, authenticated;
+grant select on table public.installment_partners to anon, authenticated;
+grant insert, update, delete on table public.installment_partners to authenticated;
+grant all on table public.installment_partners to service_role;
+
+drop policy if exists "Public read signed active installment partners" on public.installment_partners;
+create policy "Public read signed active installment partners" on public.installment_partners
+  for select to anon, authenticated
+  using ((is_active = true and has_signed_convention = true) or public.is_staff());
+
+drop policy if exists "Staff manage installment partners" on public.installment_partners;
+create policy "Staff manage installment partners" on public.installment_partners
+  for all to authenticated
+  using (public.is_admin() or public.has_staff_permission('finances.manage'))
+  with check (public.is_admin() or public.has_staff_permission('finances.manage'));
+
+-- =====================================================================
+-- 5. F-55: Customer quotes (devis) + 1-click conversion to order
+-- =====================================================================
+create sequence if not exists public.quote_ref_seq start 1001;
+
+create table if not exists public.customer_quotes (
+  id uuid primary key default gen_random_uuid(),
+  quote_number text not null unique,
+  user_id uuid references auth.users(id),
+  customer_name text not null,
+  company_name text,
+  phone text not null,
+  email text,
+  city text not null default 'Tunis',
+  address text not null default 'À préciser',
+  notes text,
+  items jsonb not null,
+  subtotal_tnd numeric(12,3) not null default 0,
+  discount_tnd numeric(12,3) not null default 0,
+  total_tnd numeric(12,3) not null default 0,
+  status text not null default 'requested'
+    check (status in ('requested', 'sent', 'accepted', 'converted', 'expired', 'rejected')),
+  valid_until date not null default (current_date + 15),
+  converted_order_id uuid references public.orders(id),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_customer_quotes_user on public.customer_quotes(user_id);
+create index if not exists idx_customer_quotes_status on public.customer_quotes(status, created_at desc);
+
+alter table public.customer_quotes enable row level security;
+revoke all on table public.customer_quotes from anon, authenticated;
+grant select on table public.customer_quotes to authenticated;
+grant update on table public.customer_quotes to authenticated;
+grant all on table public.customer_quotes to service_role;
+
+drop policy if exists "Users read own quotes or staff" on public.customer_quotes;
+create policy "Users read own quotes or staff" on public.customer_quotes
+  for select to authenticated
+  using (user_id = auth.uid() or public.is_staff());
+
+drop policy if exists "Staff update quotes" on public.customer_quotes;
+create policy "Staff update quotes" on public.customer_quotes
+  for update to authenticated
+  using (public.is_staff())
+  with check (public.is_staff());
+
+create or replace function public.request_customer_quote(
+  _customer_name text,
+  _phone text,
+  _email text,
+  _company_name text,
+  _city text,
+  _address text,
+  _notes text,
+  _items jsonb
+) returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_phone text := public.normalize_phone(_phone);
+  v_qnum text;
+  v_id uuid;
+  v_subtotal numeric(12,3) := 0;
+  v_enriched jsonb := '[]'::jsonb;
+  r record;
+  v_var record;
+  v_unit numeric(12,3);
+  v_valid_days int := 15;
+begin
+  if coalesce(length(btrim(_customer_name)), 0) < 2 then raise exception 'invalid_name'; end if;
+  if v_phone is null then raise exception 'invalid_phone'; end if;
+  if _items is null or jsonb_typeof(_items) <> 'array' or jsonb_array_length(_items) = 0 then
+    raise exception 'invalid_items';
+  end if;
+
+  select coalesce((value->>'validity_days')::int, 15) into v_valid_days
+  from public.app_settings where key = 'features.quotes';
+
+  for r in
+    select (e->>'variant_id')::uuid as variant_id, greatest(1, least(coalesce((e->>'quantity')::int, 1), 500)) as qty
+    from jsonb_array_elements(_items) e
+  loop
+    select v.id, v.sku, v.price, v.promo_price, p.name_fr, p.name_ar
+      into v_var
+      from public.product_variants v
+      join public.products p on p.id = v.product_id
+     where v.id = r.variant_id and v.is_active = true;
+    if not found then raise exception 'variant_unavailable'; end if;
+    v_unit := coalesce(v_var.promo_price, v_var.price);
+    v_subtotal := v_subtotal + (v_unit * r.qty);
+    v_enriched := v_enriched || jsonb_build_object(
+      'variant_id', v_var.id,
+      'sku', v_var.sku,
+      'name_fr', v_var.name_fr,
+      'name_ar', v_var.name_ar,
+      'quantity', r.qty,
+      'unit_price', v_unit,
+      'line_total', round(v_unit * r.qty, 3)
+    );
+  end loop;
+
+  v_qnum := 'DEV-' || to_char(now(), 'YYMM') || '-' || lpad(nextval('public.quote_ref_seq')::text, 5, '0');
+  insert into public.customer_quotes (
+    quote_number, user_id, customer_name, company_name, phone, email,
+    city, address, notes, items, subtotal_tnd, total_tnd, valid_until
+  ) values (
+    v_qnum, v_uid, btrim(_customer_name), nullif(btrim(coalesce(_company_name, '')), ''),
+    v_phone, nullif(btrim(coalesce(_email, '')), ''),
+    coalesce(nullif(btrim(coalesce(_city, '')), ''), 'Tunis'),
+    coalesce(nullif(btrim(coalesce(_address, '')), ''), 'À préciser'),
+    nullif(btrim(coalesce(_notes, '')), ''),
+    v_enriched, round(v_subtotal, 3), round(v_subtotal, 3),
+    current_date + greatest(1, v_valid_days)
+  ) returning id into v_id;
+
+  return jsonb_build_object(
+    'id', v_id,
+    'quote_number', v_qnum,
+    'subtotal_tnd', round(v_subtotal, 3),
+    'total_tnd', round(v_subtotal, 3),
+    'valid_until', current_date + greatest(1, v_valid_days)
+  );
+end;
+$$;
+revoke all on function public.request_customer_quote(text, text, text, text, text, text, text, jsonb) from public;
+grant execute on function public.request_customer_quote(text, text, text, text, text, text, text, jsonb) to anon, authenticated;
+
+create or replace function public.convert_quote_to_order(_quote_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_q public.customer_quotes%rowtype;
+  v_items jsonb;
+  v_res jsonb;
+begin
+  select * into v_q from public.customer_quotes where id = _quote_id for update;
+  if not found then raise exception 'quote_not_found'; end if;
+  if not (public.is_staff() or (auth.uid() is not null and v_q.user_id = auth.uid())) then
+    raise exception 'forbidden';
+  end if;
+  if v_q.status = 'converted' and v_q.converted_order_id is not null then
+    return public._order_result(v_q.converted_order_id);
+  end if;
+  if v_q.status in ('rejected', 'expired') or v_q.valid_until < current_date then
+    raise exception 'quote_expired';
+  end if;
+
+  select jsonb_agg(jsonb_build_object('variant_id', e->>'variant_id', 'quantity', (e->>'quantity')::int))
+    into v_items
+    from jsonb_array_elements(v_q.items) e;
+
+  v_res := public.create_order(
+    _customer_name => v_q.customer_name,
+    _phone => v_q.phone,
+    _city => v_q.city,
+    _address => case when length(v_q.address) < 5 then v_q.address || ' - Tunis' else v_q.address end,
+    _instructions => 'Converti depuis devis ' || v_q.quote_number,
+    _email => v_q.email,
+    _items => v_items
+  );
+
+  update public.customer_quotes
+     set status = 'converted',
+         converted_order_id = (v_res->>'order_id')::uuid,
+         updated_at = now()
+   where id = _quote_id;
+
+  return v_res;
+end;
+$$;
+revoke all on function public.convert_quote_to_order(uuid) from public;
+grant execute on function public.convert_quote_to_order(uuid) to authenticated;
+
+-- =====================================================================
+-- 6. F-60: SAV & Warranty Repair Tracking
+-- =====================================================================
+create sequence if not exists public.sav_ref_seq start 1001;
+
+create table if not exists public.sav_repairs (
+  id uuid primary key default gen_random_uuid(),
+  ticket_number text not null unique,
+  user_id uuid references auth.users(id),
+  order_id uuid references public.orders(id),
+  product_id uuid references public.products(id),
+  product_name text not null,
+  serial_number text,
+  customer_name text not null,
+  phone text not null,
+  email text,
+  issue_description text not null,
+  warranty_months integer not null default 12,
+  under_warranty boolean not null default true,
+  status text not null default 'received'
+    check (status in ('received', 'diagnosing', 'waiting_parts', 'repairing', 'ready', 'returned_to_customer', 'cancelled')),
+  target_date date not null default (current_date + 7),
+  technician_notes text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_sav_repairs_status on public.sav_repairs(status, created_at desc);
+
+alter table public.sav_repairs enable row level security;
+revoke all on table public.sav_repairs from anon, authenticated;
+grant select, update on table public.sav_repairs to authenticated;
+grant all on table public.sav_repairs to service_role;
+
+drop policy if exists "Users read own sav_repairs or staff" on public.sav_repairs;
+create policy "Users read own sav_repairs or staff" on public.sav_repairs
+  for select to authenticated
+  using (user_id = auth.uid() or public.is_staff());
+
+drop policy if exists "Staff manage sav_repairs" on public.sav_repairs;
+create policy "Staff manage sav_repairs" on public.sav_repairs
+  for update to authenticated
+  using (public.is_staff())
+  with check (public.is_staff());
+
+create or replace function public.create_sav_repair(
+  _customer_name text,
+  _phone text,
+  _email text,
+  _product_name text,
+  _issue_description text,
+  _order_id uuid default null,
+  _product_id uuid default null,
+  _serial_number text default null
+) returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_phone text := public.normalize_phone(_phone);
+  v_num text;
+  v_id uuid;
+  v_target_days int := 7;
+begin
+  if coalesce(length(btrim(_customer_name)), 0) < 2 then raise exception 'invalid_name'; end if;
+  if v_phone is null then raise exception 'invalid_phone'; end if;
+  if coalesce(length(btrim(_issue_description)), 0) < 5 then raise exception 'invalid_issue'; end if;
+
+  select coalesce((value->>'target_repair_days')::int, 7) into v_target_days
+  from public.app_settings where key = 'features.sav_warranty';
+
+  v_num := 'SAV-' || to_char(now(), 'YYMM') || '-' || lpad(nextval('public.sav_ref_seq')::text, 5, '0');
+  insert into public.sav_repairs (
+    ticket_number, user_id, order_id, product_id, product_name, serial_number,
+    customer_name, phone, email, issue_description, target_date
+  ) values (
+    v_num, auth.uid(), _order_id, _product_id, btrim(_product_name),
+    nullif(btrim(coalesce(_serial_number, '')), ''),
+    btrim(_customer_name), v_phone, nullif(btrim(coalesce(_email, '')), ''),
+    btrim(_issue_description), current_date + greatest(1, v_target_days)
+  ) returning id into v_id;
+
+  return jsonb_build_object(
+    'id', v_id,
+    'ticket_number', v_num,
+    'status', 'received',
+    'target_date', current_date + greatest(1, v_target_days)
+  );
+end;
+$$;
+revoke all on function public.create_sav_repair(text, text, text, text, text, uuid, uuid, text) from public;
+grant execute on function public.create_sav_repair(text, text, text, text, text, uuid, uuid, text) to anon, authenticated;
+
+create or replace function public.track_sav_repair(_ticket_number text, _phone text)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_phone text := public.normalize_phone(_phone);
+  v_row public.sav_repairs%rowtype;
+begin
+  if v_phone is null then return null; end if;
+  select * into v_row from public.sav_repairs
+   where upper(ticket_number) = upper(btrim(_ticket_number))
+     and phone = v_phone;
+  if not found then return null; end if;
+  return jsonb_build_object(
+    'ticket_number', v_row.ticket_number,
+    'product_name', v_row.product_name,
+    'status', v_row.status,
+    'under_warranty', v_row.under_warranty,
+    'target_date', v_row.target_date,
+    'technician_notes', v_row.technician_notes,
+    'created_at', v_row.created_at,
+    'updated_at', v_row.updated_at
+  );
+end;
+$$;
+revoke all on function public.track_sav_repair(text, text) from public;
+grant execute on function public.track_sav_repair(text, text) to anon, authenticated;
+
+-- =====================================================================
+-- 7. F-56: B2B Enterprise Portal (accounts, price grids, credit limit)
+-- =====================================================================
+create table if not exists public.b2b_accounts (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid unique references auth.users(id),
+  company_name text not null,
+  tax_id text not null,
+  contact_name text not null,
+  phone text not null,
+  email text not null,
+  status text not null default 'pending' check (status in ('pending', 'approved', 'suspended')),
+  discount_pct numeric(5,2) not null default 0 check (discount_pct >= 0 and discount_pct <= 80),
+  credit_limit_tnd numeric(12,3) not null default 0 check (credit_limit_tnd >= 0),
+  credit_used_tnd numeric(12,3) not null default 0 check (credit_used_tnd >= 0),
+  payment_terms_days integer not null default 30 check (payment_terms_days >= 0),
+  approved_by uuid references auth.users(id),
+  approved_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists public.b2b_price_overrides (
+  id uuid primary key default gen_random_uuid(),
+  b2b_account_id uuid not null references public.b2b_accounts(id) on delete cascade,
+  variant_id uuid not null references public.product_variants(id) on delete cascade,
+  custom_price_tnd numeric(12,3) not null check (custom_price_tnd >= 0),
+  unique (b2b_account_id, variant_id)
+);
+
+alter table public.b2b_accounts enable row level security;
+alter table public.b2b_price_overrides enable row level security;
+
+revoke all on table public.b2b_accounts from anon, authenticated;
+grant select, insert, update on table public.b2b_accounts to authenticated;
+grant all on table public.b2b_accounts to service_role;
+
+drop policy if exists "Users read own b2b account or staff" on public.b2b_accounts;
+create policy "Users read own b2b account or staff" on public.b2b_accounts
+  for select to authenticated
+  using (user_id = auth.uid() or public.is_staff());
+
+drop policy if exists "Users request own b2b account" on public.b2b_accounts;
+create policy "Users request own b2b account" on public.b2b_accounts
+  for insert to authenticated
+  with check (user_id = auth.uid() and status = 'pending' and credit_limit_tnd = 0 and discount_pct = 0);
+
+drop policy if exists "Staff manage b2b accounts" on public.b2b_accounts;
+create policy "Staff manage b2b accounts" on public.b2b_accounts
+  for update to authenticated
+  using (public.is_admin() or public.has_staff_permission('customers.manage'))
+  with check (public.is_admin() or public.has_staff_permission('customers.manage'));
+
+revoke all on table public.b2b_price_overrides from anon, authenticated;
+grant select, insert, update, delete on table public.b2b_price_overrides to authenticated;
+grant all on table public.b2b_price_overrides to service_role;
+
+drop policy if exists "B2B read own price overrides or staff" on public.b2b_price_overrides;
+create policy "B2B read own price overrides or staff" on public.b2b_price_overrides
+  for select to authenticated
+  using (
+    public.is_staff()
+    or exists (
+      select 1 from public.b2b_accounts ba
+      where ba.id = b2b_price_overrides.b2b_account_id and ba.user_id = auth.uid() and ba.status = 'approved'
+    )
+  );
+
+drop policy if exists "Staff manage b2b price overrides" on public.b2b_price_overrides;
+create policy "Staff manage b2b price overrides" on public.b2b_price_overrides
+  for all to authenticated
+  using (public.is_admin() or public.has_staff_permission('customers.manage'))
+  with check (public.is_admin() or public.has_staff_permission('customers.manage'));
+
+-- Enforces B2B credit limit before placing a payment-on-terms order (F-56)
+create or replace function public.check_b2b_credit_order(_user_id uuid, _order_total_tnd numeric)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_acc public.b2b_accounts%rowtype;
+  v_remaining numeric(12,3);
+begin
+  if auth.uid() is distinct from _user_id and not public.is_staff() then
+    raise exception 'forbidden';
+  end if;
+  select * into v_acc from public.b2b_accounts where user_id = _user_id;
+  if not found or v_acc.status <> 'approved' then
+    return jsonb_build_object('allowed', false, 'reason', 'account_not_approved', 'remaining_credit_tnd', 0);
+  end if;
+  v_remaining := greatest(0, v_acc.credit_limit_tnd - v_acc.credit_used_tnd);
+  if _order_total_tnd > v_remaining then
+    return jsonb_build_object(
+      'allowed', false,
+      'needs_approval', true,
+      'reason', 'credit_limit_exceeded',
+      'credit_limit_tnd', v_acc.credit_limit_tnd,
+      'credit_used_tnd', v_acc.credit_used_tnd,
+      'remaining_credit_tnd', v_remaining
+    );
+  end if;
+  return jsonb_build_object(
+    'allowed', true,
+    'needs_approval', false,
+    'discount_pct', v_acc.discount_pct,
+    'payment_terms_days', v_acc.payment_terms_days,
+    'credit_limit_tnd', v_acc.credit_limit_tnd,
+    'remaining_credit_tnd', round(v_remaining - _order_total_tnd, 3)
+  );
+end;
+$$;
+revoke all on function public.check_b2b_credit_order(uuid, numeric) from public;
+grant execute on function public.check_b2b_credit_order(uuid, numeric) to authenticated;
+
+-- =====================================================================
+-- 8. F-61: Commercial operations badge format & phone order number
+-- =====================================================================
+alter table public.promotions
+  add column if not exists badge_format text not null default 'percent'
+    check (badge_format in ('percent', 'amount')),
+  add column if not exists order_phone text;
+
+-- ===== 0154_performance_indexes_and_search_nf19_nf20.sql =====
+-- 0154: Lot 5 (NF-19 & NF-20) — High-throughput performance & search indexes
+-- Sized for 500,000 page views/day & 500 orders/day (50 req/s peak, p95 catalog <= 100ms, search <= 500ms).
+
+-- Hot catalog & storefront browse indexes
+create index if not exists idx_products_published_cat_updated
+  on public.products (category_id, updated_at desc)
+  where status = 'published';
+
+create index if not exists idx_products_published_brand_updated
+  on public.products (brand, updated_at desc)
+  where status = 'published' and brand is not null;
+
+create index if not exists idx_product_variants_active_product_price
+  on public.product_variants (product_id, price)
+  where is_active = true;
+
+create index if not exists idx_product_images_product_pos
+  on public.product_images (product_id, position);
+
+create index if not exists idx_inventory_available_positive
+  on public.inventory (variant_id)
+  where available > 0;
+
+-- Hot checkout, order duplicate guard & FIFO lot allocation indexes
+create index if not exists idx_orders_dup_guard
+  on public.orders (phone, items_signature, created_at desc)
+  where status <> 'cancelled';
+
+create index if not exists idx_orders_active_status_created
+  on public.orders (status, created_at desc)
+  where archived_at is null;
+
+create index if not exists idx_order_items_order_variant
+  on public.order_items (order_id, variant_id);
+
+create index if not exists idx_stock_batches_fifo_lookup
+  on public.stock_batches (variant_id, received_at asc, id asc)
+  where quantity_remaining > 0;
+
+-- NF-20: Trigram GIN indexes for tolerant FR/AR search (safe no-op if pg_trgm unavailable in PGlite)
+do $$
+begin
+  create extension if not exists pg_trgm;
+  execute 'create index if not exists idx_products_name_fr_trgm on public.products using gin (name_fr gin_trgm_ops)';
+  execute 'create index if not exists idx_products_name_ar_trgm on public.products using gin (name_ar gin_trgm_ops)';
+  execute 'create index if not exists idx_products_sku_trgm on public.products using gin (sku gin_trgm_ops)';
+  execute 'create index if not exists idx_products_brand_trgm on public.products using gin (brand gin_trgm_ops)';
+exception when others then
+  null;
+end;
+$$;
+
+-- ===== 0155_review_fixes_lots_1_5.sql =====
+-- 0155: corrections after the review of lots 1 to 5 (6 Dec 2026).
+-- 1. F-53 express delivery is chosen at checkout and priced by the server (create_order._delivery_mode).
+-- 2. F-55 quote conversion keeps the quoted prices, the quote's customer and works with phone verification on.
+-- 3. F-50 rules applied in the database: loyalty earn/redeem, maximum quantity per line, minimum price policy (F-31).
+-- 6. Quotes and repair requests: honour the feature switch, rate limits, order link checked.
+
+-- Drop the 17-argument overload from 0149 so create_order keeps a single signature.
+drop function if exists public.create_order(
+  text, text, text, text, text, text, jsonb, text, boolean, uuid, text, text, uuid, integer, text, uuid, text
+);
+
+CREATE OR REPLACE FUNCTION public.create_order(
+  _customer_name text,
+  _phone text,
+  _city text,
+  _address text,
+  _instructions text,
+  _email text,
+  _items jsonb,
+  _promo_code text default null,
+  _save_address boolean default false,
+  _pickup_warehouse_id uuid default null,
+  _payment_method text default 'cod',
+  _delegation text default null,
+  _idempotency_key uuid default null,
+  _loyalty_points integer default 0,
+  _gift_card_code text default null,
+  _otp_token uuid default null,
+  _locale text default 'fr',
+  _delivery_mode text default 'standard'
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_uid uuid := auth.uid();
+  v_phone text := public.normalize_phone(_phone);
+  v_pay_method text := coalesce(nullif(lower(btrim(_payment_method)), ''), 'cod');
+  v_locale text := CASE WHEN lower(btrim(coalesce(_locale, ''))) = 'ar' THEN 'ar' ELSE 'fr' END;
+  v_wh public.warehouses;
+  v_order_id uuid;
+  v_ref text;
+  r record;
+  v_var record;
+  v_unit numeric(12,3);
+  v_subtotal numeric(12,3) := 0;
+  v_discount numeric(12,3) := 0;
+  v_fee numeric(12,3) := 0;
+  v_stamp numeric(12,3) := 0;
+  v_settings public.store_settings;
+  v_promo public.promotions;
+  v_lines int := 0;
+  v_group_id uuid;
+  v_rate numeric(5,2);
+  v_fixed numeric(12,3);
+  v_group_commission numeric(12,3);
+  v_group_subtotal numeric(12,3);
+  v_group_discount numeric(12,3);
+  v_has_seller boolean := false;
+  v_sig text;
+  v_existing uuid;
+  v_quote jsonb;
+  v_zone uuid;
+  v_acc public.loyalty_accounts%rowtype;
+  v_blocks integer;
+  v_pts integer := 0;
+  v_loy numeric(12,3) := 0;
+  v_eligible numeric(12,3) := 0;
+  v_gift_card public.gift_cards;
+  v_gift numeric(12,3) := 0;
+  v_pre_gift numeric(12,3);
+  v_otp_id uuid;
+  v_quote_conv boolean := coalesce(current_setting('greenshop.quote_conversion', true), '') = 'on';
+  v_mode text := CASE WHEN lower(btrim(coalesce(_delivery_mode, ''))) = 'express' THEN 'express' ELSE 'standard' END;
+  v_express jsonb;
+  v_loyalty jsonb;
+  v_step int;
+  v_step_value numeric(12,3);
+  v_max_qty int;
+BEGIN
+  -- F-50: business rules come from the configuration centre (app_settings), with the historical defaults.
+  SELECT value INTO v_loyalty FROM public.app_settings WHERE key = 'loyalty.rules';
+  v_step := greatest(1, coalesce((v_loyalty->>'redeem_step_points')::int, 100));
+  v_step_value := greatest(0, coalesce((v_loyalty->>'redeem_value_tnd')::numeric, 10));
+  SELECT CASE WHEN jsonb_typeof(value) = 'number' THEN (value #>> '{}')::int END
+    INTO v_max_qty FROM public.app_settings WHERE key = 'cart.max_line_qty';
+  v_max_qty := CASE WHEN v_quote_conv THEN 500 ELSE least(500, greatest(1, coalesce(v_max_qty, 20))) END;
+
+  IF coalesce(length(trim(_customer_name)), 0) < 2 OR length(_customer_name) > 120 THEN RAISE EXCEPTION 'invalid_name'; END IF;
+  IF v_phone IS NULL THEN RAISE EXCEPTION 'invalid_phone'; END IF;
+  IF coalesce(length(trim(_city)), 0) < 2 OR length(_city) > 80 THEN RAISE EXCEPTION 'invalid_city'; END IF;
+  IF coalesce(length(trim(_address)), 0) < 5 OR length(_address) > 500 THEN RAISE EXCEPTION 'invalid_address'; END IF;
+  IF length(coalesce(_instructions, '')) > 500 THEN RAISE EXCEPTION 'invalid_instructions'; END IF;
+  IF _email IS NOT NULL AND length(trim(_email)) > 0 AND _email !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' THEN RAISE EXCEPTION 'invalid_email'; END IF;
+  IF _items IS NULL OR jsonb_typeof(_items) <> 'array' OR jsonb_array_length(_items) = 0 OR jsonb_array_length(_items) > 50 THEN
+    RAISE EXCEPTION 'invalid_items';
+  END IF;
+
+  IF v_pay_method NOT IN ('cod', 'konnect', 'flouci', 'paymee', 'clictopay') THEN
+    RAISE EXCEPTION 'invalid_payment_method';
+  END IF;
+  IF v_pay_method <> 'cod' THEN
+    IF NOT EXISTS (
+      SELECT 1 FROM public.payment_gateway_settings
+      WHERE provider_code = v_pay_method AND is_enabled = true
+    ) THEN
+      RAISE EXCEPTION 'payment_method_disabled';
+    END IF;
+  END IF;
+
+  IF _pickup_warehouse_id IS NOT NULL THEN
+    SELECT * INTO v_wh
+    FROM public.warehouses
+    WHERE id = _pickup_warehouse_id AND is_active = true AND allow_click_collect = true;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'invalid_pickup_warehouse';
+    END IF;
+  END IF;
+
+  SELECT * INTO v_settings FROM public.store_settings WHERE id;
+
+  -- Idempotency: the same checkout attempt (same key) always returns the same order.
+  IF _idempotency_key IS NOT NULL THEN
+    PERFORM pg_advisory_xact_lock(hashtext('order-key:' || _idempotency_key::text));
+    SELECT id INTO v_existing FROM public.orders WHERE idempotency_key = _idempotency_key;
+    IF FOUND THEN
+      RETURN public._order_result(v_existing);
+    END IF;
+  END IF;
+
+  -- Phone verification (optional, store setting): a verified, unused proof for this exact phone is required.
+  -- A quote converted by staff or its customer was already identified when the quote was handled.
+  IF coalesce(v_settings.require_phone_otp, false) AND NOT v_quote_conv THEN
+    SELECT id INTO v_otp_id FROM public.phone_otps
+     WHERE phone = v_phone AND proof_token IS NOT NULL AND proof_token = _otp_token
+       AND verified_at IS NOT NULL AND consumed_at IS NULL
+       AND verified_at > now() - interval '15 minutes'
+     FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'phone_not_verified'; END IF;
+    UPDATE public.phone_otps SET consumed_at = now() WHERE id = v_otp_id;
+  END IF;
+
+  -- Duplicate guard: same phone + same lines within 10 minutes is refused.
+  SELECT md5(string_agg(variant_id || ':' || qty, ',' ORDER BY variant_id))
+    INTO v_sig
+  FROM (
+    SELECT (e->>'variant_id') AS variant_id, sum((e->>'quantity')::int) AS qty
+    FROM jsonb_array_elements(_items) e
+    GROUP BY 1
+  ) s;
+  PERFORM pg_advisory_xact_lock(hashtext('order-dup:' || v_phone || ':' || coalesce(v_sig, '')));
+  IF EXISTS (
+    SELECT 1 FROM public.orders
+     WHERE phone = v_phone AND items_signature = v_sig
+       AND created_at > now() - interval '10 minutes'
+       AND status <> 'cancelled'
+  ) THEN
+    RAISE EXCEPTION 'duplicate_order';
+  END IF;
+
+  v_ref := 'WS' || to_char(now(), 'YYMM') || '-' || lpad(nextval('public.order_ref_seq')::text, 6, '0');
+
+  INSERT INTO public.orders (
+    reference, user_id, customer_name, phone, email, city, address, instructions,
+    status, payment_method, pickup_warehouse_id, stock_state, idempotency_key, items_signature, locale
+  )
+  VALUES (
+    v_ref, v_uid, trim(_customer_name), v_phone, nullif(trim(coalesce(_email, '')), ''),
+    trim(_city), trim(_address), nullif(trim(coalesce(_instructions, '')), ''),
+    'pending', v_pay_method, _pickup_warehouse_id, 'reserved', _idempotency_key, v_sig, v_locale
+  )
+  RETURNING id INTO v_order_id;
+
+  FOR r IN
+    SELECT (e->>'variant_id')::uuid AS variant_id, sum((e->>'quantity')::int) AS qty
+    FROM jsonb_array_elements(_items) e
+    GROUP BY 1 ORDER BY 1
+  LOOP
+    IF r.variant_id IS NULL OR r.qty IS NULL OR r.qty < 1 OR r.qty > v_max_qty THEN RAISE EXCEPTION 'invalid_quantity'; END IF;
+
+    SELECT v.id, v.sku, v.price, v.promo_price, v.is_active, p.id AS product_id, p.name_fr, p.status,
+           p.seller_id,
+           coalesce(c.cost, 0) AS cost,
+           (SELECT string_agg(coalesce(o.label_fr, o.value), ' / ' ORDER BY a.display_order, a.name_fr)
+              FROM public.variant_attribute_values vav
+              JOIN public.category_attribute_options o ON o.id = vav.option_id
+              JOIN public.category_attributes a ON a.id = vav.attribute_id
+             WHERE vav.variant_id = v.id) AS label,
+           (SELECT pi.url FROM public.product_images pi WHERE pi.product_id = p.id ORDER BY pi.position LIMIT 1) AS image
+      INTO v_var
+      FROM public.product_variants v
+      JOIN public.products p ON p.id = v.product_id
+      LEFT JOIN public.variant_costs c ON c.variant_id = v.id
+     WHERE v.id = r.variant_id;
+
+    IF NOT FOUND OR NOT v_var.is_active OR v_var.status <> 'published' THEN
+      RAISE EXCEPTION 'variant_unavailable';
+    END IF;
+
+    IF v_var.seller_id IS NOT NULL AND NOT EXISTS (
+      SELECT 1 FROM public.seller_profiles sp WHERE sp.id = v_var.seller_id AND sp.status = 'approved'
+    ) THEN
+      RAISE EXCEPTION 'variant_unavailable';
+    END IF;
+
+    PERFORM 1 FROM public.inventory WHERE variant_id = r.variant_id AND available >= r.qty FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'insufficient_stock:%', v_var.sku; END IF;
+
+    PERFORM public._move_stock(r.variant_id, 'available', 'reserved', r.qty::int, 'reservation', 'Commande ' || v_ref, v_order_id, null, v_uid);
+
+    v_unit := coalesce(v_var.promo_price, v_var.price);
+    INSERT INTO public.order_items (
+      order_id, product_id, variant_id, product_name, variant_label, sku, image_url,
+      unit_price, unit_cost, quantity, line_total, seller_id
+    )
+    VALUES (
+      v_order_id, v_var.product_id, r.variant_id, v_var.name_fr, v_var.label, v_var.sku, v_var.image,
+      v_unit, v_var.cost, r.qty, v_unit * r.qty, v_var.seller_id
+    );
+
+    IF v_var.seller_id IS NOT NULL THEN v_has_seller := true; END IF;
+    v_subtotal := v_subtotal + v_unit * r.qty;
+    v_lines := v_lines + 1;
+  END LOOP;
+
+  IF v_lines = 0 THEN RAISE EXCEPTION 'invalid_items'; END IF;
+
+  IF _promo_code IS NOT NULL AND length(trim(_promo_code)) > 0 THEN
+    SELECT * INTO v_promo FROM public.promotions
+     WHERE code = upper(trim(_promo_code)) AND is_active
+       AND (starts_at IS NULL OR starts_at <= now())
+       AND (ends_at IS NULL OR ends_at >= now())
+       AND (max_uses IS NULL OR used_count < max_uses)
+     FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'invalid_promo'; END IF;
+    IF v_subtotal < v_promo.min_order_amount THEN RAISE EXCEPTION 'promo_min_not_met'; END IF;
+    IF v_promo.max_uses_per_customer IS NOT NULL AND (
+         SELECT count(*) FROM public.orders o
+          WHERE o.promotion_id = v_promo.id AND o.phone = v_phone AND o.status <> 'cancelled' AND o.id <> v_order_id
+       ) >= v_promo.max_uses_per_customer THEN
+      RAISE EXCEPTION 'promo_customer_limit';
+    END IF;
+    SELECT coalesce(sum(oi.line_total), 0) INTO v_eligible
+      FROM public.order_items oi
+     WHERE oi.order_id = v_order_id AND public._promo_covers(v_promo, oi.product_id);
+    IF v_eligible <= 0 THEN RAISE EXCEPTION 'promo_not_applicable'; END IF;
+    v_discount := CASE WHEN v_promo.type = 'percent' THEN round(v_eligible * v_promo.value / 100, 3)
+                       ELSE least(v_promo.value, v_eligible) END;
+    PERFORM public._spread_discount(v_order_id, v_discount, v_promo.id);
+    UPDATE public.promotions SET used_count = used_count + 1 WHERE id = v_promo.id;
+  END IF;
+
+  -- Loyalty points: redeem_step_points = redeem_value_tnd (configuration centre, 100 = 10 DT by default),
+  -- capped to what is left to pay on the goods.
+  IF coalesce(_loyalty_points, 0) > 0 THEN
+    IF v_uid IS NULL THEN RAISE EXCEPTION 'loyalty_login_required'; END IF;
+    v_blocks := floor(_loyalty_points::numeric / v_step);
+    IF v_blocks < 1 OR v_step_value <= 0 THEN RAISE EXCEPTION 'loyalty_min_points'; END IF;
+    SELECT * INTO v_acc FROM public.loyalty_accounts WHERE user_id = v_uid FOR UPDATE;
+    IF NOT FOUND OR v_acc.points_balance < v_blocks * v_step THEN RAISE EXCEPTION 'loyalty_insufficient'; END IF;
+    v_loy := least(v_blocks * v_step_value, v_subtotal - v_discount);
+    v_pts := ceil(v_loy * v_step / v_step_value)::int;
+    IF v_loy > 0 THEN
+      UPDATE public.loyalty_accounts
+         SET points_balance = points_balance - v_pts, updated_at = now()
+       WHERE user_id = v_uid;
+      INSERT INTO public.loyalty_transactions (user_id, points_delta, reason, order_id)
+      VALUES (v_uid, -v_pts, 'Points utilisés sur la commande ' || v_ref, v_order_id);
+      v_discount := v_discount + v_loy;
+    ELSE
+      v_pts := 0;
+    END IF;
+  END IF;
+
+  IF _pickup_warehouse_id IS NOT NULL THEN
+    v_fee := 0;
+  ELSE
+    v_quote := public.quote_delivery(trim(_city), v_subtotal - v_discount, _delegation, _items);
+    v_fee := (v_quote->>'fee')::numeric;
+    v_zone := nullif(v_quote->>'zone_id', '')::uuid;
+    -- F-53: express delivery is priced here, never trusted from the browser.
+    IF v_mode = 'express' THEN
+      SELECT value INTO v_express FROM public.app_settings WHERE key = 'features.express_delivery';
+      IF coalesce((v_express->>'enabled')::boolean, false) THEN
+        IF coalesce((v_express->>'free_threshold_tnd')::numeric, 0) > 0
+           AND v_subtotal - v_discount >= (v_express->>'free_threshold_tnd')::numeric THEN
+          v_fee := 0;
+        ELSE
+          v_fee := round(v_fee + greatest(0, coalesce((v_express->>'surcharge_tnd')::numeric, 0)), 3);
+        END IF;
+      ELSE
+        v_mode := 'standard';
+      END IF;
+    END IF;
+  END IF;
+  IF _pickup_warehouse_id IS NOT NULL THEN v_mode := 'standard'; END IF;
+
+  -- F-23: Timbre fiscal included in order total so invoice and COD amount collected match exactly.
+  v_stamp := greatest(0, coalesce((SELECT stamp_duty_tnd FROM public.tax_settings ORDER BY id LIMIT 1), 0));
+
+  -- Gift card: settles part (or all) of what remains to pay, never more.
+  v_pre_gift := v_subtotal - v_discount + v_fee + v_stamp;
+  IF _gift_card_code IS NOT NULL AND length(trim(_gift_card_code)) > 0 THEN
+    SELECT * INTO v_gift_card FROM public.gift_cards
+     WHERE upper(code) = upper(trim(_gift_card_code)) AND is_active
+       AND (expires_at IS NULL OR expires_at >= current_date)
+     FOR UPDATE;
+    IF NOT FOUND OR v_gift_card.remaining_balance_tnd <= 0 THEN RAISE EXCEPTION 'invalid_gift_card'; END IF;
+    v_gift := least(v_gift_card.remaining_balance_tnd, v_pre_gift);
+    UPDATE public.gift_cards SET remaining_balance_tnd = remaining_balance_tnd - v_gift WHERE id = v_gift_card.id;
+  END IF;
+
+  -- Coupon shares are already on the lines; loyalty points go over every line.
+  IF v_loy > 0 THEN
+    PERFORM public._spread_discount(v_order_id, v_loy, NULL);
+  END IF;
+
+  FOR r IN
+    SELECT oi.seller_id,
+           sum(oi.line_total) AS subtotal,
+           sum(oi.discount_amount) AS discount
+    FROM public.order_items oi
+    WHERE oi.order_id = v_order_id AND oi.seller_id IS NOT NULL
+    GROUP BY oi.seller_id
+    ORDER BY oi.seller_id
+  LOOP
+    SELECT coalesce((SELECT scs.commission_pct FROM public.seller_commission_settings scs WHERE scs.seller_id = r.seller_id),
+                    (SELECT scs.commission_pct FROM public.seller_commission_settings scs WHERE scs.seller_id IS NULL),
+                    v_settings.default_commission_pct, 0)
+      INTO v_rate;
+    SELECT coalesce((SELECT scs.fixed_fee FROM public.seller_commission_settings scs WHERE scs.seller_id = r.seller_id),
+                    (SELECT scs.fixed_fee FROM public.seller_commission_settings scs WHERE scs.seller_id IS NULL),
+                    v_settings.commission_fixed_fee, 0)
+      INTO v_fixed;
+
+    INSERT INTO public.seller_order_groups (
+      order_id, seller_id, status, subtotal, discount_total,
+      commission_rate, commission_fixed, commission_total, net_amount, stock_state
+    ) VALUES (
+      v_order_id, r.seller_id, 'pending', r.subtotal, r.discount,
+      v_rate, v_fixed, 0, 0, 'reserved'
+    ) RETURNING id INTO v_group_id;
+
+    UPDATE public.order_items SET
+      seller_group_id = v_group_id,
+      commission_rate = v_rate,
+      commission_amount = round((line_total - discount_amount) * v_rate / 100, 3)
+    WHERE order_id = v_order_id AND seller_id = r.seller_id;
+
+    SELECT coalesce(sum(commission_amount), 0) INTO v_group_commission
+    FROM public.order_items WHERE seller_group_id = v_group_id;
+
+    UPDATE public.seller_order_groups SET
+      commission_total = v_group_commission,
+      net_amount = r.subtotal - r.discount - v_group_commission - v_fixed
+    WHERE id = v_group_id;
+
+    INSERT INTO public.seller_order_status_history (seller_group_id, from_status, to_status, note, changed_by)
+    VALUES (v_group_id, null, 'pending', 'Commande passée', v_uid);
+  END LOOP;
+
+  SELECT sum(oi.line_total), sum(oi.discount_amount)
+    INTO v_group_subtotal, v_group_discount
+  FROM public.order_items oi
+  WHERE oi.order_id = v_order_id AND oi.seller_id IS NULL;
+
+  IF v_group_subtotal IS NOT NULL THEN
+    INSERT INTO public.seller_order_groups (
+      order_id, seller_id, status, subtotal, discount_total,
+      commission_rate, commission_fixed, commission_total, net_amount, stock_state
+    ) VALUES (
+      v_order_id, null, 'pending', v_group_subtotal, v_group_discount,
+      0, 0, 0, v_group_subtotal - v_group_discount, 'reserved'
+    ) RETURNING id INTO v_group_id;
+
+    UPDATE public.order_items SET seller_group_id = v_group_id
+    WHERE order_id = v_order_id AND seller_id IS NULL;
+
+    INSERT INTO public.seller_order_status_history (seller_group_id, from_status, to_status, note, changed_by)
+    VALUES (v_group_id, null, 'pending', 'Commande passée', v_uid);
+  END IF;
+
+  UPDATE public.orders SET
+    subtotal = v_subtotal, discount_total = v_discount, delivery_fee = v_fee,
+    stamp_duty = v_stamp,
+    delivery_mode = v_mode,
+    total = v_subtotal - v_discount + v_fee + v_stamp - v_gift,
+    promotion_id = v_promo.id, promo_code = v_promo.code,
+    has_seller_items = v_has_seller,
+    delivery_zone_id = v_zone, loyalty_points_used = v_pts, loyalty_discount = v_loy,
+    gift_card_id = v_gift_card.id, gift_card_amount = v_gift
+  WHERE id = v_order_id;
+
+  INSERT INTO public.order_status_history (order_id, from_status, to_status, note, changed_by)
+  VALUES (v_order_id, null, 'pending', 'Commande passée', v_uid);
+
+  IF v_uid IS NOT NULL AND _save_address THEN
+    IF NOT EXISTS (SELECT 1 FROM public.addresses WHERE user_id = v_uid AND address_line = trim(_address) AND city = trim(_city)) THEN
+      INSERT INTO public.addresses (user_id, full_name, phone, city, address_line, instructions, is_default)
+      VALUES (
+        v_uid, trim(_customer_name), v_phone, trim(_city), trim(_address),
+        nullif(trim(coalesce(_instructions, '')), ''),
+        NOT EXISTS (SELECT 1 FROM public.addresses WHERE user_id = v_uid)
+      );
+    END IF;
+  END IF;
+
+  RETURN public._order_result(v_order_id);
+END;
+$$;
+
+revoke all on function public.create_order(
+  text, text, text, text, text, text, jsonb, text, boolean, uuid, text, text, uuid, integer, text, uuid, text, text
+) from public;
+grant execute on function public.create_order(
+  text, text, text, text, text, text, jsonb, text, boolean, uuid, text, text, uuid, integer, text, uuid, text, text
+) to anon, authenticated;
+
+-- Loyalty earned at delivery uses the configured rate.
+CREATE OR REPLACE FUNCTION public._sync_loyalty_for_order(_order_id uuid)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_order public.orders;
+  v_acc public.loyalty_accounts%rowtype;
+  v_pts int;
+  v_earned int;
+  v_rev_pts int;
+BEGIN
+  SELECT * INTO v_order FROM public.orders WHERE id = _order_id;
+  IF NOT FOUND OR v_order.user_id IS NULL THEN
+    RETURN;
+  END IF;
+
+  v_acc := public._ensure_loyalty_account(v_order.user_id);
+
+  IF v_order.status = 'delivered' THEN
+    -- F-50: earn rate from the configuration centre (1 point per DT by default).
+    v_pts := greatest(0, floor(v_order.total * greatest(0, coalesce(
+      (SELECT (value->>'points_per_tnd')::numeric FROM public.app_settings WHERE key = 'loyalty.rules'), 1)))::int);
+    IF v_pts > 0 THEN
+      INSERT INTO public.loyalty_transactions (user_id, points_delta, reason, order_id)
+      VALUES (v_order.user_id, v_pts, 'Points acquis — commande ' || v_order.reference, v_order.id)
+      ON CONFLICT (order_id) WHERE (order_id IS NOT NULL AND points_delta > 0) DO NOTHING;
+
+      IF FOUND THEN
+        UPDATE public.loyalty_accounts
+        SET points_balance = points_balance + v_pts,
+            lifetime_points = lifetime_points + v_pts,
+            updated_at = now()
+        WHERE user_id = v_order.user_id;
+      END IF;
+    END IF;
+  ELSIF v_order.status = 'returned' THEN
+    SELECT points_delta INTO v_earned
+    FROM public.loyalty_transactions
+    WHERE order_id = v_order.id AND points_delta > 0
+    LIMIT 1;
+
+    IF FOUND AND v_earned > 0 THEN
+      SELECT * INTO v_acc FROM public.loyalty_accounts WHERE user_id = v_order.user_id FOR UPDATE;
+      v_rev_pts := least(v_acc.points_balance, v_earned);
+      IF v_rev_pts > 0 THEN
+        INSERT INTO public.loyalty_transactions (user_id, points_delta, reason, order_id)
+        VALUES (v_order.user_id, -v_rev_pts, 'Annulation points — retour ' || v_order.reference, v_order.id)
+        ON CONFLICT (order_id) WHERE (order_id IS NOT NULL AND points_delta < 0) DO NOTHING;
+
+        IF FOUND THEN
+          UPDATE public.loyalty_accounts
+          SET points_balance = points_balance - v_rev_pts,
+              updated_at = now()
+          WHERE user_id = v_order.user_id;
+        END IF;
+      END IF;
+    END IF;
+  END IF;
+END;
+$$;
+REVOKE EXECUTE ON FUNCTION public._sync_loyalty_for_order(uuid) FROM public, anon, authenticated;
+
+create or replace function public.request_customer_quote(
+  _customer_name text,
+  _phone text,
+  _email text,
+  _company_name text,
+  _city text,
+  _address text,
+  _notes text,
+  _items jsonb
+) returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_phone text := public.normalize_phone(_phone);
+  v_qnum text;
+  v_id uuid;
+  v_subtotal numeric(12,3) := 0;
+  v_enriched jsonb := '[]'::jsonb;
+  r record;
+  v_var record;
+  v_unit numeric(12,3);
+  v_valid_days int := 15;
+begin
+  if coalesce(length(btrim(_customer_name)), 0) < 2 then raise exception 'invalid_name'; end if;
+  if v_phone is null then raise exception 'invalid_phone'; end if;
+  if _items is null or jsonb_typeof(_items) <> 'array' or jsonb_array_length(_items) = 0 then
+    raise exception 'invalid_items';
+  end if;
+  if jsonb_array_length(_items) > 50 or length(coalesce(_notes, '')) > 2000 then raise exception 'invalid_items'; end if;
+  if not coalesce((select (value->>'enabled')::boolean from public.app_settings where key = 'features.quotes'), false) then
+    raise exception 'feature_disabled';
+  end if;
+  -- Anti-spam: 5 requests per phone and 200 in total per hour.
+  if not public.rate_limit_hit('form:quote:' || v_phone, 5, 3600)
+     or not public.rate_limit_hit('form:quote:all', 200, 3600) then
+    raise exception 'too_many_requests';
+  end if;
+
+  select coalesce((value->>'validity_days')::int, 15) into v_valid_days
+  from public.app_settings where key = 'features.quotes';
+
+  for r in
+    select (e->>'variant_id')::uuid as variant_id, greatest(1, least(coalesce((e->>'quantity')::int, 1), 500)) as qty
+    from jsonb_array_elements(_items) e
+  loop
+    select v.id, v.sku, v.price, v.promo_price, p.name_fr, p.name_ar
+      into v_var
+      from public.product_variants v
+      join public.products p on p.id = v.product_id
+     where v.id = r.variant_id and v.is_active = true;
+    if not found then raise exception 'variant_unavailable'; end if;
+    v_unit := coalesce(v_var.promo_price, v_var.price);
+    v_subtotal := v_subtotal + (v_unit * r.qty);
+    v_enriched := v_enriched || jsonb_build_object(
+      'variant_id', v_var.id,
+      'sku', v_var.sku,
+      'name_fr', v_var.name_fr,
+      'name_ar', v_var.name_ar,
+      'quantity', r.qty,
+      'unit_price', v_unit,
+      'line_total', round(v_unit * r.qty, 3)
+    );
+  end loop;
+
+  v_qnum := 'DEV-' || to_char(now(), 'YYMM') || '-' || lpad(nextval('public.quote_ref_seq')::text, 5, '0');
+  insert into public.customer_quotes (
+    quote_number, user_id, customer_name, company_name, phone, email,
+    city, address, notes, items, subtotal_tnd, total_tnd, valid_until
+  ) values (
+    v_qnum, v_uid, btrim(_customer_name), nullif(btrim(coalesce(_company_name, '')), ''),
+    v_phone, nullif(btrim(coalesce(_email, '')), ''),
+    coalesce(nullif(btrim(coalesce(_city, '')), ''), 'Tunis'),
+    coalesce(nullif(btrim(coalesce(_address, '')), ''), 'À préciser'),
+    nullif(btrim(coalesce(_notes, '')), ''),
+    v_enriched, round(v_subtotal, 3), round(v_subtotal, 3),
+    current_date + greatest(1, v_valid_days)
+  ) returning id into v_id;
+
+  return jsonb_build_object(
+    'id', v_id,
+    'quote_number', v_qnum,
+    'subtotal_tnd', round(v_subtotal, 3),
+    'total_tnd', round(v_subtotal, 3),
+    'valid_until', current_date + greatest(1, v_valid_days)
+  );
+end;
+$$;
+
+create or replace function public.create_sav_repair(
+  _customer_name text,
+  _phone text,
+  _email text,
+  _product_name text,
+  _issue_description text,
+  _order_id uuid default null,
+  _product_id uuid default null,
+  _serial_number text default null
+) returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_phone text := public.normalize_phone(_phone);
+  v_num text;
+  v_id uuid;
+  v_target_days int := 7;
+begin
+  if coalesce(length(btrim(_customer_name)), 0) < 2 then raise exception 'invalid_name'; end if;
+  if v_phone is null then raise exception 'invalid_phone'; end if;
+  if coalesce(length(btrim(_issue_description)), 0) < 5 then raise exception 'invalid_issue'; end if;
+  if length(_issue_description) > 2000 or coalesce(length(btrim(_product_name)), 0) < 2 then raise exception 'invalid_issue'; end if;
+  if not coalesce((select (value->>'enabled')::boolean from public.app_settings where key = 'features.sav_warranty'), false) then
+    raise exception 'feature_disabled';
+  end if;
+  if not public.rate_limit_hit('form:sav:' || v_phone, 5, 3600)
+     or not public.rate_limit_hit('form:sav:all', 200, 3600) then
+    raise exception 'too_many_requests';
+  end if;
+  -- An order can only be linked by someone who knows its phone number.
+  if _order_id is not null and not exists (
+    select 1 from public.orders where id = _order_id and public.normalize_phone(phone) = v_phone
+  ) then
+    raise exception 'order_not_found';
+  end if;
+
+  select coalesce((value->>'target_repair_days')::int, 7) into v_target_days
+  from public.app_settings where key = 'features.sav_warranty';
+
+  v_num := 'SAV-' || to_char(now(), 'YYMM') || '-' || lpad(nextval('public.sav_ref_seq')::text, 5, '0');
+  insert into public.sav_repairs (
+    ticket_number, user_id, order_id, product_id, product_name, serial_number,
+    customer_name, phone, email, issue_description, target_date
+  ) values (
+    v_num, auth.uid(), _order_id, _product_id, btrim(_product_name),
+    nullif(btrim(coalesce(_serial_number, '')), ''),
+    btrim(_customer_name), v_phone, nullif(btrim(coalesce(_email, '')), ''),
+    btrim(_issue_description), current_date + greatest(1, v_target_days)
+  ) returning id into v_id;
+
+  return jsonb_build_object(
+    'id', v_id,
+    'ticket_number', v_num,
+    'status', 'received',
+    'target_date', current_date + greatest(1, v_target_days)
+  );
+end;
+$$;
+
+create or replace function public.track_sav_repair(_ticket_number text, _phone text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_phone text := public.normalize_phone(_phone);
+  v_row public.sav_repairs%rowtype;
+begin
+  if v_phone is null then return null; end if;
+  if not public.rate_limit_hit('track:sav:' || v_phone, 20, 3600) then raise exception 'too_many_requests'; end if;
+  select * into v_row from public.sav_repairs
+   where upper(ticket_number) = upper(btrim(_ticket_number))
+     and phone = v_phone;
+  if not found then return null; end if;
+  return jsonb_build_object(
+    'ticket_number', v_row.ticket_number,
+    'product_name', v_row.product_name,
+    'status', v_row.status,
+    'under_warranty', v_row.under_warranty,
+    'target_date', v_row.target_date,
+    'technician_notes', v_row.technician_notes,
+    'created_at', v_row.created_at,
+    'updated_at', v_row.updated_at
+  );
+end;
+$$;
+
+-- =====================================================================
+-- Bug 2 (F-55): a quote becomes an order at the quoted price, for the quote's customer.
+-- =====================================================================
+create or replace function public.convert_quote_to_order(_quote_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_q public.customer_quotes%rowtype;
+  v_staff boolean := public.is_admin() or public.has_staff_permission('orders.manage');
+  v_items jsonb;
+  v_res jsonb;
+  v_order_id uuid;
+  v_o record;
+  v_extra numeric(12,3);
+begin
+  select * into v_q from public.customer_quotes where id = _quote_id for update;
+  if not found then raise exception 'quote_not_found'; end if;
+  -- Staff convert any quote; a customer only converts a quote the shop has sent back to them.
+  if not (v_staff or (auth.uid() is not null and v_q.user_id = auth.uid() and v_q.status in ('sent', 'accepted'))) then
+    raise exception 'forbidden';
+  end if;
+  if v_q.status = 'converted' and v_q.converted_order_id is not null then
+    return public._order_result(v_q.converted_order_id);
+  end if;
+  if v_q.status in ('rejected', 'expired') or v_q.valid_until < current_date then
+    raise exception 'quote_expired';
+  end if;
+
+  select jsonb_agg(jsonb_build_object('variant_id', e->>'variant_id', 'quantity', (e->>'quantity')::int))
+    into v_items
+    from jsonb_array_elements(v_q.items) e;
+
+  -- Stock, delivery fee and stamp duty stay checked by create_order; the phone was checked with the quote.
+  perform set_config('greenshop.quote_conversion', 'on', true);
+  v_res := public.create_order(
+    _customer_name => v_q.customer_name,
+    _phone => v_q.phone,
+    _city => v_q.city,
+    _address => case when length(v_q.address) < 5 then v_q.address || ' - Tunis' else v_q.address end,
+    _instructions => 'Converti depuis devis ' || v_q.quote_number,
+    _email => v_q.email
+  , _items => v_items
+  );
+  perform set_config('greenshop.quote_conversion', 'off', true);
+  v_order_id := (v_res->>'order_id')::uuid;
+
+  -- The quoted prices win when they are lower than today's prices, plus any discount granted on the quote.
+  select subtotal, discount_total, total into v_o from public.orders where id = v_order_id;
+  v_extra := least(
+    greatest(0, v_o.subtotal - v_o.discount_total),
+    greatest(0, v_o.subtotal - v_q.subtotal_tnd) + greatest(0, v_q.discount_tnd)
+  );
+  update public.orders
+     set user_id = v_q.user_id,
+         discount_total = discount_total + v_extra,
+         total = greatest(0, total - v_extra)
+   where id = v_order_id;
+  if v_extra > 0 then
+    update public.seller_order_groups
+       set discount_total = discount_total + v_extra,
+           net_amount = net_amount - v_extra
+     where order_id = v_order_id and seller_id is null;
+  end if;
+
+  update public.customer_quotes
+     set status = 'converted',
+         converted_order_id = v_order_id,
+         updated_at = now()
+   where id = _quote_id;
+
+  return public._order_result(v_order_id);
+end;
+$$;
+revoke all on function public.convert_quote_to_order(uuid) from public;
+grant execute on function public.convert_quote_to_order(uuid) to authenticated;
+
+-- Quotes and repairs are handled by the order and customer service roles, not by every staff role.
+drop policy if exists "Staff update quotes" on public.customer_quotes;
+create policy "Staff update quotes" on public.customer_quotes
+  for update to authenticated
+  using (public.is_admin() or public.has_staff_permission('orders.manage'))
+  with check (public.is_admin() or public.has_staff_permission('orders.manage'));
+
+-- =====================================================================
+-- Bug 3 (F-31 / F-50): minimum price policy from the configuration centre.
+-- Default (PRD): from 500 DT, a price under cost + 15 % is blocked until an administrator sets it;
+-- below 500 DT it is only reported (Audit Total and Finances).
+-- =====================================================================
+update public.app_settings
+   set default_value = jsonb_set(default_value, '{mode}', '"block"')
+ where key = 'pricing.floor_policy';
+update public.app_settings
+   set value = jsonb_set(value, '{mode}', '"block"')
+ where key = 'pricing.floor_policy' and value->>'mode' = 'alert';
+
+-- Keep the Finances margin and the configuration centre on one value.
+update public.app_settings a
+   set value = jsonb_set(a.value, '{min_margin_pct}', to_jsonb(s.margin_pct))
+  from public.price_floor_settings s
+ where a.key = 'pricing.floor_policy' and s.margin_pct > 0;
+update public.price_floor_settings s
+   set margin_pct = coalesce((select (value->>'min_margin_pct')::numeric from public.app_settings where key = 'pricing.floor_policy'), s.margin_pct),
+       updated_at = now();
+
+create or replace function public._trg_sync_price_floor_from_settings()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if pg_trigger_depth() > 1 then return new; end if;
+  if new.key = 'pricing.floor_policy' and new.value->>'min_margin_pct' is not null then
+    update public.price_floor_settings
+       set margin_pct = least(500, greatest(0, (new.value->>'min_margin_pct')::numeric)), updated_at = now();
+  end if;
+  return new;
+end $$;
+revoke all on function public._trg_sync_price_floor_from_settings() from public, anon, authenticated;
+drop trigger if exists trg_sync_price_floor_from_settings on public.app_settings;
+create trigger trg_sync_price_floor_from_settings after update of value on public.app_settings
+  for each row execute function public._trg_sync_price_floor_from_settings();
+
+create or replace function public._trg_sync_settings_from_price_floor()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if pg_trigger_depth() > 1 then return new; end if;
+  update public.app_settings
+     set value = jsonb_set(value, '{min_margin_pct}', to_jsonb(new.margin_pct)), updated_at = now()
+   where key = 'pricing.floor_policy';
+  insert into public.app_settings_audit (setting_key, domain, old_value, new_value, changed_by, reason)
+  select 'pricing.floor_policy', 'commerce', jsonb_build_object('min_margin_pct', old.margin_pct),
+         jsonb_build_object('min_margin_pct', new.margin_pct), auth.uid(), 'Modifié depuis Finances'
+  where old.margin_pct is distinct from new.margin_pct;
+  return new;
+end $$;
+revoke all on function public._trg_sync_settings_from_price_floor() from public, anon, authenticated;
+drop trigger if exists trg_sync_settings_from_price_floor on public.price_floor_settings;
+create trigger trg_sync_settings_from_price_floor after update of margin_pct on public.price_floor_settings
+  for each row execute function public._trg_sync_settings_from_price_floor();
+
+create or replace function public._trg_enforce_price_floor()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare
+  v_policy jsonb;
+  v_cost numeric(12,3);
+  v_price numeric(12,3) := coalesce(new.promo_price, new.price);
+  v_floor numeric(12,3);
+begin
+  if tg_op = 'UPDATE' and new.price is not distinct from old.price
+     and new.promo_price is not distinct from old.promo_price then
+    return new;
+  end if;
+  -- The administrator is the validation step of the policy.
+  if public.is_admin() or auth.uid() is null then return new; end if;
+  select value into v_policy from public.app_settings where key = 'pricing.floor_policy';
+  if coalesce(v_policy->>'mode', 'alert') <> 'block' then return new; end if;
+  if v_price < coalesce((v_policy->>'trigger_amount_tnd')::numeric, 500) then return new; end if;
+  select cost into v_cost from public.variant_costs where variant_id = new.id;
+  if coalesce(v_cost, 0) <= 0 then return new; end if;
+  v_floor := round(v_cost * (1 + greatest(0, coalesce((v_policy->>'min_margin_pct')::numeric, 0)) / 100), 3);
+  if v_price < v_floor then
+    raise exception 'price_below_floor' using
+      detail = format('Prix %s DT sous le minimum %s DT : validation administrateur requise.', v_price, v_floor);
+  end if;
+  return new;
+end $$;
+revoke all on function public._trg_enforce_price_floor() from public, anon, authenticated;
+drop trigger if exists trg_enforce_price_floor on public.product_variants;
+create trigger trg_enforce_price_floor before insert or update of price, promo_price on public.product_variants
+  for each row execute function public._trg_enforce_price_floor();
+
+-- ===== 0156_f51_warehouse_stock_sync.sql =====
+-- 0156: F-51 — Real-time warehouse_stock synchronization from batches, transfers & pickup/POS orders,
+-- plus 4-status store availability (in_stock, low_stock, order_48h, out_of_stock).
+
+create or replace function public._adjust_warehouse_stock(
+  _warehouse_id uuid,
+  _variant_id uuid,
+  _delta integer
+) returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_wh uuid := coalesce(_warehouse_id, (select id from public.warehouses where is_default = true order by created_at limit 1));
+begin
+  if v_wh is null or _variant_id is null or coalesce(_delta, 0) = 0 then
+    return;
+  end if;
+
+  insert into public.warehouse_stock (warehouse_id, variant_id, quantity, updated_at)
+  values (v_wh, _variant_id, greatest(0, _delta), now())
+  on conflict (warehouse_id, variant_id) do update
+    set quantity = greatest(0, public.warehouse_stock.quantity + _delta),
+        updated_at = now();
+end;
+$$;
+revoke all on function public._adjust_warehouse_stock(uuid, uuid, integer) from public, anon, authenticated;
+
+-- Sync warehouse_stock from stock_batches (receptions, manual lots, FIFO decrements, returns)
+create or replace function public._trg_stock_batches_sync_wh()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_delta integer;
+begin
+  if tg_op = 'INSERT' then
+    v_delta := coalesce(new.quantity_remaining, 0);
+    if v_delta <> 0 then
+      perform public._adjust_warehouse_stock(new.warehouse_id, new.variant_id, v_delta);
+    end if;
+    return new;
+  elsif tg_op = 'UPDATE' then
+    v_delta := coalesce(new.quantity_remaining, 0) - coalesce(old.quantity_remaining, 0);
+    if v_delta <> 0 then
+      perform public._adjust_warehouse_stock(coalesce(new.warehouse_id, old.warehouse_id), new.variant_id, v_delta);
+    end if;
+    return new;
+  end if;
+  return new;
+end;
+$$;
+revoke all on function public._trg_stock_batches_sync_wh() from public, anon, authenticated;
+
+drop trigger if exists trg_stock_batches_sync_wh on public.stock_batches;
+create trigger trg_stock_batches_sync_wh
+  after insert or update of quantity_remaining on public.stock_batches
+  for each row execute function public._trg_stock_batches_sync_wh();
+
+-- Sync warehouse_stock from warehouse_transfers (completed inter-warehouse transfers)
+create or replace function public._trg_warehouse_transfers_sync_wh()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if new.variant_id is null or coalesce(new.quantity, 0) <= 0 then
+    return new;
+  end if;
+  if (tg_op = 'INSERT' and new.status = 'completed')
+     or (tg_op = 'UPDATE' and new.status = 'completed' and old.status is distinct from 'completed') then
+    if new.from_warehouse_id is not null then
+      perform public._adjust_warehouse_stock(new.from_warehouse_id, new.variant_id, -new.quantity);
+    end if;
+    if new.to_warehouse_id is not null then
+      perform public._adjust_warehouse_stock(new.to_warehouse_id, new.variant_id, new.quantity);
+    end if;
+  end if;
+  return new;
+end;
+$$;
+revoke all on function public._trg_warehouse_transfers_sync_wh() from public, anon, authenticated;
+
+drop trigger if exists trg_warehouse_transfers_sync_wh on public.warehouse_transfers;
+create trigger trg_warehouse_transfers_sync_wh
+  after insert or update of status on public.warehouse_transfers
+  for each row execute function public._trg_warehouse_transfers_sync_wh();
+
+-- Backfill warehouse_stock from existing positive stock_batches
+insert into public.warehouse_stock (warehouse_id, variant_id, quantity, updated_at)
+select
+  coalesce(sb.warehouse_id, (select id from public.warehouses where is_default = true order by created_at limit 1)) as warehouse_id,
+  sb.variant_id,
+  sum(sb.quantity_remaining)::int as quantity,
+  now()
+from public.stock_batches sb
+where sb.quantity_remaining > 0
+  and coalesce(sb.warehouse_id, (select id from public.warehouses where is_default = true order by created_at limit 1)) is not null
+group by 1, 2
+on conflict (warehouse_id, variant_id) do update
+  set quantity = excluded.quantity,
+      updated_at = now();
+
+-- 4-status availability RPC: in_stock | low_stock | order_48h | out_of_stock
+create or replace function public.get_product_store_availability(_product_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_low_thresh int := 3;
+  v_total_stock int := 0;
+  v_result jsonb;
+begin
+  select greatest(0, coalesce((value->>'low_stock_threshold')::int, 3))
+    into v_low_thresh
+    from public.app_settings
+   where key = 'features.pos_availability';
+
+  select greatest(
+    coalesce((
+      select sum(ws.quantity)::int
+      from public.warehouse_stock ws
+      join public.product_variants pv on pv.id = ws.variant_id and pv.product_id = _product_id and pv.is_active = true
+      join public.warehouses w on w.id = ws.warehouse_id and w.is_active = true
+    ), 0),
+    coalesce((
+      select sum(inv.available)::int
+      from public.inventory inv
+      join public.product_variants pv on pv.id = inv.variant_id and pv.product_id = _product_id and pv.is_active = true
+    ), 0)
+  ) into v_total_stock;
+
+  with prod_stock as (
+    select
+      w.id as warehouse_id,
+      w.name_fr,
+      w.name_ar,
+      w.city,
+      w.address,
+      w.phone,
+      w.allow_click_collect,
+      w.dispatch_delay_fr,
+      w.dispatch_delay_ar,
+      coalesce((
+        select sum(ws.quantity)::int
+        from public.warehouse_stock ws
+        join public.product_variants pv on pv.id = ws.variant_id and pv.product_id = _product_id and pv.is_active = true
+        where ws.warehouse_id = w.id
+      ), 0) as qty
+    from public.warehouses w
+    where w.is_active = true and (w.is_public_store = true or w.allow_click_collect = true)
+    order by w.is_default desc, w.name_fr asc
+  )
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'warehouse_id', warehouse_id,
+    'name_fr', name_fr,
+    'name_ar', name_ar,
+    'city', city,
+    'address', address,
+    'phone', phone,
+    'allow_click_collect', allow_click_collect,
+    'dispatch_delay_fr', dispatch_delay_fr,
+    'dispatch_delay_ar', dispatch_delay_ar,
+    'quantity', qty,
+    'status', case
+      when qty > v_low_thresh then 'in_stock'
+      when qty > 0 then 'low_stock'
+      when v_total_stock > 0 then 'order_48h'
+      else 'out_of_stock'
+    end
+  )), '[]'::jsonb)
+  into v_result
+  from prod_stock;
+
+  return v_result;
+end;
+$$;
+revoke all on function public.get_product_store_availability(uuid) from public;
+grant execute on function public.get_product_store_availability(uuid) to anon, authenticated;
+
+-- ===== 0157_f52_f53_f56_order_b2b_pickup_express.sql =====
+-- 0157: Lot 6 — F-52 (Click & Collect fees, warehouse stock, ready notification & expiry),
+-- F-53 (per-zone express surcharge & server-computed promised_dispatch_date in Africa/Tunis),
+-- F-56 (B2B price overrides, discount_pct, b2b_terms payment & credit limit enforcement in create_order).
+
+-- 1. Schema additions
+alter table public.delivery_zones
+  add column if not exists express_surcharge_tnd numeric(12,3) check (express_surcharge_tnd is null or express_surcharge_tnd >= 0);
+
+alter table public.orders
+  add column if not exists promised_dispatch_date date,
+  add column if not exists pickup_ready_at timestamptz,
+  add column if not exists pickup_expires_at timestamptz,
+  add column if not exists b2b_account_id uuid references public.b2b_accounts(id),
+  add column if not exists b2b_due_date date;
+
+-- Allow 'b2b_terms' in orders.payment_method
+do $$
+declare
+  v_con text;
+begin
+  select conname into v_con
+    from pg_constraint
+   where conrelid = 'public.orders'::regclass
+     and contype = 'c'
+     and pg_get_constraintdef(oid) ilike '%payment_method%';
+  if v_con is not null then
+    execute format('alter table public.orders drop constraint %I', v_con);
+  end if;
+  alter table public.orders
+    add constraint orders_payment_method_check
+    check (payment_method in ('cod', 'pos_cash', 'pos_card', 'konnect', 'flouci', 'paymee', 'clictopay', 'cash', 'card', 'bank_transfer', 'b2b_terms'));
+end;
+$$;
+
+-- Extend features.click_collect default with expired_action ('flag' | 'cancel')
+update public.app_settings
+   set value = value || '{"expired_action":"flag"}'::jsonb,
+       default_value = default_value || '{"expired_action":"flag"}'::jsonb
+ where key = 'features.click_collect'
+   and not (value ? 'expired_action');
+
+-- 2. Helper: compute promised dispatch date in Africa/Tunis (UTC+1, no DST)
+create or replace function public._compute_promised_dispatch_date(_now timestamptz default now())
+returns date
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_cfg jsonb;
+  v_cutoff int := 15;
+  v_days int[] := array[1, 2, 3, 4, 5, 6];
+  v_tunis timestamp := (_now at time zone 'UTC') + interval '1 hour';
+  v_date date := v_tunis::date;
+  v_hour int := extract(hour from v_tunis)::int;
+  v_dow int := extract(dow from v_tunis)::int;
+  i int;
+begin
+  select value into v_cfg from public.app_settings where key = 'features.express_delivery';
+  if v_cfg is not null then
+    v_cutoff := coalesce((v_cfg->>'cutoff_hour_tunis')::int, 15);
+    if jsonb_typeof(v_cfg->'working_days') = 'array' and jsonb_array_length(v_cfg->'working_days') > 0 then
+      select array_agg(x::int) into v_days from jsonb_array_elements_text(v_cfg->'working_days') x;
+    end if;
+  end if;
+
+  if v_dow = any(v_days) and v_hour < v_cutoff then
+    return v_date;
+  end if;
+
+  for i in 1..7 loop
+    v_date := v_date + 1;
+    if extract(dow from v_date)::int = any(v_days) then
+      return v_date;
+    end if;
+  end loop;
+  return v_date;
+end;
+$$;
+revoke all on function public._compute_promised_dispatch_date(timestamptz) from public, anon, authenticated;
+
+-- 3. Update _order_result to include delivery_mode, promised_dispatch_date, pickup_ready_at, pickup_expires_at, b2b_due_date
+create or replace function public._order_result(_order_id uuid)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select jsonb_build_object(
+    'order_id', o.id,
+    'reference', o.reference,
+    'subtotal', o.subtotal,
+    'discount_total', o.discount_total,
+    'delivery_fee', o.delivery_fee,
+    'stamp_duty', o.stamp_duty,
+    'total', o.total,
+    'locale', coalesce(o.locale, 'fr'),
+    'delivery_mode', o.delivery_mode,
+    'promised_dispatch_date', o.promised_dispatch_date,
+    'gift_card_amount', o.gift_card_amount,
+    'loyalty_points_used', o.loyalty_points_used,
+    'has_seller_items', o.has_seller_items,
+    'pickup_warehouse_id', o.pickup_warehouse_id,
+    'pickup_ready_at', o.pickup_ready_at,
+    'pickup_expires_at', o.pickup_expires_at,
+    'b2b_due_date', o.b2b_due_date,
+    'payment_method', o.payment_method,
+    'items', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'name', oi.product_name,
+        'variant_label', oi.variant_label,
+        'quantity', oi.quantity,
+        'unit_price', oi.unit_price,
+        'line_total', oi.line_total
+      ))
+      from public.order_items oi where oi.order_id = o.id
+    ), '[]'::jsonb)
+  )
+  from public.orders o where o.id = _order_id
+$$;
+revoke all on function public._order_result(uuid) from public, anon, authenticated;
+
+-- 4. Update create_order (same 18-arg signature as 0155, single overload)
+drop function if exists public.create_order(
+  text, text, text, text, text, text, jsonb, text, boolean, uuid, text, text, uuid, integer, text, uuid, text, text
+);
+
+CREATE OR REPLACE FUNCTION public.create_order(
+  _customer_name text,
+  _phone text,
+  _city text,
+  _address text,
+  _instructions text,
+  _email text,
+  _items jsonb,
+  _promo_code text default null,
+  _save_address boolean default false,
+  _pickup_warehouse_id uuid default null,
+  _payment_method text default 'cod',
+  _delegation text default null,
+  _idempotency_key uuid default null,
+  _loyalty_points integer default 0,
+  _gift_card_code text default null,
+  _otp_token uuid default null,
+  _locale text default 'fr',
+  _delivery_mode text default 'standard'
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_uid uuid := auth.uid();
+  v_phone text := public.normalize_phone(_phone);
+  v_pay_method text := coalesce(nullif(lower(btrim(_payment_method)), ''), 'cod');
+  v_locale text := CASE WHEN lower(btrim(coalesce(_locale, ''))) = 'ar' THEN 'ar' ELSE 'fr' END;
+  v_wh public.warehouses;
+  v_order_id uuid;
+  v_ref text;
+  r record;
+  v_var record;
+  v_unit numeric(12,3);
+  v_subtotal numeric(12,3) := 0;
+  v_discount numeric(12,3) := 0;
+  v_fee numeric(12,3) := 0;
+  v_stamp numeric(12,3) := 0;
+  v_total numeric(12,3) := 0;
+  v_settings public.store_settings;
+  v_promo public.promotions;
+  v_lines int := 0;
+  v_group_id uuid;
+  v_rate numeric(5,2);
+  v_fixed numeric(12,3);
+  v_group_commission numeric(12,3);
+  v_group_subtotal numeric(12,3);
+  v_group_discount numeric(12,3);
+  v_has_seller boolean := false;
+  v_sig text;
+  v_existing uuid;
+  v_quote jsonb;
+  v_zone uuid;
+  v_zone_express numeric(12,3);
+  v_acc public.loyalty_accounts%rowtype;
+  v_blocks integer;
+  v_pts integer := 0;
+  v_loy numeric(12,3) := 0;
+  v_eligible numeric(12,3) := 0;
+  v_gift_card public.gift_cards;
+  v_gift numeric(12,3) := 0;
+  v_pre_gift numeric(12,3);
+  v_otp_id uuid;
+  v_quote_conv boolean := coalesce(current_setting('greenshop.quote_conversion', true), '') = 'on';
+  v_b2b_override boolean := coalesce(current_setting('greenshop.b2b_credit_override', true), '') = 'on';
+  v_mode text := CASE WHEN lower(btrim(coalesce(_delivery_mode, ''))) = 'express' THEN 'express' ELSE 'standard' END;
+  v_express jsonb;
+  v_cc jsonb;
+  v_loyalty jsonb;
+  v_step int;
+  v_step_value numeric(12,3);
+  v_max_qty int;
+  v_b2b public.b2b_accounts%rowtype;
+  v_has_b2b boolean := false;
+  v_custom_price numeric(12,3);
+  v_b2b_due date := null;
+  v_promised date := null;
+BEGIN
+  SELECT value INTO v_loyalty FROM public.app_settings WHERE key = 'loyalty.rules';
+  v_step := greatest(1, coalesce((v_loyalty->>'redeem_step_points')::int, 100));
+  v_step_value := greatest(0, coalesce((v_loyalty->>'redeem_value_tnd')::numeric, 10));
+  SELECT CASE WHEN jsonb_typeof(value) = 'number' THEN (value #>> '{}')::int END
+    INTO v_max_qty FROM public.app_settings WHERE key = 'cart.max_line_qty';
+  v_max_qty := CASE WHEN v_quote_conv THEN 500 ELSE least(500, greatest(1, coalesce(v_max_qty, 20))) END;
+
+  IF coalesce(length(trim(_customer_name)), 0) < 2 OR length(_customer_name) > 120 THEN RAISE EXCEPTION 'invalid_name'; END IF;
+  IF v_phone IS NULL THEN RAISE EXCEPTION 'invalid_phone'; END IF;
+  IF coalesce(length(trim(_city)), 0) < 2 OR length(_city) > 80 THEN RAISE EXCEPTION 'invalid_city'; END IF;
+  IF coalesce(length(trim(_address)), 0) < 5 OR length(_address) > 500 THEN RAISE EXCEPTION 'invalid_address'; END IF;
+  IF length(coalesce(_instructions, '')) > 500 THEN RAISE EXCEPTION 'invalid_instructions'; END IF;
+  IF _email IS NOT NULL AND length(trim(_email)) > 0 AND _email !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' THEN RAISE EXCEPTION 'invalid_email'; END IF;
+  IF _items IS NULL OR jsonb_typeof(_items) <> 'array' OR jsonb_array_length(_items) = 0 OR jsonb_array_length(_items) > 50 THEN
+    RAISE EXCEPTION 'invalid_items';
+  END IF;
+
+  IF v_pay_method NOT IN ('cod', 'konnect', 'flouci', 'paymee', 'clictopay', 'b2b_terms') THEN
+    RAISE EXCEPTION 'invalid_payment_method';
+  END IF;
+
+  -- F-56: Load approved B2B account for the authenticated customer (locked if paying on terms)
+  IF v_uid IS NOT NULL THEN
+    IF v_pay_method = 'b2b_terms' THEN
+      SELECT * INTO v_b2b FROM public.b2b_accounts WHERE user_id = v_uid AND status = 'approved' FOR UPDATE;
+    ELSE
+      SELECT * INTO v_b2b FROM public.b2b_accounts WHERE user_id = v_uid AND status = 'approved';
+    END IF;
+    v_has_b2b := FOUND;
+  END IF;
+
+  IF v_pay_method = 'b2b_terms' AND NOT v_has_b2b THEN
+    RAISE EXCEPTION 'b2b_account_required';
+  END IF;
+
+  IF v_pay_method NOT IN ('cod', 'b2b_terms') THEN
+    IF NOT EXISTS (
+      SELECT 1 FROM public.payment_gateway_settings
+      WHERE provider_code = v_pay_method AND is_enabled = true
+    ) THEN
+      RAISE EXCEPTION 'payment_method_disabled';
+    END IF;
+  END IF;
+
+  IF _pickup_warehouse_id IS NOT NULL THEN
+    SELECT * INTO v_wh
+    FROM public.warehouses
+    WHERE id = _pickup_warehouse_id AND is_active = true AND allow_click_collect = true;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'invalid_pickup_warehouse';
+    END IF;
+  END IF;
+
+  SELECT * INTO v_settings FROM public.store_settings WHERE id;
+
+  IF _idempotency_key IS NOT NULL THEN
+    PERFORM pg_advisory_xact_lock(hashtext('order-key:' || _idempotency_key::text));
+    SELECT id INTO v_existing FROM public.orders WHERE idempotency_key = _idempotency_key;
+    IF FOUND THEN
+      RETURN public._order_result(v_existing);
+    END IF;
+  END IF;
+
+  IF coalesce(v_settings.require_phone_otp, false) AND NOT v_quote_conv THEN
+    SELECT id INTO v_otp_id FROM public.phone_otps
+     WHERE phone = v_phone AND proof_token IS NOT NULL AND proof_token = _otp_token
+       AND verified_at IS NOT NULL AND consumed_at IS NULL
+       AND verified_at > now() - interval '15 minutes'
+     FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'phone_not_verified'; END IF;
+    UPDATE public.phone_otps SET consumed_at = now() WHERE id = v_otp_id;
+  END IF;
+
+  SELECT md5(string_agg(variant_id || ':' || qty, ',' ORDER BY variant_id))
+    INTO v_sig
+  FROM (
+    SELECT (e->>'variant_id') AS variant_id, sum((e->>'quantity')::int) AS qty
+    FROM jsonb_array_elements(_items) e
+    GROUP BY 1
+  ) s;
+  PERFORM pg_advisory_xact_lock(hashtext('order-dup:' || v_phone || ':' || coalesce(v_sig, '')));
+  IF EXISTS (
+    SELECT 1 FROM public.orders
+     WHERE phone = v_phone AND items_signature = v_sig
+       AND created_at > now() - interval '10 minutes'
+       AND status <> 'cancelled'
+  ) THEN
+    RAISE EXCEPTION 'duplicate_order';
+  END IF;
+
+  v_ref := 'WS' || to_char(now(), 'YYMM') || '-' || lpad(nextval('public.order_ref_seq')::text, 6, '0');
+
+  INSERT INTO public.orders (
+    reference, user_id, customer_name, phone, email, city, address, instructions,
+    status, payment_method, pickup_warehouse_id, stock_state, idempotency_key, items_signature, locale
+  )
+  VALUES (
+    v_ref, v_uid, trim(_customer_name), v_phone, nullif(trim(coalesce(_email, '')), ''),
+    trim(_city), trim(_address), nullif(trim(coalesce(_instructions, '')), ''),
+    'pending', v_pay_method, _pickup_warehouse_id, 'reserved', _idempotency_key, v_sig, v_locale
+  )
+  RETURNING id INTO v_order_id;
+
+  FOR r IN
+    SELECT (e->>'variant_id')::uuid AS variant_id, sum((e->>'quantity')::int) AS qty
+    FROM jsonb_array_elements(_items) e
+    GROUP BY 1 ORDER BY 1
+  LOOP
+    IF r.variant_id IS NULL OR r.qty IS NULL OR r.qty < 1 OR r.qty > v_max_qty THEN RAISE EXCEPTION 'invalid_quantity'; END IF;
+
+    SELECT v.id, v.sku, v.price, v.promo_price, v.is_active, p.id AS product_id, p.name_fr, p.status,
+           p.seller_id,
+           coalesce(c.cost, 0) AS cost,
+           (SELECT string_agg(coalesce(o.label_fr, o.value), ' / ' ORDER BY a.display_order, a.name_fr)
+              FROM public.variant_attribute_values vav
+              JOIN public.category_attribute_options o ON o.id = vav.option_id
+              JOIN public.category_attributes a ON a.id = vav.attribute_id
+             WHERE vav.variant_id = v.id) AS label,
+           (SELECT pi.url FROM public.product_images pi WHERE pi.product_id = p.id ORDER BY pi.position LIMIT 1) AS image
+      INTO v_var
+      FROM public.product_variants v
+      JOIN public.products p ON p.id = v.product_id
+      LEFT JOIN public.variant_costs c ON c.variant_id = v.id
+     WHERE v.id = r.variant_id;
+
+    IF NOT FOUND OR NOT v_var.is_active OR v_var.status <> 'published' THEN
+      RAISE EXCEPTION 'variant_unavailable';
+    END IF;
+
+    IF v_var.seller_id IS NOT NULL AND NOT EXISTS (
+      SELECT 1 FROM public.seller_profiles sp WHERE sp.id = v_var.seller_id AND sp.status = 'approved'
+    ) THEN
+      RAISE EXCEPTION 'variant_unavailable';
+    END IF;
+
+    PERFORM 1 FROM public.inventory WHERE variant_id = r.variant_id AND available >= r.qty FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'insufficient_stock:%', v_var.sku; END IF;
+
+    PERFORM public._move_stock(r.variant_id, 'available', 'reserved', r.qty::int, 'reservation', 'Commande ' || v_ref, v_order_id, null, v_uid);
+
+    -- F-52: When picking up from a specific store, decrement that store's warehouse_stock immediately
+    IF _pickup_warehouse_id IS NOT NULL THEN
+      PERFORM public._adjust_warehouse_stock(_pickup_warehouse_id, r.variant_id, -r.qty::int);
+    END IF;
+
+    v_unit := coalesce(v_var.promo_price, v_var.price);
+
+    -- F-56: Apply B2B custom price override or account discount_pct (unless converting a quoted price)
+    IF v_has_b2b AND NOT v_quote_conv THEN
+      SELECT custom_price_tnd INTO v_custom_price
+        FROM public.b2b_price_overrides
+       WHERE b2b_account_id = v_b2b.id AND variant_id = r.variant_id;
+      IF FOUND AND v_custom_price IS NOT NULL THEN
+        v_unit := round(v_custom_price, 3);
+      ELSIF v_b2b.discount_pct > 0 THEN
+        v_unit := round(v_unit * (1 - least(80, v_b2b.discount_pct) / 100.0), 3);
+      END IF;
+    END IF;
+
+    INSERT INTO public.order_items (
+      order_id, product_id, variant_id, product_name, variant_label, sku, image_url,
+      unit_price, unit_cost, quantity, line_total, seller_id
+    )
+    VALUES (
+      v_order_id, v_var.product_id, r.variant_id, v_var.name_fr, v_var.label, v_var.sku, v_var.image,
+      v_unit, v_var.cost, r.qty, v_unit * r.qty, v_var.seller_id
+    );
+
+    IF v_var.seller_id IS NOT NULL THEN v_has_seller := true; END IF;
+    v_subtotal := v_subtotal + v_unit * r.qty;
+    v_lines := v_lines + 1;
+  END LOOP;
+
+  IF v_lines = 0 THEN RAISE EXCEPTION 'invalid_items'; END IF;
+
+  IF _promo_code IS NOT NULL AND length(trim(_promo_code)) > 0 THEN
+    SELECT * INTO v_promo FROM public.promotions
+     WHERE code = upper(trim(_promo_code)) AND is_active
+       AND (starts_at IS NULL OR starts_at <= now())
+       AND (ends_at IS NULL OR ends_at >= now())
+       AND (max_uses IS NULL OR used_count < max_uses)
+     FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'invalid_promo'; END IF;
+    IF v_subtotal < v_promo.min_order_amount THEN RAISE EXCEPTION 'promo_min_not_met'; END IF;
+    IF v_promo.max_uses_per_customer IS NOT NULL AND (
+         SELECT count(*) FROM public.orders o
+          WHERE o.promotion_id = v_promo.id AND o.phone = v_phone AND o.status <> 'cancelled' AND o.id <> v_order_id
+       ) >= v_promo.max_uses_per_customer THEN
+      RAISE EXCEPTION 'promo_customer_limit';
+    END IF;
+    SELECT coalesce(sum(oi.line_total), 0) INTO v_eligible
+      FROM public.order_items oi
+     WHERE oi.order_id = v_order_id AND public._promo_covers(v_promo, oi.product_id);
+    IF v_eligible <= 0 THEN RAISE EXCEPTION 'promo_not_applicable'; END IF;
+    v_discount := CASE WHEN v_promo.type = 'percent' THEN round(v_eligible * v_promo.value / 100, 3)
+                       ELSE least(v_promo.value, v_eligible) END;
+    PERFORM public._spread_discount(v_order_id, v_discount, v_promo.id);
+    UPDATE public.promotions SET used_count = used_count + 1 WHERE id = v_promo.id;
+  END IF;
+
+  IF coalesce(_loyalty_points, 0) > 0 THEN
+    IF v_uid IS NULL THEN RAISE EXCEPTION 'loyalty_login_required'; END IF;
+    v_blocks := floor(_loyalty_points::numeric / v_step);
+    IF v_blocks < 1 OR v_step_value <= 0 THEN RAISE EXCEPTION 'loyalty_min_points'; END IF;
+    SELECT * INTO v_acc FROM public.loyalty_accounts WHERE user_id = v_uid FOR UPDATE;
+    IF NOT FOUND OR v_acc.points_balance < v_blocks * v_step THEN RAISE EXCEPTION 'loyalty_insufficient'; END IF;
+    v_loy := least(v_blocks * v_step_value, v_subtotal - v_discount);
+    v_pts := ceil(v_loy * v_step / v_step_value)::int;
+    IF v_loy > 0 THEN
+      UPDATE public.loyalty_accounts
+         SET points_balance = points_balance - v_pts, updated_at = now()
+       WHERE user_id = v_uid;
+      INSERT INTO public.loyalty_transactions (user_id, points_delta, reason, order_id)
+      VALUES (v_uid, -v_pts, 'Points utilisés sur la commande ' || v_ref, v_order_id);
+      v_discount := v_discount + v_loy;
+    ELSE
+      v_pts := 0;
+    END IF;
+  END IF;
+
+  IF _pickup_warehouse_id IS NOT NULL THEN
+    -- F-52: pickup fee comes from features.click_collect.fee_tnd (default 0)
+    SELECT value INTO v_cc FROM public.app_settings WHERE key = 'features.click_collect';
+    v_fee := round(greatest(0, coalesce((v_cc->>'fee_tnd')::numeric, 0)), 3);
+    v_mode := 'standard';
+  ELSE
+    v_quote := public.quote_delivery(trim(_city), v_subtotal - v_discount, _delegation, _items);
+    v_fee := (v_quote->>'fee')::numeric;
+    v_zone := nullif(v_quote->>'zone_id', '')::uuid;
+    -- F-53: express delivery priced per zone (fallback global surcharge) + promised_dispatch_date
+    IF v_mode = 'express' THEN
+      SELECT value INTO v_express FROM public.app_settings WHERE key = 'features.express_delivery';
+      IF coalesce((v_express->>'enabled')::boolean, false) THEN
+        IF v_zone IS NOT NULL THEN
+          SELECT express_surcharge_tnd INTO v_zone_express FROM public.delivery_zones WHERE id = v_zone;
+        END IF;
+        IF coalesce((v_express->>'free_threshold_tnd')::numeric, 0) > 0
+           AND v_subtotal - v_discount >= (v_express->>'free_threshold_tnd')::numeric THEN
+          v_fee := 0;
+        ELSE
+          v_fee := round(
+            v_fee + greatest(0, coalesce(v_zone_express, (v_express->>'surcharge_tnd')::numeric, 0)),
+            3
+          );
+        END IF;
+      ELSE
+        v_mode := 'standard';
+      END IF;
+    END IF;
+    v_promised := public._compute_promised_dispatch_date(now());
+  END IF;
+
+  v_stamp := greatest(0, coalesce((SELECT stamp_duty_tnd FROM public.tax_settings ORDER BY id LIMIT 1), 0));
+
+  v_pre_gift := v_subtotal - v_discount + v_fee + v_stamp;
+  IF _gift_card_code IS NOT NULL AND length(trim(_gift_card_code)) > 0 THEN
+    SELECT * INTO v_gift_card FROM public.gift_cards
+     WHERE upper(code) = upper(trim(_gift_card_code)) AND is_active
+       AND (expires_at IS NULL OR expires_at >= current_date)
+     FOR UPDATE;
+    IF NOT FOUND OR v_gift_card.remaining_balance_tnd <= 0 THEN RAISE EXCEPTION 'invalid_gift_card'; END IF;
+    v_gift := least(v_gift_card.remaining_balance_tnd, v_pre_gift);
+    UPDATE public.gift_cards SET remaining_balance_tnd = remaining_balance_tnd - v_gift WHERE id = v_gift_card.id;
+  END IF;
+
+  v_total := v_subtotal - v_discount + v_fee + v_stamp - v_gift;
+
+  -- F-56: Enforce B2B credit limit on b2b_terms payment
+  IF v_pay_method = 'b2b_terms' THEN
+    IF NOT v_b2b_override AND (v_b2b.credit_used_tnd + v_total > v_b2b.credit_limit_tnd) THEN
+      RAISE EXCEPTION 'b2b_credit_exceeded';
+    END IF;
+    UPDATE public.b2b_accounts
+       SET credit_used_tnd = round(credit_used_tnd + v_total, 3),
+           updated_at = now()
+     WHERE id = v_b2b.id;
+    v_b2b_due := current_date + greatest(0, v_b2b.payment_terms_days);
+  END IF;
+
+  IF v_loy > 0 THEN
+    PERFORM public._spread_discount(v_order_id, v_loy, NULL);
+  END IF;
+
+  FOR r IN
+    SELECT oi.seller_id,
+           sum(oi.line_total) AS subtotal,
+           sum(oi.discount_amount) AS discount
+    FROM public.order_items oi
+    WHERE oi.order_id = v_order_id AND oi.seller_id IS NOT NULL
+    GROUP BY oi.seller_id
+    ORDER BY oi.seller_id
+  LOOP
+    SELECT coalesce((SELECT scs.commission_pct FROM public.seller_commission_settings scs WHERE scs.seller_id = r.seller_id),
+                    (SELECT scs.commission_pct FROM public.seller_commission_settings scs WHERE scs.seller_id IS NULL),
+                    v_settings.default_commission_pct, 0)
+      INTO v_rate;
+    SELECT coalesce((SELECT scs.fixed_fee FROM public.seller_commission_settings scs WHERE scs.seller_id = r.seller_id),
+                    (SELECT scs.fixed_fee FROM public.seller_commission_settings scs WHERE scs.seller_id IS NULL),
+                    v_settings.commission_fixed_fee, 0)
+      INTO v_fixed;
+
+    INSERT INTO public.seller_order_groups (
+      order_id, seller_id, status, subtotal, discount_total,
+      commission_rate, commission_fixed, commission_total, net_amount, stock_state
+    ) VALUES (
+      v_order_id, r.seller_id, 'pending', r.subtotal, r.discount,
+      v_rate, v_fixed, 0, 0, 'reserved'
+    ) RETURNING id INTO v_group_id;
+
+    UPDATE public.order_items SET
+      seller_group_id = v_group_id,
+      commission_rate = v_rate,
+      commission_amount = round((line_total - discount_amount) * v_rate / 100, 3)
+    WHERE order_id = v_order_id AND seller_id = r.seller_id;
+
+    SELECT coalesce(sum(commission_amount), 0) INTO v_group_commission
+    FROM public.order_items WHERE seller_group_id = v_group_id;
+
+    UPDATE public.seller_order_groups SET
+      commission_total = v_group_commission,
+      net_amount = r.subtotal - r.discount - v_group_commission - v_fixed
+    WHERE id = v_group_id;
+
+    INSERT INTO public.seller_order_status_history (seller_group_id, from_status, to_status, note, changed_by)
+    VALUES (v_group_id, null, 'pending', 'Commande passée', v_uid);
+  END LOOP;
+
+  SELECT sum(oi.line_total), sum(oi.discount_amount)
+    INTO v_group_subtotal, v_group_discount
+  FROM public.order_items oi
+  WHERE oi.order_id = v_order_id AND oi.seller_id IS NULL;
+
+  IF v_group_subtotal IS NOT NULL THEN
+    INSERT INTO public.seller_order_groups (
+      order_id, seller_id, status, subtotal, discount_total,
+      commission_rate, commission_fixed, commission_total, net_amount, stock_state
+    ) VALUES (
+      v_order_id, null, 'pending', v_group_subtotal, v_group_discount,
+      0, 0, 0, v_group_subtotal - v_group_discount, 'reserved'
+    ) RETURNING id INTO v_group_id;
+
+    UPDATE public.order_items SET seller_group_id = v_group_id
+    WHERE order_id = v_order_id AND seller_id IS NULL;
+
+    INSERT INTO public.seller_order_status_history (seller_group_id, from_status, to_status, note, changed_by)
+    VALUES (v_group_id, null, 'pending', 'Commande passée', v_uid);
+  END IF;
+
+  UPDATE public.orders SET
+    subtotal = v_subtotal, discount_total = v_discount, delivery_fee = v_fee,
+    stamp_duty = v_stamp,
+    delivery_mode = v_mode,
+    promised_dispatch_date = v_promised,
+    b2b_account_id = CASE WHEN v_has_b2b THEN v_b2b.id ELSE null END,
+    b2b_due_date = v_b2b_due,
+    total = v_total,
+    promotion_id = v_promo.id, promo_code = v_promo.code,
+    has_seller_items = v_has_seller,
+    delivery_zone_id = v_zone, loyalty_points_used = v_pts, loyalty_discount = v_loy,
+    gift_card_id = v_gift_card.id, gift_card_amount = v_gift
+  WHERE id = v_order_id;
+
+  INSERT INTO public.order_status_history (order_id, from_status, to_status, note, changed_by)
+  VALUES (v_order_id, null, 'pending', 'Commande passée', v_uid);
+
+  IF v_uid IS NOT NULL AND _save_address THEN
+    IF NOT EXISTS (SELECT 1 FROM public.addresses WHERE user_id = v_uid AND address_line = trim(_address) AND city = trim(_city)) THEN
+      INSERT INTO public.addresses (user_id, full_name, phone, city, address_line, instructions, is_default)
+      VALUES (
+        v_uid, trim(_customer_name), v_phone, trim(_city), trim(_address),
+        nullif(trim(coalesce(_instructions, '')), ''),
+        NOT EXISTS (SELECT 1 FROM public.addresses WHERE user_id = v_uid)
+      );
+    END IF;
+  END IF;
+
+  RETURN public._order_result(v_order_id);
+END;
+$$;
+
+revoke all on function public.create_order(
+  text, text, text, text, text, text, jsonb, text, boolean, uuid, text, text, uuid, integer, text, uuid, text, text
+) from public;
+grant execute on function public.create_order(
+  text, text, text, text, text, text, jsonb, text, boolean, uuid, text, text, uuid, integer, text, uuid, text, text
+) to anon, authenticated;
+
+-- 5. F-52: Mark pickup order ready (idempotent notification + hold_days expiry) & process expired pickups
+create or replace function public.mark_order_ready_for_pickup(_order_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_o public.orders%rowtype;
+  v_cc jsonb;
+  v_hold_days int := 5;
+  v_expires timestamptz;
+begin
+  if not (public.is_admin() or public.has_staff_permission('orders.manage')) then
+    raise exception 'forbidden';
+  end if;
+  select * into v_o from public.orders where id = _order_id for update;
+  if not found or v_o.pickup_warehouse_id is null then
+    raise exception 'not_a_pickup_order';
+  end if;
+  if v_o.pickup_ready_at is not null then
+    return jsonb_build_object(
+      'order_id', v_o.id,
+      'pickup_ready_at', v_o.pickup_ready_at,
+      'pickup_expires_at', v_o.pickup_expires_at,
+      'already_ready', true
+    );
+  end if;
+
+  select value into v_cc from public.app_settings where key = 'features.click_collect';
+  v_hold_days := greatest(1, coalesce((v_cc->>'hold_days')::int, 5));
+  v_expires := now() + make_interval(days => v_hold_days);
+
+  update public.orders
+     set pickup_ready_at = now(),
+         pickup_expires_at = v_expires
+   where id = _order_id;
+
+  -- Enqueue exactly once via dedupe_key in _enqueue_order_notification
+  perform public._enqueue_order_notification(_order_id, 'pickup_ready');
+
+  return jsonb_build_object(
+    'order_id', _order_id,
+    'pickup_ready_at', now(),
+    'pickup_expires_at', v_expires,
+    'already_ready', false
+  );
+end;
+$$;
+revoke all on function public.mark_order_ready_for_pickup(uuid) from public;
+grant execute on function public.mark_order_ready_for_pickup(uuid) to authenticated;
+
+create or replace function public.process_expired_pickups()
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_cc jsonb;
+  v_action text := 'flag';
+  v_flagged int := 0;
+  v_cancelled int := 0;
+  r record;
+begin
+  if auth.uid() is not null and not (public.is_admin() or public.has_staff_permission('orders.manage')) then
+    raise exception 'forbidden';
+  end if;
+
+  select value into v_cc from public.app_settings where key = 'features.click_collect';
+  v_action := coalesce(nullif(v_cc->>'expired_action', ''), 'flag');
+
+  for r in
+    select id, reference, pickup_warehouse_id
+      from public.orders
+     where pickup_warehouse_id is not null
+       and pickup_ready_at is not null
+       and pickup_expires_at < now()
+       and status not in ('delivered', 'cancelled', 'returned')
+     for update
+  loop
+    if v_action = 'cancel' then
+      perform public.update_order_status(r.id, 'cancelled'::order_status, 'Délai de garde retrait dépassé');
+      v_cancelled := v_cancelled + 1;
+    else
+      v_flagged := v_flagged + 1;
+    end if;
+  end loop;
+
+  return jsonb_build_object('action', v_action, 'flagged', v_flagged, 'cancelled', v_cancelled);
+end;
+$$;
+revoke all on function public.process_expired_pickups() from public;
+grant execute on function public.process_expired_pickups() to authenticated, service_role;
+
+-- 6. F-56: Record B2B payment (frees credit_used_tnd and marks order paid)
+create or replace function public.record_b2b_payment(_order_id uuid, _amount_tnd numeric)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_o public.orders%rowtype;
+  v_amt numeric(12,3) := round(greatest(0, coalesce(_amount_tnd, 0)), 3);
+begin
+  if not (public.is_admin() or public.has_staff_permission('finances.manage')) then
+    raise exception 'forbidden';
+  end if;
+  select * into v_o from public.orders where id = _order_id for update;
+  if not found or v_o.b2b_account_id is null then
+    raise exception 'not_a_b2b_order';
+  end if;
+  if v_amt <= 0 then
+    raise exception 'invalid_amount';
+  end if;
+
+  update public.b2b_accounts
+     set credit_used_tnd = greatest(0, round(credit_used_tnd - v_amt, 3)),
+         updated_at = now()
+   where id = v_o.b2b_account_id;
+
+  if v_amt >= v_o.total then
+    update public.orders set payment_status = 'paid' where id = _order_id;
+  end if;
+
+  return jsonb_build_object('order_id', _order_id, 'credited_tnd', v_amt);
+end;
+$$;
+revoke all on function public.record_b2b_payment(uuid, numeric) from public;
+grant execute on function public.record_b2b_payment(uuid, numeric) to authenticated;
+
+-- ===== 0158_f55_quotes_complete.sql =====
+-- =====================================================================
+-- 0158: F-55 Complete customer quotes workflow
+--   - Server-enforced trigger recalculating subtotal_tnd / total_tnd on
+--     every insert or staff edit (never freely typed)
+--   - send_customer_quote RPC (orders.manage / admin) -> status = 'sent'
+--   - get_overdue_quotes RPC using features.quotes.sla_hours from app_settings
+-- =====================================================================
+
+alter table public.customer_quotes
+  add column if not exists sent_at timestamptz;
+
+create or replace function public._trg_recalc_customer_quote_totals()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_sub numeric(12,3) := 0;
+  v_disc numeric(12,3) := greatest(0, coalesce(new.discount_tnd, 0));
+begin
+  if new.items is not null and jsonb_typeof(new.items) = 'array' then
+    select coalesce(
+      round(sum(
+        greatest(0, coalesce((e->>'unit_price_tnd')::numeric, (e->>'unit_price')::numeric, 0))
+        * greatest(1, coalesce((e->>'quantity')::int, 1))
+      ), 3),
+      0
+    )
+      into v_sub
+      from jsonb_array_elements(new.items) e;
+  end if;
+
+  new.subtotal_tnd := v_sub;
+  new.discount_tnd := least(v_sub, v_disc);
+  new.total_tnd := greatest(0, round(v_sub - new.discount_tnd, 3));
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_recalc_customer_quote_totals on public.customer_quotes;
+create trigger trg_recalc_customer_quote_totals
+  before insert or update of items, discount_tnd
+  on public.customer_quotes
+  for each row
+  execute function public._trg_recalc_customer_quote_totals();
+
+create or replace function public.send_customer_quote(
+  _quote_id uuid,
+  _items jsonb default null,
+  _discount_tnd numeric default null,
+  _valid_until date default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_q public.customer_quotes%rowtype;
+  v_cfg jsonb;
+  v_validity_days int := 15;
+  v_valid date;
+begin
+  if not (public.is_admin() or public.has_staff_permission('orders.manage')) then
+    raise exception 'forbidden';
+  end if;
+
+  select * into v_q from public.customer_quotes where id = _quote_id for update;
+  if not found then
+    raise exception 'quote_not_found';
+  end if;
+  if v_q.status = 'converted' then
+    raise exception 'quote_already_converted';
+  end if;
+
+  select value into v_cfg from public.app_settings where key = 'features.quotes';
+  if v_cfg is not null and (v_cfg->>'validity_days') is not null then
+    v_validity_days := greatest(1, (v_cfg->>'validity_days')::int);
+  end if;
+
+  v_valid := coalesce(_valid_until, greatest(v_q.valid_until, current_date + v_validity_days));
+
+  update public.customer_quotes
+     set items = coalesce(_items, items),
+         discount_tnd = coalesce(_discount_tnd, discount_tnd),
+         valid_until = v_valid,
+         status = 'sent',
+         sent_at = now(),
+         updated_at = now()
+   where id = _quote_id
+   returning * into v_q;
+
+  return jsonb_build_object(
+    'id', v_q.id,
+    'quote_number', v_q.quote_number,
+    'status', v_q.status,
+    'subtotal_tnd', v_q.subtotal_tnd,
+    'discount_tnd', v_q.discount_tnd,
+    'total_tnd', v_q.total_tnd,
+    'valid_until', v_q.valid_until,
+    'sent_at', v_q.sent_at
+  );
+end;
+$$;
+revoke all on function public.send_customer_quote(uuid, jsonb, numeric, date) from public;
+grant execute on function public.send_customer_quote(uuid, jsonb, numeric, date) to authenticated;
+
+create or replace function public.get_overdue_quotes()
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_cfg jsonb;
+  v_sla_hours int := 24;
+  v_res jsonb;
+begin
+  if not (public.is_admin() or public.has_staff_permission('orders.manage')) then
+    raise exception 'forbidden';
+  end if;
+
+  select value into v_cfg from public.app_settings where key = 'features.quotes';
+  if v_cfg is not null and (v_cfg->>'sla_hours') is not null then
+    v_sla_hours := greatest(1, (v_cfg->>'sla_hours')::int);
+  end if;
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id', q.id,
+    'quote_number', q.quote_number,
+    'customer_name', q.customer_name,
+    'company_name', q.company_name,
+    'total_tnd', q.total_tnd,
+    'created_at', q.created_at,
+    'hours_waiting', round(extract(epoch from (now() - q.created_at)) / 3600.0, 1)
+  ) order by q.created_at asc), '[]'::jsonb)
+    into v_res
+    from public.customer_quotes q
+   where q.status = 'requested'
+     and q.created_at < now() - make_interval(hours => v_sla_hours);
+
+  return v_res;
+end;
+$$;
+revoke all on function public.get_overdue_quotes() from public;
+grant execute on function public.get_overdue_quotes() to authenticated;
+
+-- ===== 0159_f60_sav_history_warranty.sql =====
+-- =====================================================================
+-- 0159: F-60 SAV Repair History, Warranty Calculation & RBAC
+--   - warranty_months on products and brands (fallback to app_settings)
+--   - sav_repair_events history table + automatic status-change trigger
+--   - create_sav_repair computes under_warranty from linked order date
+--   - track_sav_repair returns full step-by-step history + is_overdue
+--   - Update permission restricted to admin / returns.manage
+-- =====================================================================
+
+alter table public.products
+  add column if not exists warranty_months integer check (warranty_months is null or warranty_months >= 0);
+
+alter table public.brands
+  add column if not exists warranty_months integer check (warranty_months is null or warranty_months >= 0);
+
+create table if not exists public.sav_repair_events (
+  id uuid primary key default gen_random_uuid(),
+  repair_id uuid not null references public.sav_repairs(id) on delete cascade,
+  from_status text,
+  to_status text not null,
+  note text,
+  actor_id uuid references auth.users(id),
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_sav_repair_events_repair
+  on public.sav_repair_events(repair_id, created_at asc);
+
+alter table public.sav_repair_events enable row level security;
+revoke all on table public.sav_repair_events from anon, authenticated;
+grant select on table public.sav_repair_events to authenticated;
+grant insert on table public.sav_repair_events to authenticated;
+grant all on table public.sav_repair_events to service_role;
+
+drop policy if exists "Read sav_repair_events owner or staff" on public.sav_repair_events;
+create policy "Read sav_repair_events owner or staff" on public.sav_repair_events
+  for select to authenticated
+  using (
+    public.is_staff()
+    or exists (
+      select 1 from public.sav_repairs sr
+      where sr.id = sav_repair_events.repair_id and sr.user_id = auth.uid()
+    )
+  );
+
+drop policy if exists "Manage sav_repair_events returns_manage" on public.sav_repair_events;
+create policy "Manage sav_repair_events returns_manage" on public.sav_repair_events
+  for insert to authenticated
+  with check (public.is_admin() or public.has_staff_permission('returns.manage'));
+
+-- Tighten sav_repairs update policy to returns.manage
+drop policy if exists "Staff manage sav_repairs" on public.sav_repairs;
+create policy "Staff manage sav_repairs" on public.sav_repairs
+  for update to authenticated
+  using (public.is_admin() or public.has_staff_permission('returns.manage'))
+  with check (public.is_admin() or public.has_staff_permission('returns.manage'));
+
+-- Automatic history trigger on insert or status change
+create or replace function public._trg_sav_repair_history()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if tg_op = 'INSERT' then
+    insert into public.sav_repair_events(repair_id, from_status, to_status, note, actor_id)
+    values (new.id, null, new.status, new.technician_notes, auth.uid());
+  elsif tg_op = 'UPDATE' and new.status is distinct from old.status then
+    insert into public.sav_repair_events(repair_id, from_status, to_status, note, actor_id)
+    values (new.id, old.status, new.status, new.technician_notes, auth.uid());
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_sav_repair_history on public.sav_repairs;
+create trigger trg_sav_repair_history
+  after insert or update of status
+  on public.sav_repairs
+  for each row
+  execute function public._trg_sav_repair_history();
+
+-- Re-define create_sav_repair preserving 0155's feature toggle & rate-limit,
+-- adding real warranty computation from order delivery date + product/brand/default warranty_months.
+create or replace function public.create_sav_repair(
+  _customer_name text,
+  _phone text,
+  _email text,
+  _product_name text,
+  _issue_description text,
+  _order_id uuid default null,
+  _product_id uuid default null,
+  _serial_number text default null
+) returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_cfg jsonb;
+  v_phone text := public.normalize_phone(_phone);
+  v_tnum text;
+  v_id uuid;
+  v_sla_days int := 7;
+  v_default_warranty int := 12;
+  v_warranty_months int;
+  v_under_warranty boolean := false;
+  v_order_date timestamptz;
+begin
+  select value into v_cfg from public.app_settings where key = 'features.sav';
+  if v_cfg is not null and coalesce((v_cfg->>'enabled')::boolean, true) = false then
+    raise exception 'sav_disabled';
+  end if;
+  if v_cfg is not null then
+    v_sla_days := greatest(1, coalesce((v_cfg->>'sla_days')::int, 7));
+    v_default_warranty := greatest(0, coalesce((v_cfg->>'default_warranty_months')::int, 12));
+  end if;
+
+  if v_phone is null then raise exception 'invalid_phone'; end if;
+  if length(trim(coalesce(_customer_name, ''))) < 2 then raise exception 'invalid_customer_name'; end if;
+  if length(trim(coalesce(_product_name, ''))) < 2 then raise exception 'invalid_product_name'; end if;
+  if length(trim(coalesce(_issue_description, ''))) < 5 then raise exception 'invalid_issue_description'; end if;
+
+  perform public.rate_limit_hit('form:sav:' || v_phone, 5, 3600);
+
+  -- Determine warranty duration: product -> brand -> app_settings default
+  if _product_id is not null then
+    select coalesce(p.warranty_months, b.warranty_months, v_default_warranty)
+      into v_warranty_months
+      from public.products p
+      left join public.brands b on b.id = p.brand_id
+     where p.id = _product_id;
+  end if;
+  v_warranty_months := coalesce(v_warranty_months, v_default_warranty);
+
+  -- Compute under_warranty from linked order delivery (or creation) date (and verify order exists / belongs to caller)
+  if _order_id is not null then
+    select coalesce(o.delivered_at, o.created_at)
+      into v_order_date
+      from public.orders o
+     where o.id = _order_id
+       and (o.phone = v_phone or o.user_id = auth.uid() or public.is_staff());
+    if not found then
+      raise exception 'order_not_found';
+    end if;
+    if v_warranty_months > 0 and v_order_date is not null then
+      v_under_warranty := (v_order_date + make_interval(months => v_warranty_months)) >= now();
+    end if;
+  end if;
+
+  v_tnum := 'SAV-' || to_char(now(), 'YYMM') || '-' || lpad(nextval('public.sav_ref_seq')::text, 5, '0');
+  insert into public.sav_repairs (
+    ticket_number, user_id, order_id, product_id, customer_name, phone, email,
+    product_name, serial_number, issue_description, under_warranty, target_date
+  ) values (
+    v_tnum, auth.uid(), _order_id, _product_id, trim(_customer_name), v_phone,
+    nullif(trim(coalesce(_email, '')), ''), trim(_product_name),
+    nullif(trim(coalesce(_serial_number, '')), ''), trim(_issue_description),
+    v_under_warranty, current_date + v_sla_days
+  ) returning id into v_id;
+
+  return jsonb_build_object(
+    'id', v_id,
+    'ticket_number', v_tnum,
+    'status', 'received',
+    'under_warranty', v_under_warranty,
+    'warranty_months', v_warranty_months,
+    'target_date', current_date + v_sla_days
+  );
+end;
+$$;
+revoke all on function public.create_sav_repair(text, text, text, text, text, uuid, uuid, text) from public;
+grant execute on function public.create_sav_repair(text, text, text, text, text, uuid, uuid, text) to anon, authenticated;
+
+-- Update track_sav_repair to return step-by-step history and overdue indicator
+create or replace function public.track_sav_repair(_ticket_number text, _phone text)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_phone text := public.normalize_phone(_phone);
+  v_row public.sav_repairs%rowtype;
+  v_events jsonb;
+begin
+  if v_phone is null then return null; end if;
+  select * into v_row from public.sav_repairs
+   where upper(ticket_number) = upper(btrim(_ticket_number))
+     and phone = v_phone;
+  if not found then return null; end if;
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'from_status', e.from_status,
+    'to_status', e.to_status,
+    'note', e.note,
+    'created_at', e.created_at
+  ) order by e.created_at asc), '[]'::jsonb)
+    into v_events
+    from public.sav_repair_events e
+   where e.repair_id = v_row.id;
+
+  return jsonb_build_object(
+    'ticket_number', v_row.ticket_number,
+    'product_name', v_row.product_name,
+    'status', v_row.status,
+    'under_warranty', v_row.under_warranty,
+    'target_date', v_row.target_date,
+    'is_overdue', (v_row.target_date is not null and v_row.target_date < current_date and v_row.status not in ('returned', 'closed')),
+    'technician_notes', v_row.technician_notes,
+    'events', v_events,
+    'created_at', v_row.created_at,
+    'updated_at', v_row.updated_at
+  );
+end;
+$$;
+revoke all on function public.track_sav_repair(text, text) from public;
+grant execute on function public.track_sav_repair(text, text) to anon, authenticated;
+
+-- ===== 0160_f58_stock_alerts_idempotent.sql =====
+-- =====================================================================
+-- 0160: F-58 Back-in-stock alerts idempotent dispatch & per-product settings
+--   - products.allow_stock_alert, products.supplier_lead_days
+--   - back_in_stock_dispatches (unique per alert_id + channel)
+--   - trigger on inventory restock (0 -> >0) dispatching pending alerts once
+-- =====================================================================
+
+alter table public.products
+  add column if not exists allow_stock_alert boolean not null default true,
+  add column if not exists supplier_lead_days integer check (supplier_lead_days is null or supplier_lead_days >= 0);
+
+create table if not exists public.back_in_stock_dispatches (
+  id uuid primary key default gen_random_uuid(),
+  alert_id uuid not null references public.back_in_stock_alerts(id) on delete cascade,
+  channel text not null check (channel in ('email', 'sms')),
+  recipient text not null,
+  status text not null default 'queued' check (status in ('queued', 'sent', 'failed')),
+  created_at timestamptz not null default now(),
+  unique (alert_id, channel)
+);
+
+alter table public.back_in_stock_dispatches enable row level security;
+revoke all on table public.back_in_stock_dispatches from anon, authenticated;
+grant select on table public.back_in_stock_dispatches to authenticated;
+grant all on table public.back_in_stock_dispatches to service_role;
+
+drop policy if exists "Staff read back_in_stock_dispatches" on public.back_in_stock_dispatches;
+create policy "Staff read back_in_stock_dispatches" on public.back_in_stock_dispatches
+  for select to authenticated
+  using (public.is_staff());
+
+create or replace function public.dispatch_back_in_stock_for_variant(_variant_id uuid)
+returns int
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_cfg jsonb;
+  v_channel text := 'email';
+  v_product_id uuid;
+  v_allow boolean := true;
+  v_count int := 0;
+  r record;
+begin
+  select value into v_cfg from public.app_settings where key = 'features.stock_alerts_preorder';
+  if v_cfg is not null and coalesce((v_cfg->>'enabled')::boolean, true) = false then
+    return 0;
+  end if;
+  if v_cfg is not null and (v_cfg->>'channel') in ('email', 'sms', 'both') then
+    v_channel := v_cfg->>'channel';
+  end if;
+
+  select pv.product_id, coalesce(p.allow_stock_alert, true)
+    into v_product_id, v_allow
+    from public.product_variants pv
+    join public.products p on p.id = pv.product_id
+   where pv.id = _variant_id;
+  if not found or not v_allow then
+    return 0;
+  end if;
+
+  for r in
+    select b.id, b.email, b.phone
+      from public.back_in_stock_alerts b
+     where b.status = 'pending'
+       and b.product_id = v_product_id
+       and (b.variant_id is null or b.variant_id = _variant_id)
+     for update skip locked
+  loop
+    if v_channel in ('email', 'both') and nullif(trim(coalesce(r.email, '')), '') is not null then
+      insert into public.back_in_stock_dispatches(alert_id, channel, recipient)
+      values (r.id, 'email', trim(r.email))
+      on conflict (alert_id, channel) do nothing;
+    end if;
+    if v_channel in ('sms', 'both') and nullif(trim(coalesce(r.phone, '')), '') is not null then
+      insert into public.back_in_stock_dispatches(alert_id, channel, recipient)
+      values (r.id, 'sms', trim(r.phone))
+      on conflict (alert_id, channel) do nothing;
+    end if;
+
+    update public.back_in_stock_alerts
+       set status = 'notified',
+           notified_at = now()
+     where id = r.id;
+    v_count := v_count + 1;
+  end loop;
+
+  return v_count;
+end;
+$$;
+revoke all on function public.dispatch_back_in_stock_for_variant(uuid) from public;
+grant execute on function public.dispatch_back_in_stock_for_variant(uuid) to authenticated;
+
+create or replace function public._trg_inventory_restock_alerts()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if coalesce(old.available, 0) <= 0 and coalesce(new.available, 0) > 0 then
+    perform public.dispatch_back_in_stock_for_variant(new.variant_id);
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_inventory_restock_alerts on public.inventory;
+create trigger trg_inventory_restock_alerts
+  after update of available
+  on public.inventory
+  for each row
+  execute function public._trg_inventory_restock_alerts();
+
+-- ===== 0161_lot8_bundles_gifts_price_approvals.sql =====
+-- =====================================================================
+-- 0161: Lot 8 — F-33 (Bundles storefront/margin), F-32 (Free gifts with
+--       stock decrement & conflict/margin preview), F-31 (Price floor
+--       approval queue)
+-- =====================================================================
+
+-- 1) F-33: Bundle storefront ordering (decrements every component's stock)
+--    & admin bundle margin calculation
+create or replace function public.get_bundle_margin(_bundle_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_b public.product_bundles%rowtype;
+  v_cost numeric(12,3) := 0;
+  v_public numeric(12,3) := 0;
+  v_margin numeric(12,3);
+  v_margin_pct numeric(6,2);
+begin
+  if not (public.is_admin() or public.has_staff_permission('finances.view') or public.has_staff_permission('products.manage')) then
+    raise exception 'forbidden';
+  end if;
+
+  select * into v_b from public.product_bundles where id = _bundle_id;
+  if not found then raise exception 'bundle_not_found'; end if;
+
+  select
+    coalesce(sum(coalesce(pp.purchase_price, 0)), 0),
+    coalesce(sum(coalesce(p.promo_price, p.price)), 0)
+    into v_cost, v_public
+    from unnest(v_b.product_ids) as pid
+    join public.products p on p.id = pid
+    left join public.product_private pp on pp.product_id = p.id;
+
+  v_margin := round(v_b.bundle_price_tnd - v_cost, 3);
+  v_margin_pct := case when v_b.bundle_price_tnd > 0 then round((v_margin / v_b.bundle_price_tnd) * 100, 2) else 0 end;
+
+  return jsonb_build_object(
+    'bundle_id', v_b.id,
+    'bundle_price_tnd', v_b.bundle_price_tnd,
+    'public_sum_tnd', round(v_public, 3),
+    'cost_sum_tnd', round(v_cost, 3),
+    'margin_tnd', v_margin,
+    'margin_pct', v_margin_pct
+  );
+end;
+$$;
+revoke all on function public.get_bundle_margin(uuid) from public;
+grant execute on function public.get_bundle_margin(uuid) to authenticated;
+
+create or replace function public.order_product_bundle(
+  _bundle_id uuid,
+  _customer_name text,
+  _phone text,
+  _city text,
+  _address text,
+  _instructions text default null,
+  _email text default null,
+  _payment_method text default 'cod'
+) returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_b public.product_bundles%rowtype;
+  v_items jsonb := '[]'::jsonb;
+  v_res jsonb;
+  v_order_id uuid;
+  v_o record;
+  v_bundle_disc numeric(12,3);
+begin
+  select * into v_b from public.product_bundles where id = _bundle_id and is_active = true;
+  if not found then raise exception 'bundle_not_found'; end if;
+  if coalesce(array_length(v_b.product_ids, 1), 0) = 0 then
+    raise exception 'bundle_empty';
+  end if;
+
+  -- Resolve the default active variant for each product in the bundle
+  select jsonb_agg(jsonb_build_object('variant_id', v.id, 'quantity', 1))
+    into v_items
+    from unnest(v_b.product_ids) as pid
+    join lateral (
+      select pv.id
+        from public.product_variants pv
+        join public.inventory inv on inv.variant_id = pv.id
+       where pv.product_id = pid and pv.is_active = true
+       order by inv.available desc, pv.created_at asc
+       limit 1
+    ) v on true;
+
+  if v_items is null or jsonb_array_length(v_items) < array_length(v_b.product_ids, 1) then
+    raise exception 'bundle_variant_unavailable';
+  end if;
+
+  v_res := public.create_order(
+    _customer_name => _customer_name,
+    _phone => _phone,
+    _city => _city,
+    _address => _address,
+    _instructions => coalesce(_instructions, 'Pack: ' || v_b.name_fr),
+    _email => _email,
+    _items => v_items,
+    _payment_method => _payment_method
+  );
+  v_order_id := (v_res->>'order_id')::uuid;
+
+  -- Apply bundle price discount if bundle_price_tnd < sum of component prices
+  select subtotal, discount_total, total into v_o from public.orders where id = v_order_id;
+  v_bundle_disc := greatest(0, round((v_o.subtotal - v_o.discount_total) - v_b.bundle_price_tnd, 3));
+  if v_bundle_disc > 0 then
+    update public.orders
+       set discount_total = discount_total + v_bundle_disc,
+           total = greatest(0, round(total - v_bundle_disc, 3))
+     where id = v_order_id;
+  end if;
+
+  return public._order_result(v_order_id);
+end;
+$$;
+revoke all on function public.order_product_bundle(uuid, text, text, text, text, text, text, text) from public;
+grant execute on function public.order_product_bundle(uuid, text, text, text, text, text, text, text) to anon, authenticated;
+
+-- 2) F-32: Free Gift Rules + stock-decrementing claim + conflict/margin preview
+alter table public.order_items
+  add column if not exists is_gift boolean not null default false;
+
+create table if not exists public.gift_rules (
+  id uuid primary key default gen_random_uuid(),
+  name_fr text not null,
+  name_ar text not null,
+  min_order_tnd numeric(12,3) not null default 100 check (min_order_tnd >= 0),
+  gift_variant_id uuid not null references public.product_variants(id) on delete cascade,
+  max_redemptions integer check (max_redemptions is null or max_redemptions > 0),
+  redemptions_count integer not null default 0 check (redemptions_count >= 0),
+  starts_at timestamptz,
+  ends_at timestamptz,
+  is_active boolean not null default true,
+  created_at timestamptz not null default now()
+);
+
+alter table public.gift_rules enable row level security;
+revoke all on table public.gift_rules from anon, authenticated;
+grant select on table public.gift_rules to anon, authenticated;
+grant insert, update, delete on table public.gift_rules to authenticated;
+grant all on table public.gift_rules to service_role;
+
+drop policy if exists "Public read active gift rules" on public.gift_rules;
+create policy "Public read active gift rules" on public.gift_rules
+  for select to anon, authenticated
+  using (is_active = true or public.is_staff());
+
+drop policy if exists "Staff manage gift rules" on public.gift_rules;
+create policy "Staff manage gift rules" on public.gift_rules
+  for all to authenticated
+  using (public.is_admin() or public.has_staff_permission('promotions.manage'))
+  with check (public.is_admin() or public.has_staff_permission('promotions.manage'));
+
+create or replace function public.claim_order_gift(_order_id uuid, _gift_rule_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_o public.orders%rowtype;
+  v_g public.gift_rules%rowtype;
+  v_inv public.inventory%rowtype;
+  v_v record;
+begin
+  select * into v_o from public.orders where id = _order_id for update;
+  if not found then raise exception 'order_not_found'; end if;
+  if not (public.is_admin() or public.has_staff_permission('orders.manage') or (auth.uid() is not null and v_o.user_id = auth.uid())) then
+    raise exception 'forbidden';
+  end if;
+
+  if exists (select 1 from public.order_items where order_id = _order_id and is_gift = true) then
+    raise exception 'gift_already_claimed';
+  end if;
+
+  select * into v_g from public.gift_rules where id = _gift_rule_id for update;
+  if not found or not v_g.is_active then raise exception 'gift_rule_inactive'; end if;
+  if v_g.starts_at is not null and now() < v_g.starts_at then raise exception 'gift_not_started'; end if;
+  if v_g.ends_at is not null and now() > v_g.ends_at then raise exception 'gift_expired'; end if;
+  if v_g.max_redemptions is not null and v_g.redemptions_count >= v_g.max_redemptions then
+    raise exception 'gift_quota_exhausted';
+  end if;
+  if v_o.subtotal < v_g.min_order_tnd then
+    raise exception 'gift_min_order_not_met';
+  end if;
+
+  -- Atomically reserve gift stock
+  select * into v_inv from public.inventory where variant_id = v_g.gift_variant_id for update;
+  if not found or v_inv.available < 1 then
+    raise exception 'gift_out_of_stock';
+  end if;
+
+  update public.inventory
+     set available = available - 1,
+         reserved = reserved + 1
+   where variant_id = v_g.gift_variant_id;
+
+  select pv.id, pv.product_id, pv.sku, p.name_fr
+    into v_v
+    from public.product_variants pv
+    join public.products p on p.id = pv.product_id
+   where pv.id = v_g.gift_variant_id;
+
+  insert into public.order_items(
+    order_id, product_id, variant_id, product_name, variant_label, sku,
+    quantity, unit_price, line_total, is_gift
+  ) values (
+    _order_id, v_v.product_id, v_v.id, v_v.name_fr || ' (Cadeau)', 'Offert', v_v.sku,
+    1, 0.000, 0.000, true
+  );
+
+  update public.gift_rules
+     set redemptions_count = redemptions_count + 1
+   where id = _gift_rule_id;
+
+  return jsonb_build_object(
+    'order_id', _order_id,
+    'gift_rule_id', _gift_rule_id,
+    'gift_variant_id', v_g.gift_variant_id,
+    'remaining_stock', v_inv.available - 1
+  );
+end;
+$$;
+revoke all on function public.claim_order_gift(uuid, uuid) from public;
+grant execute on function public.claim_order_gift(uuid, uuid) to authenticated;
+
+create or replace function public.preview_gift_margin(_gift_rule_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_g public.gift_rules%rowtype;
+  v_gift_cost numeric(12,3) := 0;
+  v_conflicts int := 0;
+begin
+  if not (public.is_admin() or public.has_staff_permission('promotions.manage') or public.has_staff_permission('finances.view')) then
+    raise exception 'forbidden';
+  end if;
+
+  select * into v_g from public.gift_rules where id = _gift_rule_id;
+  if not found then raise exception 'gift_rule_not_found'; end if;
+
+  select coalesce(vc.cost, pp.purchase_price, 0)
+    into v_gift_cost
+    from public.product_variants pv
+    left join public.variant_costs vc on vc.variant_id = pv.id
+    left join public.product_private pp on pp.product_id = pv.product_id
+   where pv.id = v_g.gift_variant_id;
+
+  select count(*)::int into v_conflicts
+    from public.promotions pr
+   where pr.is_active = true
+     and (pr.ends_at is null or pr.ends_at >= coalesce(v_g.starts_at, now()))
+     and (pr.starts_at is null or pr.starts_at <= coalesce(v_g.ends_at, now() + interval '365 days'));
+
+  return jsonb_build_object(
+    'gift_rule_id', v_g.id,
+    'min_order_tnd', v_g.min_order_tnd,
+    'gift_cost_tnd', round(coalesce(v_gift_cost, 0), 3),
+    'cost_ratio_pct', case when v_g.min_order_tnd > 0 then round((coalesce(v_gift_cost, 0) / v_g.min_order_tnd) * 100, 2) else 100 end,
+    'overlapping_active_promos', v_conflicts
+  );
+end;
+$$;
+revoke all on function public.preview_gift_margin(uuid) from public;
+grant execute on function public.preview_gift_margin(uuid) to authenticated;
+
+-- 3) F-31: Blocked Price Approval Queue
+create table if not exists public.price_floor_approvals (
+  id uuid primary key default gen_random_uuid(),
+  product_id uuid not null references public.products(id) on delete cascade,
+  requested_price numeric(12,3) not null check (requested_price >= 0),
+  floor_price numeric(12,3) not null check (floor_price >= 0),
+  reason text not null,
+  status text not null default 'pending' check (status in ('pending', 'approved', 'rejected')),
+  requested_by uuid references auth.users(id),
+  reviewed_by uuid references auth.users(id),
+  reviewed_at timestamptz,
+  created_at timestamptz not null default now()
+);
+
+alter table public.price_floor_approvals enable row level security;
+revoke all on table public.price_floor_approvals from anon, authenticated;
+grant select, insert, update on table public.price_floor_approvals to authenticated;
+grant all on table public.price_floor_approvals to service_role;
+
+drop policy if exists "Staff read price_floor_approvals" on public.price_floor_approvals;
+create policy "Staff read price_floor_approvals" on public.price_floor_approvals
+  for select to authenticated
+  using (public.is_staff());
+
+drop policy if exists "Staff insert price_floor_approvals" on public.price_floor_approvals;
+create policy "Staff insert price_floor_approvals" on public.price_floor_approvals
+  for insert to authenticated
+  with check (public.is_admin() or public.has_staff_permission('products.manage'));
+
+drop policy if exists "Admin review price_floor_approvals" on public.price_floor_approvals;
+create policy "Admin review price_floor_approvals" on public.price_floor_approvals
+  for update to authenticated
+  using (public.is_admin())
+  with check (public.is_admin());
+
+create or replace function public.review_price_floor_approval(_approval_id uuid, _approve boolean)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_row public.price_floor_approvals%rowtype;
+begin
+  if not public.is_admin() then
+    raise exception 'admin_only';
+  end if;
+
+  select * into v_row from public.price_floor_approvals where id = _approval_id for update;
+  if not found then raise exception 'approval_not_found'; end if;
+  if v_row.status <> 'pending' then raise exception 'already_reviewed'; end if;
+
+  update public.price_floor_approvals
+     set status = case when _approve then 'approved' else 'rejected' end,
+         reviewed_by = auth.uid(),
+         reviewed_at = now()
+   where id = _approval_id;
+
+  if _approve then
+    update public.products
+       set promo_price = v_row.requested_price
+     where id = v_row.product_id;
+  end if;
+
+  return jsonb_build_object(
+    'id', v_row.id,
+    'status', case when _approve then 'approved' else 'rejected' end,
+    'product_id', v_row.product_id,
+    'applied_price', case when _approve then v_row.requested_price else null end
+  );
+end;
+$$;
+revoke all on function public.review_price_floor_approval(uuid, boolean) from public;
+grant execute on function public.review_price_floor_approval(uuid, boolean) to authenticated;
+
+-- ===== 0162_lot8_crm360_partner_reports_carrier_queue.sql =====
+-- =====================================================================
+-- 0162: Lot 8 — F-34 (CRM 360 complaints history + DB access audit),
+--       F-36 (Supplier & carrier performance reports),
+--       F-24 (Carrier failure queue + idempotent replay)
+-- =====================================================================
+
+-- 1) F-34: Sensitive read audit log enforced in Postgres
+create table if not exists public.sensitive_access_logs (
+  id uuid primary key default gen_random_uuid(),
+  actor_id uuid references auth.users(id),
+  resource_type text not null,
+  resource_id uuid,
+  action text not null default 'read',
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_sensitive_access_logs_created
+  on public.sensitive_access_logs(created_at desc);
+
+alter table public.sensitive_access_logs enable row level security;
+revoke all on table public.sensitive_access_logs from anon, authenticated;
+grant select on table public.sensitive_access_logs to authenticated;
+grant all on table public.sensitive_access_logs to service_role;
+
+drop policy if exists "Admin read sensitive_access_logs" on public.sensitive_access_logs;
+create policy "Admin read sensitive_access_logs" on public.sensitive_access_logs
+  for select to authenticated
+  using (public.is_admin());
+
+create or replace function public.get_customer_360(_customer_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_profile jsonb;
+  v_orders jsonb;
+  v_returns jsonb;
+  v_sav jsonb;
+  v_tickets jsonb;
+  v_quotes jsonb;
+begin
+  if not (
+    public.is_admin()
+    or public.has_staff_permission('customers.view')
+    or public.has_staff_permission('orders.manage')
+  ) then
+    raise exception 'forbidden';
+  end if;
+
+  -- Log every 360 customer consultation directly in Postgres
+  insert into public.sensitive_access_logs(actor_id, resource_type, resource_id, action)
+  values (auth.uid(), 'customer_360', _customer_id, 'read');
+
+  select jsonb_build_object('id', p.id, 'full_name', p.full_name, 'phone', p.phone)
+    into v_profile
+    from public.profiles p
+   where p.id = _customer_id;
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id', o.id, 'reference', o.reference, 'status', o.status,
+    'total', o.total, 'created_at', o.created_at
+  ) order by o.created_at desc), '[]'::jsonb)
+    into v_orders
+    from public.orders o
+   where o.user_id = _customer_id;
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id', r.id, 'order_id', r.order_id, 'status', r.status,
+    'reason', r.reason, 'created_at', r.created_at
+  ) order by r.created_at desc), '[]'::jsonb)
+    into v_returns
+    from public.returns r
+    join public.orders o on o.id = r.order_id
+   where o.user_id = _customer_id;
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id', s.id, 'ticket_number', s.ticket_number, 'product_name', s.product_name,
+    'status', s.status, 'under_warranty', s.under_warranty, 'created_at', s.created_at
+  ) order by s.created_at desc), '[]'::jsonb)
+    into v_sav
+    from public.sav_repairs s
+   where s.user_id = _customer_id;
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id', t.id, 'subject', t.subject, 'status', t.status,
+    'priority', t.priority, 'created_at', t.created_at
+  ) order by t.created_at desc), '[]'::jsonb)
+    into v_tickets
+    from public.support_tickets t
+   where t.created_by = _customer_id
+      or t.order_id in (select o.id from public.orders o where o.user_id = _customer_id);
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id', q.id, 'quote_number', q.quote_number, 'status', q.status,
+    'total_tnd', q.total_tnd, 'created_at', q.created_at
+  ) order by q.created_at desc), '[]'::jsonb)
+    into v_quotes
+    from public.customer_quotes q
+   where q.user_id = _customer_id;
+
+  return jsonb_build_object(
+    'profile', coalesce(v_profile, '{}'::jsonb),
+    'orders', v_orders,
+    'returns', v_returns,
+    'sav_repairs', v_sav,
+    'support_tickets', v_tickets,
+    'quotes', v_quotes
+  );
+end;
+$$;
+revoke all on function public.get_customer_360(uuid) from public;
+grant execute on function public.get_customer_360(uuid) to authenticated;
+
+-- 2) F-36: Supplier & Carrier performance report
+create or replace function public.get_partner_performance_report(_days int default 30)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_since timestamptz := now() - make_interval(days => greatest(1, least(coalesce(_days, 30), 365)));
+  v_carriers jsonb;
+  v_suppliers jsonb;
+begin
+  if not (
+    public.is_admin()
+    or public.has_staff_permission('delivery.manage')
+    or public.has_staff_permission('finances.view')
+    or public.has_staff_permission('inventory.manage')
+  ) then
+    raise exception 'forbidden';
+  end if;
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'carrier_code', c.code,
+    'carrier_name', c.name,
+    'total_shipments', coalesce(st.total, 0),
+    'delivered', coalesce(st.delivered, 0),
+    'returned', coalesce(st.returned, 0),
+    'delivery_rate_pct', case when coalesce(st.total, 0) > 0 then round((st.delivered::numeric / st.total) * 100, 1) else 0 end
+  ) order by c.name), '[]'::jsonb)
+    into v_carriers
+    from public.delivery_providers c
+    left join (
+      select
+        provider_id,
+        count(*)::int as total,
+        count(*) filter (where status = 'delivered')::int as delivered,
+        count(*) filter (where status in ('returned', 'failed'))::int as returned
+      from public.delivery_shipments
+      where created_at >= v_since
+      group by provider_id
+    ) st on st.provider_id = c.id;
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'supplier_id', s.id,
+    'supplier_name', s.name,
+    'purchase_orders', coalesce(po.po_count, 0),
+    'total_purchased_tnd', round(coalesce(po.total_tnd, 0), 3)
+  ) order by s.name), '[]'::jsonb)
+    into v_suppliers
+    from public.suppliers s
+    left join (
+      select
+        supplier_id,
+        count(*)::int as po_count,
+        sum(coalesce(total_tnd, 0)) as total_tnd
+      from public.purchase_orders
+      where created_at >= v_since
+      group by supplier_id
+    ) po on po.supplier_id = s.id;
+
+  return jsonb_build_object(
+    'period_days', greatest(1, least(coalesce(_days, 30), 365)),
+    'carriers', v_carriers,
+    'suppliers', v_suppliers
+  );
+end;
+$$;
+revoke all on function public.get_partner_performance_report(int) from public;
+grant execute on function public.get_partner_performance_report(int) to authenticated;
+
+-- 3) F-24: Carrier API failure queue + idempotent replay tracking
+create table if not exists public.carrier_sync_failures (
+  id uuid primary key default gen_random_uuid(),
+  carrier_code text not null,
+  order_id uuid references public.orders(id) on delete set null,
+  operation text not null,
+  payload jsonb not null default '{}'::jsonb,
+  error_message text not null,
+  attempts integer not null default 1 check (attempts >= 1),
+  status text not null default 'pending' check (status in ('pending', 'resolved', 'dead')),
+  last_attempt_at timestamptz not null default now(),
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_carrier_sync_failures_status
+  on public.carrier_sync_failures(status, created_at desc);
+
+alter table public.carrier_sync_failures enable row level security;
+revoke all on table public.carrier_sync_failures from anon, authenticated;
+grant select, insert, update on table public.carrier_sync_failures to authenticated;
+grant all on table public.carrier_sync_failures to service_role;
+
+drop policy if exists "Delivery staff manage carrier_sync_failures" on public.carrier_sync_failures;
+create policy "Delivery staff manage carrier_sync_failures" on public.carrier_sync_failures
+  for all to authenticated
+  using (public.is_admin() or public.has_staff_permission('delivery.manage'))
+  with check (public.is_admin() or public.has_staff_permission('delivery.manage'));
+
+create or replace function public.record_carrier_failure_replay(
+  _failure_id uuid,
+  _success boolean,
+  _error text default null
+) returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_row public.carrier_sync_failures%rowtype;
+begin
+  if not (public.is_admin() or public.has_staff_permission('delivery.manage')) then
+    raise exception 'forbidden';
+  end if;
+
+  select * into v_row from public.carrier_sync_failures where id = _failure_id for update;
+  if not found then raise exception 'failure_not_found'; end if;
+  if v_row.status = 'resolved' then
+    return jsonb_build_object('id', v_row.id, 'status', 'resolved', 'already_resolved', true);
+  end if;
+
+  update public.carrier_sync_failures
+     set attempts = attempts + 1,
+         last_attempt_at = now(),
+         status = case when _success then 'resolved' when attempts + 1 >= 5 then 'dead' else 'pending' end,
+         error_message = coalesce(_error, error_message)
+   where id = _failure_id
+   returning * into v_row;
+
+  return jsonb_build_object('id', v_row.id, 'status', v_row.status, 'attempts', v_row.attempts);
+end;
+$$;
+revoke all on function public.record_carrier_failure_replay(uuid, boolean, text) from public;
+grant execute on function public.record_carrier_failure_replay(uuid, boolean, text) to authenticated;
+
+-- ===== 0163_lot7_cms_preview_campaign_snapshot_import_rollback.sql =====
+-- =====================================================================
+-- 0163: Lot 7 — F-14 (CMS shareable preview tokens), F-15 (Campaign
+--       snapshot & auto-restore), F-16 (Media usage delete guard),
+--       F-18 (7-day Trending products), F-19 (Recommendation revenue),
+--       F-11 (Import batch rollback)
+-- =====================================================================
+
+-- 1) F-14: Shareable time-limited CMS draft preview tokens
+create table if not exists public.cms_preview_tokens (
+  id uuid primary key default gen_random_uuid(),
+  token text not null unique default replace(gen_random_uuid()::text, '-', ''),
+  target_path text not null default '/',
+  draft_payload jsonb not null default '{}'::jsonb,
+  expires_at timestamptz not null default (now() + interval '24 hours'),
+  created_by uuid references auth.users(id),
+  created_at timestamptz not null default now()
+);
+
+alter table public.cms_preview_tokens enable row level security;
+revoke all on table public.cms_preview_tokens from anon, authenticated;
+grant select, insert, delete on table public.cms_preview_tokens to authenticated;
+grant all on table public.cms_preview_tokens to service_role;
+
+drop policy if exists "Admin manage cms_preview_tokens" on public.cms_preview_tokens;
+create policy "Admin manage cms_preview_tokens" on public.cms_preview_tokens
+  for all to authenticated
+  using (public.is_admin() or public.has_staff_permission('content.manage'))
+  with check (public.is_admin() or public.has_staff_permission('content.manage'));
+
+create or replace function public.validate_cms_preview_token(_token text)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_row public.cms_preview_tokens%rowtype;
+begin
+  select * into v_row from public.cms_preview_tokens
+   where token = _token and expires_at > now();
+  if not found then return null; end if;
+  return jsonb_build_object(
+    'target_path', v_row.target_path,
+    'draft_payload', v_row.draft_payload,
+    'expires_at', v_row.expires_at
+  );
+end;
+$$;
+revoke all on function public.validate_cms_preview_token(text) from public;
+grant execute on function public.validate_cms_preview_token(text) to anon, authenticated;
+
+-- 2) F-15: Campaign theme/home snapshot & auto-restore on campaign end
+create table if not exists public.campaign_theme_snapshots (
+  id uuid primary key default gen_random_uuid(),
+  campaign_id uuid not null references public.marketing_campaigns(id) on delete cascade unique,
+  previous_theme_id uuid,
+  previous_home_snapshot jsonb not null default '{}'::jsonb,
+  restored_at timestamptz,
+  created_at timestamptz not null default now()
+);
+
+alter table public.campaign_theme_snapshots enable row level security;
+revoke all on table public.campaign_theme_snapshots from anon, authenticated;
+grant select, insert, update on table public.campaign_theme_snapshots to authenticated;
+grant all on table public.campaign_theme_snapshots to service_role;
+
+drop policy if exists "Admin manage campaign_theme_snapshots" on public.campaign_theme_snapshots;
+create policy "Admin manage campaign_theme_snapshots" on public.campaign_theme_snapshots
+  for all to authenticated
+  using (public.is_admin() or public.has_staff_permission('content.manage'))
+  with check (public.is_admin() or public.has_staff_permission('content.manage'));
+
+create or replace function public.restore_ended_campaign_snapshots()
+returns int
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_count int := 0;
+  r record;
+begin
+  for r in
+    select s.id, s.previous_theme_id
+      from public.campaign_theme_snapshots s
+      join public.marketing_campaigns c on c.id = s.campaign_id
+     where s.restored_at is null
+       and (c.status = 'ended' or (c.ends_at is not null and c.ends_at < now()))
+     for update skip locked
+  loop
+    if r.previous_theme_id is not null then
+      update public.site_themes set is_active = (id = r.previous_theme_id);
+    end if;
+    update public.campaign_theme_snapshots set restored_at = now() where id = r.id;
+    v_count := v_count + 1;
+  end loop;
+  return v_count;
+end;
+$$;
+revoke all on function public.restore_ended_campaign_snapshots() from public;
+grant execute on function public.restore_ended_campaign_snapshots() to authenticated;
+
+-- 3) F-16: Media usage guard before delete
+create or replace function public.check_media_usage_before_delete(_url text)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_prod_imgs int := 0;
+  v_campaigns int := 0;
+begin
+  if not (public.is_admin() or public.has_staff_permission('content.manage') or public.has_staff_permission('products.manage')) then
+    raise exception 'forbidden';
+  end if;
+  select count(*)::int into v_prod_imgs from public.product_images where url = _url;
+  select count(*)::int into v_campaigns from public.categories where image_url = _url;
+  return jsonb_build_object(
+    'in_use', (v_prod_imgs + v_campaigns) > 0,
+    'product_images', v_prod_imgs,
+    'campaigns', v_campaigns
+  );
+end;
+$$;
+revoke all on function public.check_media_usage_before_delete(text) from public;
+grant execute on function public.check_media_usage_before_delete(text) to authenticated;
+
+-- 4) F-18: Public 7-day Trending products block
+create or replace function public.get_trending_products(_days int default 7, _limit int default 8)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  with ranked as (
+    select
+      p.id,
+      p.slug,
+      p.name_fr,
+      p.name_ar,
+      p.price,
+      p.promo_price,
+      coalesce(sum(oi.quantity), 0)::int as recent_units
+    from public.products p
+    left join public.order_items oi on oi.product_id = p.id
+    left join public.orders o on o.id = oi.order_id
+      and o.status <> 'cancelled'
+      and o.created_at >= now() - make_interval(days => greatest(1, least(coalesce(_days, 7), 90)))
+    where p.status = 'published'
+    group by p.id
+    order by recent_units desc, p.updated_at desc
+    limit greatest(1, least(coalesce(_limit, 8), 24))
+  )
+  select coalesce(jsonb_agg(to_jsonb(ranked)), '[]'::jsonb) from ranked;
+$$;
+revoke all on function public.get_trending_products(int, int) from public;
+grant execute on function public.get_trending_products(int, int) to anon, authenticated;
+
+-- 5) F-19: Recommendation block revenue & engagement tracking (consented only)
+create table if not exists public.recommendation_block_events (
+  id uuid primary key default gen_random_uuid(),
+  block_key text not null,
+  event_type text not null check (event_type in ('impression', 'click', 'order')),
+  product_id uuid references public.products(id) on delete set null,
+  revenue_tnd numeric(12,3) not null default 0 check (revenue_tnd >= 0),
+  created_at timestamptz not null default now()
+);
+
+alter table public.recommendation_block_events enable row level security;
+revoke all on table public.recommendation_block_events from anon, authenticated;
+grant select on table public.recommendation_block_events to authenticated;
+grant all on table public.recommendation_block_events to service_role;
+
+drop policy if exists "Staff read recommendation_block_events" on public.recommendation_block_events;
+create policy "Staff read recommendation_block_events" on public.recommendation_block_events
+  for select to authenticated
+  using (public.is_staff());
+
+create or replace function public.record_recommendation_event(
+  _block_key text,
+  _event_type text,
+  _consented boolean,
+  _product_id uuid default null,
+  _revenue_tnd numeric default 0
+) returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if not coalesce(_consented, false) then
+    return false;
+  end if;
+  insert into public.recommendation_block_events(block_key, event_type, product_id, revenue_tnd)
+  values (left(trim(_block_key), 60), _event_type, _product_id, greatest(0, coalesce(_revenue_tnd, 0)));
+  return true;
+end;
+$$;
+revoke all on function public.record_recommendation_event(text, text, boolean, uuid, numeric) from public;
+grant execute on function public.record_recommendation_event(text, text, boolean, uuid, numeric) to anon, authenticated;
+
+-- 6) F-11: Import batch tracking & rollback
+alter table public.products
+  add column if not exists import_batch_id uuid;
+
+create index if not exists idx_products_import_batch on public.products(import_batch_id) where import_batch_id is not null;
+
+create or replace function public.rollback_product_import_batch(_batch_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_deleted int := 0;
+  v_archived int := 0;
+  r record;
+begin
+  if not (public.is_admin() or public.has_staff_permission('products.manage')) then
+    raise exception 'forbidden';
+  end if;
+
+  for r in
+    select p.id,
+           exists (select 1 from public.order_items oi where oi.product_id = p.id) as has_orders
+      from public.products p
+     where p.import_batch_id = _batch_id
+     for update
+  loop
+    if r.has_orders then
+      update public.products set status = 'archived' where id = r.id;
+      v_archived := v_archived + 1;
+    else
+      delete from public.products where id = r.id;
+      v_deleted := v_deleted + 1;
+    end if;
+  end loop;
+
+  return jsonb_build_object('batch_id', _batch_id, 'deleted', v_deleted, 'archived', v_archived);
+end;
+$$;
+revoke all on function public.rollback_product_import_batch(uuid) from public;
+grant execute on function public.rollback_product_import_batch(uuid) to authenticated;
+
+-- ===== 0164_lot9_ops_saved_views_dryrun_connectors_dual_expense.sql =====
+-- =====================================================================
+-- 0164: Lot 9 — F-42 (Incident queue), F-43 (DB saved views per user),
+--       F-45 (7-day dry-run automation simulation), F-48 (Connector
+--       health & degraded mode), F-40 (Dual validation for expenses)
+-- =====================================================================
+
+-- 1) F-42: Full Operations Incident Queue
+create table if not exists public.ops_incidents (
+  id uuid primary key default gen_random_uuid(),
+  severity text not null default 'medium' check (severity in ('critical', 'high', 'medium', 'low')),
+  category text not null,
+  title text not null,
+  details jsonb not null default '{}'::jsonb,
+  status text not null default 'open' check (status in ('open', 'acknowledged', 'resolved')),
+  assigned_to uuid references auth.users(id),
+  resolved_by uuid references auth.users(id),
+  resolved_at timestamptz,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_ops_incidents_status on public.ops_incidents(status, severity, created_at desc);
+
+alter table public.ops_incidents enable row level security;
+revoke all on table public.ops_incidents from anon, authenticated;
+grant select, insert, update on table public.ops_incidents to authenticated;
+grant all on table public.ops_incidents to service_role;
+
+drop policy if exists "Staff read ops_incidents" on public.ops_incidents;
+create policy "Staff read ops_incidents" on public.ops_incidents
+  for select to authenticated using (public.is_staff());
+
+drop policy if exists "Admin manage ops_incidents" on public.ops_incidents;
+create policy "Admin manage ops_incidents" on public.ops_incidents
+  for all to authenticated
+  using (public.is_admin() or public.has_staff_permission('orders.manage'))
+  with check (public.is_admin() or public.has_staff_permission('orders.manage'));
+
+-- 2) F-43: DB-backed Saved Views per user
+create table if not exists public.admin_saved_views (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade default auth.uid(),
+  screen_key text not null,
+  name text not null,
+  filters jsonb not null default '{}'::jsonb,
+  is_default boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_admin_saved_views_user on public.admin_saved_views(user_id, screen_key);
+
+alter table public.admin_saved_views enable row level security;
+revoke all on table public.admin_saved_views from anon, authenticated;
+grant select, insert, update, delete on table public.admin_saved_views to authenticated;
+grant all on table public.admin_saved_views to service_role;
+
+drop policy if exists "Users manage own admin_saved_views" on public.admin_saved_views;
+create policy "Users manage own admin_saved_views" on public.admin_saved_views
+  for all to authenticated
+  using (user_id = auth.uid() and public.is_staff())
+  with check (user_id = auth.uid() and public.is_staff());
+
+-- 3) F-45: 7-day dry-run automation simulation (read-only, zero mutations)
+create or replace function public.simulate_automation_dry_run(
+  _trigger_type text,
+  _days int default 7
+) returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_days int := greatest(1, least(coalesce(_days, 7), 90));
+  v_since timestamptz := now() - make_interval(days => v_days);
+  v_matched int := 0;
+begin
+  if not (public.is_admin() or public.has_staff_permission('settings.manage')) then
+    raise exception 'forbidden';
+  end if;
+
+  if _trigger_type = 'low_stock' then
+    select count(*)::int into v_matched from public.inventory where available <= 5;
+  elsif _trigger_type = 'pending_order' then
+    select count(*)::int into v_matched
+      from public.orders where status = 'pending' and created_at >= v_since;
+  elsif _trigger_type = 'abandoned_cart' then
+    select count(*)::int into v_matched
+      from public.orders where status = 'cancelled' and created_at >= v_since;
+  else
+    select count(*)::int into v_matched
+      from public.orders where created_at >= v_since;
+  end if;
+
+  return jsonb_build_object(
+    'trigger_type', _trigger_type,
+    'simulated_days', v_days,
+    'matched_count', v_matched,
+    'dry_run', true
+  );
+end;
+$$;
+revoke all on function public.simulate_automation_dry_run(text, int) from public;
+grant execute on function public.simulate_automation_dry_run(text, int) to authenticated;
+
+-- 4) F-48: Connector health checks & degraded mode
+create table if not exists public.connector_health_checks (
+  connector_code text primary key,
+  last_status text not null default 'unknown' check (last_status in ('ok', 'degraded', 'error', 'unknown')),
+  last_success_at timestamptz,
+  last_error text,
+  degraded_mode boolean not null default false,
+  checked_at timestamptz not null default now()
+);
+
+alter table public.connector_health_checks enable row level security;
+revoke all on table public.connector_health_checks from anon, authenticated;
+grant select on table public.connector_health_checks to authenticated;
+grant all on table public.connector_health_checks to service_role;
+
+drop policy if exists "Staff read connector_health_checks" on public.connector_health_checks;
+create policy "Staff read connector_health_checks" on public.connector_health_checks
+  for select to authenticated using (public.is_staff());
+
+create or replace function public.record_connector_health(
+  _connector_code text,
+  _ok boolean,
+  _error text default null
+) returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_row public.connector_health_checks%rowtype;
+begin
+  if not (public.is_admin() or public.has_staff_permission('settings.manage')) then
+    raise exception 'forbidden';
+  end if;
+
+  insert into public.connector_health_checks(
+    connector_code, last_status, last_success_at, last_error, degraded_mode, checked_at
+  ) values (
+    left(trim(_connector_code), 60),
+    case when _ok then 'ok' else 'degraded' end,
+    case when _ok then now() else null end,
+    case when _ok then null else _error end,
+    not _ok,
+    now()
+  )
+  on conflict (connector_code) do update
+    set last_status = case when _ok then 'ok' else 'degraded' end,
+        last_success_at = case when _ok then now() else connector_health_checks.last_success_at end,
+        last_error = case when _ok then null else _error end,
+        degraded_mode = not _ok,
+        checked_at = now()
+  returning * into v_row;
+
+  return to_jsonb(v_row);
+end;
+$$;
+revoke all on function public.record_connector_health(text, boolean, text) from public;
+grant execute on function public.record_connector_health(text, boolean, text) to authenticated;
+
+-- 5) F-40: Dual validation for operating expenses above configurable threshold
+insert into public.app_settings(key, domain, value, default_value, is_public, required_permission)
+values (
+  'finance.expense_dual_validation_tnd',
+  'management',
+  '500'::jsonb,
+  '500'::jsonb,
+  false,
+  'finances.manage'
+)
+on conflict (key) do nothing;
+
+alter table public.operating_expenses
+  add column if not exists approval_status text not null default 'approved'
+    check (approval_status in ('pending_approval', 'approved', 'rejected')),
+  add column if not exists approved_by uuid references auth.users(id),
+  add column if not exists approved_at timestamptz;
+
+create or replace function public._trg_expense_dual_validation()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_thresh numeric(12,3) := 500;
+  v_val jsonb;
+begin
+  select value into v_val from public.app_settings where key = 'finance.expense_dual_validation_tnd';
+  if v_val is not null then
+    v_thresh := greatest(0, (v_val #>> '{}')::numeric);
+  end if;
+
+  if new.amount_tnd >= v_thresh and new.approved_by is null then
+    new.approval_status := 'pending_approval';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_expense_dual_validation on public.operating_expenses;
+create trigger trg_expense_dual_validation
+  before insert
+  on public.operating_expenses
+  for each row
+  execute function public._trg_expense_dual_validation();
+
+create or replace function public.approve_operating_expense(_expense_id uuid, _approve boolean default true)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_row public.operating_expenses%rowtype;
+begin
+  if not (public.is_admin() or public.has_staff_permission('finances.manage')) then
+    raise exception 'forbidden';
+  end if;
+
+  select * into v_row from public.operating_expenses where id = _expense_id for update;
+  if not found then raise exception 'expense_not_found'; end if;
+  if v_row.approval_status <> 'pending_approval' then
+    raise exception 'expense_not_pending';
+  end if;
+  -- True dual validation: approver must be a different user than creator
+  if v_row.created_by is not null and v_row.created_by = auth.uid() then
+    raise exception 'dual_validation_requires_second_approver';
+  end if;
+
+  update public.operating_expenses
+     set approval_status = case when _approve then 'approved' else 'rejected' end,
+         approved_by = auth.uid(),
+         approved_at = now()
+   where id = _expense_id
+   returning * into v_row;
+
+  return jsonb_build_object(
+    'id', v_row.id,
+    'approval_status', v_row.approval_status,
+    'approved_by', v_row.approved_by
+  );
+end;
+$$;
+revoke all on function public.approve_operating_expense(uuid, boolean) from public;
+grant execute on function public.approve_operating_expense(uuid, boolean) to authenticated;
+
+-- ===== 0165_lot10_export_rbac_and_retention.sql =====
+-- =====================================================================
+-- 0165: Lot 10 — NF-07 (DB-enforced export RBAC + T-007 audit) &
+--       NF-11 (Configurable data retention & auto-purge)
+-- =====================================================================
+
+-- 1) NF-11: Configurable retention periods in app_settings
+insert into public.app_settings(key, domain, value, default_value, is_public, required_permission)
+values (
+  'privacy.retention_days',
+  'technologie',
+  '{"error_events":30,"sensitive_access_logs":365,"site_visits":400}'::jsonb,
+  '{"error_events":30,"sensitive_access_logs":365,"site_visits":400}'::jsonb,
+  false,
+  'settings.manage'
+)
+on conflict (key) do nothing;
+
+create or replace function public.run_data_retention_purge()
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_cfg jsonb;
+  v_err_days int := 30;
+  v_log_days int := 365;
+  v_visit_days int := 400;
+  v_err_del int := 0;
+  v_log_del int := 0;
+  v_visit_del int := 0;
+begin
+  if auth.uid() is not null and not public.is_admin() then
+    raise exception 'admin_only';
+  end if;
+
+  select value into v_cfg from public.app_settings where key = 'privacy.retention_days';
+  if v_cfg is not null then
+    v_err_days := greatest(7, coalesce((v_cfg->>'error_events')::int, 30));
+    v_log_days := greatest(30, coalesce((v_cfg->>'sensitive_access_logs')::int, 365));
+    v_visit_days := greatest(30, coalesce((v_cfg->>'site_visits')::int, 400));
+  end if;
+
+  delete from public.error_events
+   where created_at < now() - make_interval(days => v_err_days);
+  get diagnostics v_err_del = row_count;
+
+  delete from public.sensitive_access_logs
+   where created_at < now() - make_interval(days => v_log_days);
+  get diagnostics v_log_del = row_count;
+
+  delete from public.site_visits
+   where day < (current_date - v_visit_days);
+  get diagnostics v_visit_del = row_count;
+
+  return jsonb_build_object(
+    'error_events_deleted', v_err_del,
+    'sensitive_access_logs_deleted', v_log_del,
+    'site_visits_deleted', v_visit_del
+  );
+end;
+$$;
+revoke all on function public.run_data_retention_purge() from public;
+grant execute on function public.run_data_retention_purge() to authenticated;
+
+-- 2) NF-07 (T-007): DB-enforced export RPCs with role checks + audit logging
+create or replace function public.export_accounting_ledger(_from date, _to date)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_rows jsonb;
+begin
+  if not (public.is_admin() or public.has_staff_permission('finances.manage')) then
+    raise exception 'forbidden_accounting_export';
+  end if;
+
+  insert into public.sensitive_access_logs(actor_id, resource_type, action)
+  values (auth.uid(), 'accounting_export', 'export');
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id', fl.id,
+    'entry_type', fl.entry_type,
+    'amount', fl.amount,
+    'note', fl.note,
+    'created_at', fl.created_at
+  ) order by fl.created_at asc), '[]'::jsonb)
+    into v_rows
+    from public.finance_entries fl
+   where fl.created_at::date between _from and _to;
+
+  return v_rows;
+end;
+$$;
+revoke all on function public.export_accounting_ledger(date, date) from public;
+grant execute on function public.export_accounting_ledger(date, date) to authenticated;
+
+create or replace function public.export_carrier_manifest(_status text default 'ready_to_ship')
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_rows jsonb;
+begin
+  if not (public.is_admin() or public.has_staff_permission('delivery.manage')) then
+    raise exception 'forbidden_carrier_export';
+  end if;
+
+  insert into public.sensitive_access_logs(actor_id, resource_type, action)
+  values (auth.uid(), 'carrier_manifest_export', 'export');
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'reference', o.reference,
+    'customer_name', o.customer_name,
+    'phone', o.phone,
+    'city', o.city,
+    'address', o.address,
+    'total', o.total,
+    'payment_method', o.payment_method
+  ) order by o.created_at asc), '[]'::jsonb)
+    into v_rows
+    from public.orders o
+   where o.status::text = _status;
+
+  return v_rows;
+end;
+$$;
+revoke all on function public.export_carrier_manifest(text) from public;
+grant execute on function public.export_carrier_manifest(text) to authenticated;
 
 commit;
 
