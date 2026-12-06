@@ -5,7 +5,8 @@ export type NotificationEvent =
   | "status_shipped"
   | "status_delivered"
   | "status_cancelled"
-  | "status_returned";
+  | "status_returned"
+  | "pickup_ready";
 
 export type RenderCtx = {
   storeName: string;
@@ -40,6 +41,8 @@ export function renderSms(event: NotificationEvent, c: RenderCtx): string {
       return `${c.storeName}: commande ${c.reference} livree. Merci pour votre confiance !`;
     case "status_cancelled":
       return `${c.storeName}: votre commande ${c.reference} a ete annulee.${tail}`;
+    case "pickup_ready":
+      return `${c.storeName}: votre commande ${c.reference} est prete au retrait en magasin.${tail}`;
   }
 }
 
@@ -50,6 +53,7 @@ const FR: Record<Exclude<NotificationEvent, "order_created">, string> = {
   status_shipped: "a été expédiée",
   status_delivered: "a été livrée. Merci pour votre confiance !",
   status_cancelled: "a été annulée",
+  pickup_ready: "est prête au retrait en magasin",
 };
 const AR: Record<Exclude<NotificationEvent, "order_created">, string> = {
   status_confirmed: "تم تأكيدها وهي قيد التجهيز",
@@ -58,6 +62,7 @@ const AR: Record<Exclude<NotificationEvent, "order_created">, string> = {
   status_shipped: "تم شحنها",
   status_delivered: "تم تسليمها. شكراً لثقتكم!",
   status_cancelled: "تم إلغاؤها",
+  pickup_ready: "جاهزة للاستلام من المتجر",
 };
 
 /** Bilingual body for WhatsApp and status e-mails. */
@@ -87,6 +92,7 @@ export const TEMPLATE_KEY: Record<NotificationEvent, string> = {
   status_shipped: "order_shipped",
   status_delivered: "order_delivered",
   status_cancelled: "order_cancelled",
+  pickup_ready: "pickup_ready",
 };
 
 /**

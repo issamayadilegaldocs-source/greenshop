@@ -3,9 +3,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
-import { MapPin, Plus, Star, Trash2, User } from "lucide-react";
+import { FileText, MapPin, Plus, Star, Trash2, User } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DataRightsCard } from "@/components/store/DataRightsCard";
+import { MyQuotesPanel } from "@/components/store/MyQuotesPanel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -33,7 +34,7 @@ import { storeSettingsQuery } from "@/lib/catalog.functions";
 import { dbErrorMessage } from "@/lib/format";
 
 const accountSearchSchema = z.object({
-  tab: z.enum(["profile", "addresses"]).optional().catch(undefined),
+  tab: z.enum(["profile", "addresses", "quotes"]).optional().catch(undefined),
 });
 
 export const Route = createFileRoute("/_authenticated/my-account")({
@@ -58,7 +59,7 @@ export const Route = createFileRoute("/_authenticated/my-account")({
 function MyAccountPage() {
   const { t, tr } = useI18n();
   const search = Route.useSearch();
-  const [tab, setTab] = useState<"profile" | "addresses">(search.tab ?? "profile");
+  const [tab, setTab] = useState<"profile" | "addresses" | "quotes">(search.tab ?? "profile");
 
   useEffect(() => {
     if (search.tab) setTab(search.tab);
@@ -80,17 +81,21 @@ function MyAccountPage() {
         </div>
         <Tabs
           value={tab}
-          onValueChange={(v) => setTab(v as "profile" | "addresses")}
+          onValueChange={(v) => setTab(v as "profile" | "addresses" | "quotes")}
           className="space-y-5"
         >
-          <TabsList className="grid w-full max-w-md grid-cols-2">
+          <TabsList className="grid w-full max-w-lg grid-cols-3">
             <TabsTrigger value="profile" className="gap-1.5 text-xs">
               <User className="h-3.5 w-3.5" />
               {tr("Mon profil", "ملفي الشخصي")}
             </TabsTrigger>
             <TabsTrigger value="addresses" className="gap-1.5 text-xs">
               <MapPin className="h-3.5 w-3.5" />
-              {tr("Mes adresses", "عناوين التوصيل")}
+              {tr("Mes adresses", "عناويني")}
+            </TabsTrigger>
+            <TabsTrigger value="quotes" className="gap-1.5 text-xs">
+              <FileText className="h-3.5 w-3.5" />
+              {tr("Mes devis", "عروض الأسعار")}
             </TabsTrigger>
           </TabsList>
           <TabsContent value="profile" className="mt-0">
@@ -99,6 +104,9 @@ function MyAccountPage() {
           </TabsContent>
           <TabsContent value="addresses" className="mt-0">
             <AddressesCard />
+          </TabsContent>
+          <TabsContent value="quotes" className="mt-0">
+            <MyQuotesPanel />
           </TabsContent>
         </Tabs>
       </div>

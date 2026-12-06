@@ -116,3 +116,19 @@ accessibilité 91-92 puis 96 après correctifs ; performance 63 à 78, plus gran
 - Documentation administrateur (§10 addendum) : `docs/GUIDE-ADMIN-MODULES.md`, à relire et valider sur les écrans.
 
 - Thèmes (§5.6) : configurables depuis Réglages → Thèmes (`0147`, à recetter). Cinq thèmes ; quatre sont des valeurs de départ à valider par le propriétaire (noms marqués « à valider »). Un seul actif à la fois. Seules les couleurs hex et les polices Montserrat ou Georgia sont acceptées.
+
+
+## Lot 6 — Fonctions de référence (F-51 à F-61)
+
+| Exigence | Statut | Preuves (migrations, écrans, tests) |
+|---|---|---|
+| F-51 Disponibilité par point de vente | Fait | `0156_f51_warehouse_stock_sync.sql` (triggers `stock_batches` + `warehouse_transfers`, 4 statuts `in_stock` / `low_stock` / `order_48h` / `out_of_stock`), `ProductReferenceWidgets.tsx`, `src/test/db-f51-pos-availability.test.ts` |
+| F-52 Retrait en magasin (Click & Collect) | Fait | `0157_f52_f53_f56_order_b2b_pickup_express.sql` (frais configurés `fee_tnd`, décrément du bon dépôt, `mark_order_ready_for_pickup`, notification unique `pickup_ready`, `process_expired_pickups`), `cart.tsx`, `orders.$orderId.tsx`, `daily-ops.ts`, `src/test/db-lot6-order-b2b-pickup-express.test.ts` |
+| F-53 Livraison Express | Fait | `0157_f52_f53_f56_order_b2b_pickup_express.sql` (`delivery_zones.express_surcharge_tnd`, `orders.promised_dispatch_date`), `DeliveryZonesPanel.tsx`, `cart.tsx`, `templates.ts`, `orders.$orderId.tsx`, `src/test/db-lot6-order-b2b-pickup-express.test.ts` |
+| F-54 Paiement en plusieurs fois | Fait | `ProductReferenceWidgets.tsx` (filtre `category_ids`, affichage `conditions_fr`/`conditions_ar`, garde `has_signed_convention`) |
+| F-55 Devis clients complet | Fait | `0158_f55_quotes_complete.sql` (trigger recalcul totaux, `send_customer_quote`, `get_overdue_quotes`), `QuoteEditorRow.tsx`, `MyQuotesPanel.tsx`, `my-account.tsx`, `reference-hub.tsx`, `src/test/db-lot6-quotes-sav-alerts.test.ts` |
+| F-56 Espace entreprise B2B | Fait | `0157_f52_f53_f56_order_b2b_pickup_express.sql` (tarifs négociés `b2b_price_overrides`, remise %, paiement `b2b_terms` + plafond crédit, `record_b2b_payment`), `use-b2b-pricing.ts`, `ProductCard.tsx`, `product.$slug.tsx`, `cart.tsx`, `B2bPriceGridPanel.tsx`, `B2bReceivablesPanel.tsx`, `src/test/db-lot6-order-b2b-pickup-express.test.ts` |
+| F-57 Fiche technique & comparateur | Fait | `ProductAccordions.tsx` (onglets Descriptif / Fiche technique / Avis), `CompareBar.tsx` (limite `compare.max_items`, attributs ligne par ligne, avertissement mélange de catégories) |
+| F-58 Alerte retour en stock & précommande | Fait | `0160_f58_stock_alerts_idempotent.sql` (`allow_stock_alert`, `supplier_lead_days`, `back_in_stock_dispatches` idempotent au réapprovisionnement), `src/test/db-lot6-quotes-sav-alerts.test.ts` |
+| F-60 SAV complet & garantie | Fait | `0159_f60_sav_history_warranty.sql` (`sav_repair_events`, calcul `under_warranty` produit/marque/défaut, `returns.manage`, retard `is_overdue`), `sav.tsx`, `reference-hub.tsx`, `src/test/db-lot6-quotes-sav-alerts.test.ts` |
+| F-61 Opérations commerciales | Fait | `ProductCard.tsx` (`formatPromoBadge`), `campagne.$slug.tsx` (`order_phone`) |

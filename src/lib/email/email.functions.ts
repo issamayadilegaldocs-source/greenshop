@@ -209,6 +209,14 @@ export const sendOrderEmailAction = createServerFn({ method: "POST" })
       stampIncludedInTotal,
       fiscalId: tax?.fiscal_id || undefined,
       locale,
+      deliveryMode:
+        typeof (order as Record<string, unknown>)["delivery_mode"] === "string"
+          ? String((order as Record<string, unknown>)["delivery_mode"])
+          : null,
+      promisedDispatchDate:
+        typeof (order as Record<string, unknown>)["promised_dispatch_date"] === "string"
+          ? String((order as Record<string, unknown>)["promised_dispatch_date"])
+          : null,
     };
 
     const built =

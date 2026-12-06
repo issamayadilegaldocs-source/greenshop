@@ -147,6 +147,13 @@ type OrderDetail = {
   status: OrderStatus;
   payment_status: PaymentStatus;
   payment_method: string;
+  delivery_mode?: string | null;
+  promised_dispatch_date?: string | null;
+  pickup_warehouse_id?: string | null;
+  pickup_ready_at?: string | null;
+  pickup_expires_at?: string | null;
+  b2b_account_id?: string | null;
+  b2b_due_date?: string | null;
   channel?: string | null;
   subtotal: number;
   discount_total: number;
@@ -1104,6 +1111,87 @@ function AdminOrderDetailPage() {
       />
 
       {/* Main 2-Column Workspace */}
+      {(o.promised_dispatch_date || o.pickup_warehouse_id || o.payment_method === "b2b_terms") && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-muted/30 px-4 py-3 text-xs">
+          <div className="flex flex-wrap items-center gap-3">
+            {o.promised_dispatch_date && (
+              <span>
+                <strong>
+                  {o.delivery_mode === "express"
+                    ? tr("Expédition Express promise :", "تاريخ الشحن السريع:")
+                    : tr("Expédition prévue :", "تاريخ الشحن المتوقع:")}
+                </strong>{" "}
+                {o.promised_dispatch_date}
+              </span>
+            )}
+            {o.pickup_warehouse_id && (
+              <span>
+                <strong>{tr("Retrait magasin :", "السحب من المتجر:")}</strong>{" "}
+                {o.pickup_ready_at
+                  ? tr(
+                      `Prête depuis le ${new Date(o.pickup_ready_at).toLocaleString("fr-TN", { timeZone: "Africa/Tunis" })}${o.pickup_expires_at ? ` · Garde jusqu'au ${new Date(o.pickup_expires_at).toLocaleDateString("fr-TN", { timeZone: "Africa/Tunis" })}` : ""}`,
+                      `جاهزة منذ ${new Date(o.pickup_ready_at).toLocaleString("ar-TN", { timeZone: "Africa/Tunis" })}`,
+                    )
+                  : tr("En préparation pour retrait", "قيد التحضير للاستلام")}
+              </span>
+            )}
+            {o.payment_method === "b2b_terms" && (
+              <span>
+                <strong>{tr("Facture B2B à terme :", "فاتورة شركات آجلة:")}</strong>{" "}
+                {o.b2b_due_date ?? "—"} ({o.payment_status})
+              </span>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {o.pickup_warehouse_id &&
+              !o.pickup_ready_at &&
+              !["cancelled", "delivered", "returned"].includes(o.status) && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={async () => {
+                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                    const { error } = await (supabase as any).rpc("mark_order_ready_for_pickup", {
+                      _order_id: o.id,
+                    });
+                    if (error) {
+                      toast.error(dbErrorMessage(error));
+                      return;
+                    }
+                    toast.success(
+                      tr(
+                        "Commande marquée prête au retrait (notification envoyée)",
+                        "تم تحديد الطلبية جاهزة للاستلام وإرسال الإشعار",
+                      ),
+                    );
+                    void qc.invalidateQueries({ queryKey: ["admin"] });
+                  }}
+                >
+                  {tr("Marquer prête au retrait", "تحديد جاهزة للاستلام")}
+                </Button>
+              )}
+            {o.payment_method === "b2b_terms" && o.payment_status !== "paid" && (
+              <Button
+                size="sm"
+                onClick={async () => {
+                  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                  const { error } = await (supabase as any).rpc("record_b2b_payment", {
+                    _order_id: o.id,
+                  });
+                  if (error) {
+                    toast.error(dbErrorMessage(error));
+                    return;
+                  }
+                  toast.success(tr("Facture B2B encaissée", "تم تحصيل الفاتورة"));
+                  void qc.invalidateQueries({ queryKey: ["admin"] });
+                }}
+              >
+                {tr("Encaisser (B2B)", "تحصيل (شركات)")}
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
       <div className="grid gap-5 lg:grid-cols-3">
         {/* Left Column (2/3): Articles, Margin, Contact Attempts, Unified History */}
         <div className="space-y-5 lg:col-span-2">

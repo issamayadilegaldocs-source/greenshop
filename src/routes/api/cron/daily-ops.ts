@@ -57,6 +57,12 @@ async function handleDailyOps({ request }: { request: Request }) {
   // Neither may stop the rest of the daily run.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   await (admin as any).rpc("expire_loyalty_points");
+  // F-52: flag or cancel expired Click & Collect pickups past hold_days.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  await (admin as any).rpc("process_expired_pickups").then(
+    () => undefined,
+    (e: unknown) => console.error("expired-pickups", e),
+  );
   // Campaigns past their end date stop on their own (addendum §3).
   await admin
     .from("marketing_campaigns")

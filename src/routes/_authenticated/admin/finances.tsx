@@ -39,6 +39,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { B2bReceivablesPanel } from "@/components/admin/B2bReceivablesPanel";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
 import { useAuth } from "@/hooks/use-auth";
@@ -466,6 +467,13 @@ function AdminFinancesPage() {
                 <Settings2 className="me-1.5 h-3.5 w-3.5" />
                 {tr("Fiscalité Tunisie", "الجباية التونسية")}
               </TabsTrigger>
+              <TabsTrigger
+                value="b2b"
+                className="text-xs data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
+              >
+                <Wallet className="me-1.5 h-3.5 w-3.5" />
+                {tr("Échéancier B2B", "فواتير الشركات")}
+              </TabsTrigger>
             </TabsList>
           </div>
 
@@ -473,130 +481,130 @@ function AdminFinancesPage() {
           <TabsContent value="consolidation" className="space-y-4">
             {originSummaryQ.data ? (
               <>
-              <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-                {(
-                  [
-                    {
-                      key: "import",
-                      icon: Globe,
-                      title: tr("Circuit Importation", "مسار الاستيراد"),
-                      data: originSummaryQ.data.import,
-                    },
-                    {
-                      key: "local",
-                      icon: Building2,
-                      title: tr("Circuit Achats Locaux", "مسار الشراء المحلي"),
-                      data: originSummaryQ.data.local,
-                    },
-                    // Lots whose origin is still unknown: counted in the consolidated view only.
-                    {
-                      key: "unassigned",
-                      icon: Layers,
-                      title: tr("Origine à affecter", "مصدر غير محدد"),
-                      data: originSummaryQ.data.unassigned ?? EMPTY_ORIGIN_BLOCK,
-                    },
-                    {
-                      key: "consolidated",
-                      icon: Layers,
-                      title: tr("Vue Consolidée Globale", "النظرة المجمّعة الشاملة"),
-                      data: originSummaryQ.data.consolidated,
-                    },
-                  ] as const
-                ).map((blk) => {
-                  const Icon = blk.icon;
-                  return (
-                    <Card key={blk.key}>
-                      <CardHeader className="pb-2">
-                        <CardTitle className="flex items-center gap-2 text-base">
-                          <Icon className="h-4 w-4" />
-                          {blk.title}
-                        </CardTitle>
-                        <CardDescription>
-                          {tr("Valorisation :", "التقييم :")}{" "}
-                          {originSummaryQ.data?.valuation_method}
-                        </CardDescription>
-                      </CardHeader>
-                      <CardContent className="divide-y text-sm">
-                        <PnlLine
-                          label={tr("Achats engagés", "المشتريات")}
-                          value={formatTND(blk.data.purchases_tnd, locale)}
-                        />
-                        <PnlLine
-                          label={tr("Payé fournisseurs", "المدفوع للموردين")}
-                          value={formatTND(blk.data.paid_tnd, locale)}
-                        />
-                        <PnlLine
-                          label={tr("Dettes fournisseurs", "ديون الموردين")}
-                          value={formatTND(blk.data.payable_tnd, locale)}
-                        />
-                        <PnlLine
-                          label={tr("Valeur du stock (lots)", "قيمة المخزون")}
-                          value={formatTND(blk.data.stock_value_tnd, locale)}
-                        />
-                        <PnlLine
-                          label={tr("CA alloué aux lots", "المبيعات الموزعة")}
-                          value={formatTND(blk.data.revenue_tnd, locale)}
-                        />
-                        <PnlLine
-                          label={tr("COGS lots", "تكلفة البضاعة")}
-                          value={formatTND(blk.data.cogs_tnd, locale)}
-                        />
-                        <PnlLine
-                          label={tr("Marge brute lots", "الربح الإجمالي")}
-                          value={formatTND(blk.data.gross_margin_tnd, locale)}
-                          bold
-                        />
-                      </CardContent>
-                    </Card>
+                <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+                  {(
+                    [
+                      {
+                        key: "import",
+                        icon: Globe,
+                        title: tr("Circuit Importation", "مسار الاستيراد"),
+                        data: originSummaryQ.data.import,
+                      },
+                      {
+                        key: "local",
+                        icon: Building2,
+                        title: tr("Circuit Achats Locaux", "مسار الشراء المحلي"),
+                        data: originSummaryQ.data.local,
+                      },
+                      // Lots whose origin is still unknown: counted in the consolidated view only.
+                      {
+                        key: "unassigned",
+                        icon: Layers,
+                        title: tr("Origine à affecter", "مصدر غير محدد"),
+                        data: originSummaryQ.data.unassigned ?? EMPTY_ORIGIN_BLOCK,
+                      },
+                      {
+                        key: "consolidated",
+                        icon: Layers,
+                        title: tr("Vue Consolidée Globale", "النظرة المجمّعة الشاملة"),
+                        data: originSummaryQ.data.consolidated,
+                      },
+                    ] as const
+                  ).map((blk) => {
+                    const Icon = blk.icon;
+                    return (
+                      <Card key={blk.key}>
+                        <CardHeader className="pb-2">
+                          <CardTitle className="flex items-center gap-2 text-base">
+                            <Icon className="h-4 w-4" />
+                            {blk.title}
+                          </CardTitle>
+                          <CardDescription>
+                            {tr("Valorisation :", "التقييم :")}{" "}
+                            {originSummaryQ.data?.valuation_method}
+                          </CardDescription>
+                        </CardHeader>
+                        <CardContent className="divide-y text-sm">
+                          <PnlLine
+                            label={tr("Achats engagés", "المشتريات")}
+                            value={formatTND(blk.data.purchases_tnd, locale)}
+                          />
+                          <PnlLine
+                            label={tr("Payé fournisseurs", "المدفوع للموردين")}
+                            value={formatTND(blk.data.paid_tnd, locale)}
+                          />
+                          <PnlLine
+                            label={tr("Dettes fournisseurs", "ديون الموردين")}
+                            value={formatTND(blk.data.payable_tnd, locale)}
+                          />
+                          <PnlLine
+                            label={tr("Valeur du stock (lots)", "قيمة المخزون")}
+                            value={formatTND(blk.data.stock_value_tnd, locale)}
+                          />
+                          <PnlLine
+                            label={tr("CA alloué aux lots", "المبيعات الموزعة")}
+                            value={formatTND(blk.data.revenue_tnd, locale)}
+                          />
+                          <PnlLine
+                            label={tr("COGS lots", "تكلفة البضاعة")}
+                            value={formatTND(blk.data.cogs_tnd, locale)}
+                          />
+                          <PnlLine
+                            label={tr("Marge brute lots", "الربح الإجمالي")}
+                            value={formatTND(blk.data.gross_margin_tnd, locale)}
+                            bold
+                          />
+                        </CardContent>
+                      </Card>
+                    );
+                  })}
+                </div>
+                {(() => {
+                  const s = originSummaryQ.data;
+                  const imp = s.import;
+                  const loc = s.local;
+                  const una = s.unassigned ?? EMPTY_ORIGIN_BLOCK;
+                  const con = s.consolidated;
+                  const keys = [
+                    "purchases_tnd",
+                    "paid_tnd",
+                    "payable_tnd",
+                    "stock_value_tnd",
+                    "revenue_tnd",
+                    "cogs_tnd",
+                    "gross_margin_tnd",
+                  ] as const;
+                  const balanced = keys.every(
+                    (k) =>
+                      Math.abs(
+                        Number(con[k]) - (Number(imp[k]) + Number(loc[k]) + Number(una[k])),
+                      ) < 0.001,
                   );
-                })}
-              </div>
-              {(() => {
-                const s = originSummaryQ.data;
-                const imp = s.import;
-                const loc = s.local;
-                const una = s.unassigned ?? EMPTY_ORIGIN_BLOCK;
-                const con = s.consolidated;
-                const keys = [
-                  "purchases_tnd",
-                  "paid_tnd",
-                  "payable_tnd",
-                  "stock_value_tnd",
-                  "revenue_tnd",
-                  "cogs_tnd",
-                  "gross_margin_tnd",
-                ] as const;
-                const balanced = keys.every(
-                  (k) =>
-                    Math.abs(
-                      Number(con[k]) - (Number(imp[k]) + Number(loc[k]) + Number(una[k])),
-                    ) < 0.001,
-                );
-                return (
-                  <div
-                    className={`rounded-xl border px-4 py-2.5 text-xs font-medium ${
-                      balanced
-                        ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                        : "border-destructive/30 bg-destructive/10 text-destructive"
-                    }`}
-                  >
-                    {balanced
-                      ? tr(
-                          "Contrôle F-28 OK : Consolidé = Import + Local + Non affecté au millime près, sans double comptage (méthode " +
-                            s.valuation_method +
-                            ").",
-                          "التحقق F-28 سليم: المجمّع = الاستيراد + المحلي + غير المصنّف بدقة المليم دون احتساب مزدوج (" +
-                            s.valuation_method +
-                            ").",
-                        )
-                      : tr(
-                          "Écart détecté entre le consolidé et la somme Import + Local + Non affecté.",
-                          "تم رصد فارق بين المجمّع ومجموع الاستيراد والمحلي.",
-                        )}
-                  </div>
-                );
-              })()}
-            </>
+                  return (
+                    <div
+                      className={`rounded-xl border px-4 py-2.5 text-xs font-medium ${
+                        balanced
+                          ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                          : "border-destructive/30 bg-destructive/10 text-destructive"
+                      }`}
+                    >
+                      {balanced
+                        ? tr(
+                            "Contrôle F-28 OK : Consolidé = Import + Local + Non affecté au millime près, sans double comptage (méthode " +
+                              s.valuation_method +
+                              ").",
+                            "التحقق F-28 سليم: المجمّع = الاستيراد + المحلي + غير المصنّف بدقة المليم دون احتساب مزدوج (" +
+                              s.valuation_method +
+                              ").",
+                          )
+                        : tr(
+                            "Écart détecté entre le consolidé et la somme Import + Local + Non affecté.",
+                            "تم رصد فارق بين المجمّع ومجموع الاستيراد والمحلي.",
+                          )}
+                    </div>
+                  );
+                })()}
+              </>
             ) : (
               <Card>
                 <CardContent className="p-6 text-sm text-muted-foreground">
@@ -1110,6 +1118,9 @@ function AdminFinancesPage() {
                 </form>
               </CardContent>
             </Card>
+          </TabsContent>
+          <TabsContent value="b2b" className="space-y-4">
+            <B2bReceivablesPanel />
           </TabsContent>
         </Tabs>
       )}

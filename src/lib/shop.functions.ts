@@ -2108,7 +2108,7 @@ const createOrderInput = z.object({
   promoCode: z.string().trim().max(80).nullable().default(null),
   pickupWarehouseId: pgUuid().nullable().default(null),
   // Only methods the shopper can actually pay with: the other gateways have no payment flow yet.
-  paymentMethod: z.enum(["cod", ...ONLINE_METHODS]).default("cod"),
+  paymentMethod: z.enum(["cod", "b2b_terms", ...ONLINE_METHODS]).default("cod"),
   delegation: z.string().trim().max(80).nullable().default(null),
   idempotencyKey: z.string().uuid().nullable().default(null),
   experiment: z.object({ id: z.string().uuid(), visitor: z.string().uuid() }).optional(),
@@ -2191,7 +2191,30 @@ export const getDeliveryQuote = createServerFn({ method: "POST" })
         : {}),
     });
     if (error) throw new Error(error.message);
-    return quote as DeliveryQuote;
+    // Attach per-zone express surcharge if configured (F-53)
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { data: dz } = await (sb as any)
+      .from("delivery_zones")
+      .select("*")
+      .eq("is_active", true)
+      .ilike("governorate", data.city.trim())
+      .limit(20);
+    let expressSurcharge: number | null = null;
+    if (Array.isArray(dz) && dz.length > 0) {
+      const del = (data.delegation ?? "").trim().toLowerCase();
+      const exact = del
+        ? dz.find((r: { delegation?: string | null }) => (r.delegation ?? "").toLowerCase() === del)
+        : null;
+      const fallback = dz.find((r: { delegation?: string | null }) => !r.delegation);
+      const chosen = exact ?? fallback;
+      if (chosen && chosen.express_surcharge_tnd != null) {
+        expressSurcharge = Number(chosen.express_surcharge_tnd);
+      }
+    }
+    return {
+      ...(quote as DeliveryQuote),
+      express_surcharge_tnd: expressSurcharge,
+    } as DeliveryQuote & { express_surcharge_tnd?: number | null };
   });
 
 const createOrderResult = z.object({
@@ -2202,6 +2225,7 @@ const createOrderResult = z.object({
   delivery_fee: z.number().optional(),
   stamp_duty: z.number().optional(),
   delivery_mode: z.enum(["standard", "express"]).optional(),
+  promised_dispatch_date: z.string().nullable().optional(),
   total: z.number(),
   locale: z.enum(["fr", "ar"]).optional(),
   has_seller_items: z.boolean().optional(),

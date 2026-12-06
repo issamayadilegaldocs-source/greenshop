@@ -18,7 +18,7 @@ type StoreAvailRow = {
   name_ar: string | null;
   city: string;
   quantity: number;
-  status: "in_stock" | "order_48h";
+  status: "in_stock" | "low_stock" | "order_48h" | "out_of_stock";
   dispatch_delay_fr: string;
   dispatch_delay_ar: string;
 };
@@ -29,6 +29,7 @@ type InstallmentPartnerRow = {
   durations_months: number[];
   annual_rate_pct: number;
   min_amount_tnd: number;
+  category_ids?: string[] | null;
   conditions_fr: string | null;
   conditions_ar: string | null;
 };
@@ -43,10 +44,12 @@ type InstallmentPartnerRow = {
  */
 export function ProductReferenceWidgets({
   productId,
+  categoryId,
   priceTnd,
   warrantyText,
 }: {
   productId: string;
+  categoryId?: string | null;
   priceTnd: number;
   warrantyText?: string | null;
 }) {
@@ -80,7 +83,7 @@ export function ProductReferenceWidgets({
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const { data, error } = await (supabase as any)
         .from("installment_partners")
-        .select("id, name, durations_months, annual_rate_pct, min_amount_tnd, conditions_fr, conditions_ar")
+        .select("*")
         .order("name");
       if (error) return [] as InstallmentPartnerRow[];
       return (data ?? []) as InstallmentPartnerRow[];
@@ -99,9 +102,13 @@ export function ProductReferenceWidgets({
       })
     : null;
 
-  const eligiblePartners = (partnersQ.data ?? []).filter(
-    (p) => priceTnd >= Number(p.min_amount_tnd ?? 0),
-  );
+  const eligiblePartners = (partnersQ.data ?? []).filter((p) => {
+    if (priceTnd < Number(p.min_amount_tnd ?? 0)) return false;
+    if (p.category_ids && p.category_ids.length > 0) {
+      if (!categoryId || !p.category_ids.includes(categoryId)) return false;
+    }
+    return true;
+  });
 
   return (
     <div className="space-y-3 pt-2">
@@ -130,19 +137,32 @@ export function ProductReferenceWidgets({
           <ul className="divide-y">
             {availQ.data!.map((st) => (
               <li key={st.warehouse_id} className="flex items-center justify-between gap-2 py-1.5">
-                <span>
-                  {pickLocale(st as Record<string, unknown>, "name", locale)} ({st.city})
-                </span>
+                <div>
+                  <span className="font-medium">
+                    {pickLocale(st as Record<string, unknown>, "name", locale)} ({st.city})
+                  </span>
+                  <span className="block text-[11px] text-muted-foreground">
+                    {locale === "ar" ? st.dispatch_delay_ar : st.dispatch_delay_fr}
+                  </span>
+                </div>
                 <span
                   className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
                     st.status === "in_stock"
                       ? "bg-emerald-100 text-emerald-800"
-                      : "bg-amber-100 text-amber-800"
+                      : st.status === "low_stock"
+                        ? "bg-amber-100 text-amber-900"
+                        : st.status === "order_48h"
+                          ? "bg-sky-100 text-sky-900"
+                          : "bg-red-100 text-red-800"
                   }`}
                 >
                   {st.status === "in_stock"
                     ? tr("En stock", "متوفر")
-                    : tr("Commande 48 h", "طلب خلال 48 ساعة")}
+                    : st.status === "low_stock"
+                      ? tr("Stock limité", "كمية محدودة")
+                      : st.status === "order_48h"
+                        ? tr("Commande 48 h", "طلب خلال 48 ساعة")
+                        : tr("Épuisé", "نفد المخزون")}
                 </span>
               </li>
             ))}
@@ -176,7 +196,9 @@ export function ProductReferenceWidgets({
                         type="button"
                         onClick={() => setSelectedMonths(m)}
                         className={`rounded px-2 py-0.5 text-[11px] font-medium ${
-                          activeM === m ? "bg-primary text-primary-foreground" : "bg-background border"
+                          activeM === m
+                            ? "bg-primary text-primary-foreground"
+                            : "bg-background border"
                         }`}
                       >
                         {m} {tr("mois", "أشهر")}
@@ -190,6 +212,11 @@ export function ProductReferenceWidgets({
                     {tr("Total :", "المجموع:")} {formatTND(sched.totalTnd, locale)}
                   </span>
                 </p>
+                {(locale === "ar" ? p.conditions_ar || p.conditions_fr : p.conditions_fr) && (
+                  <p className="text-[11px] text-muted-foreground">
+                    {locale === "ar" ? p.conditions_ar || p.conditions_fr : p.conditions_fr}
+                  </p>
+                )}
               </div>
             );
           })}

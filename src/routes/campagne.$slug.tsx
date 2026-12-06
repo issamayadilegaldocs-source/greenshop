@@ -1,4 +1,5 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
+import { Phone } from "lucide-react";
 import { StoreLayout } from "@/components/store/StoreLayout";
 import { ProductGrid } from "@/components/store/ProductCard";
 import { getProductsByIds } from "@/lib/catalog.functions";
@@ -50,6 +51,16 @@ function CampaignPage() {
         )}
         <h1 className="text-[clamp(26px,3.4vw,40px)] font-light leading-tight">{title}</h1>
         {text && <p className="mt-3 max-w-2xl whitespace-pre-line text-[#444]">{text}</p>}
+        {(landing as { order_phone?: string | null }).order_phone && (
+          <a
+            href={`tel:${(landing as { order_phone?: string | null }).order_phone}`}
+            className="mt-4 inline-flex items-center gap-2 rounded-full border border-[#154734] bg-[#154734]/10 px-4 py-2 text-xs font-semibold text-[#154734]"
+          >
+            <Phone className="h-3.5 w-3.5" />
+            {tr("Commander par téléphone :", "للطلب عبر الهاتف:")}{" "}
+            {(landing as { order_phone?: string | null }).order_phone}
+          </a>
+        )}
         <div className="mt-8">
           {products.length ? (
             <ProductGrid products={products} />

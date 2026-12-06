@@ -185,6 +185,14 @@ export async function processOutbox(
             stampIncludedInTotal: Number(orderRec.stamp_duty ?? 0) > 0,
             totalTnd: Number(order.total),
             locale: orderLocale,
+            deliveryMode:
+              typeof (orderRec as Record<string, unknown>)["delivery_mode"] === "string"
+                ? String((orderRec as Record<string, unknown>)["delivery_mode"])
+                : null,
+            promisedDispatchDate:
+              typeof (orderRec as Record<string, unknown>)["promised_dispatch_date"] === "string"
+                ? String((orderRec as Record<string, unknown>)["promised_dispatch_date"])
+                : null,
           });
           const res = await sendTransactionalEmail({
             to: row.recipient,

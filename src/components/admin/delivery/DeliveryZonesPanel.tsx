@@ -17,6 +17,7 @@ export type DeliveryZoneRow = {
   governorate: string;
   delegation: string | null;
   fee: number;
+  express_surcharge_tnd?: number | null;
   eta_min_days: number | null;
   eta_max_days: number | null;
   free_threshold: number | null;
@@ -81,19 +82,26 @@ export function DeliveryZonesPanel() {
     onError: (e) => toast.error(dbErrorMessage(e)),
   });
 
-  const [form, setForm] = useState({ governorate: "", delegation: "", fee: "7", free: "" });
+  const [form, setForm] = useState({
+    governorate: "",
+    delegation: "",
+    fee: "7",
+    express: "",
+    free: "",
+  });
   const add = useMutation({
     mutationFn: async () => {
       const { error } = await zones().insert({
         governorate: form.governorate.trim(),
         delegation: form.delegation.trim() || null,
         fee: Number(form.fee),
+        express_surcharge_tnd: num(form.express),
         free_threshold: num(form.free),
       });
       if (error) throw new Error(error.message);
     },
     onSuccess: () => {
-      setForm({ governorate: "", delegation: "", fee: "7", free: "" });
+      setForm({ governorate: "", delegation: "", fee: "7", express: "", free: "" });
       void refresh();
     },
     onError: (e) => toast.error(dbErrorMessage(e)),
@@ -112,7 +120,7 @@ export function DeliveryZonesPanel() {
       </p>
 
       <form
-        className="grid gap-3 rounded-xl border bg-card p-4 sm:grid-cols-5"
+        className="grid gap-3 rounded-xl border bg-card p-4 sm:grid-cols-6"
         onSubmit={(e) => {
           e.preventDefault();
           add.mutate();
@@ -151,6 +159,18 @@ export function DeliveryZonesPanel() {
           />
         </div>
         <div className="space-y-1">
+          <Label htmlFor="dz-express">{tr("Suppl. express (DT)", "إضافة السريع (د.ت)")}</Label>
+          <Input
+            id="dz-express"
+            type="number"
+            min={0}
+            step="0.001"
+            placeholder={tr("Défaut", "افتراضي")}
+            value={form.express}
+            onChange={(e) => setForm((f) => ({ ...f, express: e.target.value }))}
+          />
+        </div>
+        <div className="space-y-1">
           <Label htmlFor="dz-free">{tr("Gratuit dès (DT)", "مجاني من (د.ت)")}</Label>
           <Input
             id="dz-free"
@@ -175,6 +195,7 @@ export function DeliveryZonesPanel() {
             <tr>
               <th className="p-2 text-start">{tr("Zone", "المنطقة")}</th>
               <th className="p-2 text-start">{tr("Tarif", "التعريفة")}</th>
+              <th className="p-2 text-start">{tr("Suppl. express", "إضافة السريع")}</th>
               <th className="p-2 text-start">{tr("Gratuit dès", "مجاني من")}</th>
               <th className="p-2 text-start">{tr("Délai (j)", "المدة (أيام)")}</th>
               <th className="p-2 text-start">{tr("Active", "مفعلة")}</th>
@@ -184,7 +205,7 @@ export function DeliveryZonesPanel() {
           <tbody>
             {(q.data ?? []).map((z) => (
               <ZoneRow
-                key={`${z.id}:${z.fee}:${z.free_threshold}:${z.eta_min_days}:${z.eta_max_days}`}
+                key={`${z.id}:${z.fee}:${z.express_surcharge_tnd}:${z.free_threshold}:${z.eta_min_days}:${z.eta_max_days}`}
                 zone={z}
                 onSave={(patch) => save.mutate({ id: z.id, patch })}
                 onDelete={() => {
@@ -211,11 +232,15 @@ function ZoneRow({
 }) {
   const { tr } = useI18n();
   const [fee, setFee] = useState(String(zone.fee));
+  const [express, setExpress] = useState(
+    zone.express_surcharge_tnd == null ? "" : String(zone.express_surcharge_tnd),
+  );
   const [free, setFree] = useState(zone.free_threshold == null ? "" : String(zone.free_threshold));
   const [min, setMin] = useState(zone.eta_min_days == null ? "" : String(zone.eta_min_days));
   const [max, setMax] = useState(zone.eta_max_days == null ? "" : String(zone.eta_max_days));
   const dirty =
     fee !== String(zone.fee) ||
+    express !== (zone.express_surcharge_tnd == null ? "" : String(zone.express_surcharge_tnd)) ||
     free !== (zone.free_threshold == null ? "" : String(zone.free_threshold)) ||
     min !== (zone.eta_min_days == null ? "" : String(zone.eta_min_days)) ||
     max !== (zone.eta_max_days == null ? "" : String(zone.eta_max_days));
@@ -234,6 +259,18 @@ function ZoneRow({
           className="h-8 w-24"
           value={fee}
           onChange={(e) => setFee(e.target.value)}
+        />
+      </td>
+      <td className="p-2">
+        <Input
+          aria-label={tr("Suppl. express", "إضافة السريع")}
+          type="number"
+          min={0}
+          step="0.001"
+          placeholder={tr("Défaut", "افتراضي")}
+          className="h-8 w-24"
+          value={express}
+          onChange={(e) => setExpress(e.target.value)}
         />
       </td>
       <td className="p-2">
@@ -284,6 +321,7 @@ function ZoneRow({
           onClick={() =>
             onSave({
               fee: Number(fee),
+              express_surcharge_tnd: num(express),
               free_threshold: num(free),
               eta_min_days: num(min),
               eta_max_days: num(max),

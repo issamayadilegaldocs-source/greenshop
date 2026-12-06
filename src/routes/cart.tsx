@@ -1,6 +1,7 @@
 import { recallVisitor } from "@/lib/marketing/visits";
 import { recallEnrolment } from "@/lib/marketing/experiment";
 import { recallCampaign } from "@/lib/marketing/attribution";
+import { useB2bPricing } from "@/lib/commerce/use-b2b-pricing";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -262,7 +263,8 @@ function CartPage() {
   } | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isCheckingPromo, setIsCheckingPromo] = useState(false);
-  const [paymentChoice, setPaymentChoice] = useState<"cod" | OnlineMethod>("cod");
+  const [paymentChoice, setPaymentChoice] = useState<"cod" | "b2b_terms" | OnlineMethod>("cod");
+  const b2b = useB2bPricing();
   const [pickupWarehouseId, setPickupWarehouseId] = useState("__delivery__");
   const [giftCode, setGiftCode] = useState("");
   const [loyaltyInput, setLoyaltyInput] = useState("");
@@ -402,14 +404,30 @@ function CartPage() {
     : settings.data?.free_delivery_threshold == null
       ? null
       : Number(settings.data.free_delivery_threshold);
+  const clickCollectCfg = getAppConfig("features.click_collect");
+  const pickupFee =
+    isPickup && totals.subtotal > 0 ? Math.max(0, Number(clickCollectCfg.fee_tnd ?? 0)) : 0;
+  const pickupReadyLabel = useMemo(() => {
+    const hrs = Math.max(0, Number(clickCollectCfg.ready_hours ?? 2));
+    const readyAt = new Date(Date.now() + hrs * 3_600_000);
+    return new Intl.DateTimeFormat(locale === "ar" ? "ar-TN" : "fr-TN", {
+      timeZone: "Africa/Tunis",
+      day: "2-digit",
+      month: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(readyAt);
+  }, [clickCollectCfg.ready_hours, locale]);
   const effectiveDelivery =
-    isPickup || totals.subtotal === 0
+    totals.subtotal === 0
       ? 0
-      : quote
-        ? quote.fee
-        : freeThreshold != null && goodsToPay >= freeThreshold
-          ? 0
-          : Number(settings.data?.delivery_fee ?? 0);
+      : isPickup
+        ? pickupFee
+        : quote
+          ? quote.fee
+          : freeThreshold != null && goodsToPay >= freeThreshold
+            ? 0
+            : Number(settings.data?.delivery_fee ?? 0);
   const effectiveRemainingForFree =
     !isPickup && freeThreshold != null && goodsToPay < freeThreshold
       ? Math.max(0, Math.round((freeThreshold - goodsToPay) * 1000) / 1000)
@@ -419,6 +437,10 @@ function CartPage() {
   const [deliveryMode, setDeliveryMode] = useState<"standard" | "express">("standard");
   const expressCfg = getAppConfig("features.express_delivery");
   const quotesCfg = getAppConfig("features.quotes");
+  const zoneExpressSurcharge = (quote as { express_surcharge_tnd?: number | null } | undefined)
+    ?.express_surcharge_tnd;
+  const effectiveExpressSurcharge =
+    zoneExpressSurcharge != null ? Number(zoneExpressSurcharge) : expressCfg.surcharge_tnd;
   const totalSavings = Math.round((discountValue + loyaltyDiscount) * 1000) / 1000;
   const expressPromise =
     !isPickup && expressCfg.enabled
@@ -427,7 +449,7 @@ function CartPage() {
           workingDays: expressCfg.working_days,
           mode: deliveryMode,
           baseFeeTnd: effectiveDelivery,
-          expressSurchargeTnd: expressCfg.surcharge_tnd,
+          expressSurchargeTnd: effectiveExpressSurcharge,
           subtotalTnd: goodsToPay,
           expressFreeThresholdTnd: expressCfg.free_threshold_tnd,
         })
@@ -438,7 +460,10 @@ function CartPage() {
       : effectiveDelivery;
   const stampDuty =
     totals.subtotal > 0
-      ? Math.max(0, Number((settings.data as { stamp_duty_tnd?: number } | undefined)?.stamp_duty_tnd ?? 0))
+      ? Math.max(
+          0,
+          Number((settings.data as { stamp_duty_tnd?: number } | undefined)?.stamp_duty_tnd ?? 0),
+        )
       : 0;
   const finalTotal = Math.max(
     0,
@@ -697,7 +722,7 @@ function CartPage() {
         window.location.assign(order.paymentUrl);
         return;
       }
-      if (paymentChoice !== "cod") {
+      if (paymentChoice !== "cod" && paymentChoice !== "b2b_terms") {
         toast.error(
           tr(
             "Le paiement en ligne n'a pas pu s'ouvrir. Votre commande est enregistrée : réessayez depuis le suivi de commande.",
@@ -1405,9 +1430,7 @@ function CartPage() {
 
                   {!isPickup && expressCfg.enabled && expressPromise && (
                     <div className="space-y-1.5 rounded-lg border bg-muted/30 p-2.5 text-xs">
-                      <p className="font-semibold">
-                        {tr("Mode d'expédition", "طريقة الشحن")}
-                      </p>
+                      <p className="font-semibold">{tr("Mode d'expédition", "طريقة الشحن")}</p>
                       <div className="grid grid-cols-2 gap-1.5">
                         <button
                           type="button"
@@ -1420,7 +1443,9 @@ function CartPage() {
                         >
                           <span className="block font-semibold">{tr("Standard", "عادي")}</span>
                           <span className="text-[10px] opacity-80">
-                            {effectiveDelivery === 0 ? tr("Offerte", "مجاني") : formatTND(effectiveDelivery, locale)}
+                            {effectiveDelivery === 0
+                              ? tr("Offerte", "مجاني")
+                              : formatTND(effectiveDelivery, locale)}
                           </span>
                         </button>
                         <button
@@ -1432,7 +1457,9 @@ function CartPage() {
                               : "bg-white text-foreground"
                           }`}
                         >
-                          <span className="block font-semibold">{tr("Express 24 h", "سريع 24 ساعة")}</span>
+                          <span className="block font-semibold">
+                            {tr("Express 24 h", "سريع 24 ساعة")}
+                          </span>
                           <span className="text-[10px] opacity-80">
                             {expressPromise.feeTnd === 0
                               ? tr("Offerte", "مجاني")
@@ -1459,7 +1486,12 @@ function CartPage() {
                     {tr("Passer à la livraison", "المتابعة إلى التوصيل")} →
                   </Button>
                   {quotesCfg.enabled && sellable.length > 0 && (
-                    <Button asChild variant="outline" size="sm" className="w-full rounded-lg text-xs">
+                    <Button
+                      asChild
+                      variant="outline"
+                      size="sm"
+                      className="w-full rounded-lg text-xs"
+                    >
                       <Link to="/devis">
                         {tr("Demander un devis pour ce panier", "طلب عرض سعر لهذه السلة")}
                       </Link>
@@ -1740,7 +1772,15 @@ function CartPage() {
                             {tr("Click & Collect", "السحب من المتجر")}
                           </p>
                           <p className="mt-0.5 text-xs font-medium text-[#154734]">
-                            {tr("Gratuit · Retrait en showroom", "مجاني · سحب مباشر")}
+                            {clickCollectCfg.fee_tnd > 0
+                              ? `${formatTND(clickCollectCfg.fee_tnd, locale)} · ${tr("Retrait en magasin", "سحب من المتجر")}`
+                              : tr("Gratuit · Retrait en showroom", "مجاني · سحب مباشر")}
+                          </p>
+                          <p className="mt-0.5 text-[11px] text-muted-foreground">
+                            {tr(
+                              `Disponible à partir de ${pickupReadyLabel}`,
+                              `متوفر ابتداءً من ${pickupReadyLabel}`,
+                            )}
                           </p>
                         </div>
                       </button>
@@ -1750,6 +1790,12 @@ function CartPage() {
                   {isPickup ? (
                     <div className="space-y-2">
                       <Label>{tr("Point de retrait", "نقطة السحب")}</Label>
+                      <p className="text-xs text-[#154734]">
+                        {tr(
+                          `Disponible à partir de ${pickupReadyLabel} · Garde ${clickCollectCfg.hold_days ?? 7} jours`,
+                          `متوفر ابتداءً من ${pickupReadyLabel} · الحفظ لمدة ${clickCollectCfg.hold_days ?? 7} أيام`,
+                        )}
+                      </p>
                       <Select
                         value={pickupWarehouseId}
                         onValueChange={(val) => {
@@ -1924,29 +1970,82 @@ function CartPage() {
                   </div>
 
                   {/* Payment Option Card */}
-                  <div className="mb-4 rounded-xl border border-[#154734] bg-[#e8f3ee]/40 p-3.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2.5">
-                        <Banknote className="h-5 w-5 text-[#154734]" />
-                        <div>
-                          <p className="text-sm font-semibold text-black">
-                            {tr(
-                              "Paiement à la livraison (COD — Espèces)",
-                              "الدفع عند الاستلام (نقداً)",
-                            )}
-                          </p>
-                          <p className="text-xs text-muted-foreground">
-                            {tr(
-                              "Réglez directement en espèces au livreur lors de la réception.",
-                              "ادفع نقداً مباشرة لعامل التوصيل عند استلام طلبك.",
-                            )}
-                          </p>
+                  <div className="mb-4 space-y-2">
+                    <button
+                      type="button"
+                      onClick={() => setPaymentChoice("cod")}
+                      className={cn(
+                        "w-full rounded-xl border p-3.5 text-start transition",
+                        paymentChoice === "cod"
+                          ? "border-[#154734] bg-[#e8f3ee]/40 ring-1 ring-[#154734]"
+                          : "hover:border-black/40",
+                      )}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5">
+                          <Banknote className="h-5 w-5 text-[#154734]" />
+                          <div>
+                            <p className="text-sm font-semibold text-black">
+                              {tr(
+                                "Paiement à la livraison (COD — Espèces)",
+                                "الدفع عند الاستلام (نقداً)",
+                              )}
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                              {tr(
+                                "Réglez directement en espèces au livreur lors de la réception.",
+                                "ادفع نقداً مباشرة لعامل التوصيل عند استلام طلبك.",
+                              )}
+                            </p>
+                          </div>
                         </div>
+                        {paymentChoice === "cod" && (
+                          <CheckCircle2 className="h-5 w-5 shrink-0 text-[#154734]" />
+                        )}
                       </div>
-                      <CheckCircle2 className="h-5 w-5 shrink-0 text-[#154734]" />
-                    </div>
+                    </button>
+
+                    {b2b.account && (
+                      <button
+                        type="button"
+                        disabled={finalTotal > b2b.creditAvailableTnd}
+                        onClick={() => setPaymentChoice("b2b_terms")}
+                        className={cn(
+                          "w-full rounded-xl border p-3.5 text-start transition disabled:cursor-not-allowed disabled:opacity-60",
+                          paymentChoice === "b2b_terms"
+                            ? "border-[#154734] bg-[#e8f3ee]/40 ring-1 ring-[#154734]"
+                            : "hover:border-black/40",
+                        )}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div>
+                            <p className="text-sm font-semibold text-black">
+                              {tr(
+                                `Paiement à terme entreprise (${b2b.account.payment_terms_days} j) — ${b2b.account.company_name}`,
+                                `الدفع الآجل للشركات (${b2b.account.payment_terms_days} يوماً) — ${b2b.account.company_name}`,
+                              )}
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                              {finalTotal > b2b.creditAvailableTnd
+                                ? tr(
+                                    `Plafond insuffisant (${formatTND(b2b.creditAvailableTnd, locale)} disponible). Contactez un administrateur.`,
+                                    `السقف غير كافٍ (${formatTND(b2b.creditAvailableTnd, locale)} متاح). تواصل مع الإدارة.`,
+                                  )
+                                : tr(
+                                    `Crédit disponible : ${formatTND(b2b.creditAvailableTnd, locale)} · Tarifs pro appliqués automatiquement.`,
+                                    `الرصيد المتاح: ${formatTND(b2b.creditAvailableTnd, locale)} · أسعار الشركات مفعّلة تلقائياً.`,
+                                  )}
+                            </p>
+                          </div>
+                          {paymentChoice === "b2b_terms" && (
+                            <CheckCircle2 className="h-5 w-5 shrink-0 text-[#154734]" />
+                          )}
+                        </div>
+                      </button>
+                    )}
+
                     {(onlineGatewaysQ.data ?? []).length > 0 && (
-                      <p className="mt-2 border-t border-[#154734]/15 pt-2 text-[11px] text-muted-foreground">
+                      <p className="pt-1 text-[11px] text-muted-foreground">
                         {tr("Paiement en ligne :", "الدفع الإلكتروني:")}{" "}
                         {(onlineGatewaysQ.data ?? [])
                           .map((g) => `${g.display_name} (${tr("bientôt", "قريباً")})`)

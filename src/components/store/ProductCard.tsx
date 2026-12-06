@@ -5,6 +5,8 @@ import { toast } from "sonner";
 import type { ProductCardData } from "@/lib/shop.functions";
 import { pickLocale, useI18n } from "@/lib/i18n";
 import { useWishlist } from "@/lib/wishlist";
+import { useB2bPricing } from "@/lib/commerce/use-b2b-pricing";
+import { formatPromoBadge } from "@/lib/commerce/reference-features";
 import { cn } from "@/lib/utils";
 import { PriceTag, discountPercent } from "./PriceTag";
 import { QuickViewDialog } from "./QuickViewDialog";
@@ -20,13 +22,26 @@ const SIZES = "(max-width: 768px) 50vw, 25vw";
 export function ProductCard({ product, eager }: { product: ProductCardData; eager?: boolean }) {
   const { locale, tr } = useI18n();
   const wishlist = useWishlist();
+  const b2b = useB2bPricing();
   const [quickOpen, setQuickOpen] = useState(false);
   const [popping, setPopping] = useState(false);
   const [hovered, setHovered] = useState(false);
   const saved = wishlist.has(product.id);
   const name = pickLocale(product, "name", locale);
   const displayTitle = product.brand ? `${product.brand} - ${name}` : name;
-  const off = discountPercent(product.price, product.promo_price);
+  const baseUnit = product.promo_price ?? product.price;
+  const b2bRes = b2b.resolvePrice(baseUnit, { productId: product.id });
+  const effectivePromo = b2bRes.isB2bPrice ? b2bRes.priceTnd : product.promo_price;
+  const off = discountPercent(product.price, effectivePromo);
+  const promoBadge =
+    effectivePromo != null && effectivePromo < product.price
+      ? formatPromoBadge({
+          priceTnd: product.price,
+          promoPriceTnd: effectivePromo,
+          format: "percent",
+          locale,
+        })
+      : null;
 
   async function onToggleWish(e: React.MouseEvent) {
     e.preventDefault();
@@ -101,9 +116,9 @@ export function ProductCard({ product, eager }: { product: ProductCardData; eage
             </span>
           )}
           <div className="absolute start-2.5 top-2.5 flex flex-col items-start gap-1">
-            {off > 0 && (
+            {off > 0 && promoBadge && (
               <span className="bg-[#c42020] px-2.5 py-1 text-[11px] font-bold text-white">
-                -{off}%
+                {promoBadge}
               </span>
             )}
             {product.is_new && (
@@ -168,8 +183,13 @@ export function ProductCard({ product, eager }: { product: ProductCardData; eage
               <span>({product.rating_count})</span>
             </p>
           )}
-          <div className="mt-auto pt-0.5">
-            <PriceTag price={product.price} promo={product.promo_price} />
+          <div className="mt-auto flex items-center gap-1.5 pt-0.5">
+            <PriceTag price={product.price} promo={effectivePromo} />
+            {b2bRes.isB2bPrice && (
+              <span className="rounded bg-[#154734]/10 px-1.5 py-0.5 text-[10px] font-semibold text-[#154734]">
+                {tr("Pro", "شركات")}
+              </span>
+            )}
           </div>
         </div>
       </Link>

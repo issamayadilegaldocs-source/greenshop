@@ -18,7 +18,11 @@ export const Route = createFileRoute("/sav")({
   head: ({ match }) => ({
     meta: [
       { title: "SAV & Suivi de réparation — Maison Noura" },
-      { name: "description", content: "Déposez une demande de SAV ou suivez l'avancement de votre réparation sous garantie." },
+      {
+        name: "description",
+        content:
+          "Déposez une demande de SAV ou suivez l'avancement de votre réparation sous garantie.",
+      },
     ],
     links: buildHreflangLinks("/sav", match.search),
   }),
@@ -44,7 +48,14 @@ function SavPage() {
     status: string;
     under_warranty: boolean;
     target_date: string;
+    is_overdue?: boolean;
     technician_notes: string | null;
+    events?: Array<{
+      from_status: string | null;
+      to_status: string;
+      note: string | null;
+      created_at: string;
+    }>;
     created_at: string;
   } | null>(null);
 
@@ -89,8 +100,20 @@ function SavPage() {
     },
     onSuccess: (data) => {
       setCreatedTicket(data.ticket_number);
-      setForm({ customer_name: "", phone: "", email: "", product_name: "", serial_number: "", issue_description: "" });
-      toast.success(tr(`Dossier SAV créé : ${data.ticket_number}`, `تم إنشاء ملف الصيانة: ${data.ticket_number}`));
+      setForm({
+        customer_name: "",
+        phone: "",
+        email: "",
+        product_name: "",
+        serial_number: "",
+        issue_description: "",
+      });
+      toast.success(
+        tr(
+          `Dossier SAV créé : ${data.ticket_number}`,
+          `تم إنشاء ملف الصيانة: ${data.ticket_number}`,
+        ),
+      );
     },
     onError: (e) => toast.error(dbErrorMessage(e)),
   });
@@ -99,7 +122,10 @@ function SavPage() {
     return (
       <StoreLayout>
         <p className="mx-auto max-w-2xl px-4 py-16 text-center text-sm text-muted-foreground">
-          {tr("Le service après-vente en ligne n'est pas ouvert pour le moment.", "خدمة ما بعد البيع عبر الإنترنت غير متاحة حالياً.")}
+          {tr(
+            "Le service après-vente en ligne n'est pas ouvert pour le moment.",
+            "خدمة ما بعد البيع عبر الإنترنت غير متاحة حالياً.",
+          )}
         </p>
       </StoreLayout>
     );
@@ -136,7 +162,10 @@ function SavPage() {
             >
               <Input
                 required
-                placeholder={tr("N° dossier SAV (ex. SAV-2612-01001)", "رقم الملف (مثال SAV-2612-01001)")}
+                placeholder={tr(
+                  "N° dossier SAV (ex. SAV-2612-01001)",
+                  "رقم الملف (مثال SAV-2612-01001)",
+                )}
                 value={ticket}
                 onChange={(e) => setTicket(e.target.value)}
               />
@@ -154,10 +183,20 @@ function SavPage() {
 
             {tracked && (
               <div className="space-y-3 rounded-xl border bg-muted/30 p-4 text-xs">
-                <div className="flex justify-between font-semibold">
+                <div className="flex flex-wrap items-center justify-between gap-2 font-semibold">
                   <span>{tracked.ticket_number}</span>
                   <span>{tracked.product_name}</span>
+                  {tracked.is_overdue && (
+                    <span className="rounded bg-destructive/15 px-2 py-0.5 text-[11px] font-semibold text-destructive">
+                      {tr("Délai dépassé", "تجاوز الأجل")}
+                    </span>
+                  )}
                 </div>
+                <p className="text-[11px] text-muted-foreground">
+                  {tracked.under_warranty
+                    ? tr("Pris en charge sous garantie", "مشمول بالضمان")
+                    : tr("Hors garantie", "خارج الضمان")}
+                </p>
                 <ol className="space-y-1.5">
                   {SAV_STEPS.map(([code, fr, ar]) => {
                     const active = tracked.status === code;
@@ -165,7 +204,9 @@ function SavPage() {
                       <li
                         key={code}
                         className={`rounded px-2 py-1 ${
-                          active ? "bg-primary font-semibold text-primary-foreground" : "text-muted-foreground"
+                          active
+                            ? "bg-primary font-semibold text-primary-foreground"
+                            : "text-muted-foreground"
                         }`}
                       >
                         {tr(fr, ar)}
@@ -174,10 +215,32 @@ function SavPage() {
                   })}
                 </ol>
                 <p className="text-muted-foreground">
-                  {tr("Délai cible :", "التاريخ المتوقع:")} {formatDate(tracked.target_date, locale)}
+                  {tr("Délai cible :", "التاريخ المتوقع:")}{" "}
+                  {formatDate(tracked.target_date, locale)}
                 </p>
                 {tracked.technician_notes && (
                   <p className="rounded border bg-background p-2">{tracked.technician_notes}</p>
+                )}
+                {tracked.events && tracked.events.length > 0 && (
+                  <div className="space-y-1 border-t pt-2">
+                    <p className="font-semibold">{tr("Historique des étapes", "سجل المراحل")}</p>
+                    <ul className="space-y-1">
+                      {tracked.events.map((ev, idx) => (
+                        <li
+                          key={`${ev.created_at}-${idx}`}
+                          className="flex justify-between gap-2 text-[11px]"
+                        >
+                          <span>
+                            <strong>{ev.to_status}</strong>
+                            {ev.note ? ` — ${ev.note}` : ""}
+                          </span>
+                          <span className="text-muted-foreground">
+                            {formatDate(ev.created_at, locale)}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
                 )}
               </div>
             )}
@@ -232,7 +295,9 @@ function SavPage() {
                   />
                 </div>
                 <div>
-                  <Label className="text-xs">{tr("N° de série (optionnel)", "الرقم التسلسلي")}</Label>
+                  <Label className="text-xs">
+                    {tr("N° de série (optionnel)", "الرقم التسلسلي")}
+                  </Label>
                   <Input
                     value={form.serial_number}
                     onChange={(e) => setForm({ ...form, serial_number: e.target.value })}

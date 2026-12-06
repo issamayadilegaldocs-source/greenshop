@@ -26,6 +26,8 @@ export type OrderEmailPayload = {
   stampIncludedInTotal?: boolean | undefined;
   fiscalId?: string | undefined;
   locale?: "fr" | "ar" | undefined;
+  deliveryMode?: string | null | undefined;
+  promisedDispatchDate?: string | null | undefined;
 };
 
 export type AbandonedCartEmailPayload = {
@@ -116,9 +118,16 @@ export function buildOrderConfirmationEmail(p: OrderEmailPayload): {
     .join("");
 
   const trackUrl = `${p.siteUrl.replace(/\/$/, "")}/track-order`;
+  const dispatchLineAr = p.promisedDispatchDate
+    ? `<p style="font-size:13px;margin:6px 0;color:#154734;">تاريخ الشحن المتوقع (${p.deliveryMode === "express" ? "توصيل سريع" : "توصيل عادي"}): <strong>${esc(p.promisedDispatchDate)}</strong></p>`
+    : "";
+  const dispatchLineFr = p.promisedDispatchDate
+    ? `<p style="font-size:13px;margin:6px 0;color:#154734;">Expédition prévue (${p.deliveryMode === "express" ? "livraison express" : "livraison standard"}) : <strong>${esc(p.promisedDispatchDate)}</strong></p>`
+    : "";
   const bodyHtml = rtl
     ? `<p style="margin-top:0;font-size:15px;">مرحباً <strong>${esc(p.customerName)}</strong>،</p>
        <p style="font-size:14px;line-height:1.6;color:#444;">شكراً لثقتك! تم تسجيل طلبيتك رقم <strong>${esc(p.orderReference)}</strong> بنجاح وسيتم تجهيزها للشحن إلى <strong>${esc(p.city)}</strong>.</p>
+       ${dispatchLineAr}
        <table width="100%" cellspacing="0" cellpadding="0" style="margin:20px 0;">${rowsHtml}</table>
        <p style="font-size:14px;margin:4px 0;">المجموع الفرعي: <strong>${fmtDt(p.subtotalTnd)}</strong></p>
        ${p.discountTnd > 0 ? `<p style="font-size:14px;margin:4px 0;color:#15803d;">تخفيض: <strong>-${fmtDt(p.discountTnd)}</strong></p>` : ""}
@@ -128,6 +137,7 @@ export function buildOrderConfirmationEmail(p: OrderEmailPayload): {
        <p style="margin-top:22px;"><a href="${esc(trackUrl)}" style="display:inline-block;background:#154734;color:#fff;text-decoration:none;padding:12px 22px;border-radius:10px;font-weight:600;font-size:14px;">تتبع طلبيتي</a></p>`
     : `<p style="margin-top:0;font-size:15px;">Bonjour <strong>${esc(p.customerName)}</strong>,</p>
        <p style="font-size:14px;line-height:1.6;color:#444;">Merci pour votre confiance ! Votre commande <strong>${esc(p.orderReference)}</strong> est bien enregistrée et en cours de préparation pour livraison à <strong>${esc(p.city)}</strong> (${esc(p.address)}).</p>
+       ${dispatchLineFr}
        <table width="100%" cellspacing="0" cellpadding="0" style="margin:20px 0;">${rowsHtml}</table>
        <p style="font-size:14px;margin:4px 0;">Sous-total : <strong>${fmtDt(p.subtotalTnd)}</strong></p>
        ${p.discountTnd > 0 ? `<p style="font-size:14px;margin:4px 0;color:#15803d;">Remise : <strong>-${fmtDt(p.discountTnd)}</strong></p>` : ""}
@@ -157,7 +167,9 @@ export function buildInvoiceEmail(p: OrderEmailPayload): {
 } {
   const vatRate = p.vatRatePct ?? 19;
   const stamp = p.stampDutyTnd ?? 1;
-  const totalWithStamp = p.stampIncludedInTotal ? roundTnd(p.totalTnd) : roundTnd(p.totalTnd + stamp);
+  const totalWithStamp = p.stampIncludedInTotal
+    ? roundTnd(p.totalTnd)
+    : roundTnd(p.totalTnd + stamp);
   const ttcExclStamp = p.stampIncludedInTotal
     ? Math.max(0, roundTnd(p.totalTnd - stamp))
     : roundTnd(p.totalTnd);

@@ -127,3 +127,17 @@ lus par un lecteur d'écran, messages d'erreur compréhensibles.
 Réactiver la double authentification obligatoire et la séparation des tâches, passer le dépôt en
 privé, configurer les secrets de sauvegarde, archiver les données de test, puis refaire ST-05,
 ST-18 et RO-03 à RO-06 avec ces protections actives.
+
+
+## 7. Lot 6 — Fonctions de référence (F-51 à F-61)
+
+| ID | Exigence | Rôle | Étapes | Résultat attendu | Auto |
+|---|---|---|---|---|---|
+| L6-01 | F-51 | entrepôt / visiteur | Transférer 3 unités vers le magasin B, consulter la fiche produit, puis vendre les 3 unités | La fiche affiche « En stock » pour B puis « Commande 48 h » après vente (ou « Épuisé » si 0 partout) | `db-f51-pos-availability` |
+| L6-02 | F-52 | client / admin | Choisir Click & Collect au panier, commander, cliquer « Marquer prête au retrait » en admin | Frais configurés facturés, stock décrémenté sur le bon magasin, date « Disponible à partir de… », 1 seule notification envoyée | `db-lot6-order-b2b-pickup-express` |
+| L6-03 | F-53 | admin / client | Définir un supplément express sur Monastir, commander en Express | Tarif zone appliqué, `promised_dispatch_date` visible dans l'e-mail de confirmation et l'écran commande admin | `db-lot6-order-b2b-pickup-express` |
+| L6-04 | F-55 | admin / client | Éditer les prix d'un devis dans Hub Référence, cliquer « Envoyer au client », puis « Accepter et commander » dans Mon compte → Mes devis | Totaux recalculés en base, commande créée en 1 clic au prix du devis | `db-lot6-quotes-sav-alerts` |
+| L6-05 | F-56 | admin / client pro | Approuver un compte B2B, ajouter un prix négocié sur une variante, commander en paiement à terme (`b2b_terms`), puis encaisser dans Finances → Échéancier B2B | Prix pro affiché en boutique/panier, commande bloquée si plafond dépassé, crédit libéré à l'encaissement | `db-lot6-order-b2b-pickup-express` |
+| L6-06 | F-57 | visiteur | Ouvrir une fiche produit (onglets Descriptif / Fiche technique / Avis) puis comparer 2 produits d'une même catégorie et 2 de catégories différentes | Attributs comparés ligne par ligne, avertissement affiché en cas de catégories différentes | — |
+| L6-07 | F-58 | visiteur / entrepôt | S'inscrire à une alerte retour en stock sur un produit épuisé, réapprovisionner, vider, réapprovisionner | Notification envoyée exactement une fois | `db-lot6-quotes-sav-alerts` |
+| L6-08 | F-60 | client / SAV | Déposer un dossier SAV lié à une commande récente puis changer le statut 2 fois et suivre sur `/sav` | `under_warranty` calculé automatiquement, historique étape par étape affiché et retard signalé | `db-lot6-quotes-sav-alerts` |

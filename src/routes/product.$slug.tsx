@@ -44,6 +44,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { StoreLayout } from "@/components/store/StoreLayout";
 import { JsonLd } from "@/components/store/JsonLd";
 import { discountPercent } from "@/components/store/PriceTag";
+import { useB2bPricing } from "@/lib/commerce/use-b2b-pricing";
 import { ProductAccordions } from "@/components/store/ProductAccordions";
 import { ProductReferenceWidgets } from "@/components/store/ProductReferenceWidgets";
 import { FitInfo } from "@/components/store/FitInfo";
@@ -146,7 +147,9 @@ export const Route = createFileRoute("/product/$slug")({
           : []),
         { name: "twitter:card", content: "summary_large_image" },
       ],
-      links: loaderData?.slug ? buildHreflangLinks(`/product/${loaderData.slug}`, match.search) : [],
+      links: loaderData?.slug
+        ? buildHreflangLinks(`/product/${loaderData.slug}`, match.search)
+        : [],
     };
   },
   notFoundComponent: ProductNotFound,
@@ -281,8 +284,14 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
     );
   }, [axes, variants, selection]);
 
+  const b2b = useB2bPricing();
   const price = variant?.price ?? product.price;
-  const promo = variant ? variant.promo_price : product.promo_price;
+  const rawPromo = variant ? variant.promo_price : product.promo_price;
+  const b2bRes = b2b.resolvePrice(rawPromo ?? price, {
+    productId: product.id,
+    variantId: variant?.id ?? null,
+  });
+  const promo = b2bRes.isB2bPrice ? b2bRes.priceTnd : rawPromo;
   const available = variant?.available ?? 0;
   const maxQty = Math.max(1, Math.min(available, MAX_LINE_QTY));
   const off = discountPercent(price, promo);
@@ -1008,6 +1017,7 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
 
             <ProductReferenceWidgets
               productId={product.id}
+              categoryId={product.category_id}
               priceTnd={Number(promo ?? price)}
               warrantyText={product.warranty}
             />
