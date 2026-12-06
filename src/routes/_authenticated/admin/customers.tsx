@@ -1,6 +1,7 @@
 import { SavedViews } from "@/components/admin/SavedViews";
 import { logSensitiveAccess } from "@/lib/access-journal";
 import { CustomerMergePanel } from "@/components/admin/crm/CustomerMergePanel";
+import { Customer360Drawer } from "@/components/admin/Customer360Drawer";
 import {
   customerMetrics,
   orderCustomerKey,
@@ -155,6 +156,7 @@ function AdminCustomersPage() {
     "all",
   );
   const [activeKey, setActiveKey] = useState<string | null>(null);
+  const [c360UserId, setC360UserId] = useState<string | null>(null);
   const [noteText, setNoteText] = useState("");
   const [noteChannel, setNoteChannel] = useState("whatsapp");
 
@@ -704,7 +706,17 @@ function AdminCustomersPage() {
                     </td>
                     <td className="px-4 py-3 text-end">
                       <div className="flex items-center justify-end gap-1">
-                        <Button size="sm" variant="outline" onClick={() => setActiveKey(c.key)}>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            if (c.user_id) {
+                              setC360UserId(c.user_id);
+                            } else {
+                              setActiveKey(c.key);
+                            }
+                          }}
+                        >
                           {tr("Fiche 360°", "ملف 360°")}
                         </Button>
                         <Button
@@ -1077,6 +1089,7 @@ function AdminCustomersPage() {
           )}
         </SheetContent>
       </Sheet>
+      <Customer360Drawer customerId={c360UserId} onClose={() => setC360UserId(null)} />
     </div>
   );
 }

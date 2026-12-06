@@ -1,4 +1,5 @@
 import { QuotaCard } from "@/components/admin/QuotaCard";
+import { IncidentsAndConnectorsPanel } from "@/components/admin/IncidentsAndConnectorsPanel";
 import { IntegrationsStatusCard } from "@/components/admin/IntegrationsStatusCard";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -632,6 +633,7 @@ function SystemPage() {
           </section>
         </div>
       )}
+      <IncidentsAndConnectorsPanel />
       <QuotaCard />
       <IntegrationsStatusCard />
     </div>

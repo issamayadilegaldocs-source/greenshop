@@ -47,6 +47,7 @@ import { discountPercent } from "@/components/store/PriceTag";
 import { useB2bPricing } from "@/lib/commerce/use-b2b-pricing";
 import { ProductAccordions } from "@/components/store/ProductAccordions";
 import { ProductReferenceWidgets } from "@/components/store/ProductReferenceWidgets";
+import { ProductBundlesBlock } from "@/components/store/ProductBundlesBlock";
 import { FitInfo } from "@/components/store/FitInfo";
 import { MIN_SPIN_FRAMES, Spin360 } from "@/components/store/Spin360";
 import { FIT_LABELS, readFit } from "@/lib/fit";
@@ -1021,6 +1022,8 @@ function ProductView({ data, categories }: { data: ProductDetail; categories: Pu
               priceTnd={Number(promo ?? price)}
               warrantyText={product.warranty}
             />
+
+            <ProductBundlesBlock productId={product.id} />
 
             <ProductAccordions
               onSizeGuide={sizeAxis ? () => setSizeGuideOpen(true) : null}

@@ -190,11 +190,17 @@ describe("Lot 8 — F-33 (Bundles), F-32 (Gifts), F-31 (Price Approvals), F-34 (
        ) as r`,
       [JSON.stringify([{ variant_id: varA, quantity: 1 }])],
     );
-    const claimed = await one<{ r: { remaining_stock: number } }>(
-      `select public.claim_order_gift($1, $2) as r`,
-      [ord.r.order_id, rule.id],
+    // B2 auto-attaches the eligible free gift server-side on create_order
+    const rem = await one<{ available: number }>(
+      `select available from inventory where variant_id = $1`,
+      [giftVar],
     );
-    expect(claimed.r.remaining_stock).toBe(9);
+    expect(rem.available).toBe(9);
+    const giftItem = await one<{ n: number }>(
+      `select count(*)::int n from order_items where order_id = $1 and is_gift = true`,
+      [ord.r.order_id],
+    );
+    expect(giftItem.n).toBe(1);
   });
 
   it("F-31: admin approves a blocked price floor request and applies the variant price", async () => {

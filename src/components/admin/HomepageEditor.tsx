@@ -1,4 +1,5 @@
 import { reorder } from "@/lib/reorder";
+import { supabase } from "@/integrations/supabase/client";
 import { deleteHomeDraft, fetchHomeDrafts, saveHomeDraft, withDrafts } from "@/lib/home-drafts";
 import {
   deviceVisibility,
@@ -161,7 +162,9 @@ export function HomepageCmsPanel({ initialFocusKey }: { initialFocusKey?: string
         ),
       );
     const revertOrder = () =>
-      Promise.all(prevOrders.map((p) => updateHomepageSection(p.id, { display_order: p.display_order })));
+      Promise.all(
+        prevOrders.map((p) => updateHomepageSection(p.id, { display_order: p.display_order })),
+      );
     recordAction({ undo: revertOrder, redo: applyOrder });
     run.mutate(applyOrder);
   }
@@ -318,7 +321,9 @@ export function HomepageCmsPanel({ initialFocusKey }: { initialFocusKey?: string
                     title={`preview-${lang}`}
                     src={`/?apercu=1&lang=${lang}`}
                     className={
-                      splitPreview === "mobile" ? "h-[520px] w-[390px] border-0" : "h-[520px] w-full border-0"
+                      splitPreview === "mobile"
+                        ? "h-[520px] w-[390px] border-0"
+                        : "h-[520px] w-full border-0"
                     }
                   />
                 </div>
@@ -592,7 +597,9 @@ function SectionCard({
                 value={device}
                 onChange={(e) => setDevice(e.target.value as DeviceVisibility)}
               >
-                <option value="all">{tr("Tous les appareils (mobile & ordinateur)", "جميع الأجهزة")}</option>
+                <option value="all">
+                  {tr("Tous les appareils (mobile & ordinateur)", "جميع الأجهزة")}
+                </option>
                 <option value="mobile">{tr("Mobile uniquement", "الهاتف فقط")}</option>
                 <option value="desktop">{tr("Ordinateur uniquement", "الحاسوب فقط")}</option>
               </select>
@@ -642,6 +649,27 @@ function SectionCard({
                 {tr("Abandonner le brouillon", "حذف المسودة")}
               </Button>
             )}
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={saving}
+              onClick={async () => {
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                const { data, error } = await (supabase as any).rpc("create_cms_preview_token", {
+                  _target_path: "/",
+                  _draft_payload: { section: section.id },
+                });
+                if (error) {
+                  toast.error(dbErrorMessage(error));
+                  return;
+                }
+                const tok = (data as { token?: string } | null)?.token;
+                if (tok) window.open(`/?preview=${encodeURIComponent(tok)}`, "_blank", "noopener");
+              }}
+            >
+              {tr("Prévisualiser", "معاينة")}
+            </Button>
             <Button
               type="button"
               size="sm"

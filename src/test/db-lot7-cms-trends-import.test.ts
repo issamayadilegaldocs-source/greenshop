@@ -98,6 +98,11 @@ describe("Lot 7 — F-14 (Preview), F-15 (Campaign Restore), F-16 (Media Guard),
        values ('imp-0163', 'IMP-1', 'Produit Importé', 'منتج', $1, 79.000, 'published', $2) returning id`,
       [catId, batchId],
     );
+    const vImp = await one<{ id: string }>(
+      `insert into product_variants(product_id, sku, price, is_active) values ($1, 'VAR-IMP-1', 79.000, true) returning id`,
+      [prod.id],
+    );
+    await db.query(`update inventory set available = 5 where variant_id = $1`, [vImp.id]);
     await db.query(
       `insert into product_images(product_id, url, position) values ($1, 'https://cdn.noura.tn/used.webp', 0)`,
       [prod.id],

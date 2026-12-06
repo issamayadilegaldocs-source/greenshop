@@ -65,9 +65,6 @@ export function dbErrorMessage(error: unknown): string {
     insufficient_stock: "Stock insuffisant pour cette opération.",
     insufficient_stock_at_pickup:
       "Stock insuffisant dans ce point de retrait. Choisissez un autre magasin ou la livraison.",
-    price_below_floor:
-      "Ce prix est inférieur au prix minimum autorisé. Demandez une validation administrateur.",
-    reason_required: "Veuillez saisir un motif d'au moins 5 caractères.",
     reason_required: "Indiquez un motif (5 caractères minimum).",
     table_not_deletable: "Cet enregistrement ne peut pas être supprimé.",
     record_not_found: "Enregistrement introuvable.",
