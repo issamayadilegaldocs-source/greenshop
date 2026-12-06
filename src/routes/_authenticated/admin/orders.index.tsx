@@ -67,7 +67,6 @@ import {
   fetchCodBlacklist,
   fetchDeliveryProviders,
 } from "@/lib/ops/ops-api";
-import { buildCarrierExportCsv } from "@/lib/ops/delivery-crm";
 import {
   buildBatchThermalLabelsHtml,
   buildPickingSlipHtml,
@@ -657,31 +656,52 @@ function AdminOrdersPage() {
     );
   }
 
-  function exportSelectedCsv(targetRows: OrderRow[]) {
+  async function exportSelectedCsv(targetRows: OrderRow[]) {
     if (!canExport()) return;
     if (!targetRows.length) return;
-    const csv = buildCarrierExportCsv(
-      targetRows.map((o) => ({
-        order_reference: o.reference,
-        customer_name: o.customer_name,
-        customer_phone: o.phone,
-        city: o.city,
-        address: o.address,
-        cod_amount_tnd: Number(o.total),
-        tracking_number: o.delivery_shipments?.[0]?.tracking_number ?? null,
-        provider_name: o.delivery_shipments?.[0]?.delivery_providers?.name ?? null,
-      })),
-    );
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `commandes-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-    toast.success(
-      tr(`${targetRows.length} commande(s) exportée(s)`, `تم تصدير ${targetRows.length} طلبية`),
-    );
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { data, error } = await (supabase as any).rpc("export_carrier_manifest", {
+        _status: "all",
+      });
+      if (error) throw error;
+      const selectedRefs = new Set(targetRows.map((o) => o.reference));
+      const rows = ((data ?? []) as Record<string, unknown>[]).filter((r) =>
+        selectedRefs.has(String(r.Reference ?? r.reference ?? "")),
+      );
+      if (!rows.length) {
+        toast.info(tr("Aucune commande à exporter.", "لا توجد طلبات للتصدير."));
+        return;
+      }
+      const cols = [
+        "Reference",
+        "Destinataire",
+        "Telephone",
+        "Gouvernorat",
+        "Adresse",
+        "Montant COD (TND)",
+        "Transporteur",
+        "Tracking",
+      ];
+      const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+      const csv =
+        "\uFEFF" +
+        [cols.map(esc).join(","), ...rows.map((r) => cols.map((c) => esc(r[c])).join(","))].join(
+          "\n",
+        );
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `commandes-${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast.success(
+        tr(`${rows.length} commande(s) exportée(s)`, `تم تصدير ${rows.length} طلبية`),
+      );
+    } catch (e) {
+      toast.error(dbErrorMessage(e));
+    }
   }
 
   function waUrl(o: OrderRow) {

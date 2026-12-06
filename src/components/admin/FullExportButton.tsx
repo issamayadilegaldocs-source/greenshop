@@ -13,62 +13,25 @@ import { useI18n } from "@/lib/i18n";
 // Complete extracts (cahier des charges §22): every row the signed-in profile may read, no costs.
 const EXPORTS = {
   orders: async () => {
-    const { data, error } = await fetchAllRows((from, to) =>
-      supabase
-        .from("orders")
-        .select(
-          "reference, created_at, status, payment_status, channel, customer_name, phone, email, city, address, subtotal, discount_total, delivery_fee, total, archived_at",
-        )
-        .order("created_at")
-        .order("id")
-        .range(from, to),
-    );
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { data, error } = await (supabase as any).rpc("export_orders_csv");
     if (error) throw error;
-    const keys = Object.keys(data[0] ?? {}) as (keyof (typeof data)[number])[];
+    const rows = (data ?? []) as Record<string, unknown>[];
+    const keys = Object.keys(rows[0] ?? {});
     return toCsv(
       keys,
-      data.map((r) => keys.map((k) => r[k])),
+      rows.map((r) => keys.map((k) => r[k])),
     );
   },
   customers: async () => {
-    const [profiles, orders] = await Promise.all([
-      fetchAllRows((from, to) =>
-        supabase
-          .from("profiles")
-          .select("id, full_name, email, phone, created_at")
-          .order("id")
-          .range(from, to),
-      ),
-      fetchAllRows((from, to) =>
-        supabase
-          .from("orders")
-          .select("user_id, customer_name, phone, email, city, total, status, created_at")
-          .order("created_at")
-          .order("id")
-          .range(from, to),
-      ),
-    ]);
-    if (profiles.error) throw profiles.error;
-    if (orders.error) throw orders.error;
-    type C = [string, string, string, string, number, number, string];
-    const map = new Map<string, C>(
-      profiles.data.map((p) => [
-        p.id,
-        [p.full_name ?? "", p.email ?? "", p.phone ?? "", "", 0, 0, ""],
-      ]),
-    );
-    for (const o of orders.data) {
-      const key = o.user_id ?? o.phone;
-      const c = map.get(key) ?? [o.customer_name, o.email ?? "", o.phone, "", 0, 0, ""];
-      c[3] = o.city ?? c[3];
-      c[4] += 1;
-      if (o.status === "delivered") c[5] = Math.round((c[5] + Number(o.total)) * 1000) / 1000;
-      c[6] = o.created_at;
-      map.set(key, c);
-    }
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { data, error } = await (supabase as any).rpc("export_customers_csv");
+    if (error) throw error;
+    const rows = (data ?? []) as Record<string, unknown>[];
+    const keys = Object.keys(rows[0] ?? {});
     return toCsv(
-      ["nom", "email", "telephone", "ville", "commandes", "total_livre_tnd", "derniere_commande"],
-      [...map.values()],
+      keys,
+      rows.map((r) => keys.map((k) => r[k])),
     );
   },
   stock: async () => {

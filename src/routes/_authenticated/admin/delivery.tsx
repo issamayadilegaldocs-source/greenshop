@@ -63,7 +63,6 @@ import {
 import { EmptyState, ErrorState, PageHeader } from "@/components/admin/AdminShell";
 import { useI18n } from "@/lib/i18n";
 import { dbErrorMessage, formatDate, formatTND } from "@/lib/format";
-import { buildCarrierExportCsv } from "@/lib/ops/delivery-crm";
 import {
   addCodBlacklistEntry,
   createDeliveryProvider,
@@ -363,31 +362,48 @@ function DeliveryPage() {
     return { totalCod, totalFees, reconciledNet, pendingNet };
   }, [shipments]);
 
-  function exportCarrierCsv() {
+  async function exportCarrierCsv() {
     if (!canExport()) return;
-    if (!shipments.length) {
-      toast.error(tr("Aucune expédition à exporter.", "لا توجد شحنات للتصدير."));
-      return;
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { data, error } = await (supabase as any).rpc("export_carrier_manifest", {
+        _status: "all",
+      });
+      if (error) throw error;
+      const rows = (data ?? []) as Record<string, unknown>[];
+      if (!rows.length) {
+        toast.error(tr("Aucune expédition à exporter.", "لا توجد شحنات للتصدير."));
+        return;
+      }
+      const cols = [
+        "Reference",
+        "Destinataire",
+        "Telephone",
+        "Gouvernorat",
+        "Adresse",
+        "Montant COD (TND)",
+        "Transporteur",
+        "Tracking",
+      ];
+      const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+      const csv =
+        "\uFEFF" +
+        [cols.map(esc).join(","), ...rows.map((r) => cols.map((c) => esc(r[c])).join(","))].join(
+          "\n",
+        );
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `bordereau-transporteur-${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast.success(
+        tr(`Bordereau téléchargé (${rows.length} expéditions)`, `تم تنزيل البيان (${rows.length})`),
+      );
+    } catch (e) {
+      toast.error(dbErrorMessage(e));
     }
-    const csv = buildCarrierExportCsv(
-      shipments.map((s) => ({
-        order_reference: s.order_reference,
-        customer_name: s.customer_name,
-        customer_phone: s.customer_phone,
-        city: s.city,
-        address: s.address,
-        cod_amount_tnd: Number(s.cod_amount_tnd),
-        tracking_number: s.tracking_number,
-        provider_name: s.delivery_providers?.name ?? null,
-      })),
-    );
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `bordereau-transporteur-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
   }
 
   return (

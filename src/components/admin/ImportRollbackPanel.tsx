@@ -41,15 +41,29 @@ export function ImportRollbackPanel() {
         _batch_id: batchId,
       });
       if (error) throw error;
-      return data as { deleted?: number; archived?: number };
+      return data as {
+        deleted?: number;
+        archived?: number;
+        restored?: number;
+        conflicts?: Array<{ entity: string; entity_id: string; reason: string }>;
+      };
     },
     onSuccess: (res) => {
+      const conflictsCount = res?.conflicts?.length ?? 0;
       toast.success(
         tr(
-          `Import annulé (${res?.deleted ?? 0} supprimés, ${res?.archived ?? 0} archivés)`,
-          `تم إلغاء الاستيراد (${res?.deleted ?? 0} محذوف، ${res?.archived ?? 0} مؤرشف)`,
+          `Import annulé (${res?.deleted ?? 0} supprimés, ${res?.archived ?? 0} archivés, ${res?.restored ?? 0} restaurés${conflictsCount > 0 ? `, ${conflictsCount} conflit(s) conservé(s)` : ""})`,
+          `تم إلغاء الاستيراد (${res?.deleted ?? 0} محذوف، ${res?.archived ?? 0} مؤرشف، ${res?.restored ?? 0} مستعاد${conflictsCount > 0 ? `، ${conflictsCount} تعارض` : ""})`,
         ),
       );
+      if (conflictsCount > 0) {
+        toast.warning(
+          tr(
+            `${conflictsCount} élément(s) modifié(s) manuellement depuis l'import n'ont pas été écrasés.`,
+            `لم يتم استبدال ${conflictsCount} عنصر تم تعديله يدوياً بعد الاستيراد.`,
+          ),
+        );
+      }
       void qc.invalidateQueries({ queryKey: ["admin", "product-import-batches"] });
       void qc.invalidateQueries({ queryKey: ["admin", "products"] });
     },

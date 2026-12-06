@@ -309,17 +309,43 @@ export async function bulkImportCsvProducts(
   rows: ParsedCsvProduct[],
   categoryId: string,
   options?: {
+    filename?: string;
     knownCategories?: CategoryRef[];
     signal?: AbortSignal;
     onProgress?: (done: number, total: number) => void;
     checkImages?: boolean;
   },
-): Promise<BulkImportResult> {
+): Promise<BulkImportResult & { batchId?: string | null }> {
   let imported = 0;
   let failed = 0;
   let cancelled = false;
   const createdProductIds: string[] = [];
   const report: BulkImportRowReport[] = [];
+
+  // Point 2: Create a product_import_batches record at the start of every import
+  let batchId: string | null = null;
+  try {
+    const { data: bid } = await sb().rpc("create_product_import_batch", {
+      _filename: options?.filename || `import-${new Date().toISOString().slice(0, 10)}.csv`,
+      _row_count: rows.length,
+    });
+    if (typeof bid === "string" && bid) batchId = bid;
+  } catch {
+    // non-blocking if migration 0172 not yet applied
+  }
+
+  // Prefetch existing products by SKU so updates record before-snapshots for rollback
+  const skus = Array.from(new Set(rows.map((r) => r.sku.trim()).filter(Boolean)));
+  const existingBySku = new Map<string, string>();
+  if (skus.length > 0) {
+    const { data: existingRows } = await sb()
+      .from("products")
+      .select("id, sku")
+      .in("sku", skus);
+    for (const ex of (existingRows ?? []) as Array<{ id: string; sku: string }>) {
+      existingBySku.set(ex.sku, ex.id);
+    }
+  }
 
   for (let idx = 0; idx < rows.length; idx++) {
     const r = rows[idx]!;
@@ -364,44 +390,76 @@ export async function bulkImportCsvProducts(
     }
 
     try {
-      const slug = `${slugify(r.name_fr)}-${Math.floor(100 + Math.random() * 900)}`;
-      const { data: savedId, error } = await sb().rpc("save_product", {
-        _product: {
-          name_fr: r.name_fr,
-          name_ar: r.name_ar,
-          slug,
-          sku: r.sku,
-          category_id: catRes.categoryId,
-          price: r.price_tnd,
-          status: "published",
-          purchase_price: r.cost_tnd,
-        },
-        _attributes: [],
-        _variants: [
-          {
-            sku: r.sku,
-            price: r.price_tnd,
-            cost: r.cost_tnd,
-            initial_stock: r.stock,
-            is_active: true,
-            options: [],
-          },
-        ],
-        _images: images,
-      });
-      if (error) {
-        failed += 1;
-        report.push({ row: idx + 1, sku: r.sku, status: "failed", reason: error.message });
-      } else {
-        imported += 1;
-        if (typeof savedId === "string" && savedId) createdProductIds.push(savedId);
-        report.push({
-          row: idx + 1,
-          sku: r.sku,
-          status: "imported",
-          ...(imageNote ? { reason: imageNote } : {}),
-          ...(imageSkipped ? { imageSkipped: true } : {}),
+      const existingId = existingBySku.get(r.sku.trim());
+      if (existingId && batchId) {
+        const { error } = await sb().rpc("apply_import_product_update", {
+          _batch_id: batchId,
+          _product_id: existingId,
+          _name_fr: r.name_fr,
+          _name_ar: r.name_ar,
+          _price: r.price_tnd,
+          _cost: r.cost_tnd,
         });
+        if (error) {
+          failed += 1;
+          report.push({ row: idx + 1, sku: r.sku, status: "failed", reason: error.message });
+        } else {
+          imported += 1;
+          report.push({
+            row: idx + 1,
+            sku: r.sku,
+            status: "imported",
+            reason: "Mis à jour (sauvegardé pour annulation)",
+          });
+        }
+      } else {
+        const slug = `${slugify(r.name_fr)}-${Math.floor(100 + Math.random() * 900)}`;
+        const { data: savedId, error } = await sb().rpc("save_product", {
+          _product: {
+            name_fr: r.name_fr,
+            name_ar: r.name_ar,
+            slug,
+            sku: r.sku,
+            category_id: catRes.categoryId,
+            price: r.price_tnd,
+            status: "published",
+            purchase_price: r.cost_tnd,
+          },
+          _attributes: [],
+          _variants: [
+            {
+              sku: r.sku,
+              price: r.price_tnd,
+              cost: r.cost_tnd,
+              initial_stock: r.stock,
+              is_active: true,
+              options: [],
+            },
+          ],
+          _images: images,
+        });
+        if (error) {
+          failed += 1;
+          report.push({ row: idx + 1, sku: r.sku, status: "failed", reason: error.message });
+        } else {
+          imported += 1;
+          if (typeof savedId === "string" && savedId) {
+            createdProductIds.push(savedId);
+            if (batchId) {
+              await sb().rpc("record_import_product_created", {
+                _batch_id: batchId,
+                _product_id: savedId,
+              });
+            }
+          }
+          report.push({
+            row: idx + 1,
+            sku: r.sku,
+            status: "imported",
+            ...(imageNote ? { reason: imageNote } : {}),
+            ...(imageSkipped ? { imageSkipped: true } : {}),
+          });
+        }
       }
     } catch (e) {
       failed += 1;
@@ -415,7 +473,7 @@ export async function bulkImportCsvProducts(
     options?.onProgress?.(idx + 1, rows.length);
   }
 
-  return { imported, failed, cancelled, createdProductIds, report };
+  return { imported, failed, cancelled, createdProductIds, report, batchId };
 }
 
 /** Rollback/cancel a completed or partial bulk CSV import by deleting/archiving its created products. */

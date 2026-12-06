@@ -121,6 +121,7 @@ function ProductsPage() {
   const [bulkMode, setBulkMode] = useState<"percent" | "fixed">("percent");
   const [bulkDelta, setBulkDelta] = useState("10");
   const [csvOpen, setCsvOpen] = useState(false);
+  const [csvFilename, setCsvFilename] = useState("");
   const [csvText, setCsvText] = useState(
     "name_fr;name_ar;sku;price_tnd;cost_tnd;stock\nLampe LED Design;مصباح LED;LED-001;65.000;28.000;15",
   );
@@ -143,6 +144,7 @@ function ProductsPage() {
         ),
       );
       qc.invalidateQueries({ queryKey: ["admin", "products"] });
+      qc.invalidateQueries({ queryKey: ["admin", "product-import-batches"] });
     },
     onError: (e) => toast.error(dbErrorMessage(e)),
   });
@@ -208,6 +210,7 @@ function ProductsPage() {
       importAbortRef.current = ac;
       setImportProgress({ done: 0, total: importable.length });
       return bulkImportCsvProducts(importable, targetCat, {
+        filename: csvFilename || undefined,
         knownCategories: knownCats,
         signal: ac.signal,
         onProgress: (done, total) => setImportProgress({ done, total }),
@@ -229,6 +232,7 @@ function ProductsPage() {
             ),
       );
       qc.invalidateQueries({ queryKey: ["admin", "products"] });
+      qc.invalidateQueries({ queryKey: ["admin", "product-import-batches"] });
     },
     onError: (e) => {
       importAbortRef.current = null;
@@ -276,6 +280,7 @@ function ProductsPage() {
     onSuccess: (newId) => {
       toast.success(tr("Produit dupliqué en brouillon", "تم نسخ المنتج كمسودة"));
       qc.invalidateQueries({ queryKey: ["admin", "products"] });
+      qc.invalidateQueries({ queryKey: ["admin", "product-import-batches"] });
       navigate({ to: "/admin/products/$productId", params: { productId: newId } });
     },
     onError: (e) => toast.error(dbErrorMessage(e)),
@@ -303,6 +308,7 @@ function ProductsPage() {
         tr(`${count} produit(s) mis à jour (journalisé)`, `تم تحديث أسعار ${count} منتج`),
       );
       qc.invalidateQueries({ queryKey: ["admin", "products"] });
+      qc.invalidateQueries({ queryKey: ["admin", "product-import-batches"] });
       qc.invalidateQueries({ queryKey: ["public"] });
     },
     onError: (e) => toast.error(dbErrorMessage(e)),
@@ -381,6 +387,7 @@ function ProductsPage() {
       );
       setToDelete(null);
       qc.invalidateQueries({ queryKey: ["admin", "products"] });
+      qc.invalidateQueries({ queryKey: ["admin", "product-import-batches"] });
       qc.invalidateQueries({ queryKey: ["public"] });
     },
     onError: (e) => toast.error(dbErrorMessage(e)),
@@ -872,6 +879,7 @@ function ProductsPage() {
                   onChange={async (e) => {
                     const f = e.target.files?.[0];
                     if (!f) return;
+                    setCsvFilename(f.name);
                     try {
                       if (f.name.toLowerCase().endsWith(".xlsx")) {
                         const rows = await parseExcelProductsFile(f);

@@ -359,35 +359,48 @@ function AdminFinancesPage() {
     });
   }, [totals, unpaid.data, payablesQ.data, expensesQ.data]);
 
-  function exportAccountingCsv() {
+  async function exportAccountingCsv() {
     if (!canExport()) return;
-    const header = "Date,Type,Libelle,Montant_TND,Reference\n";
-    const entryLines = (entries.data ?? []).map((e) =>
-      [
-        e.created_at.slice(0, 10),
-        e.entry_type,
-        `"${(e.note ?? ENTRY_LABELS[e.entry_type]?.[0] ?? e.entry_type).replace(/"/g, '""')}"`,
-        Number(e.amount).toFixed(3),
-        e.orders?.reference ?? "",
-      ].join(","),
-    );
-    const expLines = (expensesQ.data ?? []).map((x) =>
-      [
-        x.expense_date,
-        `expense_${x.category}`,
-        `"${x.label.replace(/"/g, '""')}"`,
-        (-Number(x.amount_tnd)).toFixed(3),
-        "OPEX",
-      ].join(","),
-    );
-    const csv = "\uFEFF" + header + [...entryLines, ...expLines].join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `comptabilite-pnl-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    try {
+      const to = new Date().toISOString().slice(0, 10);
+      const from = new Date(Date.now() - 365 * 86_400_000).toISOString().slice(0, 10);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { data, error } = await (supabase as any).rpc("export_accounting_ledger", {
+        _from: from,
+        _to: to,
+      });
+      if (error) throw error;
+      const rows = (data ?? []) as Record<string, unknown>[];
+      if (!rows.length) {
+        toast.info(tr("Aucune écriture comptable à exporter.", "لا توجد قيود محاسبية للتصدير."));
+        return;
+      }
+      const cols = [
+        "date",
+        "entry_type",
+        "note",
+        "amount",
+        "stamp_duty",
+        "order_reference",
+        "order_total",
+      ];
+      const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+      const csv =
+        "\uFEFF" +
+        [cols.join(","), ...rows.map((r) => cols.map((c) => esc(r[c])).join(","))].join("\n");
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `comptabilite-pnl-${to}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast.success(
+        tr(`Export comptable téléchargé (${rows.length} lignes)`, `تم تنزيل التصدير (${rows.length})`),
+      );
+    } catch (e) {
+      toast.error(dbErrorMessage(e));
+    }
   }
 
   if (!canView) {

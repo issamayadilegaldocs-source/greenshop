@@ -220,7 +220,22 @@ export function CarrierManifestExportButton({ status = "ready_to_ship" }: { stat
         toast.info(tr("Aucun colis prêt à expédier.", "لا توجد طرود جاهزة للشحن."));
         return;
       }
-      downloadCsv(`manifeste-transporteur-${new Date().toISOString().slice(0, 10)}.csv`, rows);
+      const carrierCols = [
+        "Reference",
+        "Destinataire",
+        "Telephone",
+        "Gouvernorat",
+        "Adresse",
+        "Montant COD (TND)",
+        "Transporteur",
+        "Tracking",
+      ];
+      const formatted = rows.map((r) => {
+        const out: Record<string, unknown> = {};
+        for (const c of carrierCols) out[c] = r[c] ?? "";
+        return out;
+      });
+      downloadCsv(`manifeste-transporteur-${new Date().toISOString().slice(0, 10)}.csv`, formatted);
       toast.success(
         tr(`Manifeste téléchargé (${rows.length} colis)`, `تم تحميل البيان (${rows.length})`),
       );
