@@ -8,12 +8,7 @@
  */
 
 export type ConfigDomainId =
-  | "commerce"
-  | "clients"
-  | "croissance"
-  | "intelligence"
-  | "technologie"
-  | "management";
+  "commerce" | "clients" | "croissance" | "intelligence" | "technologie" | "management";
 
 export type ConfigDomainMeta = {
   id: ConfigDomainId;
@@ -36,9 +31,21 @@ export const CONFIG_DOMAINS: readonly ConfigDomainMeta[] = [
     description_ar:
       "التوصيل والمناطق، شركات الشحن، الدفع عند الاستلام، المخزون، السلة، السعر الأدنى والجباية.",
     legacyModules: [
-      { label_fr: "Zones & transporteurs", label_ar: "المناطق وشركات الشحن", to: "/admin/delivery" },
-      { label_fr: "Fiscalité & prix plancher", label_ar: "الجباية والحد الأدنى للأسعار", to: "/admin/finances" },
-      { label_fr: "Frais au poids & boutique", label_ar: "رسوم الوزن والمتجر", to: "/admin/settings" },
+      {
+        label_fr: "Zones & transporteurs",
+        label_ar: "المناطق وشركات الشحن",
+        to: "/admin/delivery",
+      },
+      {
+        label_fr: "Fiscalité & prix plancher",
+        label_ar: "الجباية والحد الأدنى للأسعار",
+        to: "/admin/finances",
+      },
+      {
+        label_fr: "Frais au poids & boutique",
+        label_ar: "رسوم الوزن والمتجر",
+        to: "/admin/settings",
+      },
     ],
   },
   {
@@ -63,7 +70,11 @@ export const CONFIG_DOMAINS: readonly ConfigDomainMeta[] = [
       "Thèmes, polices, accueil, menus, pop-ups, attribution, tests A/B, campagnes, comparateur et pagination boutique.",
     description_ar: "السمات، الخطوط، الصفحة الرئيسية، القوائم، الإسناد، اختبارات A/B والمقارنة.",
     legacyModules: [
-      { label_fr: "Thèmes, accueil & menus", label_ar: "السمات والصفحة الرئيسية", to: "/admin/settings" },
+      {
+        label_fr: "Thèmes, accueil & menus",
+        label_ar: "السمات والصفحة الرئيسية",
+        to: "/admin/settings",
+      },
       { label_fr: "Marketing & campagnes", label_ar: "التسويق والحملات", to: "/admin/marketing" },
     ],
   },
@@ -89,7 +100,11 @@ export const CONFIG_DOMAINS: readonly ConfigDomainMeta[] = [
     description_ar: "بوابات الدفع، البريد والرسائل، التكاملات، الصيانة وحدود الصور.",
     legacyModules: [
       { label_fr: "Passerelles de paiement", label_ar: "بوابات الدفع", to: "/admin/promos" },
-      { label_fr: "E-mail / SMS & maintenance", label_ar: "البريد والصيانة", to: "/admin/settings" },
+      {
+        label_fr: "E-mail / SMS & maintenance",
+        label_ar: "البريد والصيانة",
+        to: "/admin/settings",
+      },
       { label_fr: "Système & quotas", label_ar: "النظام والحصص", to: "/admin/system" },
     ],
   },
@@ -221,6 +236,7 @@ export type AppConfigMap = {
   "shop.page_sizes": ShopPageSizesConfig;
   "themes.allowed_fonts": string[];
   "ai.budget_alert_pct": number;
+  "finance.expense_dual_validation_tnd": number;
   "storage.image_limits": StorageImageLimitsConfig;
   "reports.max_rows": number;
   "features.pos_availability": PosAvailabilityFeatureConfig;
@@ -274,6 +290,7 @@ export const APP_CONFIG_DEFAULTS: AppConfigMap = {
   },
   "themes.allowed_fonts": ["Montserrat", "Georgia", "Fraunces", "IBM Plex Sans Arabic"],
   "ai.budget_alert_pct": 80,
+  "finance.expense_dual_validation_tnd": 500,
   "storage.image_limits": {
     max_mb: 5,
     max_side_px: 2000,
@@ -405,7 +422,8 @@ export const APP_SETTING_REGISTRY: readonly AppSettingDescriptor[] = [
     domain: "commerce",
     label_fr: "Frais par défaut des transporteurs",
     label_ar: "معلوم التوصيل الافتراضي لشركات الشحن",
-    description_fr: "Tarif TND proposé par défaut lors de la configuration d'un transporteur (standard & Aramex).",
+    description_fr:
+      "Tarif TND proposé par défaut lors de la configuration d'un transporteur (standard & Aramex).",
     description_ar: "التعريفة الافتراضية بالدينار عند إضافة شركة شحن جديدة.",
     impact_fr: "Met à jour les frais par défaut des préréglages transporteurs.",
     impact_ar: "يحدّث التعريفات الافتراضية لقوالب شركات الشحن.",
@@ -433,7 +451,8 @@ export const APP_SETTING_REGISTRY: readonly AppSettingDescriptor[] = [
     label_ar: "نافذة الإسناد التسويقي (أيام)",
     description_fr: "Durée de conservation du lien UTM d'une campagne pour attribuer une commande.",
     description_ar: "مدة الاحتفاظ برابط الحملة لإسناد الطلبية إليها.",
-    impact_fr: "Les visites UTM plus anciennes que ce délai ne seront plus attribuées à la campagne.",
+    impact_fr:
+      "Les visites UTM plus anciennes que ce délai ne seront plus attribuées à la campagne.",
     impact_ar: "الزيارات الأقدم من هذه المدة لن تُسند للحملة.",
     requiredPermission: "marketing.manage",
     isPublic: true,
@@ -518,11 +537,24 @@ export const APP_SETTING_REGISTRY: readonly AppSettingDescriptor[] = [
     defaultValue: APP_CONFIG_DEFAULTS["ai.budget_alert_pct"],
   },
   {
+    key: "finance.expense_dual_validation_tnd",
+    domain: "management",
+    type: "number",
+    labelFr: "Seuil double validation dépenses (TND)",
+    labelAr: "حد المصادقة المزدوجة للمصاريف (د.ت)",
+    descriptionFr: "Montant à partir duquel une charge d'exploitation requiert un second valideur.",
+    descriptionAr: "المبلغ الذي يتطلب مصادقة ثانية على المصاريف التشغيلية.",
+    min: 0,
+    max: 100000,
+    defaultValue: APP_CONFIG_DEFAULTS["finance.expense_dual_validation_tnd"],
+  },
+  {
     key: "storage.image_limits",
     domain: "technologie",
     label_fr: "Taille et dimension maximales d'une image",
     label_ar: "الحجم والأبعاد القصوى للصور المرفوعة",
-    description_fr: "Poids maximum en Mo et côté maximum en pixels lors de l'envoi dans le catalogue.",
+    description_fr:
+      "Poids maximum en Mo et côté maximum en pixels lors de l'envoi dans le catalogue.",
     description_ar: "الحجم الأقصى بالميغابايت وأقصى طول للضلع بالبكسل عند رفع الصور.",
     impact_fr: "Protège le stockage et la vitesse de chargement des pages produit.",
     impact_ar: "يحمي مساحة التخزين وسرعة تحميل صفحات المنتجات.",
@@ -535,7 +567,8 @@ export const APP_SETTING_REGISTRY: readonly AppSettingDescriptor[] = [
     domain: "management",
     label_fr: "Lignes lues par les rapports (tunnel & simulation)",
     label_ar: "عدد الأسطر المقروءة في التقارير والمحاكاة",
-    description_fr: "Nombre maximum de commandes analysées par le tunnel et le simulateur de remise.",
+    description_fr:
+      "Nombre maximum de commandes analysées par le tunnel et le simulateur de remise.",
     description_ar: "الحد الأقصى للطلبيات المحللة في قمع التحويل ومحاكاة التخفيضات.",
     impact_fr: "Augmente la profondeur des analyses au-delà de 1 000 commandes.",
     impact_ar: "يزيد من عمق التحليلات لأكثر من 1000 طلبية.",
@@ -549,7 +582,8 @@ export const APP_SETTING_REGISTRY: readonly AppSettingDescriptor[] = [
     domain: "commerce",
     label_fr: "F-51 · Disponibilité par point de vente (fiche produit)",
     label_ar: "F-51 · التوفر حسب نقطة البيع",
-    description_fr: "Affiche le stock par dépôt/magasin sur la fiche produit (désactivé par défaut tant qu'aucun magasin n'est ouvert — H8).",
+    description_fr:
+      "Affiche le stock par dépôt/magasin sur la fiche produit (désactivé par défaut tant qu'aucun magasin n'est ouvert — H8).",
     description_ar: "يعرض توفر المنتج في كل نقطة بيع على صفحة المنتج.",
     impact_fr: "Active ou masque le bloc « Disponibilité en magasin » sur les fiches produit.",
     impact_ar: "يفعّل أو يخفي قسم التوفر في الفروع.",
@@ -562,7 +596,8 @@ export const APP_SETTING_REGISTRY: readonly AppSettingDescriptor[] = [
     domain: "commerce",
     label_fr: "F-52 · Retrait en magasin (Click & Collect)",
     label_ar: "F-52 · السحب من المتجر",
-    description_fr: "Active le choix d'un point de retrait au checkout, les frais et la durée de garde (H8 : désactivé par défaut).",
+    description_fr:
+      "Active le choix d'un point de retrait au checkout, les frais et la durée de garde (H8 : désactivé par défaut).",
     description_ar: "يفعّل خيار السحب من المتجر ومدة الاحتفاظ بالطلبية.",
     impact_fr: "Permet aux clients de choisir un point de retrait lors de la commande.",
     impact_ar: "يسمح للحرفاء باختيار نقطة السحب عند إتمام الطلب.",
@@ -575,9 +610,11 @@ export const APP_SETTING_REGISTRY: readonly AppSettingDescriptor[] = [
     domain: "commerce",
     label_fr: "F-53 · Livraison Express 24 h & heure limite Tunis",
     label_ar: "F-53 · التوصيل السريع 24 ساعة وساعة القطع",
-    description_fr: "Supplément express, seuil de gratuité express et heure limite de commande (Africa/Tunis).",
+    description_fr:
+      "Supplément express, seuil de gratuité express et heure limite de commande (Africa/Tunis).",
     description_ar: "معلوم التوصيل السريع وعتبة المجانية وساعة القطع بتوقيت تونس.",
-    impact_fr: "Met à jour le tarif express et la date d'expédition promise sur la fiche et au panier.",
+    impact_fr:
+      "Met à jour le tarif express et la date d'expédition promise sur la fiche et au panier.",
     impact_ar: "يحدّث تعريفة التوصيل السريع وتاريخ الشحن المتوقع.",
     requiredPermission: "delivery.manage",
     isPublic: true,
@@ -588,7 +625,8 @@ export const APP_SETTING_REGISTRY: readonly AppSettingDescriptor[] = [
     domain: "commerce",
     label_fr: "F-54 · Paiement en plusieurs fois (simulateur fiche)",
     label_ar: "F-54 · الدفع بالتقسيط",
-    description_fr: "Affiche le tableau de mensualités pour les partenaires ayant une convention signée.",
+    description_fr:
+      "Affiche le tableau de mensualités pour les partenaires ayant une convention signée.",
     description_ar: "يعرض جدول الأقساط الشهرية للشركاء ذوي الاتفاقية الموقعة.",
     impact_fr: "Aucun partenaire n'est affiché sans convention signée cochée en base.",
     impact_ar: "لا يُعرض أي شريك دون اتفاقية موقعة.",
@@ -603,7 +641,8 @@ export const APP_SETTING_REGISTRY: readonly AppSettingDescriptor[] = [
     label_ar: "F-55 · طلبات عروض الأسعار",
     description_fr: "Durée de validité d'un devis (jours) et SLA de réponse.",
     description_ar: "مدة صلاحية عرض السعر ومهلة الرد.",
-    impact_fr: "Active le bouton « Demander un devis » sur la boutique et fixe la validité par défaut.",
+    impact_fr:
+      "Active le bouton « Demander un devis » sur la boutique et fixe la validité par défaut.",
     impact_ar: "يفعّل زر طلب عرض السعر ويضبط مدة الصلاحية.",
     requiredPermission: "orders.manage",
     isPublic: true,
@@ -627,7 +666,8 @@ export const APP_SETTING_REGISTRY: readonly AppSettingDescriptor[] = [
     domain: "commerce",
     label_fr: "F-59 · Page « Nos points de vente »",
     label_ar: "F-59 · صفحة نقاط البيع",
-    description_fr: "Affiche le lien vers /points-de-vente dans la boutique (H8 : désactivé par défaut).",
+    description_fr:
+      "Affiche le lien vers /points-de-vente dans la boutique (H8 : désactivé par défaut).",
     description_ar: "يعرض رابط صفحة نقاط البيع في المتجر.",
     impact_fr: "Rend visible le lien « Nos points de vente » dans le pied de page.",
     impact_ar: "يُظهر رابط نقاط البيع في أسفل الصفحة.",
@@ -655,7 +695,8 @@ export const APP_SETTING_REGISTRY: readonly AppSettingDescriptor[] = [
     label_ar: "F-60 · خدمة ما بعد البيع والضمان",
     description_fr: "Durée de garantie par défaut (mois) et délai cible de réparation (jours).",
     description_ar: "مدة الضمان الافتراضية وأجل الإصلاح المستهدف.",
-    impact_fr: "Met à jour la garantie affichée sur les fiches produit et l'échéance des dossiers SAV.",
+    impact_fr:
+      "Met à jour la garantie affichée sur les fiches produit et l'échéance des dossiers SAV.",
     impact_ar: "يحدّث مدة الضمان المعروضة وآجال ملفات الصيانة.",
     requiredPermission: "returns.manage",
     isPublic: true,
@@ -666,7 +707,8 @@ export const APP_SETTING_REGISTRY: readonly AppSettingDescriptor[] = [
     domain: "croissance",
     label_fr: "F-61 · Opérations commerciales (badges % ou DT & tél.)",
     label_ar: "F-61 · العمليات التجارية وشارات التخفيض",
-    description_fr: "Format du badge de remise (pourcentage ou montant TND) et numéro de commande téléphonique.",
+    description_fr:
+      "Format du badge de remise (pourcentage ou montant TND) et numéro de commande téléphonique.",
     description_ar: "صيغة شارة التخفيض (نسبة أو مبلغ) ورقم الطلب الهاتفي.",
     impact_fr: "Adapte l'affichage des badges promotionnels sur les cartes produit.",
     impact_ar: "يغيّر عرض شارات التخفيض على بطاقات المنتجات.",
@@ -692,7 +734,14 @@ export function getAppConfig<K extends AppConfigKey>(key: K): AppConfigMap[K] {
   const override = runtimeOverrides[key];
   if (override === undefined) return APP_CONFIG_DEFAULTS[key];
   const def = APP_CONFIG_DEFAULTS[key];
-  if (typeof def === "object" && def !== null && !Array.isArray(def) && typeof override === "object" && override !== null && !Array.isArray(override)) {
+  if (
+    typeof def === "object" &&
+    def !== null &&
+    !Array.isArray(def) &&
+    typeof override === "object" &&
+    override !== null &&
+    !Array.isArray(override)
+  ) {
     return { ...def, ...(override as Record<string, unknown>) } as AppConfigMap[K];
   }
   return override as AppConfigMap[K];
@@ -740,7 +789,8 @@ export function evaluatePriceFloor(input: {
   const policy = input.policy ?? getAppConfig("pricing.floor_policy");
   const price = Math.max(0, Number(input.priceTnd || 0));
   const cost = Math.max(0, Number(input.costTnd || 0));
-  const minPriceTnd = Math.round(cost * (1 + Math.max(0, policy.min_margin_pct) / 100) * 1000) / 1000;
+  const minPriceTnd =
+    Math.round(cost * (1 + Math.max(0, policy.min_margin_pct) / 100) * 1000) / 1000;
   const marginPct = price > 0 ? Math.round(((price - cost) / price) * 1000) / 10 : 0;
 
   if (cost <= 0 || price >= minPriceTnd) {

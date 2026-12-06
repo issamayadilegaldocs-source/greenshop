@@ -159,3 +159,16 @@ accessibilité 91-92 puis 96 après correctifs ; performance 63 à 78, plus gran
 | F-18 Bloc public « Tendances » (7 jours) | Fait | `0163_lot7_cms_preview_campaign_snapshot_import_rollback.sql` (`get_trending_products`), `src/test/db-lot7-cms-trends-import.test.ts` |
 | F-19 Recommandations consenties & suivi CA | Fait | `0163_lot7_cms_preview_campaign_snapshot_import_rollback.sql` (`recommendation_block_events`, `record_recommendation_event`), `src/test/db-lot7-cms-trends-import.test.ts` |
 | F-11 Rollback d'import produit par lot (`import_batch_id`) | Fait | `0163_lot7_cms_preview_campaign_snapshot_import_rollback.sql` (`rollback_product_import_batch`), `src/test/db-lot7-cms-trends-import.test.ts` |
+
+
+## Lot 9 — Exploitation, Alertes, IA, Connecteurs & Finance
+
+| Exigence | Statut | Preuves (migrations, écrans, tests) |
+|---|---|---|
+| F-42 File complète d'incidents opérationnels | Fait | `0164_lot9_ops_saved_views_dryrun_connectors_dual_expense.sql` (`ops_incidents`), `src/test/db-lot9-ops-ai-finance.test.ts` |
+| F-43 Vues enregistrées en base par utilisateur | Fait | `0164_lot9_ops_saved_views_dryrun_connectors_dual_expense.sql` (`admin_saved_views` + RLS par utilisateur), `src/test/db-lot9-ops-ai-finance.test.ts` |
+| F-44 / NF-13 Point de santé `/api/health` | Fait | `src/routes/api/health.ts` (vérification DB, version, latence, `Cache-Control: no-store`, zéro secret exposé) |
+| F-45 Simulation d'automatisation 7 jours (dry-run) | Fait | `0164_lot9_ops_saved_views_dryrun_connectors_dual_expense.sql` (`simulate_automation_dry_run` lecture seule), `src/test/db-lot9-ops-ai-finance.test.ts` |
+| F-46 Garde-fou IA (aucune mutation sans humain) | Fait | `src/lib/ai/safety-guard.test.ts` (vérification statique que `src/lib/ai/` n'écrit jamais directement dans `products`/`inventory`/`orders`) |
+| F-48 Santé connecteurs & mode dégradé | Fait | `0164_lot9_ops_saved_views_dryrun_connectors_dual_expense.sql` (`connector_health_checks`, `record_connector_health`), `src/test/db-lot9-ops-ai-finance.test.ts` |
+| F-40 Double validation des dépenses > seuil configurable | Fait | `0164_lot9_ops_saved_views_dryrun_connectors_dual_expense.sql` (`finance.expense_dual_validation_tnd`, trigger + `approve_operating_expense` interdisant l'auto-validation), `config-center.ts`, `src/test/db-lot9-ops-ai-finance.test.ts` |

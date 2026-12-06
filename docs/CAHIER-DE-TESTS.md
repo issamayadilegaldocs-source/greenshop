@@ -163,3 +163,13 @@ ST-18 et RO-03 à RO-06 avec ces protections actives.
 | L7-02 | F-14 / F-16 | contenu | Créer un jeton d'aperçu CMS, vérifier la détection des liens cassés, tenter la suppression d'une image utilisée | Jeton valide jusqu'à expiration, image utilisée signalée `in_use=true` | `db-lot7-cms-trends-import`, `broken-links` |
 | L7-03 | F-18 / F-19 | visiteur | Consulter les tendances 7 jours, enregistrer un clic recommandation sans puis avec consentement | Refusé sans consentement, enregistré avec consentement | `db-lot7-cms-trends-import` |
 | L7-04 | F-11 | produits | Importer un lot de produits avec `import_batch_id` puis lancer `rollback_product_import_batch` | Produits non commandés supprimés, produits déjà commandés archivés | `db-lot7-cms-trends-import` |
+
+
+## 10. Lot 9 — Exploitation, Alertes, IA, Connecteurs & Finance
+
+| ID | Exigence | Rôle | Étapes | Résultat attendu | Auto |
+|---|---|---|---|---|---|
+| L9-01 | F-40 | finance / admin | Saisir une charge d'exploitation >= 500 TND, tenter de la valider soi-même puis la faire valider par un second admin | Auto-validation refusée (`dual_validation_requires_second_approver`), validation acceptée par un second valideur | `db-lot9-ops-ai-finance` |
+| L9-02 | F-42 / F-43 | admin | Créer un incident opérationnel et enregistrer une vue filtrée | Incident persisté dans `ops_incidents`, vue isolée par `user_id` via RLS | `db-lot9-ops-ai-finance` |
+| L9-03 | F-44 / NF-13 | externe | Appeler `GET /api/health` | Réponse JSON 200 `{ ok: true, status: "healthy", checks: { db: "ok" } }` sans secret | — |
+| L9-04 | F-45 / F-46 / F-48 | admin | Lancer une simulation dry-run 7 jours et enregistrer un échec puis succès connecteur | Simulation sans mutation, bascule `degraded_mode` puis retour `ok` | `db-lot9-ops-ai-finance`, `safety-guard` |
