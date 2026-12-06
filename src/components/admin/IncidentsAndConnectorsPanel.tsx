@@ -120,6 +120,13 @@ export function IncidentsAndConnectorsPanel() {
             `الموصل يعمل بنجاح (${res.latencyMs ?? 0} مللي ثانية)`,
           ),
         );
+      } else if (res.status === "auth_error") {
+        toast.error(
+          tr(
+            "Clé refusée, à vérifier dans la Configuration.",
+            "تم رفض المفتاح، يرجى التحقق منه في الإعدادات.",
+          ),
+        );
       } else {
         toast.error(
           tr(
@@ -153,7 +160,11 @@ export function IncidentsAndConnectorsPanel() {
               <div key={c.code} className="space-y-2 rounded-xl border p-3 text-xs">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-semibold">{tr(c.fr, c.ar)}</span>
-                  {h?.degraded_mode ? (
+                  {h?.last_error === "auth_error" ? (
+                    <Badge className="bg-amber-100 text-amber-900 hover:bg-amber-100">
+                      {tr("Clé refusée", "مفتاح مرفوض")}
+                    </Badge>
+                  ) : h?.degraded_mode ? (
                     <Badge variant="destructive">{tr("Mode dégradé", "وضع احتياطي")}</Badge>
                   ) : h?.last_status === "ok" ? (
                     <Badge className="bg-emerald-100 text-emerald-800 hover:bg-emerald-100">
@@ -170,7 +181,16 @@ export function IncidentsAndConnectorsPanel() {
                     ? `${tr("Dernier succès :", "آخر نجاح:")} ${new Date(h.last_success_at).toLocaleString(locale === "ar" ? "ar-TN" : "fr-TN")}`
                     : tr("Aucun test réussi enregistré", "لا يوجد اختبار ناجح بعد")}
                 </p>
-                {h?.last_error && <p className="text-[11px] text-destructive">{h.last_error}</p>}
+                {h?.last_error === "auth_error" ? (
+                  <p className="text-[11px] font-medium text-amber-800">
+                    {tr(
+                      "Clé refusée, à vérifier dans la Configuration",
+                      "تم رفض المفتاح، يرجى التحقق منه في الإعدادات",
+                    )}
+                  </p>
+                ) : (
+                  h?.last_error && <p className="text-[11px] text-destructive">{h.last_error}</p>
+                )}
                 <Button
                   size="sm"
                   variant="outline"

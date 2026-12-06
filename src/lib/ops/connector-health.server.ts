@@ -1,11 +1,17 @@
 /**
- * Lightweight per-connector health probes (8s timeout, zero hardcoded keys).
+ * Lightweight authenticated per-connector health probes (8s timeout, zero hardcoded keys).
  * Reads credentials from server environment variables or database settings.
+ *
+ * Statuses:
+ * - ok: 2xx (or 404 on authenticated dummy-id lookup endpoints that validate credentials first)
+ * - auth_error: 401 / 403 — invalid/expired API key; counts as outage for degraded_mode
+ * - error: 5xx, network failure, or 8s timeout
+ * - not_configured: credentials missing — never treated as an outage
  */
 
 export type ConnectorProbeResult = {
   code: string;
-  status: "ok" | "error" | "not_configured";
+  status: "ok" | "auth_error" | "error" | "not_configured";
   detail?: string;
   latencyMs?: number;
 };
@@ -42,6 +48,21 @@ async function fetchWithTimeout(
   } finally {
     clearTimeout(timer);
   }
+}
+
+function classifyAuthenticatedStatus(
+  code: string,
+  httpStatus: number,
+  prefix: string,
+  allow404DummyLookup = false,
+): ConnectorProbeResult {
+  if (httpStatus === 401 || httpStatus === 403) {
+    return { code, status: "auth_error", detail: "auth_error" };
+  }
+  if ((httpStatus >= 200 && httpStatus < 300) || (allow404DummyLookup && httpStatus === 404)) {
+    return { code, status: "ok" };
+  }
+  return { code, status: "error", detail: `${prefix}_http_${httpStatus}` };
 }
 
 export async function probeConnector(
@@ -82,9 +103,7 @@ export async function probeConnector(
         },
         timeoutMs,
       );
-      return res.ok
-        ? { code, status: "ok" }
-        : { code, status: "error", detail: `http_${res.status}` };
+      return classifyAuthenticatedStatus(code, res.status, "openai");
     });
   }
 
@@ -106,9 +125,7 @@ export async function probeConnector(
           { method: "GET", headers: { Authorization: `Bearer ${resendKey}` } },
           timeoutMs,
         );
-        return res.ok
-          ? { code, status: "ok" }
-          : { code, status: "error", detail: `resend_http_${res.status}` };
+        return classifyAuthenticatedStatus(code, res.status, "resend");
       }
       const res = await fetchWithTimeout(
         fetcher,
@@ -116,9 +133,7 @@ export async function probeConnector(
         { method: "GET", headers: { "api-key": brevoKey! } },
         timeoutMs,
       );
-      return res.ok
-        ? { code, status: "ok" }
-        : { code, status: "error", detail: `brevo_http_${res.status}` };
+      return classifyAuthenticatedStatus(code, res.status, "brevo");
     });
   }
 
@@ -137,10 +152,9 @@ export async function probeConnector(
           { method: "GET", headers: { Authorization: `Bearer ${waToken}` } },
           timeoutMs,
         );
-        return res.ok
-          ? { code, status: "ok" }
-          : { code, status: "error", detail: `whatsapp_http_${res.status}` };
+        return classifyAuthenticatedStatus(code, res.status, "whatsapp");
       }
+      // Generic Tunisian SMS gateways (WinSMS / Tunisie SMS) do not expose a uniform balance endpoint.
       return { code, status: "ok", detail: "sms_key_present" };
     });
   }
@@ -148,6 +162,7 @@ export async function probeConnector(
   if (code === "online_payment" || code === "konnect" || code === "flouci" || code === "paymee") {
     const konnectKey = (env["KONNECT_API_KEY"] || ctx.dbConfig?.paymentApiKey || "").trim();
     const flouciToken = (env["FLOUCI_APP_TOKEN"] || "").trim();
+    const flouciSecret = (env["FLOUCI_APP_SECRET"] || "").trim();
     const paymeeKey = (env["PAYMEE_API_KEY"] || "").trim();
     const customUrl = (ctx.dbConfig?.paymentEndpoint || "").trim();
 
@@ -155,27 +170,29 @@ export async function probeConnector(
       return { code, status: "not_configured", detail: "missing_payment_credentials" };
     }
     return wrap(async () => {
+      // Authenticated lightweight status/lookup call that validates API key first (401/403 => auth_error)
       const targetUrl =
         customUrl ||
         (konnectKey
-          ? env["KONNECT_API_URL"] || "https://api.konnect.network/api/v2/payments/health"
+          ? env["KONNECT_API_URL"] || "https://api.konnect.network/api/v2/payments/000000000000"
           : flouciToken
-            ? "https://developers.flouci.com/api/v2/generate_payment"
-            : "https://app.paymee.tn/api/v2/payments/check");
-      const headers: Record<string, string> = {};
+            ? "https://developers.flouci.com/api/verify_payment/000000000000"
+            : "https://app.paymee.tn/api/v2/payments/000000000000/check");
+      const headers: Record<string, string> = { Accept: "application/json" };
       if (konnectKey) headers["x-api-key"] = konnectKey;
-      if (paymeeKey) headers["Authorization"] = `Token ${paymeeKey}`;
-      const res = await fetchWithTimeout(fetcher, targetUrl, { method: "HEAD", headers }, timeoutMs);
-      // 2xx, 401/403/405 mean the gateway endpoint is reachable; 5xx means outage
-      if (res.status >= 500) {
-        return { code, status: "error", detail: `payment_http_${res.status}` };
+      if (flouciToken) {
+        headers["apppublic"] = flouciToken;
+        if (flouciSecret) headers["appsecret"] = flouciSecret;
       }
-      return { code, status: "ok" };
+      if (paymeeKey) headers["Authorization"] = `Token ${paymeeKey}`;
+      const res = await fetchWithTimeout(fetcher, targetUrl, { method: "GET", headers }, timeoutMs);
+      return classifyAuthenticatedStatus(code, res.status, "payment", true);
     });
   }
 
   if (code === "aramex_tn" || code === "first_delivery" || code === "navex") {
     const aramexUser = (env["ARAMEX_USERNAME"] || "").trim();
+    const aramexPass = (env["ARAMEX_PASSWORD"] || "").trim();
     const carrierUrl = (
       ctx.dbConfig?.carrierEndpoint ||
       (code === "aramex_tn" ? env["ARAMEX_API_URL"] : undefined) ||
@@ -195,14 +212,39 @@ export async function probeConnector(
       return { code, status: "not_configured", detail: "missing_carrier_credentials" };
     }
     return wrap(async () => {
-      const url =
-        carrierUrl ||
-        "https://ws.aramex.net/ShippingAPI.V2/Tracking/Service_1_0.svc/json/TrackShipments";
-      const res = await fetchWithTimeout(fetcher, url, { method: "HEAD" }, timeoutMs);
-      if (res.status >= 500) {
-        return { code, status: "error", detail: `carrier_http_${res.status}` };
+      if (code === "aramex_tn" && aramexUser) {
+        const url =
+          carrierUrl ||
+          "https://ws.aramex.net/ShippingAPI.V2/Tracking/Service_1_0.svc/json/TrackShipments";
+        const res = await fetchWithTimeout(
+          fetcher,
+          url,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              ClientInfo: {
+                UserName: aramexUser,
+                Password: aramexPass,
+                Version: "v1.0",
+                AccountNumber: env["ARAMEX_ACCOUNT_NUMBER"] || "",
+                AccountPin: env["ARAMEX_ACCOUNT_PIN"] || "",
+                AccountEntity: env["ARAMEX_ACCOUNT_ENTITY"] || "TUN",
+                AccountCountryCode: env["ARAMEX_COUNTRY_CODE"] || "TN",
+              },
+              Shipments: ["0000000000"],
+            }),
+          },
+          timeoutMs,
+        );
+        return classifyAuthenticatedStatus(code, res.status, "carrier", true);
       }
-      return { code, status: "ok" };
+      // First Delivery / Navex: authenticated GET with Bearer/API-Key header
+      const url = carrierUrl || "https://api.firstdeliverygroup.com/api/v2/etat/0000000000";
+      const headers: Record<string, string> = { Accept: "application/json" };
+      if (carrierKey) headers["Authorization"] = `Bearer ${carrierKey}`;
+      const res = await fetchWithTimeout(fetcher, url, { method: "GET", headers }, timeoutMs);
+      return classifyAuthenticatedStatus(code, res.status, "carrier", true);
     });
   }
 

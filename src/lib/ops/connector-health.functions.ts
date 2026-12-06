@@ -82,13 +82,18 @@ export const testConnector = createServerFn({ method: "POST" })
 
     const result = await probeConnector(data.code, { dbConfig });
 
-    // Only record ok / error in connector_health_checks (never mark not_configured as outage)
+    // Only record ok / auth_error / error in connector_health_checks (never mark not_configured as outage)
     if (admin && result.status !== "not_configured") {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       await (admin as any).rpc("record_connector_health", {
         _connector_code: data.code,
         _ok: result.status === "ok",
-        _error: result.status === "ok" ? null : (result.detail ?? "probe_failed"),
+        _error:
+          result.status === "ok"
+            ? null
+            : result.status === "auth_error"
+              ? "auth_error"
+              : (result.detail ?? "probe_failed"),
       });
     }
 

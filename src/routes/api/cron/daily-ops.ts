@@ -185,7 +185,12 @@ async function handleDailyOps({ request }: { request: Request }) {
         await (admin as any).rpc("record_connector_health", {
           _connector_code: code,
           _ok: probe.status === "ok",
-          _error: probe.status === "ok" ? null : (probe.detail ?? "cron_probe_failed"),
+          _error:
+            probe.status === "ok"
+              ? null
+              : probe.status === "auth_error"
+                ? "auth_error"
+                : (probe.detail ?? "cron_probe_failed"),
         });
       }
     } catch {
