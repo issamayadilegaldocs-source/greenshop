@@ -229,9 +229,17 @@ export function ProductForm({
   const [uploading, setUploading] = useState(0);
   const [aiOpen, setAiOpen] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
-  const [floorBlocked, setFloorBlocked] = useState<string | null>(null);
-  const [floorReason, setFloorReason] = useState("");
-  const [floorBusy, setFloorBusy] = useState(false);
+  const [blockedVariants, setBlockedVariants] = useState<
+    Array<{
+      variant_id: string;
+      sku: string;
+      field: "price" | "promo_price";
+      requested_price: number;
+      floor_price: number;
+    }>
+  >([]);
+  const [floorReasons, setFloorReasons] = useState<Record<string, string>>({});
+  const [floorBusyKey, setFloorBusyKey] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const attrsQuery = useQuery({
@@ -470,6 +478,43 @@ export function ProductForm({
             }))
           : [],
       }));
+      // Point 8: Pre-check all variant prices against pricing.floor_policy so
+      // multiple blocked variants are all listed AND non-price edits (text, images) are still saved.
+      let effectiveVariants = payloadVariants;
+      let detectedBlocked: Array<{
+        variant_id: string;
+        sku: string;
+        field: "price" | "promo_price";
+        requested_price: number;
+        floor_price: number;
+      }> = [];
+      if (p?.id) {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const { data: floorRes } = await (supabase as any).rpc("check_product_price_floors", {
+          _variants: payloadVariants,
+        });
+        if (Array.isArray(floorRes) && floorRes.length > 0) {
+          detectedBlocked = floorRes;
+          const blockedMap = new Map(
+            detectedBlocked.map((b) => [b.variant_id, b]),
+          );
+          const initialMap = new Map(
+            (initial?.variants ?? []).map((v) => [v.id, v]),
+          );
+          effectiveVariants = payloadVariants.map((pv) => {
+            if (!pv.id || !blockedMap.has(pv.id)) return pv;
+            const orig = initialMap.get(pv.id);
+            if (!orig) return pv;
+            return {
+              ...pv,
+              price: String(orig.price),
+              promo_price: orig.promo_price != null ? String(orig.promo_price) : null,
+            };
+          });
+        }
+      }
+      setBlockedVariants(detectedBlocked);
+
       const { data, error } = await supabase.rpc("save_product", {
         _product: {
           id: p?.id ?? null,
@@ -489,7 +534,7 @@ export function ProductForm({
           purchase_price: purchase.trim() ? String(num(purchase)) : "0",
         } as Json,
         _attributes: attributes as Json,
-        _variants: payloadVariants as Json,
+        _variants: effectiveVariants as Json,
         _images: images.map((i) => ({
           url: i.url,
           storage_path: i.storage_path,
@@ -515,9 +560,9 @@ export function ProductForm({
           })
           .eq("id", data);
       }
-      return data;
+      return { id: data, blockedCount: detectedBlocked.length };
     },
-    onSuccess: async (id) => {
+    onSuccess: async ({ id, blockedCount }) => {
       const paths = removedPaths.current.splice(0);
       if (paths.length) await supabase.storage.from("catalog").remove(paths);
       await Promise.all([
@@ -526,17 +571,47 @@ export function ProductForm({
         qc.invalidateQueries({ queryKey: ["admin", "inventory"] }),
         qc.invalidateQueries({ queryKey: ["public"] }),
       ]);
-      toast.success(
-        p ? tr("Produit enregistré", "تم حفظ المنتج") : tr("Produit créé", "تم إنشاء المنتج"),
-      );
+      if (blockedCount > 0) {
+        toast.warning(
+          tr(
+            "Fiche produit enregistrée, mais certains prix sous le minimum nécessitent une validation administrateur.",
+            "تم حفظ بطاقة المنتج، لكن بعض الأسعار دون الحد الأدنى تتطلب موافقة المدير.",
+          ),
+        );
+      } else {
+        toast.success(
+          p ? tr("Produit enregistré", "تم حفظ المنتج") : tr("Produit créé", "تم إنشاء المنتج"),
+        );
+      }
       if (!p)
         navigate({ to: "/admin/products/$productId", params: { productId: id }, replace: true });
     },
     onError: (e) => {
-      const errObj = e as { message?: string; details?: string };
+      const errObj = e as { message?: string; details?: string; hint?: string };
       const raw = `${errObj?.message ?? ""} ${errObj?.details ?? ""}`;
-      if (raw.includes("price_below_floor")) {
-        setFloorBlocked(errObj?.details || dbErrorMessage(e));
+      if (raw.includes("price_below_floor") && errObj?.hint) {
+        try {
+          const parsed = JSON.parse(errObj.hint) as {
+            variant_id?: string;
+            sku?: string;
+            field?: "price" | "promo_price";
+            requested_price?: number;
+            floor_price?: number;
+          };
+          if (parsed.variant_id && parsed.field && parsed.requested_price && parsed.floor_price) {
+            setBlockedVariants([
+              {
+                variant_id: parsed.variant_id,
+                sku: parsed.sku ?? "",
+                field: parsed.field,
+                requested_price: Number(parsed.requested_price),
+                floor_price: Number(parsed.floor_price),
+              },
+            ]);
+          }
+        } catch {
+          // ignore malformed hint
+        }
       }
       const msg = dbErrorMessage(e);
       setErrors([msg]);
@@ -641,55 +716,94 @@ export function ProductForm({
         </div>
       </div>
 
-      {floorBlocked && variants.some((v) => v.id) && (
-        <div className="space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950">
-          <p className="font-semibold">{floorBlocked}</p>
-          <div className="flex flex-wrap items-center gap-2">
-            <Input
-              className="h-8 max-w-md bg-white text-xs"
-              placeholder={tr(
-                "Motif de la demande (min. 5 caractères, ex. fin de série)…",
-                "سبب الطلب (5 أحرف على الأقل)…",
-              )}
-              value={floorReason}
-              onChange={(e) => setFloorReason(e.target.value)}
-            />
-            <Button
-              type="button"
-              size="sm"
-              disabled={floorBusy || floorReason.trim().length < 5}
-              onClick={async () => {
-                const target = variants.find((v) => v.id);
-                if (!target?.id) return;
-                const reqPrice = Number(target.promo_price || target.price);
-                const field = target.promo_price ? "promo_price" : "price";
-                setFloorBusy(true);
-                try {
-                  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                  const { error } = await (supabase as any).rpc("request_price_floor_approval", {
-                    _variant_id: target.id,
-                    _field: field,
-                    _requested_price: reqPrice,
-                    _reason: floorReason.trim(),
-                  });
-                  if (error) throw error;
-                  toast.success(
-                    tr(
-                      "Demande de validation envoyée à l'administrateur",
-                      "تم إرسال طلب الموافقة إلى المدير",
-                    ),
-                  );
-                  setFloorBlocked(null);
-                  setFloorReason("");
-                } catch (err) {
-                  toast.error(dbErrorMessage(err));
-                } finally {
-                  setFloorBusy(false);
-                }
-              }}
-            >
-              {tr("Demander une validation", "طلب موافقة")}
-            </Button>
+      {blockedVariants.length > 0 && (
+        <div className="space-y-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950">
+          <p className="font-semibold">
+            {tr(
+              "Prix sous le minimum autorisé : demandez une validation administrateur pour chaque variante bloquée",
+              "السعر دون الحد الأدنى المسموح به: اطلب موافقة المدير لكل متغير محظور",
+            )}
+          </p>
+          <div className="space-y-2">
+            {blockedVariants.map((b) => {
+              const rowKey = `${b.variant_id}:${b.field}`;
+              const reason = floorReasons[rowKey] ?? "";
+              const gapPct =
+                b.floor_price > 0
+                  ? Math.round(((b.floor_price - b.requested_price) / b.floor_price) * 1000) / 10
+                  : 0;
+              return (
+                <div
+                  key={rowKey}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-white/80 p-2.5"
+                >
+                  <div className="space-y-0.5">
+                    <p className="font-semibold">
+                      {b.sku} ·{" "}
+                      {b.field === "promo_price"
+                        ? tr("Prix promo", "سعر التخفيض")
+                        : tr("Prix", "السعر")}
+                    </p>
+                    <p className="text-[11px] text-amber-900 tabular-nums">
+                      {tr("Demandé :", "المطلوب:")} {b.requested_price.toFixed(3)} DT ·{" "}
+                      {tr("Minimum :", "الحد الأدنى:")} {b.floor_price.toFixed(3)} DT (−
+                      {gapPct}%)
+                    </p>
+                  </div>
+                  <div className="flex flex-1 flex-wrap items-center justify-end gap-2">
+                    <Input
+                      className="h-8 max-w-xs bg-white text-xs"
+                      placeholder={tr(
+                        "Motif (min. 5 caractères, ex. fin de série)…",
+                        "السبب (5 أحرف على الأقل)…",
+                      )}
+                      value={reason}
+                      onChange={(e) =>
+                        setFloorReasons((prev) => ({ ...prev, [rowKey]: e.target.value }))
+                      }
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={floorBusyKey === rowKey || reason.trim().length < 5}
+                      onClick={async () => {
+                        setFloorBusyKey(rowKey);
+                        try {
+                          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                          const { error } = await (supabase as any).rpc(
+                            "request_price_floor_approval",
+                            {
+                              _variant_id: b.variant_id,
+                              _field: b.field,
+                              _requested_price: b.requested_price,
+                              _reason: reason.trim(),
+                            },
+                          );
+                          if (error) throw error;
+                          toast.success(
+                            tr(
+                              `Demande envoyée pour ${b.sku}`,
+                              `تم إرسال الطلب للمتغير ${b.sku}`,
+                            ),
+                          );
+                          setBlockedVariants((prev) =>
+                            prev.filter(
+                              (x) => !(x.variant_id === b.variant_id && x.field === b.field),
+                            ),
+                          );
+                        } catch (err) {
+                          toast.error(dbErrorMessage(err));
+                        } finally {
+                          setFloorBusyKey(null);
+                        }
+                      }}
+                    >
+                      {tr("Demander une validation", "طلب موافقة")}
+                    </Button>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
       )}
