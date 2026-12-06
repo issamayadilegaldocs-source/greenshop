@@ -1,50 +1,83 @@
 #!/usr/bin/env node
-// Read-only storefront load test (AUDIT TOTAL manual check `perf_load_test_500`).
-// Hits home, shop, search, a product page and the sitemap with N concurrent visitors
-// for D seconds and prints p50/p95/p99 and the error rate. It never creates orders.
-// Run it on staging or with the owner's approval (cahier des charges §16.5).
+// Lot 5 (NF-04, NF-17, NF-20): Multi-scenario storefront load & endurance test.
+// Supports PRD scenarios: nominal | pic | search | endurance | catalog
 //
-//   node scripts/load-test.mjs https://staging.example.tn [concurrency=20] [seconds=60]
+// Usage:
+//   node scripts/load-test.mjs https://staging.example.tn [--scenario=nominal] [--concurrency=20] [--seconds=60]
 //
-// 500 orders/day is ~1 order every 3 minutes; 20 concurrent visitors for 60 s is
-// already far above that peak. Target: p95 < 1500 ms and < 1 % errors.
+// Measures p50/p95/p99 latency, error rate, CDN cache hit ratio (NF-17), and endurance p95 drift (NF-04).
 
-const [base, conc = "20", secs = "60"] = process.argv.slice(2);
+const args = process.argv.slice(2);
+const base = args.find((a) => !a.startsWith("--"));
+const flag = (name, fallback) => {
+  const found = args.find((a) => a.startsWith(`--${name}=`));
+  return found ? found.slice(name.length + 3) : fallback;
+};
+
 if (!base) {
-  console.error("Usage: node scripts/load-test.mjs <base-url> [concurrency] [seconds]");
+  console.error(
+    "Usage: node scripts/load-test.mjs <base-url> [--scenario=nominal|pic|search|endurance] [--concurrency=20] [--seconds=60]",
+  );
   process.exit(1);
 }
 
+const scenario = flag("scenario", "nominal");
+const conc = Number(flag("concurrency", args[1] && !args[1].startsWith("--") ? args[1] : "20"));
+const secs = Number(flag("seconds", args[2] && !args[2].startsWith("--") ? args[2] : "60"));
+
+const THRESHOLDS = {
+  nominal: { maxP95Ms: 1500, maxErrPct: 0.5 },
+  pic: { maxP95Ms: 2500, maxErrPct: 1.0 },
+  search: { maxP95Ms: 500, maxErrPct: 0.5 },
+  endurance: { maxP95Ms: 1500, maxErrPct: 0.5, maxDriftPct: 20 },
+  catalog: { maxP95Ms: 1500, maxErrPct: 0.5 },
+};
+const limits = THRESHOLDS[scenario] ?? THRESHOLDS.nominal;
+
 const root = base.replace(/\/$/, "");
-// Vercel Deployment Protection: pass the "Protection Bypass for Automation" secret, otherwise
-// every request is a redirect to the Vercel login page and the numbers mean nothing.
-const headers = { "user-agent": "maison-noura-loadtest" };
+const headers = { "user-agent": "maison-noura-loadtest-v2" };
 if (process.env.VERCEL_AUTOMATION_BYPASS_SECRET) {
   headers["x-vercel-protection-bypass"] = process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
 }
+
 const probe = await fetch(`${root}/`, { headers, redirect: "manual" });
 if (probe.status >= 300 && probe.status < 400) {
   console.error(
-    `${root}/ answers ${probe.status} -> ${probe.headers.get("location")}: the site is protected. ` +
-      "Set VERCEL_AUTOMATION_BYPASS_SECRET or test a public URL.",
+    `${root}/ answers ${probe.status} -> ${probe.headers.get("location")}: set VERCEL_AUTOMATION_BYPASS_SECRET or test a public URL.`,
   );
   process.exit(2);
 }
+
 const sitemap = await fetch(`${root}/sitemap.xml`, { headers })
   .then((r) => r.text())
   .catch(() => "");
 const product = sitemap.match(/<loc>([^<]*\/product\/[^<]+)<\/loc>/)?.[1];
-const paths = [
+
+const searchPaths = [
+  `${root}/shop?q=robe`,
+  `${root}/shop?q=casque`,
+  `${root}/shop?q=${encodeURIComponent("فستان")}`,
+  `${root}/shop?sort=price_asc`,
+];
+const catalogPaths = [
   `${root}/`,
   `${root}/shop`,
-  `${root}/shop?q=robe`,
+  `${root}/categories`,
   `${root}/sitemap.xml`,
   ...(product ? [product] : []),
 ];
+const paths = scenario === "search" ? searchPaths : [...catalogPaths, ...searchPaths];
 
 const times = [];
+const firstHalfTimes = [];
+const secondHalfTimes = [];
 let errors = 0;
-const end = Date.now() + Number(secs) * 1000;
+let cacheHits = 0;
+let cacheMeasured = 0;
+
+const start = Date.now();
+const mid = start + (secs * 1000) / 2;
+const end = start + secs * 1000;
 
 async function visitor(i) {
   for (let k = i; Date.now() < end; k++) {
@@ -54,26 +87,57 @@ async function visitor(i) {
       const res = await fetch(url, { headers, redirect: "manual" });
       await res.arrayBuffer();
       if (!res.ok) errors++;
+      const xCache = (res.headers.get("x-vercel-cache") || "").toUpperCase();
+      if (xCache) {
+        cacheMeasured++;
+        if (xCache === "HIT" || xCache === "STALE") cacheHits++;
+      }
     } catch {
       errors++;
     }
-    times.push(performance.now() - t0);
+    const dt = performance.now() - t0;
+    times.push(dt);
+    if (Date.now() < mid) firstHalfTimes.push(dt);
+    else secondHalfTimes.push(dt);
   }
 }
 
-await Promise.all(Array.from({ length: Number(conc) }, (_, i) => visitor(i)));
+await Promise.all(Array.from({ length: conc }, (_, i) => visitor(i)));
 
-times.sort((a, b) => a - b);
-const pct = (p) => Math.round(times[Math.min(times.length - 1, Math.floor(times.length * p))] ?? 0);
-const errRate = times.length ? (errors / times.length) * 100 : 100;
+const pct = (arr, p) => {
+  if (!arr.length) return 0;
+  const sorted = [...arr].sort((a, b) => a - b);
+  return Math.round(sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))] ?? 0);
+};
+
+const p50 = pct(times, 0.5);
+const p95 = pct(times, 0.95);
+const p99 = pct(times, 0.99);
+const p95First = pct(firstHalfTimes, 0.95);
+const p95Second = pct(secondHalfTimes, 0.95);
+const driftPct = p95First > 0 ? Number((((p95Second - p95First) / p95First) * 100).toFixed(1)) : 0;
+const errRate = times.length ? Number(((errors / times.length) * 100).toFixed(2)) : 100;
+const cacheHitPct = cacheMeasured > 0 ? Number(((cacheHits / cacheMeasured) * 100).toFixed(1)) : null;
+
+const pass =
+  p95 <= limits.maxP95Ms &&
+  errRate < limits.maxErrPct &&
+  (limits.maxDriftPct === undefined || driftPct <= limits.maxDriftPct);
+
 const report = {
+  scenario,
+  concurrency: conc,
+  duration_s: secs,
   requests: times.length,
-  rps: Math.round(times.length / Number(secs)),
-  p50_ms: pct(0.5),
-  p95_ms: pct(0.95),
-  p99_ms: pct(0.99),
-  error_rate_pct: Number(errRate.toFixed(2)),
-  pages: paths.map((p) => p.replace(root, "") || "/"),
+  rps: Number((times.length / Math.max(1, secs)).toFixed(1)),
+  p50_ms: p50,
+  p95_ms: p95,
+  p99_ms: p99,
+  p95_drift_pct: driftPct,
+  error_rate_pct: errRate,
+  cdn_cache_hit_pct: cacheHitPct,
+  thresholds: limits,
+  pass,
 };
 console.log(JSON.stringify(report, null, 2));
-process.exit(report.p95_ms < 1500 && errRate < 1 ? 0 : 1);
+process.exit(pass ? 0 : 1);
