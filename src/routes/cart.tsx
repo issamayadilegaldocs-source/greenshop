@@ -354,8 +354,75 @@ function CartPage() {
     };
   });
   const sellable = priced.filter((p) => !p.missing && !p.soldOut);
+  const bundleGroups = useMemo(() => {
+    const groups = new Map<
+      string,
+      {
+        groupId: string;
+        bundleId: string;
+        name_fr: string;
+        name_ar: string | null;
+        bundlePrice: number;
+        comparePrice: number;
+        packQty: number;
+        maxPacks: number;
+        items: typeof priced;
+        missing: boolean;
+        soldOut: boolean;
+      }
+    >();
+    for (const p of priced) {
+      if (!p.item.bundleGroupId || !p.item.bundleId) continue;
+      const gId = p.item.bundleGroupId;
+      const compQty = Math.max(1, p.item.bundleComponentQty ?? 1);
+      const packQty = Math.max(1, Math.round(p.item.qty / compQty));
+      const compMaxPacks = Math.floor(
+        Math.min(p.line?.available ?? MAX_LINE_QTY, MAX_LINE_QTY) / compQty,
+      );
+      const existing = groups.get(gId);
+      if (!existing) {
+        groups.set(gId, {
+          groupId: gId,
+          bundleId: p.item.bundleId,
+          name_fr: p.item.bundleName_fr || p.item.label_fr || "Pack",
+          name_ar: p.item.bundleName_ar || p.item.label_ar || null,
+          bundlePrice: Number(p.item.bundlePrice ?? 0),
+          comparePrice: Number(p.item.bundleComparePrice ?? 0),
+          packQty,
+          maxPacks: Math.max(1, compMaxPacks),
+          items: [p],
+          missing: p.missing,
+          soldOut: p.soldOut,
+        });
+      } else {
+        existing.items.push(p);
+        existing.maxPacks = Math.max(1, Math.min(existing.maxPacks, compMaxPacks));
+        existing.missing = existing.missing || p.missing;
+        existing.soldOut = existing.soldOut || p.soldOut;
+      }
+    }
+    return Array.from(groups.values());
+  }, [priced]);
+  const standalonePriced = priced.filter((p) => !p.item.bundleGroupId);
+  const pricingLinesForTotals = [
+    ...standalonePriced
+      .filter((p) => !p.missing && !p.soldOut)
+      .map((p) => ({ unitPrice: p.unit, qty: p.item.qty })),
+    ...bundleGroups
+      .filter((g) => !g.missing && !g.soldOut)
+      .map((g) => ({
+        unitPrice:
+          g.bundlePrice > 0
+            ? g.bundlePrice
+            : g.items.reduce(
+                (acc, x) => acc + x.unit * Math.max(1, x.item.bundleComponentQty ?? 1),
+                0,
+              ),
+        qty: g.packQty,
+      })),
+  ];
   const totals = computeCartTotals(
-    sellable.map((p) => ({ unitPrice: p.unit, qty: p.item.qty })),
+    pricingLinesForTotals,
     settings.data
       ? {
           deliveryFee: Number(settings.data.delivery_fee),
@@ -696,6 +763,7 @@ function CartPage() {
           items: cart.items.map((item) => ({
             variantId: item.variantId,
             quantity: item.qty,
+            bundleId: item.bundleId ?? null,
           })),
           promoCode: appliedPromo?.code ?? null,
           pickupWarehouseId: isPickup ? pickupWarehouseId : null,
@@ -1185,7 +1253,107 @@ function CartPage() {
 
             <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_360px]">
               <ul className="divide-y rounded-xl border bg-white shadow-xs">
-                {priced.map(({ item, line, unit, missing, soldOut }) => {
+                {bundleGroups.map((g) => {
+                  const bundleTitle = (locale === "ar" && g.name_ar) || g.name_fr;
+                  const normalPackSum = g.items.reduce(
+                    (acc, x) => acc + x.unit * Math.max(1, x.item.bundleComponentQty ?? 1),
+                    0,
+                  );
+                  const compareRef = Math.max(g.comparePrice, normalPackSum);
+                  const packPrice = g.bundlePrice > 0 ? g.bundlePrice : normalPackSum;
+                  const savings = Math.max(0, (compareRef - packPrice) * g.packQty);
+                  return (
+                    <li key={g.groupId} className="flex gap-4 bg-emerald-50/30 p-4 sm:p-5">
+                      <div className="grid h-24 w-20 shrink-0 place-items-center rounded-lg bg-[#154734]/10 text-[#154734] sm:h-28 sm:w-24">
+                        <PackageCheck className="h-8 w-8" />
+                      </div>
+                      <div className="min-w-0 flex-1 space-y-1.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="rounded bg-[#154734] px-2 py-0.5 text-[10px] font-semibold uppercase text-white">
+                            {tr("Pack", "باقة")}
+                          </span>
+                          <p className="text-sm font-semibold text-black sm:text-base">
+                            {bundleTitle}
+                          </p>
+                        </div>
+                        <ul className="space-y-0.5 text-xs text-muted-foreground">
+                          {g.items.map((c) => {
+                            const cname =
+                              (locale === "ar" && (c.line?.name_ar ?? c.item.name_ar)) ||
+                              c.line?.name_fr ||
+                              c.item.name_fr;
+                            return (
+                              <li key={c.item.variantId}>
+                                • {cname} × {c.item.qty}
+                              </li>
+                            );
+                          })}
+                        </ul>
+                        {savings > 0 && (
+                          <p className="text-xs font-medium text-emerald-700">
+                            {tr("Économie pack :", "توفير الباقة:")} {formatTND(savings, locale)}
+                          </p>
+                        )}
+                        {(g.missing || g.soldOut) && (
+                          <p className="flex items-center gap-1 text-xs font-medium text-destructive">
+                            <AlertTriangle className="h-3.5 w-3.5" />
+                            {tr(
+                              "Un article de ce pack n'est plus disponible.",
+                              "أحد منتجات هذه الباقة لم يعد متوفراً.",
+                            )}
+                          </p>
+                        )}
+                        <div className="flex flex-wrap items-center gap-3 pt-1">
+                          <div className="flex items-center rounded-full border bg-white">
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8 rounded-full"
+                              disabled={g.packQty <= 1 || g.missing || g.soldOut}
+                              onClick={() => cart.setBundleQty(g.groupId, g.packQty - 1)}
+                              aria-label={tr("Diminuer le pack", "إنقاص الباقة")}
+                            >
+                              <Minus className="h-3.5 w-3.5" />
+                            </Button>
+                            <span className="w-8 text-center text-sm font-medium tabular-nums">
+                              {g.packQty}
+                            </span>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8 rounded-full"
+                              disabled={g.packQty >= g.maxPacks || g.missing || g.soldOut}
+                              onClick={() => cart.setBundleQty(g.groupId, g.packQty + 1)}
+                              aria-label={tr("Augmenter le pack", "زيادة الباقة")}
+                            >
+                              <Plus className="h-3.5 w-3.5" />
+                            </Button>
+                          </div>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-8 px-2 text-xs text-muted-foreground hover:text-destructive"
+                            onClick={() => cart.removeBundle(g.groupId)}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            {tr("Retirer le pack", "إزالة الباقة")}
+                          </Button>
+                        </div>
+                      </div>
+                      <div className="shrink-0 text-end">
+                        <p className="font-display text-sm font-bold text-[#154734] tabular-nums sm:text-base">
+                          {formatTND(packPrice * g.packQty, locale)}
+                        </p>
+                        {compareRef > packPrice && (
+                          <p className="text-[11px] text-muted-foreground line-through tabular-nums">
+                            {formatTND(compareRef * g.packQty, locale)}
+                          </p>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+                {standalonePriced.map(({ item, line, unit, missing, soldOut }) => {
                   const name =
                     (locale === "ar" && (line?.name_ar ?? item.name_ar)) ||
                     line?.name_fr ||

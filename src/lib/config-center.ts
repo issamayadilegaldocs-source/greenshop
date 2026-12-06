@@ -249,6 +249,7 @@ export type AppConfigMap = {
     limit: number;
   };
   "catalog.import_rollback_days": number;
+  "promotions.stack_with_bundles": boolean;
   "storage.image_limits": StorageImageLimitsConfig;
   "reports.max_rows": number;
   "features.pos_availability": PosAvailabilityFeatureConfig;
@@ -315,6 +316,7 @@ export const APP_CONFIG_DEFAULTS: AppConfigMap = {
     limit: 8,
   },
   "catalog.import_rollback_days": 7,
+  "promotions.stack_with_bundles": false,
   "storage.image_limits": {
     max_mb: 5,
     max_side_px: 2000,
@@ -627,6 +629,19 @@ export const APP_SETTING_REGISTRY: readonly AppSettingDescriptor[] = [
     requiredPermission: "products.manage",
     isPublic: false,
     defaultValue: APP_CONFIG_DEFAULTS["catalog.import_rollback_days"],
+  },
+  {
+    key: "promotions.stack_with_bundles",
+    domain: "commerce",
+    label_fr: "Cumul code promo avec les packs",
+    label_ar: "دمج رمز التخفيض مع الباقات",
+    description_fr: "Autoriser un code promo à s'appliquer sur les articles d'un pack produit.",
+    description_ar: "السماح بتطبيق رمز التخفيض على منتجات الباقات.",
+    impact_fr: "Par défaut, les codes promo ne s'appliquent qu'aux articles hors pack.",
+    impact_ar: "بشكل افتراضي، تطبق رموز التخفيض على المنتجات خارج الباقات فقط.",
+    requiredPermission: "promos.manage",
+    isPublic: true,
+    defaultValue: APP_CONFIG_DEFAULTS["promotions.stack_with_bundles"],
   },
   {
     key: "storage.image_limits",

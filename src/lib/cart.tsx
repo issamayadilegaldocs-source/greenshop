@@ -22,6 +22,24 @@ export type CartItem = {
   /** price the shopper saw when adding; the server recomputes at checkout */
   unitPrice: number;
   qty: number;
+  /** Optional bundle metadata when this line belongs to a product pack */
+  bundleId?: string | null;
+  bundleGroupId?: string | null;
+  bundleName_fr?: string | null;
+  bundleName_ar?: string | null;
+  bundlePrice?: number | null;
+  bundleComparePrice?: number | null;
+  /** Component quantity per single pack (default 1) */
+  bundleComponentQty?: number | null;
+};
+
+export type AddBundleInput = {
+  bundleId: string;
+  name_fr: string;
+  name_ar: string | null;
+  bundlePrice: number;
+  comparePrice: number;
+  components: Array<Omit<CartItem, "qty" | "bundleId" | "bundleGroupId"> & { componentQty?: number }>;
 };
 
 export const MAX_LINE_QTY = 20;
@@ -36,8 +54,11 @@ type CartCtx = {
   setDrawerOpen: (open: boolean) => void;
   openDrawer: () => void;
   add: (item: Omit<CartItem, "qty">, qty: number) => void;
+  addBundle: (bundle: AddBundleInput, packQty?: number) => void;
   setQty: (variantId: string, qty: number) => void;
+  setBundleQty: (bundleGroupId: string, packQty: number) => void;
   remove: (variantId: string) => void;
+  removeBundle: (bundleGroupId: string) => void;
   clear: () => void;
 };
 
@@ -54,12 +75,34 @@ export function mergeCartItem(
   item: Omit<CartItem, "qty">,
   qty: number,
 ): CartItem[] {
-  const existing = items.find((i) => i.variantId === item.variantId);
+  const groupKey = item.bundleGroupId ?? null;
+  const existing = items.find(
+    (i) => i.variantId === item.variantId && (i.bundleGroupId ?? null) === groupKey,
+  );
   if (existing)
     return items.map((i) =>
-      i.variantId === item.variantId ? { ...i, ...item, qty: clampQty(i.qty + qty) } : i,
+      i.variantId === item.variantId && (i.bundleGroupId ?? null) === groupKey
+        ? { ...i, ...item, qty: clampQty(i.qty + qty) }
+        : i,
     );
   return [...items, { ...item, qty: clampQty(qty) }];
+}
+
+export function computeBundleAwareSubtotal(items: CartItem[]): number {
+  const seenGroups = new Set<string>();
+  let total = 0;
+  for (const item of items) {
+    if (item.bundleGroupId && item.bundlePrice != null) {
+      if (seenGroups.has(item.bundleGroupId)) continue;
+      seenGroups.add(item.bundleGroupId);
+      const compQty = Math.max(1, item.bundleComponentQty ?? 1);
+      const packQty = Math.max(1, Math.round(item.qty / compQty));
+      total += item.bundlePrice * packQty;
+    } else {
+      total += item.qty * item.unitPrice;
+    }
+  }
+  return Math.round(total * 1000) / 1000;
 }
 
 export function CartProvider({ children }: { children: ReactNode }) {
@@ -106,15 +149,68 @@ export function CartProvider({ children }: { children: ReactNode }) {
     recordVisitStep("cart");
     setItems((prev) => mergeCartItem(prev, item, qty));
   }, []);
+  const addBundle = useCallback((bundle: AddBundleInput, packQty = 1) => {
+    recordVisitStep("cart");
+    const safePacks = clampQty(packQty);
+    setItems((prev) => {
+      const existingGroup = prev.find((i) => i.bundleId === bundle.bundleId && i.bundleGroupId);
+      const groupId = existingGroup?.bundleGroupId ?? `bundle:${bundle.bundleId}`;
+      let next = prev;
+      for (const comp of bundle.components) {
+        const compQty = Math.max(1, comp.componentQty ?? 1);
+        next = mergeCartItem(
+          next,
+          {
+            variantId: comp.variantId,
+            productId: comp.productId,
+            slug: comp.slug,
+            name_fr: comp.name_fr,
+            name_ar: comp.name_ar,
+            label_fr: comp.label_fr,
+            label_ar: comp.label_ar,
+            image: comp.image,
+            unitPrice: comp.unitPrice,
+            bundleId: bundle.bundleId,
+            bundleGroupId: groupId,
+            bundleName_fr: bundle.name_fr,
+            bundleName_ar: bundle.name_ar,
+            bundlePrice: bundle.bundlePrice,
+            bundleComparePrice: bundle.comparePrice,
+            bundleComponentQty: compQty,
+          },
+          compQty * safePacks,
+        );
+      }
+      return next;
+    });
+  }, []);
   const setQty = useCallback(
     (variantId: string, qty: number) =>
       setItems((prev) =>
-        prev.map((i) => (i.variantId === variantId ? { ...i, qty: clampQty(qty) } : i)),
+        prev.map((i) =>
+          i.variantId === variantId && !i.bundleGroupId ? { ...i, qty: clampQty(qty) } : i,
+        ),
       ),
     [],
   );
+  const setBundleQty = useCallback((bundleGroupId: string, packQty: number) => {
+    const safePacks = clampQty(packQty);
+    setItems((prev) =>
+      prev.map((i) => {
+        if (i.bundleGroupId !== bundleGroupId) return i;
+        const compQty = Math.max(1, i.bundleComponentQty ?? 1);
+        return { ...i, qty: clampQty(compQty * safePacks) };
+      }),
+    );
+  }, []);
   const remove = useCallback(
-    (variantId: string) => setItems((prev) => prev.filter((i) => i.variantId !== variantId)),
+    (variantId: string) =>
+      setItems((prev) => prev.filter((i) => !(i.variantId === variantId && !i.bundleGroupId))),
+    [],
+  );
+  const removeBundle = useCallback(
+    (bundleGroupId: string) =>
+      setItems((prev) => prev.filter((i) => i.bundleGroupId !== bundleGroupId)),
     [],
   );
   const clear = useCallback(() => setItems([]), []);
@@ -124,16 +220,31 @@ export function CartProvider({ children }: { children: ReactNode }) {
       items,
       ready,
       count: items.reduce((n, i) => n + i.qty, 0),
-      subtotal: items.reduce((n, i) => n + i.qty * i.unitPrice, 0),
+      subtotal: computeBundleAwareSubtotal(items),
       drawerOpen,
       setDrawerOpen,
       openDrawer,
       add,
+      addBundle,
       setQty,
+      setBundleQty,
       remove,
+      removeBundle,
       clear,
     }),
-    [items, ready, drawerOpen, openDrawer, add, setQty, remove, clear],
+    [
+      items,
+      ready,
+      drawerOpen,
+      openDrawer,
+      add,
+      addBundle,
+      setQty,
+      setBundleQty,
+      remove,
+      removeBundle,
+      clear,
+    ],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

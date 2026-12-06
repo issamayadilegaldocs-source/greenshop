@@ -95,24 +95,30 @@ export function ProductBundlesBlock({ productId }: { productId?: string | null }
                     size="sm"
                     className="w-full gap-1.5"
                     onClick={() => {
-                      for (const c of b.components) {
-                        if (c.variant_id) {
-                          cart.add(
-                            {
-                              variantId: c.variant_id,
-                              productId: c.product_id,
-                              slug: c.slug,
-                              name_fr: c.name_fr,
-                              name_ar: c.name_ar,
-                              label_fr: b.name_fr,
-                              label_ar: b.name_ar,
-                              image: null,
-                              unitPrice: Number(c.price),
-                            },
-                            1,
-                          );
-                        }
-                      }
+                      const comps = b.components.filter((c) => Boolean(c.variant_id));
+                      if (comps.length === 0) return;
+                      cart.addBundle(
+                        {
+                          bundleId: b.id,
+                          name_fr: b.name_fr,
+                          name_ar: b.name_ar,
+                          bundlePrice: Number(b.bundle_price_tnd),
+                          comparePrice: Number(b.compare_price_tnd),
+                          components: comps.map((c) => ({
+                            variantId: c.variant_id!,
+                            productId: c.product_id,
+                            slug: c.slug,
+                            name_fr: c.name_fr,
+                            name_ar: c.name_ar,
+                            label_fr: b.name_fr,
+                            label_ar: b.name_ar,
+                            image: null,
+                            unitPrice: Number(c.price),
+                            componentQty: 1,
+                          })),
+                        },
+                        1,
+                      );
                       toast.success(tr("Pack ajouté au panier", "تمت إضافة الباقة إلى السلة"));
                     }}
                   >

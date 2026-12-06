@@ -335,10 +335,20 @@ function WishlistButton() {
 }
 
 function CartButton() {
-  const { items, count, ready, setQty, remove, drawerOpen, setDrawerOpen } = useCart();
+  const {
+    items,
+    count,
+    subtotal,
+    ready,
+    setQty,
+    setBundleQty,
+    remove,
+    removeBundle,
+    drawerOpen,
+    setDrawerOpen,
+  } = useCart();
   const { tr, locale } = useI18n();
   const { data: settings } = useQuery(storeSettingsQuery());
-  const subtotal = items.reduce((sum, i) => sum + i.unitPrice * i.qty, 0);
   const freeThreshold = settings?.free_delivery_threshold
     ? Number(settings.free_delivery_threshold)
     : 0;
@@ -430,8 +440,12 @@ function CartButton() {
         ) : (
           <>
             <ul className="flex-1 divide-y overflow-y-auto">
-              {items.map((it) => (
-                <li key={it.variantId} className="flex gap-3 p-4">
+              {items.map((it) => {
+                const isBundle = Boolean(it.bundleGroupId);
+                const compQty = Math.max(1, it.bundleComponentQty ?? 1);
+                const packQty = isBundle ? Math.max(1, Math.round(it.qty / compQty)) : it.qty;
+                return (
+                <li key={`${it.bundleGroupId ?? "std"}:${it.variantId}`} className="flex gap-3 p-4">
                   <Link
                     to="/product/$slug"
                     params={{ slug: it.slug }}
@@ -459,7 +473,11 @@ function CartButton() {
                       </Link>
                       <button
                         type="button"
-                        onClick={() => remove(it.variantId)}
+                        onClick={() =>
+                          isBundle && it.bundleGroupId
+                            ? removeBundle(it.bundleGroupId)
+                            : remove(it.variantId)
+                        }
                         aria-label={tr("Retirer", "إزالة")}
                         className="shrink-0 p-1 text-muted-foreground transition hover:text-destructive"
                       >
@@ -467,6 +485,7 @@ function CartButton() {
                       </button>
                     </div>
                     <p className="text-xs text-muted-foreground">
+                      {isBundle ? `${tr("Pack", "باقة")} · ` : ""}
                       {locale === "ar" ? it.label_ar : it.label_fr}
                     </p>
                     <div className="mt-auto flex items-center justify-between pt-2">
@@ -476,7 +495,13 @@ function CartButton() {
                           className="h-7 w-7"
                           aria-label="-"
                           onClick={() =>
-                            it.qty <= 1 ? remove(it.variantId) : setQty(it.variantId, it.qty - 1)
+                            isBundle && it.bundleGroupId
+                              ? packQty <= 1
+                                ? removeBundle(it.bundleGroupId)
+                                : setBundleQty(it.bundleGroupId, packQty - 1)
+                              : it.qty <= 1
+                                ? remove(it.variantId)
+                                : setQty(it.variantId, it.qty - 1)
                           }
                         >
                           −
@@ -486,7 +511,11 @@ function CartButton() {
                           type="button"
                           className="h-7 w-7"
                           aria-label="+"
-                          onClick={() => setQty(it.variantId, it.qty + 1)}
+                          onClick={() =>
+                            isBundle && it.bundleGroupId
+                              ? setBundleQty(it.bundleGroupId, packQty + 1)
+                              : setQty(it.variantId, it.qty + 1)
+                          }
                         >
                           +
                         </button>
@@ -497,7 +526,8 @@ function CartButton() {
                     </div>
                   </div>
                 </li>
-              ))}
+                );
+              })}
             </ul>
             <div className="space-y-2.5 border-t bg-white p-5">
               <div className="flex items-center justify-between text-sm">

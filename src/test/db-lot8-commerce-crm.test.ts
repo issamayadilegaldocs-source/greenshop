@@ -148,12 +148,19 @@ describe("Lot 8 — F-33 (Bundles), F-32 (Gifts), F-31 (Price Approvals), F-34 (
     expect(Number(margin.r.margin_pct)).toBe(40);
 
     await act(customerId);
-    const ord = await one<{ r: { order_id: string; discount_total: number } }>(
-      `select public.order_product_bundle($1, 'Client Pack', '+21626111222', 'Tunis', '10 Rue Pack', null, null, 'cod') as r`,
-      [bundle.id],
+    const ord = await one<{ r: { order_id: string; subtotal: number } }>(
+      `select public.create_order(
+         'Client Pack', '+21626111222', 'Tunis', '10 Rue Pack', null, null,
+         jsonb_build_array(
+           jsonb_build_object('variant_id', $1::uuid, 'quantity', 1, 'bundle_id', $3::uuid),
+           jsonb_build_object('variant_id', $2::uuid, 'quantity', 1, 'bundle_id', $3::uuid)
+         ),
+         null, false, null, 'cod'
+       ) as r`,
+      [varA, varB, bundle.id],
     );
     expect(ord.r.order_id).toBeTruthy();
-    expect(Number(ord.r.discount_total)).toBe(30); // 180 - 150
+    expect(Number(ord.r.subtotal)).toBe(150); // bundle price applied server-side
 
     const invA = await one<{ available: number; reserved: number }>(
       `select available, reserved from inventory where variant_id = $1`,

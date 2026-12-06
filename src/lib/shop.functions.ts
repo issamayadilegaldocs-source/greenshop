@@ -2101,6 +2101,7 @@ const createOrderInput = z.object({
       z.object({
         variantId: z.string().min(1).max(100),
         quantity: z.number().int().min(1).max(20),
+        bundleId: pgUuid().nullable().optional(),
       }),
     )
     .min(1)
@@ -2311,9 +2312,10 @@ export const createStoreOrder = createServerFn({ method: "POST" })
       _address: data.address,
       _instructions: data.instructions,
       _email: data.email,
-      _items: data.items.map(({ variantId, quantity }) => ({
+      _items: data.items.map(({ variantId, quantity, bundleId }) => ({
         variant_id: variantId,
         quantity,
+        ...(bundleId ? { bundle_id: bundleId } : {}),
       })),
       ...(data.promoCode ? { _promo_code: data.promoCode } : {}),
       _save_address: false,

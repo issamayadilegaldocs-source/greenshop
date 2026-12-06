@@ -428,7 +428,7 @@ describe("Revue Lots 6-10 — Partie A (Bug 1 stock retrait & Bug 2 prix planche
     );
     expect(giftLines2.n).toBe(0);
 
-    // Bundle with out-of-stock component (pGift) -> rejected with bundle_out_of_stock
+    // Bundle with out-of-stock component (pGift) -> rejected with insufficient_stock via create_order
     const bOut = await one<{ id: string }>(
       `insert into product_bundles(name_fr, name_ar, product_ids, bundle_price_tnd, compare_price_tnd, is_active)
        values ('Pack Rupture', 'باقة', ARRAY[$1::uuid, $2::uuid], 450.000, 540.000, true) returning id`,
@@ -436,10 +436,16 @@ describe("Revue Lots 6-10 — Partie A (Bug 1 stock retrait & Bug 2 prix planche
     );
     await expect(
       db.query(
-        `select public.order_product_bundle($1, 'Client Pack', '+21627333446', 'Tunis', '10 Rue Pack')`,
-        [bOut.id],
+        `select public.create_order(
+           'Client Pack', '+21627333446', 'Tunis', '10 Rue Pack', null, null,
+           jsonb_build_array(
+             jsonb_build_object('variant_id', $1::uuid, 'quantity', 1, 'bundle_id', $3::uuid),
+             jsonb_build_object('variant_id', $2::uuid, 'quantity', 1, 'bundle_id', $3::uuid)
+           )
+         )`,
+        [varId, vGift.id, bOut.id],
       ),
-    ).rejects.toThrow(/bundle_out_of_stock/);
+    ).rejects.toThrow(/insufficient_stock/);
   });
 
   it("B3, B4, B6, B7, B9, B11, B12, B13: CRM 360 RBAC, preview TTL, trending in-stock, connector 2-failure degraded + deduped incident, saved views RLS", async () => {

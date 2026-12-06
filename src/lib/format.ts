@@ -65,6 +65,7 @@ export function dbErrorMessage(error: unknown): string {
     insufficient_stock: "Stock insuffisant pour cette opération.",
     insufficient_stock_at_pickup:
       "Stock insuffisant dans ce point de retrait. Choisissez un autre magasin ou la livraison.",
+    invalid_bundle: "Ce pack n'est plus valide ou sa composition a changé.",
     reason_required: "Indiquez un motif (5 caractères minimum).",
     table_not_deletable: "Cet enregistrement ne peut pas être supprimé.",
     record_not_found: "Enregistrement introuvable.",
