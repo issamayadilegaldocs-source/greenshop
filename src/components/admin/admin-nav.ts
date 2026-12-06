@@ -4,6 +4,7 @@ import {
   BookOpen,
   Boxes,
   Brain,
+  Briefcase,
   Building2,
   ClipboardList,
   Factory,
@@ -11,14 +12,18 @@ import {
   Inbox,
   Instagram,
   LayoutDashboard,
+  LayoutTemplate,
   Megaphone,
   MessageSquareText,
   Package,
   RotateCcw,
+  Server,
   Settings,
   ShieldAlert,
+  ShieldCheck,
   Ship,
   ShoppingBag,
+  SlidersHorizontal,
   Sparkles,
   Store,
   Tag,
@@ -27,7 +32,6 @@ import {
   Users,
   Wallet,
   Workflow,
-  LayoutTemplate,
   type LucideIcon,
 } from "lucide-react";
 
@@ -72,166 +76,319 @@ export type NavItem = {
   icon: LucideIcon;
   fr: string;
   ar: string;
+  /** Extra search terms (FR/AR) for instant sidebar filtering. */
+  keywords?: string;
   badgeKey?: BadgeKey;
   /** Red badge: needs action now. Others stay neutral. */
   urgent?: boolean;
-  /** Related pages, shown under the item while one of the family is open. */
+  /** Optional nested children kept for backwards compatibility. */
   children?: NavItem[];
 };
 
-export type NavSection = { id: string; group: [string, string]; items: NavItem[] };
+export type NavSection = {
+  id: string;
+  group: [string, string];
+  icon: LucideIcon;
+  /** Always expanded (core daily workflow). */
+  alwaysOpen?: boolean;
+  items: NavItem[];
+};
 
+/**
+ * Simplified 6-group admin navigation:
+ * - "Essentiel" (5 core daily pages) is always open at the top.
+ * - The 5 thematic sections stay cleanly collapsed unless active or toggled open.
+ */
 export const NAV: NavSection[] = [
   {
-    id: "work",
-    group: ["Mon travail", "عملي"],
+    id: "essentials",
+    group: ["Essentiel", "الأساسيات"],
+    icon: LayoutDashboard,
+    alwaysOpen: true,
     items: [
-      { to: "/admin/dashboard", icon: LayoutDashboard, fr: "Accueil", ar: "الرئيسية" },
+      {
+        to: "/admin/dashboard",
+        icon: LayoutDashboard,
+        fr: "Accueil",
+        ar: "الرئيسية",
+        keywords: "dashboard tableau bord kpi",
+      },
       {
         to: "/admin/queue",
         icon: Inbox,
         fr: "Ma file",
         ar: "قائمتي",
+        keywords: "appels confirmation urgences",
         badgeKey: "queue",
         urgent: true,
       },
-    ],
-  },
-  {
-    id: "sales",
-    group: ["Ventes", "المبيعات"],
-    items: [
       {
         to: "/admin/orders",
         icon: ShoppingBag,
         fr: "Commandes",
         ar: "الطلبات",
+        keywords: "ventes colis factures",
         badgeKey: "pendingOrders",
         urgent: true,
       },
+      {
+        to: "/admin/products",
+        icon: Package,
+        fr: "Produits",
+        ar: "المنتجات",
+        keywords: "articles catalogue prix variantes",
+      },
+      {
+        to: "/admin/inventory",
+        icon: Boxes,
+        fr: "Stock",
+        ar: "المخزون",
+        keywords: "inventaire lots fifo",
+        badgeKey: "lowStock",
+      },
+    ],
+  },
+  {
+    id: "sales",
+    group: ["Ventes & Clients", "المبيعات والحرفاء"],
+    icon: Briefcase,
+    items: [
       {
         to: "/admin/delivery",
         icon: Truck,
         fr: "Livraison & COD",
         ar: "التوصيل والتحصيل",
-        children: [{ to: "/admin/pos", icon: Store, fr: "Caisse magasin", ar: "نقطة البيع" }],
+        keywords: "aramex transporteurs zones express",
+      },
+      {
+        to: "/admin/pos",
+        icon: Store,
+        fr: "Caisse magasin",
+        ar: "نقطة البيع",
+        keywords: "pos caisse especes",
       },
       {
         to: "/admin/returns",
         icon: RotateCcw,
         fr: "Retours",
         ar: "الإرجاع",
+        keywords: "remboursement echange",
         badgeKey: "pendingReturns",
       },
-      { to: "/admin/customers", icon: Users, fr: "Clients", ar: "الحرفاء" },
+      {
+        to: "/admin/customers",
+        icon: Users,
+        fr: "Clients",
+        ar: "الحرفاء",
+        keywords: "crm 360 segments",
+      },
+      {
+        to: "/admin/reference-hub",
+        icon: Briefcase,
+        fr: "Devis, SAV & B2B",
+        ar: "العروض والصيانة والشركات",
+        keywords: "devis sav garantie b2b entreprises paiement plusieurs fois points de vente",
+      },
     ],
   },
   {
     id: "catalog",
-    group: ["Catalogue", "الكتالوج"],
+    group: ["Catalogue & Achats", "الكتالوج والمشتريات"],
+    icon: FolderTree,
     items: [
       {
-        to: "/admin/products",
-        icon: Package,
-        fr: "Produits",
-        ar: "المنتجات",
-        children: [
-          { to: "/admin/categories", icon: FolderTree, fr: "Catégories", ar: "الأقسام" },
-          { to: "/admin/warehouses", icon: Building2, fr: "Entrepôts & retrait", ar: "المستودعات" },
-        ],
+        to: "/admin/categories",
+        icon: FolderTree,
+        fr: "Catégories",
+        ar: "الأقسام",
+        keywords: "attributs fiches techniques",
       },
-      { to: "/admin/inventory", icon: Boxes, fr: "Stock", ar: "المخزون", badgeKey: "lowStock" },
+      {
+        to: "/admin/warehouses",
+        icon: Building2,
+        fr: "Entrepôts & retrait",
+        ar: "المستودعات والسحب",
+        keywords: "click collect transfert magasins",
+      },
+      {
+        to: "/admin/purchases",
+        icon: ClipboardList,
+        fr: "Achats",
+        ar: "المشتريات",
+        keywords: "bons commande reception",
+      },
+      {
+        to: "/admin/suppliers",
+        icon: Factory,
+        fr: "Fournisseurs",
+        ar: "الموردون",
+        keywords: "avoirs retours fournisseurs",
+      },
+      {
+        to: "/admin/imports",
+        icon: Ship,
+        fr: "Imports",
+        ar: "الشحنات المستوردة",
+        keywords: "douane devises frais approche",
+      },
     ],
   },
   {
     id: "growth",
-    group: ["Boutique & croissance", "المتجر والنمو"],
+    group: ["Boutique & Marketing", "المتجر والتسويق"],
+    icon: Sparkles,
     items: [
-      { to: "/admin/homepage", icon: LayoutTemplate, fr: "Page d'accueil", ar: "الصفحة الرئيسية" },
-      { to: "/admin/promos", icon: Tag, fr: "Promos & fidélité", ar: "العروض والولاء" },
+      {
+        to: "/admin/homepage",
+        icon: LayoutTemplate,
+        fr: "Page d'accueil",
+        ar: "الصفحة الرئيسية",
+        keywords: "cms blocs hero banniere",
+      },
+      {
+        to: "/admin/promos",
+        icon: Tag,
+        fr: "Promos & fidélité",
+        ar: "العروض والولاء",
+        keywords: "coupons soldes packs cadeaux points",
+      },
       {
         to: "/admin/reviews",
         icon: MessageSquareText,
-        fr: "Avis à modérer",
-        ar: "تقييمات للمراجعة",
+        fr: "Avis clients",
+        ar: "التقييمات",
+        keywords: "moderation notes",
         badgeKey: "pendingReviews",
       },
       {
         to: "/admin/marketing",
         icon: Target,
-        fr: "Marketing & contenu",
-        ar: "التسويق والمحتوى",
-        children: [
-          { to: "/admin/influencers", icon: Instagram, fr: "Influenceurs", ar: "المؤثرون" },
-          { to: "/admin/blog", icon: BookOpen, fr: "Blog SEO & CMS", ar: "المدونة" },
-          { to: "/admin/ai-writer", icon: Sparkles, fr: "Rédaction IA", ar: "التحرير بالذكاء" },
-          {
-            to: "/admin/social-studio",
-            icon: Megaphone,
-            fr: "Studio social & vidéo",
-            ar: "استوديو الإعلانات",
-          },
-        ],
+        fr: "Campagnes & SEO",
+        ar: "الحملات والتسويق",
+        keywords: "meta pixel google redirections popups",
+      },
+      {
+        to: "/admin/influencers",
+        icon: Instagram,
+        fr: "Influenceurs",
+        ar: "المؤثرون",
+        keywords: "affilies codes",
+      },
+      {
+        to: "/admin/blog",
+        icon: BookOpen,
+        fr: "Blog & pages",
+        ar: "المدونة",
+        keywords: "articles seo contenu",
+      },
+      {
+        to: "/admin/ai-writer",
+        icon: Sparkles,
+        fr: "Rédaction IA",
+        ar: "التحرير بالذكاء",
+        keywords: "descriptions fiches",
+      },
+      {
+        to: "/admin/social-studio",
+        icon: Megaphone,
+        fr: "Studio social",
+        ar: "استوديو الإعلانات",
+        keywords: "affiches video instagram",
       },
     ],
   },
   {
     id: "finance",
-    group: ["Finances", "المالية"],
+    group: ["Finances & Stats", "المالية والإحصائيات"],
+    icon: Wallet,
     items: [
       {
         to: "/admin/finances",
         icon: Wallet,
         fr: "Finances & P&L",
         ar: "المالية والأرباح",
-        children: [{ to: "/admin/analytics", icon: BarChart3, fr: "Analytics", ar: "التحليلات" }],
+        keywords: "marge tva charges b2b echeancier",
       },
       {
-        to: "/admin/purchases",
-        icon: ClipboardList,
-        fr: "Achats & fournisseurs",
-        ar: "المشتريات والموردون",
-        children: [
-          { to: "/admin/suppliers", icon: Factory, fr: "Fournisseurs", ar: "الموردون" },
-          { to: "/admin/imports", icon: Ship, fr: "Imports", ar: "الشحنات المستوردة" },
-        ],
+        to: "/admin/analytics",
+        icon: BarChart3,
+        fr: "Analytics",
+        ar: "التحليلات",
+        keywords: "conversion tunnel recherches",
+      },
+    ],
+  },
+  {
+    id: "system",
+    group: ["Réglages & Système", "الإعدادات والنظام"],
+    icon: Settings,
+    items: [
+      {
+        to: "/admin/configuration",
+        icon: SlidersHorizontal,
+        fr: "Configuration",
+        ar: "الإعدادات الموحدة",
+        keywords: "regles seuils options features",
+      },
+      {
+        to: "/admin/settings",
+        icon: ShieldCheck,
+        fr: "Paramètres & sécurité",
+        ar: "الإعدادات والأمان",
+        keywords: "roles mfa themes boutique",
+      },
+      {
+        to: "/admin/automations",
+        icon: Workflow,
+        fr: "Automatisations",
+        ar: "الأتمتة",
+        keywords: "regles declencheurs",
+      },
+      {
+        to: "/admin/notifications",
+        icon: Bell,
+        fr: "Notifications",
+        ar: "الإشعارات",
+        keywords: "email sms whatsapp",
+      },
+      {
+        to: "/admin/ai-center",
+        icon: Brain,
+        fr: "Centre IA",
+        ar: "مركز الذكاء",
+        keywords: "budget approbations",
+      },
+      {
+        to: "/admin/audit-total",
+        icon: ShieldAlert,
+        fr: "Audit Total",
+        ar: "التدقيق الشامل",
+        keywords: "anomalies controle qualite",
+      },
+      {
+        to: "/admin/system",
+        icon: Server,
+        fr: "Système",
+        ar: "النظام",
+        keywords: "sante maintenance sauvegarde",
       },
     ],
   },
 ];
 
-/** Pinned at the bottom of the sidebar; its pages are listed on the Système hub. */
+/** Kept for backwards compatibility with any caller importing SYSTEM_ITEM. */
 export const SYSTEM_ITEM: NavItem = {
   to: "/admin/system",
-  icon: Settings,
+  icon: Server,
   fr: "Système",
   ar: "النظام",
-  children: [
-    {
-      to: "/admin/configuration",
-      icon: Settings,
-      fr: "Configuration unique",
-      ar: "الإعدادات الموحدة",
-    },
-    {
-      to: "/admin/reference-hub",
-      icon: Settings,
-      fr: "Devis, SAV & B2B",
-      ar: "العروض والصيانة والشركات",
-    },
-    { to: "/admin/settings", icon: Settings, fr: "Paramètres & sécurité", ar: "الإعدادات والأمان" },
-    { to: "/admin/automations", icon: Workflow, fr: "Automatisations", ar: "الأتمتة" },
-    { to: "/admin/notifications", icon: Bell, fr: "Notifications", ar: "الإشعارات" },
-    { to: "/admin/ai-center", icon: Brain, fr: "Centre IA & approbations", ar: "مركز الذكاء" },
-    { to: "/admin/audit-total", icon: ShieldAlert, fr: "Audit Total", ar: "التدقيق الشامل" },
-  ],
+  children: NAV.find((s) => s.id === "system")?.items.filter((i) => i.to !== "/admin/system") ?? [],
 };
 
 /** Every page, flattened with its group: command palette and breadcrumb. */
-export const ALL_NAV: Array<NavItem & { group: [string, string] }> = [
-  ...NAV.flatMap((s) => s.items.map((item) => ({ item, group: s.group }))),
-  { item: SYSTEM_ITEM, group: ["Système", "النظام"] as [string, string] },
-].flatMap(({ item, group }) => [item, ...(item.children ?? [])].map((i) => ({ ...i, group })));
+export const ALL_NAV: Array<NavItem & { group: [string, string] }> = NAV.flatMap((s) =>
+  s.items.map((item) => ({ ...item, group: s.group })),
+);
 
 export function isPathIn(pathname: string, to: string) {
   return pathname === to || pathname.startsWith(`${to}/`);

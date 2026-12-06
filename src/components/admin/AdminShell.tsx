@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import {
   BarChart3,
   Bell,
+  ChevronDown,
   ExternalLink,
   Inbox,
   LayoutDashboard,
@@ -15,11 +16,15 @@ import {
   LogOut,
   Menu,
   Moon,
+  PackagePlus,
+  PanelLeftClose,
+  PanelLeftOpen,
   Plus,
   Search,
   ShieldAlert,
   ShoppingBag,
   Sun,
+  X,
   Zap,
 } from "lucide-react";
 import {
@@ -31,7 +36,6 @@ import {
 import {
   ALL_NAV,
   NAV,
-  SYSTEM_ITEM,
   isPathIn,
   type AdminPath,
   type BadgeKey,
@@ -109,123 +113,351 @@ function NavLink({
   item,
   badges,
   onNavigate,
-  nested,
+  compact,
 }: {
   item: NavItem;
   badges?: Record<BadgeKey, number> | undefined;
   onNavigate?: (() => void) | undefined;
-  nested?: boolean;
+  compact?: boolean;
 }) {
   const { tr } = useI18n();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const active = isPathIn(pathname, item.to);
   const count = item.badgeKey ? (badges?.[item.badgeKey] ?? 0) : 0;
   const Icon = item.icon;
+  const label = tr(item.fr, item.ar);
   return (
     <Link
       to={item.to as string}
       onClick={onNavigate}
+      title={compact ? label : undefined}
+      aria-label={compact ? label : undefined}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "flex min-h-10 items-center gap-2.5 rounded-lg px-2.5 text-sm font-semibold transition-colors",
-        nested && "min-h-9 ps-8 text-[13px]",
+        "relative flex min-h-9 items-center gap-2.5 rounded-lg px-2.5 text-[13px] font-medium transition-colors",
+        compact && "justify-center px-0",
         active
-          ? "bg-sidebar-primary text-sidebar-primary-foreground"
+          ? "bg-sidebar-primary font-semibold text-sidebar-primary-foreground shadow-xs"
           : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
       )}
     >
-      <Icon className="h-[18px] w-[18px] shrink-0" />
-      <span className="min-w-0 flex-1 truncate">{tr(item.fr, item.ar)}</span>
-      {count > 0 && (
+      <Icon className="h-[17px] w-[17px] shrink-0" />
+      {!compact && <span className="min-w-0 flex-1 truncate">{label}</span>}
+      {count > 0 && !compact && (
         <span
           className={cn(
-            "min-w-[22px] shrink-0 rounded-full px-1.5 text-center text-[11px] font-bold leading-5 tabular-nums",
+            "min-w-[20px] shrink-0 rounded-full px-1.5 text-center text-[10px] font-bold leading-5 tabular-nums",
             active
               ? "bg-sidebar text-sidebar-accent-foreground"
               : item.urgent
-                ? "bg-destructive/10 text-destructive"
+                ? "bg-destructive/15 text-destructive"
                 : "bg-sidebar-accent text-sidebar-accent-foreground",
           )}
         >
           {count > 99 ? "99+" : count}
         </span>
       )}
+      {count > 0 && compact && (
+        <span
+          className={cn(
+            "absolute end-1.5 top-1.5 h-2 w-2 rounded-full",
+            item.urgent ? "bg-destructive" : "bg-primary",
+          )}
+        />
+      )}
     </Link>
   );
 }
 
+const GROUPS_STORAGE_KEY = "maison-noura.admin.nav-groups.v2";
+
 function SidebarNav({
   onNavigate,
   badges,
+  compact,
+  onNewOrder,
 }: {
   onNavigate?: (() => void) | undefined;
   badges?: Record<BadgeKey, number> | undefined;
+  compact?: boolean;
+  onNewOrder?: (() => void) | undefined;
 }) {
   const { tr } = useI18n();
   const auth = useAuth();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const [query, setQuery] = useState("");
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => {
+    try {
+      const raw = window.localStorage.getItem(GROUPS_STORAGE_KEY);
+      if (raw) return JSON.parse(raw) as Record<string, boolean>;
+    } catch {
+      /* ignore */
+    }
+    return {};
+  });
 
-  // A child the role can open stays listed even when its parent page is not allowed.
-  const visible = (item: NavItem): NavItem[] => {
-    const children = (item.children ?? []).filter((c) => canAccessAdminPath(c.to, auth));
-    if (!canAccessAdminPath(item.to, auth)) return children;
-    return [{ ...item, children }];
+  // Always auto-expand whichever section owns the active route
+  const activeSectionId = useMemo(
+    () => NAV.find((s) => s.items.some((i) => isPathIn(pathname, i.to)))?.id ?? null,
+    [pathname],
+  );
+
+  const toggleGroup = (id: string) => {
+    setOpenGroups((prev) => {
+      const currentlyOpen = prev[id] ?? id === activeSectionId;
+      const next = { ...prev, [id]: !currentlyOpen };
+      try {
+        window.localStorage.setItem(GROUPS_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        /* ignore */
+      }
+      return next;
+    });
   };
 
-  const renderItem = (item: NavItem) => {
-    return (
-      <li key={item.to}>
-        <NavLink item={item} badges={badges} onNavigate={onNavigate} />
-        {item.children && item.children.length > 0 && (
-          <ul className="mt-0.5 space-y-0.5">
-            {item.children.map((c) => (
-              <li key={c.to}>
-                <NavLink item={c} badges={badges} onNavigate={onNavigate} nested />
-              </li>
-            ))}
-          </ul>
-        )}
-      </li>
-    );
-  };
+  const canAddProduct = auth.isAdmin || auth.can("products.manage");
 
-  const system = visible(SYSTEM_ITEM);
+  // Filtered flat results when user types in sidebar search
+  const normalizedQuery = query.trim().toLowerCase();
+  const filteredItems = useMemo(() => {
+    if (!normalizedQuery) return [];
+    return ALL_NAV.filter((item) => {
+      if (!canAccessAdminPath(item.to, auth)) return false;
+      const hay =
+        `${item.fr} ${item.ar} ${item.keywords ?? ""} ${item.group[0]} ${item.group[1]}`.toLowerCase();
+      return hay.includes(normalizedQuery);
+    });
+  }, [normalizedQuery, auth]);
 
   return (
-    <>
+    <div className="flex min-h-0 flex-1 flex-col">
+      {/* Quick action buttons & instant filter (hidden in compact rail mode) */}
+      {!compact && (
+        <div className="space-y-2 border-b border-sidebar-border px-3 pb-3 pt-1">
+          {(onNewOrder || canAddProduct) && (
+            <div className="grid grid-cols-2 gap-1.5">
+              {onNewOrder && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onNavigate?.();
+                    onNewOrder();
+                  }}
+                  className="flex h-8 items-center justify-center gap-1.5 rounded-lg bg-sidebar-primary px-2 text-xs font-semibold text-sidebar-primary-foreground transition hover:opacity-90"
+                >
+                  <Plus className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate">{tr("Commande", "طلبية")}</span>
+                </button>
+              )}
+              {canAddProduct && (
+                <Link
+                  to="/admin/products/$productId"
+                  params={{ productId: "new" }}
+                  onClick={onNavigate}
+                  className="flex h-8 items-center justify-center gap-1.5 rounded-lg border border-sidebar-border bg-sidebar-accent/50 px-2 text-xs font-semibold text-sidebar-accent-foreground transition hover:bg-sidebar-accent"
+                >
+                  <PackagePlus className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate">{tr("Produit", "منتج")}</span>
+                </Link>
+              )}
+            </div>
+          )}
+
+          <div className="relative">
+            <Search className="pointer-events-none absolute start-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={tr("Filtrer le menu…", "ابحث في القائمة…")}
+              aria-label={tr("Filtrer le menu", "ابحث في القائمة")}
+              className="h-8 w-full rounded-lg border border-sidebar-border bg-background/70 pe-7 ps-8 text-xs text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => setQuery("")}
+                aria-label={tr("Effacer", "مسح")}
+                className="absolute end-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       <nav
         aria-label={tr("Navigation principale", "التنقل الرئيسي")}
-        className="admin-sidebar-scroll flex flex-1 flex-col gap-3.5 overflow-y-auto px-3 py-3"
+        className="admin-sidebar-scroll flex flex-1 flex-col gap-2 overflow-y-auto px-2.5 py-2.5"
       >
-        {NAV.map((section) => {
-          const items = section.items.flatMap(visible);
-          if (!items.length) return null;
-          return (
-            <div key={section.id}>
-              <p className="px-2.5 pb-1 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                {tr(section.group[0], section.group[1])}
-              </p>
-              <ul className="space-y-0.5">{items.map(renderItem)}</ul>
-            </div>
-          );
-        })}
-      </nav>
-      {system.length > 0 && <ul className="space-y-0.5 px-3 pb-2">{system.map(renderItem)}</ul>}
-    </>
-  );
-}
+        {normalizedQuery && !compact ? (
+          filteredItems.length === 0 ? (
+            <p className="px-2 py-4 text-center text-xs text-muted-foreground">
+              {tr("Aucun menu trouvé", "لا توجد نتائج")}
+            </p>
+          ) : (
+            <ul className="space-y-0.5">
+              {filteredItems.map((item) => (
+                <li key={item.to}>
+                  <NavLink
+                    item={item}
+                    badges={badges}
+                    onNavigate={() => {
+                      setQuery("");
+                      onNavigate?.();
+                    }}
+                  />
+                </li>
+              ))}
+            </ul>
+          )
+        ) : (
+          NAV.map((section) => {
+            const items = section.items.filter((i) => canAccessAdminPath(i.to, auth));
+            if (!items.length) return null;
 
-function SidebarBrand() {
-  const { tr } = useI18n();
-  return (
-    <div className="flex h-16 shrink-0 flex-col justify-center px-5">
-      <Logo className="text-base text-sidebar-accent-foreground sm:text-base" />
-      <span className="text-xs text-muted-foreground">{tr("Administration", "الإدارة")}</span>
+            const isEssential = Boolean(section.alwaysOpen);
+            const isOpen = compact
+              ? isEssential || section.id === activeSectionId
+              : isEssential || (openGroups[section.id] ?? section.id === activeSectionId);
+
+            // Sum pending badges in this section so collapsed groups still show alerts
+            const sectionBadgeCount = items.reduce(
+              (sum, i) => sum + (i.badgeKey ? (badges?.[i.badgeKey] ?? 0) : 0),
+              0,
+            );
+            const hasUrgent = items.some(
+              (i) => i.urgent && i.badgeKey && (badges?.[i.badgeKey] ?? 0) > 0,
+            );
+            const SectionIcon = section.icon;
+
+            if (compact) {
+              return (
+                <div key={section.id} className="space-y-0.5">
+                  {section.id !== "essentials" && (
+                    <div className="my-1.5 border-t border-sidebar-border/70" />
+                  )}
+                  <ul className="space-y-0.5">
+                    {items.map((item) => (
+                      <li key={item.to}>
+                        <NavLink item={item} badges={badges} onNavigate={onNavigate} compact />
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              );
+            }
+
+            return (
+              <div
+                key={section.id}
+                className={cn(!isEssential && "border-t border-sidebar-border/50 pt-1.5")}
+              >
+                {isEssential ? (
+                  <p className="px-2.5 pb-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                    {tr(section.group[0], section.group[1])}
+                  </p>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => toggleGroup(section.id)}
+                    aria-expanded={isOpen}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-start text-[11px] font-bold uppercase tracking-wide text-muted-foreground transition hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground"
+                  >
+                    <SectionIcon className="h-3.5 w-3.5 shrink-0 opacity-75" />
+                    <span className="min-w-0 flex-1 truncate">
+                      {tr(section.group[0], section.group[1])}
+                    </span>
+                    {!isOpen && sectionBadgeCount > 0 && (
+                      <span
+                        className={cn(
+                          "min-w-[18px] rounded-full px-1.5 text-center text-[10px] font-bold leading-4 tabular-nums",
+                          hasUrgent
+                            ? "bg-destructive/15 text-destructive"
+                            : "bg-sidebar-accent text-sidebar-accent-foreground",
+                        )}
+                      >
+                        {sectionBadgeCount > 99 ? "99+" : sectionBadgeCount}
+                      </span>
+                    )}
+                    <ChevronDown
+                      className={cn(
+                        "h-3.5 w-3.5 shrink-0 transition-transform duration-150",
+                        !isOpen && "-rotate-90 rtl:rotate-90",
+                      )}
+                    />
+                  </button>
+                )}
+                {isOpen && (
+                  <ul className="mt-0.5 space-y-0.5">
+                    {items.map((item) => (
+                      <li key={item.to}>
+                        <NavLink item={item} badges={badges} onNavigate={onNavigate} />
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            );
+          })
+        )}
+      </nav>
     </div>
   );
 }
 
-function SidebarFooter({ menu }: { menu: ReactNode }) {
+function SidebarBrand({
+  compact,
+  onToggleCompact,
+}: {
+  compact?: boolean;
+  onToggleCompact?: (() => void) | undefined;
+}) {
+  const { tr } = useI18n();
+  return (
+    <div
+      className={cn(
+        "flex h-14 shrink-0 items-center justify-between gap-2 px-4",
+        compact && "justify-center px-2",
+      )}
+    >
+      {compact ? (
+        <button
+          type="button"
+          onClick={onToggleCompact}
+          title={tr("Déplier le menu", "توسيع القائمة")}
+          aria-label={tr("Déplier le menu", "توسيع القائمة")}
+          className="grid h-9 w-9 place-items-center rounded-lg text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+        >
+          <PanelLeftOpen className="h-[18px] w-[18px] rtl:rotate-180" />
+        </button>
+      ) : (
+        <>
+          <div className="min-w-0">
+            <Logo className="text-base text-sidebar-accent-foreground sm:text-base" />
+            <span className="block text-[11px] text-muted-foreground">
+              {tr("Espace gestion", "لوحة الإدارة")}
+            </span>
+          </div>
+          {onToggleCompact && (
+            <button
+              type="button"
+              onClick={onToggleCompact}
+              title={tr("Réduire le menu", "تصغير القائمة")}
+              aria-label={tr("Réduire le menu", "تصغير القائمة")}
+              className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+            >
+              <PanelLeftClose className="h-4 w-4 rtl:rotate-180" />
+            </button>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+function SidebarFooter({ menu, compact }: { menu: ReactNode; compact?: boolean }) {
   const { user, isAdmin, can } = useAuth();
   const { tr } = useI18n();
   const signOut = useSignOut();
@@ -237,36 +469,48 @@ function SidebarFooter({ menu }: { menu: ReactNode }) {
       ? tr("Agent commandes", "عون الطلبات")
       : tr("Équipe", "فريق");
   return (
-    <div className="flex items-center gap-2.5 border-t border-sidebar-border px-4 py-3">
+    <div
+      className={cn(
+        "flex items-center gap-2 border-t border-sidebar-border px-3 py-2.5",
+        compact && "justify-center px-2",
+      )}
+    >
       <DropdownMenu>
         <DropdownMenuTrigger
-          className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg text-start hover:bg-sidebar-accent"
+          className={cn(
+            "flex min-w-0 flex-1 items-center gap-2.5 rounded-lg p-1 text-start hover:bg-sidebar-accent",
+            compact && "flex-none justify-center",
+          )}
           title={user?.email}
         >
-          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-sidebar-accent text-[13px] font-bold uppercase text-sidebar-accent-foreground">
+          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-sidebar-accent text-xs font-bold uppercase text-sidebar-accent-foreground">
             {name.slice(0, 2)}
           </span>
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-[13px] font-bold text-sidebar-accent-foreground">
-              {name}
+          {!compact && (
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-xs font-bold text-sidebar-accent-foreground">
+                {name}
+              </span>
+              <span className="block truncate text-[11px] text-muted-foreground">{role}</span>
             </span>
-            <span className="block truncate text-xs text-muted-foreground">{role}</span>
-          </span>
+          )}
         </DropdownMenuTrigger>
         <DropdownMenuContent side="top" align="start" className="w-56">
           {menu}
         </DropdownMenuContent>
       </DropdownMenu>
-      <Button
-        size="icon"
-        variant="ghost"
-        className="h-9 w-9 shrink-0 text-muted-foreground"
-        onClick={signOut}
-        aria-label={tr("Déconnexion", "تسجيل الخروج")}
-        title={tr("Déconnexion", "تسجيل الخروج")}
-      >
-        <LogOut className="h-[18px] w-[18px] rtl:rotate-180" />
-      </Button>
+      {!compact && (
+        <Button
+          size="icon"
+          variant="ghost"
+          className="h-8 w-8 shrink-0 text-muted-foreground"
+          onClick={signOut}
+          aria-label={tr("Déconnexion", "تسجيل الخروج")}
+          title={tr("Déconnexion", "تسجيل الخروج")}
+        >
+          <LogOut className="h-4 w-4 rtl:rotate-180" />
+        </Button>
+      )}
     </div>
   );
 }
@@ -344,16 +588,32 @@ export function AdminShell({ children }: { children: ReactNode }) {
   const [draftOpen, setDraftOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [adminDark, setAdminDark] = useState(false);
+  const [sidebarCompact, setSidebarCompact] = useState(false);
 
   useEffect(() => {
     try {
       if (window.localStorage.getItem("maison-noura.admin.dark.v1") === "1") {
         setAdminDark(true);
       }
+      if (window.localStorage.getItem("maison-noura.admin.sidebar-compact.v1") === "1") {
+        setSidebarCompact(true);
+      }
     } catch {
       /* ignore */
     }
   }, []);
+
+  const toggleSidebarCompact = () => {
+    setSidebarCompact((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem("maison-noura.admin.sidebar-compact.v1", next ? "1" : "0");
+      } catch {
+        /* ignore */
+      }
+      return next;
+    });
+  };
 
   // Scope .admin-theme (+ optional .admin-dark) on <html> so Radix portals inherit admin tokens too
   useEffect(() => {
@@ -477,13 +737,27 @@ export function AdminShell({ children }: { children: ReactNode }) {
       />
       {canCreateOrder && <DraftOrderDialog open={draftOpen} onOpenChange={setDraftOpen} />}
 
-      <aside className="fixed inset-y-0 start-0 z-30 hidden w-62 flex-col border-e border-sidebar-border bg-sidebar lg:flex">
-        <SidebarBrand />
-        <SidebarNav badges={badgesQ.data} />
-        <SidebarFooter menu={accountMenu} />
+      <aside
+        className={cn(
+          "fixed inset-y-0 start-0 z-30 hidden flex-col border-e border-sidebar-border bg-sidebar transition-[width] duration-200 lg:flex",
+          sidebarCompact ? "w-16" : "w-64",
+        )}
+      >
+        <SidebarBrand compact={sidebarCompact} onToggleCompact={toggleSidebarCompact} />
+        <SidebarNav
+          badges={badgesQ.data}
+          compact={sidebarCompact}
+          onNewOrder={canCreateOrder ? () => setDraftOpen(true) : undefined}
+        />
+        <SidebarFooter menu={accountMenu} compact={sidebarCompact} />
       </aside>
 
-      <div className="min-w-0 lg:ps-62">
+      <div
+        className={cn(
+          "min-w-0 transition-[padding] duration-200",
+          sidebarCompact ? "lg:ps-16" : "lg:ps-64",
+        )}
+      >
         <header
           className={cn(
             "sticky top-0 z-20 flex h-17 items-center gap-2 border-b border-border bg-card px-4 md:px-8",
@@ -497,7 +771,11 @@ export function AdminShell({ children }: { children: ReactNode }) {
               className="flex w-72 flex-col border-0 bg-sidebar p-0"
             >
               <SidebarBrand />
-              <SidebarNav badges={badgesQ.data} onNavigate={() => setMobileNavOpen(false)} />
+              <SidebarNav
+                badges={badgesQ.data}
+                onNavigate={() => setMobileNavOpen(false)}
+                onNewOrder={canCreateOrder ? () => setDraftOpen(true) : undefined}
+              />
               <SidebarFooter menu={accountMenu} />
             </SheetContent>
           </Sheet>
