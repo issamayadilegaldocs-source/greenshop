@@ -23,8 +23,10 @@ export function localeAlternateUrl(path: string, locale: "fr" | "ar"): string {
 
 /** Reads ?lang= from a router search object or a query string ("fr" when absent). */
 export function searchLocale(search: unknown): "fr" | "ar" {
-  if (typeof search === "string") return new URLSearchParams(search).get("lang") === "ar" ? "ar" : "fr";
-  if (search && typeof search === "object" && (search as Record<string, unknown>)["lang"] === "ar") return "ar";
+  if (typeof search === "string")
+    return new URLSearchParams(search).get("lang") === "ar" ? "ar" : "fr";
+  if (search && typeof search === "object" && (search as Record<string, unknown>)["lang"] === "ar")
+    return "ar";
   return "fr";
 }
 
@@ -43,6 +45,30 @@ export function buildHreflangLinks(
     { rel: "alternate", hrefLang: "ar-TN", href: arUrl },
     { rel: "alternate", hrefLang: "ar", href: arUrl },
     { rel: "alternate", hrefLang: "x-default", href: frUrl },
+  ];
+}
+
+/** Bilingual title, description, and OpenGraph meta tags for FR and ?lang=ar (F-03). */
+export function buildBilingualSeoMeta(input: {
+  search?: unknown;
+  titleFr: string;
+  titleAr: string;
+  descriptionFr: string;
+  descriptionAr: string;
+  image?: string | null | undefined;
+}) {
+  const isAr = searchLocale(input.search) === "ar";
+  const title = isAr ? input.titleAr : input.titleFr;
+  const description = (isAr ? input.descriptionAr : input.descriptionFr).slice(0, 160);
+  const ogImage = absoluteAssetUrl(input.image);
+  return [
+    { title },
+    { name: "description", content: description },
+    { property: "og:title", content: title },
+    { property: "og:description", content: description },
+    { property: "og:locale", content: isAr ? "ar_TN" : "fr_TN" },
+    { property: "og:type", content: "website" },
+    ...(ogImage ? [{ property: "og:image", content: ogImage }] : []),
   ];
 }
 

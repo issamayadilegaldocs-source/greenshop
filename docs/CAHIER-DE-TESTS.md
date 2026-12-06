@@ -153,3 +153,13 @@ ST-18 et RO-03 à RO-06 avec ces protections actives.
 | L8-04 | F-24 | livraison | Rejouer un échec API transporteur dans la file d'échecs | Statut passe à `resolved`, rejeu supplémentaire sans effet (idempotent) | `db-lot8-commerce-crm`, `aramex-adapter` |
 | L8-05 | F-34 / F-36 | admin | Consulter un client 360° puis consulter le rapport partenaires 30 jours | Lecture tracée dans `sensitive_access_logs`, taux de livraison et achats agrégés | `db-lot8-commerce-crm` |
 | L8-06 | F-37 / F-38 | marketing | Vérifier l'envoi `eventID` du Pixel et ouvrir `/api/meta-catalog.xml` | `eventID` déterministe identique Pixel/CAPI, flux XML RSS valide en TND | `meta-dedup` |
+
+
+## 9. Lot 7 — Vitrine, SEO, CMS, Campagnes, Tendances & Imports
+
+| ID | Exigence | Rôle | Étapes | Résultat attendu | Auto |
+|---|---|---|---|---|---|
+| L7-01 | F-03 | visiteur | Ouvrir une page campagne avec `?lang=ar` et inspecter `<title>`, `og:locale`, `canonical` | Titre/description en arabe, `og:locale=ar_TN`, canonical vers `?lang=ar` | `seo.test` |
+| L7-02 | F-14 / F-16 | contenu | Créer un jeton d'aperçu CMS, vérifier la détection des liens cassés, tenter la suppression d'une image utilisée | Jeton valide jusqu'à expiration, image utilisée signalée `in_use=true` | `db-lot7-cms-trends-import`, `broken-links` |
+| L7-03 | F-18 / F-19 | visiteur | Consulter les tendances 7 jours, enregistrer un clic recommandation sans puis avec consentement | Refusé sans consentement, enregistré avec consentement | `db-lot7-cms-trends-import` |
+| L7-04 | F-11 | produits | Importer un lot de produits avec `import_batch_id` puis lancer `rollback_product_import_batch` | Produits non commandés supprimés, produits déjà commandés archivés | `db-lot7-cms-trends-import` |

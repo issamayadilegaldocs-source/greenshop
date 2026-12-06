@@ -5,7 +5,7 @@ import { ProductGrid } from "@/components/store/ProductCard";
 import { getProductsByIds } from "@/lib/catalog.functions";
 import type { ProductCardData } from "@/lib/shop.functions";
 import { getCampaignLanding } from "@/lib/growth/campaign-landing.functions";
-import { buildHreflangLinks } from "@/lib/growth/seo";
+import { buildBilingualSeoMeta, buildHreflangLinks } from "@/lib/growth/seo";
 import { pickLocale, useI18n } from "@/lib/i18n";
 
 export const Route = createFileRoute("/campagne/$slug")({
@@ -17,16 +17,17 @@ export const Route = createFileRoute("/campagne/$slug")({
       : [];
     return { landing, products };
   },
-  head: ({ params, loaderData, match }) => {
-    const title = loaderData?.landing.title_fr ?? "Campagne — Maison Noura";
-    return {
-      meta: [
-        { title: `${title} — Maison Noura` },
-        { name: "description", content: loaderData?.landing.text_fr?.slice(0, 160) ?? "" },
-      ],
-      links: buildHreflangLinks(`/campagne/${params.slug}`, match.search),
-    };
-  },
+  head: ({ params, loaderData, match }) => ({
+    meta: buildBilingualSeoMeta({
+      search: match.search,
+      titleFr: `${loaderData?.landing.title_fr ?? "Campagne"} — Maison Noura`,
+      titleAr: `${loaderData?.landing.title_ar ?? loaderData?.landing.title_fr ?? "حملة"} — ميزون نورا`,
+      descriptionFr: loaderData?.landing.text_fr ?? "",
+      descriptionAr: loaderData?.landing.text_ar ?? loaderData?.landing.text_fr ?? "",
+      image: loaderData?.landing.image_url,
+    }),
+    links: buildHreflangLinks(`/campagne/${params.slug}`, match.search),
+  }),
   component: CampaignPage,
 });
 

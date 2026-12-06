@@ -63,7 +63,7 @@ async function handleDailyOps({ request }: { request: Request }) {
     () => undefined,
     (e: unknown) => console.error("expired-pickups", e),
   );
-  // Campaigns past their end date stop on their own (addendum §3).
+  // Campaigns past their end date stop on their own (addendum §3) and restore previous theme snapshot (F-15).
   await admin
     .from("marketing_campaigns")
     .update({ status: "ended", updated_at: nowIso })
@@ -73,6 +73,11 @@ async function handleDailyOps({ request }: { request: Request }) {
       () => undefined,
       (e) => console.error("campaign-end", e),
     );
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  await (admin as any).rpc("restore_ended_campaign_snapshots").then(
+    () => undefined,
+    (e: unknown) => console.error("campaign-snapshot-restore", e),
+  );
   await refreshCustomerSegments(admin).catch((e) => console.error("segments", e));
   await warnAiBudget(admin).catch((e) => console.error("ai-budget", e));
   // Visit counts are kept thirteen months.

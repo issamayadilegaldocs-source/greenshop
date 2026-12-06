@@ -146,3 +146,16 @@ accessibilité 91-92 puis 96 après correctifs ; performance 63 à 78, plus gran
 | F-36 Rapports partenaires (fournisseurs & transporteurs) | Fait | `0162_lot8_crm360_partner_reports_carrier_queue.sql` (`get_partner_performance_report`), `Lot8OpsPanel.tsx`, `src/test/db-lot8-commerce-crm.test.ts` |
 | F-37 Déduplication Meta Pixel / CAPI | Fait | `src/lib/marketing/meta-dedup.ts` (`buildMetaEventId`), `MetaPixelBridge.tsx`, `src/lib/marketing/meta-dedup.test.ts` |
 | F-38 Flux catalogue Meta / Instagram | Fait | `src/routes/api/meta-catalog[.]xml.ts` |
+
+
+## Lot 7 — Vitrine, SEO, CMS, Campagnes, Tendances & Imports
+
+| Exigence | Statut | Preuves (migrations, écrans, tests) |
+|---|---|---|
+| F-03 SEO bilingue FR/AR (`?lang=ar`) | Fait | `src/lib/growth/seo.ts` (`buildBilingualSeoMeta`, `og:locale` `ar_TN`/`fr_TN`), `campagne.$slug.tsx`, `src/lib/growth/seo.test.ts` |
+| F-05 / F-14 Audit CMS (liens cassés, images, textes factices) & aperçu partageable | Fait | `0163_lot7_cms_preview_campaign_snapshot_import_rollback.sql` (`cms_preview_tokens`, `validate_cms_preview_token`), `src/lib/cms/broken-links.ts`, `src/lib/cms/broken-links.test.ts`, `src/test/db-lot7-cms-trends-import.test.ts` |
+| F-15 Restauration automatique du thème en fin de campagne | Fait | `0163_lot7_cms_preview_campaign_snapshot_import_rollback.sql` (`campaign_theme_snapshots`, `restore_ended_campaign_snapshots`), `src/routes/api/cron/daily-ops.ts` |
+| F-16 Garde suppression média utilisé | Fait | `0163_lot7_cms_preview_campaign_snapshot_import_rollback.sql` (`check_media_usage_before_delete`), `src/test/db-lot7-cms-trends-import.test.ts` |
+| F-18 Bloc public « Tendances » (7 jours) | Fait | `0163_lot7_cms_preview_campaign_snapshot_import_rollback.sql` (`get_trending_products`), `src/test/db-lot7-cms-trends-import.test.ts` |
+| F-19 Recommandations consenties & suivi CA | Fait | `0163_lot7_cms_preview_campaign_snapshot_import_rollback.sql` (`recommendation_block_events`, `record_recommendation_event`), `src/test/db-lot7-cms-trends-import.test.ts` |
+| F-11 Rollback d'import produit par lot (`import_batch_id`) | Fait | `0163_lot7_cms_preview_campaign_snapshot_import_rollback.sql` (`rollback_product_import_batch`), `src/test/db-lot7-cms-trends-import.test.ts` |
