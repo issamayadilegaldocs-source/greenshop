@@ -15,6 +15,7 @@ import {
   Trash2,
   XCircle,
 } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
 import { ErrorState, PageHeader } from "@/components/admin/AdminShell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -356,6 +357,31 @@ function AdminBlogCmsPage() {
                   <p className="font-mono text-xs text-muted-foreground">/blog/{p.slug}</p>
                 </div>
                 <div className="flex items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={async () => {
+                      try {
+                        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                        const { data, error } = await (supabase as any).rpc(
+                          "create_cms_preview_token",
+                          {
+                            _target_path: `/blog/${p.slug}`,
+                            _draft_payload: {},
+                            _entity_type: "blog",
+                            _entity_id: p.id,
+                          },
+                        );
+                        if (error) throw error;
+                        const tok = (data as { token?: string })?.token;
+                        if (tok) window.open(`/blog/${p.slug}?preview=${encodeURIComponent(tok)}`, "_blank", "noopener");
+                      } catch (e) {
+                        toast.error(dbErrorMessage(e));
+                      }
+                    }}
+                  >
+                    {tr("Prévisualiser", "معاينة")}
+                  </Button>
                   <Button asChild size="sm" variant="ghost">
                     <Link to="/blog/$slug" params={{ slug: p.slug }} target="_blank">
                       <ExternalLink className="h-4 w-4" />
@@ -397,6 +423,31 @@ function AdminBlogCmsPage() {
                 <p className="font-mono text-xs text-muted-foreground">/page/{p.slug}</p>
               </div>
               <div className="flex items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={async () => {
+                    try {
+                      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                      const { data, error } = await (supabase as any).rpc(
+                        "create_cms_preview_token",
+                        {
+                          _target_path: `/page/${p.slug}`,
+                          _draft_payload: {},
+                          _entity_type: "page",
+                          _entity_id: p.id,
+                        },
+                      );
+                      if (error) throw error;
+                      const tok = (data as { token?: string })?.token;
+                      if (tok) window.open(`/page/${p.slug}?preview=${encodeURIComponent(tok)}`, "_blank", "noopener");
+                    } catch (e) {
+                      toast.error(dbErrorMessage(e));
+                    }
+                  }}
+                >
+                  {tr("Prévisualiser", "معاينة")}
+                </Button>
                 <Button asChild size="sm" variant="ghost">
                   <Link to="/page/$slug" params={{ slug: p.slug }} target="_blank">
                     <ExternalLink className="h-4 w-4" />

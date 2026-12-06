@@ -16,11 +16,18 @@ import {
   canonicalUrl,
 } from "@/lib/growth/seo";
 import { formatDate } from "@/lib/format";
+import { z } from "zod";
 import { pickLocale, useI18n } from "@/lib/i18n";
 
+const blogSearchSchema = z.object({
+  preview: z.string().optional().catch(undefined),
+});
+
 export const Route = createFileRoute("/blog/$slug")({
-  loader: async ({ context, params }) => {
-    const post = await context.queryClient.ensureQueryData(blogPostQuery(params.slug));
+  validateSearch: (s) => blogSearchSchema.parse(s),
+  loaderDeps: ({ search }) => ({ preview: search.preview }),
+  loader: async ({ context, params, deps }) => {
+    const post = await context.queryClient.ensureQueryData(blogPostQuery(params.slug, deps.preview));
     if (!post) throw notFound();
     return {
       slug: post.slug,
@@ -28,8 +35,11 @@ export const Route = createFileRoute("/blog/$slug")({
       description: post.seo_description_fr || post.excerpt_fr,
       image: absoluteAssetUrl(post.cover_image),
       publishedAt: post.published_at,
+      isPreview: Boolean(post.__preview),
     };
   },
+  headers: ({ loaderData }) =>
+    loaderData?.isPreview ? { "Cache-Control": "no-store" } : {},
   head: ({ loaderData, match }) => ({
     meta: [
       { title: loaderData?.title ?? "Article — Maison Noura" },
@@ -37,6 +47,7 @@ export const Route = createFileRoute("/blog/$slug")({
       { property: "og:title", content: loaderData?.title ?? "Article — Maison Noura" },
       { property: "og:description", content: loaderData?.description ?? "" },
       { property: "og:type", content: "article" },
+      ...(loaderData?.isPreview ? [{ name: "robots", content: "noindex, nofollow" }] : []),
       ...(loaderData?.slug
         ? [{ property: "og:url", content: canonicalUrl(`/blog/${loaderData.slug}`) }]
         : []),
@@ -103,8 +114,9 @@ function renderInlineBold(text: string) {
 
 function BlogArticlePage() {
   const { slug } = Route.useParams();
+  const { preview } = Route.useSearch();
   const { tr, locale } = useI18n();
-  const { data: post } = useSuspenseQuery(blogPostQuery(slug));
+  const { data: post } = useSuspenseQuery(blogPostQuery(slug, preview));
   if (!post) return null;
 
   const title = pickLocale(post, "title", locale);

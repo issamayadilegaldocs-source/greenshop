@@ -276,15 +276,31 @@ export const getPublicBlogPosts = createServerFn({ method: "GET" }).handler(
 );
 
 export const getBlogPostBySlug = createServerFn({ method: "GET" })
-  .inputValidator((input: { slug: string }) =>
-    z.object({ slug: z.string().min(1).max(200) }).parse(input),
+  .inputValidator((input: { slug: string; preview?: string | undefined }) =>
+    z
+      .object({
+        slug: z.string().min(1).max(200),
+        preview: z.string().max(120).optional(),
+      })
+      .parse(input),
   )
-  .handler(async ({ data }): Promise<PublicBlogPost | null> =>
-    withServerCache(
+  .handler(async ({ data }): Promise<(PublicBlogPost & { __preview?: boolean }) | null> => {
+    const sb = publicClient();
+    if (data.preview) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { data: draft, error } = await (sb as any).rpc("resolve_cms_preview_entity", {
+        _token: data.preview,
+        _entity_type: "blog",
+        _slug: data.slug,
+      });
+      if (!error && draft) {
+        return { ...(draft as PublicBlogPost), __preview: true };
+      }
+    }
+    return withServerCache(
       `blog:post:${data.slug}`,
       { ttlSeconds: 180, swrSeconds: 600, tags: ["blog"] },
       async () => {
-        const sb = publicClient();
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const { data: row, error } = await (sb as any)
           .from("blog_posts")
@@ -295,8 +311,8 @@ export const getBlogPostBySlug = createServerFn({ method: "GET" })
         if (!error && row) return row as PublicBlogPost;
         return SEEDED_BLOG_POSTS.find((p) => p.slug === data.slug) ?? null;
       },
-    ),
-  );
+    );
+  });
 
 export const getPublicCmsPages = createServerFn({ method: "GET" }).handler(
   async (): Promise<PublicCmsPage[]> =>
@@ -319,15 +335,31 @@ export const getPublicCmsPages = createServerFn({ method: "GET" }).handler(
 );
 
 export const getCmsPageBySlug = createServerFn({ method: "GET" })
-  .inputValidator((input: { slug: string }) =>
-    z.object({ slug: z.string().min(1).max(200) }).parse(input),
+  .inputValidator((input: { slug: string; preview?: string | undefined }) =>
+    z
+      .object({
+        slug: z.string().min(1).max(200),
+        preview: z.string().max(120).optional(),
+      })
+      .parse(input),
   )
-  .handler(async ({ data }): Promise<PublicCmsPage | null> =>
-    withServerCache(
+  .handler(async ({ data }): Promise<(PublicCmsPage & { __preview?: boolean }) | null> => {
+    const sb = publicClient();
+    if (data.preview) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { data: draft, error } = await (sb as any).rpc("resolve_cms_preview_entity", {
+        _token: data.preview,
+        _entity_type: "page",
+        _slug: data.slug,
+      });
+      if (!error && draft) {
+        return { ...(draft as PublicCmsPage), __preview: true };
+      }
+    }
+    return withServerCache(
       `cms:page:${data.slug}`,
       { ttlSeconds: 300, swrSeconds: 900, tags: ["cms"] },
       async () => {
-        const sb = publicClient();
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const { data: row, error } = await (sb as any)
           .from("cms_pages")
@@ -338,8 +370,8 @@ export const getCmsPageBySlug = createServerFn({ method: "GET" })
         if (!error && row) return row as PublicCmsPage;
         return SEEDED_CMS_PAGES.find((p) => p.slug === data.slug) ?? null;
       },
-    ),
-  );
+    );
+  });
 
 export const publicBlogPostsQuery = () =>
   queryOptions({
@@ -348,11 +380,11 @@ export const publicBlogPostsQuery = () =>
     staleTime: 3 * 60_000,
   });
 
-export const blogPostQuery = (slug: string) =>
+export const blogPostQuery = (slug: string, preview?: string) =>
   queryOptions({
-    queryKey: ["public", "blog-post", slug],
-    queryFn: () => getBlogPostBySlug({ data: { slug } }),
-    staleTime: 3 * 60_000,
+    queryKey: ["public", "blog-post", slug, preview ?? ""],
+    queryFn: () => getBlogPostBySlug({ data: { slug, preview } }),
+    staleTime: preview ? 0 : 3 * 60_000,
   });
 
 export const publicCmsPagesQuery = () =>
@@ -362,11 +394,11 @@ export const publicCmsPagesQuery = () =>
     staleTime: 5 * 60_000,
   });
 
-export const cmsPageQuery = (slug: string) =>
+export const cmsPageQuery = (slug: string, preview?: string) =>
   queryOptions({
-    queryKey: ["public", "cms-page", slug],
-    queryFn: () => getCmsPageBySlug({ data: { slug } }),
-    staleTime: 5 * 60_000,
+    queryKey: ["public", "cms-page", slug, preview ?? ""],
+    queryFn: () => getCmsPageBySlug({ data: { slug, preview } }),
+    staleTime: preview ? 0 : 5 * 60_000,
   });
 
 /* ---------------- Admin CRUD ---------------- */

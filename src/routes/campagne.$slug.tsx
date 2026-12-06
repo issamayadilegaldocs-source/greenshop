@@ -6,26 +6,38 @@ import { getProductsByIds } from "@/lib/catalog.functions";
 import type { ProductCardData } from "@/lib/shop.functions";
 import { getCampaignLanding } from "@/lib/growth/campaign-landing.functions";
 import { buildBilingualSeoMeta, buildHreflangLinks } from "@/lib/growth/seo";
+import { z } from "zod";
 import { pickLocale, useI18n } from "@/lib/i18n";
 
+const campaignSearchSchema = z.object({
+  preview: z.string().optional().catch(undefined),
+});
+
 export const Route = createFileRoute("/campagne/$slug")({
-  loader: async ({ params }) => {
-    const landing = await getCampaignLanding({ data: { slug: params.slug } });
+  validateSearch: (s) => campaignSearchSchema.parse(s),
+  loaderDeps: ({ search }) => ({ preview: search.preview }),
+  loader: async ({ params, deps }) => {
+    const landing = await getCampaignLanding({ data: { slug: params.slug, preview: deps.preview } });
     if (!landing) throw notFound();
     const products: ProductCardData[] = landing.product_ids.length
       ? await getProductsByIds({ data: { ids: landing.product_ids } })
       : [];
-    return { landing, products };
+    return { landing, products, isPreview: Boolean(landing.__preview) };
   },
+  headers: ({ loaderData }) =>
+    loaderData?.isPreview ? { "Cache-Control": "no-store" } : {},
   head: ({ params, loaderData, match }) => ({
-    meta: buildBilingualSeoMeta({
-      search: match.search,
-      titleFr: `${loaderData?.landing.title_fr ?? "Campagne"} — Maison Noura`,
-      titleAr: `${loaderData?.landing.title_ar ?? loaderData?.landing.title_fr ?? "حملة"} — ميزون نورا`,
-      descriptionFr: loaderData?.landing.text_fr ?? "",
-      descriptionAr: loaderData?.landing.text_ar ?? loaderData?.landing.text_fr ?? "",
-      image: loaderData?.landing.image_url,
-    }),
+    meta: [
+      ...buildBilingualSeoMeta({
+        search: match.search,
+        titleFr: `${loaderData?.landing.title_fr ?? "Campagne"} — Maison Noura`,
+        titleAr: `${loaderData?.landing.title_ar ?? loaderData?.landing.title_fr ?? "حملة"} — ميزون نورا`,
+        descriptionFr: loaderData?.landing.text_fr ?? "",
+        descriptionAr: loaderData?.landing.text_ar ?? loaderData?.landing.text_fr ?? "",
+        image: loaderData?.landing.image_url,
+      }),
+      ...(loaderData?.isPreview ? [{ name: "robots", content: "noindex, nofollow" }] : []),
+    ],
     links: buildHreflangLinks(`/campagne/${params.slug}`, match.search),
   }),
   component: CampaignPage,

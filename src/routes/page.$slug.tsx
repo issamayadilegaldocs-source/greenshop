@@ -6,24 +6,35 @@ import { JsonLd } from "@/components/store/JsonLd";
 import { Button } from "@/components/ui/button";
 import { cmsPageQuery } from "@/lib/growth/cms-blog.functions";
 import { buildBreadcrumbJsonLd, buildHreflangLinks, canonicalUrl } from "@/lib/growth/seo";
+import { z } from "zod";
 import { pickLocale, useI18n } from "@/lib/i18n";
 
+const pageSearchSchema = z.object({
+  preview: z.string().optional().catch(undefined),
+});
+
 export const Route = createFileRoute("/page/$slug")({
-  loader: async ({ context, params }) => {
-    const page = await context.queryClient.ensureQueryData(cmsPageQuery(params.slug));
+  validateSearch: (s) => pageSearchSchema.parse(s),
+  loaderDeps: ({ search }) => ({ preview: search.preview }),
+  loader: async ({ context, params, deps }) => {
+    const page = await context.queryClient.ensureQueryData(cmsPageQuery(params.slug, deps.preview));
     if (!page) throw notFound();
     return {
       slug: page.slug,
       title: page.seo_title_fr || `${page.title_fr} — Maison Noura`,
       description: page.seo_description_fr || page.title_fr,
+      isPreview: Boolean(page.__preview),
     };
   },
+  headers: ({ loaderData }) =>
+    loaderData?.isPreview ? { "Cache-Control": "no-store" } : {},
   head: ({ loaderData, match }) => ({
     meta: [
       { title: loaderData?.title ?? "Page — Maison Noura" },
       { name: "description", content: loaderData?.description ?? "" },
       { property: "og:title", content: loaderData?.title ?? "Page — Maison Noura" },
       { property: "og:description", content: loaderData?.description ?? "" },
+      ...(loaderData?.isPreview ? [{ name: "robots", content: "noindex, nofollow" }] : []),
       ...(loaderData?.slug
         ? [{ property: "og:url", content: canonicalUrl(`/page/${loaderData.slug}`) }]
         : []),
@@ -78,8 +89,9 @@ function renderBold(text: string) {
 
 function CmsDynamicPage() {
   const { slug } = Route.useParams();
+  const { preview } = Route.useSearch();
   const { tr, locale } = useI18n();
-  const { data: page } = useSuspenseQuery(cmsPageQuery(slug));
+  const { data: page } = useSuspenseQuery(cmsPageQuery(slug, preview));
   if (!page) return null;
 
   const title = pickLocale(page, "title", locale);

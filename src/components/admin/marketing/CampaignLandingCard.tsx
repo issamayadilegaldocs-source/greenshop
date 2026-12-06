@@ -173,10 +173,50 @@ export function CampaignLandingCard() {
             aria-label={tr("Couleur d'accent", "لون التمييز")}
             onChange={(e) => setForm({ ...form, accent: e.target.value })}
           />
-          <div className="md:col-span-2">
+          <div className="flex flex-wrap items-center gap-2 md:col-span-2">
             <Button type="submit" disabled={save.isPending}>
               {tr("Enregistrer la page", "حفظ الصفحة")}
             </Button>
+            {form.slug.trim() && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={async () => {
+                  try {
+                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                    const { data, error } = await (supabase as any).rpc(
+                      "create_cms_preview_token",
+                      {
+                        _target_path: `/campagne/${form.slug.trim()}`,
+                        _draft_payload: {
+                          title_fr: form.title_fr.trim() || undefined,
+                          title_ar: form.title_ar.trim() || undefined,
+                          text_fr: form.text_fr.trim() || undefined,
+                          text_ar: form.text_ar.trim() || undefined,
+                          image_url: form.image_url.trim() || undefined,
+                          accent: form.accent.trim() || undefined,
+                        },
+                        _entity_type: "campaign",
+                        _entity_id: campaignId,
+                      },
+                    );
+                    if (error) throw error;
+                    const tok = (data as { token?: string })?.token;
+                    if (tok) {
+                      window.open(
+                        `/campagne/${form.slug.trim()}?preview=${encodeURIComponent(tok)}`,
+                        "_blank",
+                        "noopener",
+                      );
+                    }
+                  } catch (e) {
+                    toast.error(dbErrorMessage(e));
+                  }
+                }}
+              >
+                {tr("Prévisualiser", "معاينة")}
+              </Button>
+            )}
           </div>
         </form>
       )}
