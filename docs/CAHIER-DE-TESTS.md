@@ -173,3 +173,12 @@ ST-18 et RO-03 à RO-06 avec ces protections actives.
 | L9-02 | F-42 / F-43 | admin | Créer un incident opérationnel et enregistrer une vue filtrée | Incident persisté dans `ops_incidents`, vue isolée par `user_id` via RLS | `db-lot9-ops-ai-finance` |
 | L9-03 | F-44 / NF-13 | externe | Appeler `GET /api/health` | Réponse JSON 200 `{ ok: true, status: "healthy", checks: { db: "ok" } }` sans secret | — |
 | L9-04 | F-45 / F-46 / F-48 | admin | Lancer une simulation dry-run 7 jours et enregistrer un échec puis succès connecteur | Simulation sans mutation, bascule `degraded_mode` puis retour `ok` | `db-lot9-ops-ai-finance`, `safety-guard` |
+
+
+## 11. Lot 10 — Sécurité, RBAC Exports, Rétention & Exploitation
+
+| ID | Exigence | Rôle | Étapes | Résultat attendu | Auto |
+|---|---|---|---|---|---|
+| L10-01 | NF-07 (T-007) | finance / livraison / client | Appeler `export_accounting_ledger` et `export_carrier_manifest` avec chaque rôle | Finance autorisé uniquement sur comptabilité, livraison uniquement sur bordereau, client refusé partout, audit tracé | `db-lot10-rbac-retention` |
+| L10-02 | NF-10 | utilisateur | Soumettre un fichier HTML renommé en `.jpg` à `validateUploadedBinary` | Rejeté (`unsupported_or_spoofed_binary`) | `file-magic` |
+| L10-03 | NF-11 | admin / cron | Exécuter `run_data_retention_purge()` avec des erreurs > 30 j et < 30 j | Seules les lignes expirées sont supprimées | `db-lot10-rbac-retention` |

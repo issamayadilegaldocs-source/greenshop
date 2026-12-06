@@ -63,6 +63,12 @@ async function handleDailyOps({ request }: { request: Request }) {
     () => undefined,
     (e: unknown) => console.error("expired-pickups", e),
   );
+  // NF-11: purge logs older than configured privacy.retention_days.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  await (admin as any).rpc("run_data_retention_purge").then(
+    () => undefined,
+    (e: unknown) => console.error("retention-purge", e),
+  );
   // Campaigns past their end date stop on their own (addendum §3) and restore previous theme snapshot (F-15).
   await admin
     .from("marketing_campaigns")

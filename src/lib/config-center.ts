@@ -237,6 +237,11 @@ export type AppConfigMap = {
   "themes.allowed_fonts": string[];
   "ai.budget_alert_pct": number;
   "finance.expense_dual_validation_tnd": number;
+  "privacy.retention_days": {
+    error_events: number;
+    sensitive_access_logs: number;
+    site_visits: number;
+  };
   "storage.image_limits": StorageImageLimitsConfig;
   "reports.max_rows": number;
   "features.pos_availability": PosAvailabilityFeatureConfig;
@@ -291,6 +296,11 @@ export const APP_CONFIG_DEFAULTS: AppConfigMap = {
   "themes.allowed_fonts": ["Montserrat", "Georgia", "Fraunces", "IBM Plex Sans Arabic"],
   "ai.budget_alert_pct": 80,
   "finance.expense_dual_validation_tnd": 500,
+  "privacy.retention_days": {
+    error_events: 30,
+    sensitive_access_logs: 365,
+    site_visits: 400,
+  },
   "storage.image_limits": {
     max_mb: 5,
     max_side_px: 2000,
@@ -539,14 +549,29 @@ export const APP_SETTING_REGISTRY: readonly AppSettingDescriptor[] = [
   {
     key: "finance.expense_dual_validation_tnd",
     domain: "management",
-    type: "number",
-    labelFr: "Seuil double validation dépenses (TND)",
-    labelAr: "حد المصادقة المزدوجة للمصاريف (د.ت)",
-    descriptionFr: "Montant à partir duquel une charge d'exploitation requiert un second valideur.",
-    descriptionAr: "المبلغ الذي يتطلب مصادقة ثانية على المصاريف التشغيلية.",
-    min: 0,
-    max: 100000,
+    label_fr: "Seuil double validation dépenses (TND)",
+    label_ar: "حد المصادقة المزدوجة للمصاريف (د.ت)",
+    description_fr: "Montant à partir duquel une charge d'exploitation requiert un second valideur.",
+    description_ar: "المبلغ الذي يتطلب مصادقة ثانية على المصاريف التشغيلية.",
+    impact_fr: "Empêche l'auto-validation des charges importantes par un seul membre.",
+    impact_ar: "يمنع المصادقة الذاتية على المصاريف الكبيرة من طرف شخص واحد.",
+    requiredPermission: "finances.manage",
+    isPublic: false,
     defaultValue: APP_CONFIG_DEFAULTS["finance.expense_dual_validation_tnd"],
+  },
+  {
+    key: "privacy.retention_days",
+    domain: "technologie",
+    label_fr: "Durées de conservation des journaux (jours)",
+    label_ar: "مدد الاحتفاظ بالسجلات (بالأيام)",
+    description_fr:
+      "Durées configurables avant purge automatique (erreurs, accès sensibles, visites).",
+    description_ar: "المدد القابلة للضبط قبل الحذف التلقائي للسجلات.",
+    impact_fr: "Appliqué par la tâche quotidienne de purge automatique.",
+    impact_ar: "يُطبق عبر مهمة الحذف التلقائي اليومية.",
+    requiredPermission: "settings.manage",
+    isPublic: false,
+    defaultValue: APP_CONFIG_DEFAULTS["privacy.retention_days"],
   },
   {
     key: "storage.image_limits",

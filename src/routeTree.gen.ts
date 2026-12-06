@@ -36,6 +36,7 @@ import { Route as AuthenticatedMyOrdersRouteImport } from './routes/_authenticat
 import { Route as AuthenticatedMyReturnsRouteImport } from './routes/_authenticated/my-returns'
 import { Route as ApiCarrierWebhookRouteImport } from './routes/api/carrier-webhook'
 import { Route as ApiGoogleMerchantDotxmlRouteImport } from './routes/api/google-merchant[.]xml'
+import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as ApiMetaCatalogDotxmlRouteImport } from './routes/api/meta-catalog[.]xml'
 import { Route as ApiPaymentWebhookRouteImport } from './routes/api/payment-webhook'
 import { Route as BlogIndexRouteImport } from './routes/blog.index'
@@ -216,6 +217,11 @@ const ApiCarrierWebhookRoute = ApiCarrierWebhookRouteImport.update({
 const ApiGoogleMerchantDotxmlRoute = ApiGoogleMerchantDotxmlRouteImport.update({
   id: '/api/google-merchant.xml',
   path: '/api/google-merchant.xml',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHealthRoute = ApiHealthRouteImport.update({
+  id: '/api/health',
+  path: '/api/health',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiMetaCatalogDotxmlRoute = ApiMetaCatalogDotxmlRouteImport.update({
@@ -508,6 +514,7 @@ export interface FileRoutesByFullPath {
   '/my-returns': typeof AuthenticatedMyReturnsRoute
   '/api/carrier-webhook': typeof ApiCarrierWebhookRoute
   '/api/google-merchant.xml': typeof ApiGoogleMerchantDotxmlRoute
+  '/api/health': typeof ApiHealthRoute
   '/api/meta-catalog.xml': typeof ApiMetaCatalogDotxmlRoute
   '/api/payment-webhook': typeof ApiPaymentWebhookRoute
   '/blog/$slug': typeof BlogSlugRoute
@@ -581,6 +588,7 @@ export interface FileRoutesByTo {
   '/my-returns': typeof AuthenticatedMyReturnsRoute
   '/api/carrier-webhook': typeof ApiCarrierWebhookRoute
   '/api/google-merchant.xml': typeof ApiGoogleMerchantDotxmlRoute
+  '/api/health': typeof ApiHealthRoute
   '/api/meta-catalog.xml': typeof ApiMetaCatalogDotxmlRoute
   '/api/payment-webhook': typeof ApiPaymentWebhookRoute
   '/blog/$slug': typeof BlogSlugRoute
@@ -657,6 +665,7 @@ export interface FileRoutesById {
   '/_authenticated/my-returns': typeof AuthenticatedMyReturnsRoute
   '/api/carrier-webhook': typeof ApiCarrierWebhookRoute
   '/api/google-merchant.xml': typeof ApiGoogleMerchantDotxmlRoute
+  '/api/health': typeof ApiHealthRoute
   '/api/meta-catalog.xml': typeof ApiMetaCatalogDotxmlRoute
   '/api/payment-webhook': typeof ApiPaymentWebhookRoute
   '/blog/$slug': typeof BlogSlugRoute
@@ -733,6 +742,7 @@ export interface FileRouteTypes {
     | '/my-returns'
     | '/api/carrier-webhook'
     | '/api/google-merchant.xml'
+    | '/api/health'
     | '/api/meta-catalog.xml'
     | '/api/payment-webhook'
     | '/blog/$slug'
@@ -806,6 +816,7 @@ export interface FileRouteTypes {
     | '/my-returns'
     | '/api/carrier-webhook'
     | '/api/google-merchant.xml'
+    | '/api/health'
     | '/api/meta-catalog.xml'
     | '/api/payment-webhook'
     | '/blog/$slug'
@@ -881,6 +892,7 @@ export interface FileRouteTypes {
     | '/_authenticated/my-returns'
     | '/api/carrier-webhook'
     | '/api/google-merchant.xml'
+    | '/api/health'
     | '/api/meta-catalog.xml'
     | '/api/payment-webhook'
     | '/blog/$slug'
@@ -952,6 +964,7 @@ export interface RootRouteChildren {
   WishlistRoute: typeof WishlistRoute
   ApiCarrierWebhookRoute: typeof ApiCarrierWebhookRoute
   ApiGoogleMerchantDotxmlRoute: typeof ApiGoogleMerchantDotxmlRoute
+  ApiHealthRoute: typeof ApiHealthRoute
   ApiMetaCatalogDotxmlRoute: typeof ApiMetaCatalogDotxmlRoute
   ApiPaymentWebhookRoute: typeof ApiPaymentWebhookRoute
   BlogSlugRoute: typeof BlogSlugRoute
@@ -1153,6 +1166,13 @@ declare module '@tanstack/react-router' {
       path: '/api/google-merchant.xml'
       fullPath: '/api/google-merchant.xml'
       preLoaderRoute: typeof ApiGoogleMerchantDotxmlRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/health': {
+      id: '/api/health'
+      path: '/api/health'
+      fullPath: '/api/health'
+      preLoaderRoute: typeof ApiHealthRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/meta-catalog.xml': {
@@ -1607,6 +1627,7 @@ const rootRouteChildren: RootRouteChildren = {
   WishlistRoute: WishlistRoute,
   ApiCarrierWebhookRoute: ApiCarrierWebhookRoute,
   ApiGoogleMerchantDotxmlRoute: ApiGoogleMerchantDotxmlRoute,
+  ApiHealthRoute: ApiHealthRoute,
   ApiMetaCatalogDotxmlRoute: ApiMetaCatalogDotxmlRoute,
   ApiPaymentWebhookRoute: ApiPaymentWebhookRoute,
   BlogSlugRoute: BlogSlugRoute,

@@ -172,3 +172,13 @@ accessibilité 91-92 puis 96 après correctifs ; performance 63 à 78, plus gran
 | F-46 Garde-fou IA (aucune mutation sans humain) | Fait | `src/lib/ai/safety-guard.test.ts` (vérification statique que `src/lib/ai/` n'écrit jamais directement dans `products`/`inventory`/`orders`) |
 | F-48 Santé connecteurs & mode dégradé | Fait | `0164_lot9_ops_saved_views_dryrun_connectors_dual_expense.sql` (`connector_health_checks`, `record_connector_health`), `src/test/db-lot9-ops-ai-finance.test.ts` |
 | F-40 Double validation des dépenses > seuil configurable | Fait | `0164_lot9_ops_saved_views_dryrun_connectors_dual_expense.sql` (`finance.expense_dual_validation_tnd`, trigger + `approve_operating_expense` interdisant l'auto-validation), `config-center.ts`, `src/test/db-lot9-ops-ai-finance.test.ts` |
+
+
+## Lot 10 — Non-fonctionnel, Sécurité, Rétention & Runbooks
+
+| Exigence | Statut | Preuves (migrations, code, documentation, tests) |
+|---|---|---|
+| NF-07 (T-007) Restrictions d'export en base | Fait | `0165_lot10_export_rbac_and_retention.sql` (`export_accounting_ledger`, `export_carrier_manifest` + audit `sensitive_access_logs`), `src/test/db-lot10-rbac-retention.test.ts` |
+| NF-10 Validation stricte des fichiers (magic-bytes / MIME) | Fait | `src/lib/security/file-magic.ts`, `src/lib/security/file-magic.test.ts` |
+| NF-11 Durées de rétention configurables & purge auto | Fait | `0165_lot10_export_rbac_and_retention.sql` (`privacy.retention_days`, `run_data_retention_purge`), `config-center.ts`, `daily-ops.ts`, `src/test/db-lot10-rbac-retention.test.ts` |
+| NF-02 / NF-04 / NF-05 / NF-06 / NF-15 / NF-16 / NF-17..20 | Fait (code + runbook) | `docs/RUNBOOK-EXPLOITATION-ET-SECURITE.md` (scripts down `0156`–`0165`, smoke tests, protocole charge staging, CDN, accessibilité, registre sous-traitants) |
