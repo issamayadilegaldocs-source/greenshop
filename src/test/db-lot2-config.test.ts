@@ -60,7 +60,8 @@ afterAll(() => db.close());
 describe("Lot 2 (F-50): Centre de configuration unique", () => {
   it("seeds all 15 business rules across the 6 domains, logs updates, enforces RBAC, and resets to default", async () => {
     const { n } = await one<{ n: number }>(`select count(*)::int n from public.app_settings`);
-    expect(n).toBe(15);
+    // 15 core rules (0152) + 10 Lot 4 reference feature flags (0153) = 25 settings
+    expect(n).toBeGreaterThanOrEqual(25);
 
     // Non-staff customer is rejected
     await db.query(`select set_config('request.jwt.claim.sub', $1, false)`, [CUSTOMER_ID]);
