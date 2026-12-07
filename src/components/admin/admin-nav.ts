@@ -385,6 +385,141 @@ export const SYSTEM_ITEM: NavItem = {
   children: NAV.find((s) => s.id === "system")?.items.filter((i) => i.to !== "/admin/system") ?? [],
 };
 
+export type SimpleNavItem = {
+  to: AdminPath;
+  icon: LucideIcon;
+  fr: string;
+  ar: string;
+  hintFr: string;
+  hintAr: string;
+  badgeKey?: BadgeKey;
+  urgent?: boolean;
+};
+
+/**
+ * Ultra-clear 8-item navigation for everyday non-technical staff (Mode Simple).
+ * Uses plain everyday language instead of technical jargon.
+ */
+export const SIMPLE_NAV: SimpleNavItem[] = [
+  {
+    to: "/admin/dashboard",
+    icon: LayoutDashboard,
+    fr: "Accueil",
+    ar: "الرئيسية",
+    hintFr: "Résumé du jour",
+    hintAr: "ملخص اليوم",
+  },
+  {
+    to: "/admin/queue",
+    icon: Inbox,
+    fr: "Appels à faire",
+    ar: "مكالمات التأكيد",
+    hintFr: "Confirmer les commandes",
+    hintAr: "تأكيد الطلبيات",
+    badgeKey: "queue",
+    urgent: true,
+  },
+  {
+    to: "/admin/orders",
+    icon: ShoppingBag,
+    fr: "Commandes",
+    ar: "الطلبات",
+    hintFr: "Suivre et expédier",
+    hintAr: "متابعة وشحن",
+    badgeKey: "pendingOrders",
+    urgent: true,
+  },
+  {
+    to: "/admin/products",
+    icon: Package,
+    fr: "Produits",
+    ar: "المنتجات",
+    hintFr: "Ajouter ou modifier",
+    hintAr: "إضافة وتعديل",
+  },
+  {
+    to: "/admin/inventory",
+    icon: Boxes,
+    fr: "Stock",
+    ar: "المخزون",
+    hintFr: "Quantités disponibles",
+    hintAr: "الكميات المتوفرة",
+    badgeKey: "lowStock",
+  },
+  {
+    to: "/admin/homepage",
+    icon: LayoutTemplate,
+    fr: "Modifier le site",
+    ar: "تعديل الموقع",
+    hintFr: "Glisser-déposer visuel",
+    hintAr: "سحب وإفلات بصري",
+  },
+  {
+    to: "/admin/customers",
+    icon: Users,
+    fr: "Clients",
+    ar: "الحرفاء",
+    hintFr: "Fiches et historique",
+    hintAr: "قائمة الحرفاء",
+  },
+  {
+    to: "/admin/promos",
+    icon: Tag,
+    fr: "Promos & Soldes",
+    ar: "العروض والتخفيضات",
+    hintFr: "Codes promo et remises",
+    hintAr: "أكواد وتخفيضات",
+  },
+  {
+    to: "/admin/delivery",
+    icon: Truck,
+    fr: "Livraison",
+    ar: "التوصيل",
+    hintFr: "Colis et livreurs",
+    hintAr: "الطرود والموصلون",
+  },
+];
+
+/** Plain-language 1-line helper shown at the top of key pages in Simple Mode. */
+export const PAGE_GUIDES: Partial<Record<AdminPath, { fr: string; ar: string }>> = {
+  "/admin/queue": {
+    fr: "Appelez les clients ci-dessous un par un pour confirmer leur commande avant l'envoi.",
+    ar: "اتصل بالحرفاء واحداً تلو الآخر لتأكيد طلباتهم قبل الشحن.",
+  },
+  "/admin/orders": {
+    fr: "Cliquez sur une commande pour voir les articles, changer le statut (Confirmée → Expédiée → Livrée) ou imprimer le bon.",
+    ar: "انقر على أي طلبية لعرض التفاصيل وتغيير الحالة أو طباعة الوصل.",
+  },
+  "/admin/products": {
+    fr: "Cliquez sur « Nouveau produit » pour ajouter un article avec ses photos et prix, ou cliquez sur un article pour le modifier.",
+    ar: "اضغط «منتج جديد» لإضافة منتج بصوره وسعره، أو انقر على منتج لتعديله.",
+  },
+  "/admin/inventory": {
+    fr: "Les lignes en alerte indiquent un stock bas. Ajustez les quantités disponibles en un clic.",
+    ar: "المنتجات المحددة تشير إلى مخزون منخفض. يمكنك تعديل الكمية بسهولة.",
+  },
+  "/admin/categories": {
+    fr: "Organisez les rayons de votre boutique (ex. Femme, Homme, Maison) et leurs photos.",
+    ar: "نظّم أقسام متجرك وصورها بسهولة.",
+  },
+  "/admin/customers": {
+    fr: "Retrouvez vos clients, leur téléphone et l'historique complet de leurs commandes.",
+    ar: "تصفح قائمة الحرفاء وأرقام هواتفهم وسجل طلباتهم.",
+  },
+  "/admin/promos": {
+    fr: "Créez ici vos codes promo (ex. RAMADAN10) et réductions temporaires.",
+    ar: "أنشئ هنا أكواد الخصم والعروض المؤقتة.",
+  },
+  "/admin/delivery": {
+    fr: "Suivez vos colis chez les transporteurs et les montants à encaisser à la livraison.",
+    ar: "تابع شحناتك لدى شركات التوصيل والمبالغ المحصلة عند الاستلام.",
+  },
+  "/admin/returns": {
+    fr: "Traitez ici les demandes d'échange ou de retour des clients étape par étape.",
+    ar: "عالج هنا طلبات الإرجاع والاستبدال خطوة بخطوة.",
+  },
+};
+
 /** Every page, flattened with its group: command palette and breadcrumb. */
 export const ALL_NAV: Array<NavItem & { group: [string, string] }> = NAV.flatMap((s) =>
   s.items.map((item) => ({ ...item, group: s.group })),

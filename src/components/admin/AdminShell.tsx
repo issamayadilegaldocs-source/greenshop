@@ -24,6 +24,9 @@ import {
   ShieldAlert,
   ShoppingBag,
   Sun,
+  HelpCircle,
+  Sparkles,
+  SlidersHorizontal,
   X,
   Zap,
 } from "lucide-react";
@@ -36,11 +39,14 @@ import {
 import {
   ALL_NAV,
   NAV,
+  PAGE_GUIDES,
+  SIMPLE_NAV,
   isPathIn,
   type AdminPath,
   type BadgeKey,
   type NavItem,
 } from "@/components/admin/admin-nav";
+import { useAdminSimpleMode } from "@/hooks/use-admin-mode";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { Logo } from "@/components/store/Logo";
@@ -184,6 +190,7 @@ function SidebarNav({
 }) {
   const { tr } = useI18n();
   const auth = useAuth();
+  const { simpleMode, setSimpleMode } = useAdminSimpleMode();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const [query, setQuery] = useState("");
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => {
@@ -231,9 +238,39 @@ function SidebarNav({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {/* Quick action buttons & instant filter (hidden in compact rail mode) */}
+      {/* Quick action buttons & Mode Simple/Complet switch (hidden in compact rail mode) */}
       {!compact && (
         <div className="space-y-2 border-b border-sidebar-border px-3 pb-3 pt-1">
+          {/* Simple vs Complete mode pill */}
+          <div className="grid grid-cols-2 rounded-lg border border-sidebar-border bg-background/60 p-0.5 text-[11px] font-semibold">
+            <button
+              type="button"
+              onClick={() => setSimpleMode(true)}
+              className={cn(
+                "flex items-center justify-center gap-1 rounded-md py-1 transition",
+                simpleMode
+                  ? "bg-sidebar-primary text-sidebar-primary-foreground shadow-xs"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              <Sparkles className="h-3 w-3" />
+              {tr("Simple", "مبسّط")}
+            </button>
+            <button
+              type="button"
+              onClick={() => setSimpleMode(false)}
+              className={cn(
+                "flex items-center justify-center gap-1 rounded-md py-1 transition",
+                !simpleMode
+                  ? "bg-sidebar-primary text-sidebar-primary-foreground shadow-xs"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              <SlidersHorizontal className="h-3 w-3" />
+              {tr("Complet", "كامل")}
+            </button>
+          </div>
+
           {(onNewOrder || canAddProduct) && (
             <div className="grid grid-cols-2 gap-1.5">
               {onNewOrder && (
@@ -312,6 +349,80 @@ function SidebarNav({
               ))}
             </ul>
           )
+        ) : simpleMode && !compact ? (
+          <div className="flex flex-1 flex-col gap-1">
+            <p className="px-2.5 pb-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+              {tr("Votre espace quotidien", "مساحتك اليومية")}
+            </p>
+            <ul className="space-y-1">
+              {SIMPLE_NAV.filter((item) => canAccessAdminPath(item.to, auth)).map((item) => {
+                const active = isPathIn(pathname, item.to);
+                const count = item.badgeKey ? (badges?.[item.badgeKey] ?? 0) : 0;
+                const Icon = item.icon;
+                return (
+                  <li key={item.to}>
+                    <Link
+                      to={item.to as string}
+                      onClick={onNavigate}
+                      aria-current={active ? "page" : undefined}
+                      className={cn(
+                        "flex items-center gap-3 rounded-xl px-2.5 py-2 transition-colors",
+                        active
+                          ? "bg-sidebar-primary text-sidebar-primary-foreground shadow-xs"
+                          : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          "grid h-8 w-8 shrink-0 place-items-center rounded-lg",
+                          active
+                            ? "bg-white/15 text-sidebar-primary-foreground"
+                            : "bg-sidebar-accent/70 text-sidebar-accent-foreground",
+                        )}
+                      >
+                        <Icon className="h-4 w-4" />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[13px] font-semibold leading-tight">
+                          {tr(item.fr, item.ar)}
+                        </span>
+                        <span
+                          className={cn(
+                            "block truncate text-[11px]",
+                            active ? "text-sidebar-primary-foreground/80" : "text-muted-foreground",
+                          )}
+                        >
+                          {tr(item.hintFr, item.hintAr)}
+                        </span>
+                      </span>
+                      {count > 0 && (
+                        <span
+                          className={cn(
+                            "min-w-[22px] shrink-0 rounded-full px-1.5 text-center text-[11px] font-bold leading-5 tabular-nums",
+                            active
+                              ? "bg-sidebar text-sidebar-accent-foreground"
+                              : item.urgent
+                                ? "bg-destructive text-destructive-foreground"
+                                : "bg-sidebar-accent text-sidebar-accent-foreground",
+                          )}
+                        >
+                          {count > 99 ? "99+" : count}
+                        </span>
+                      )}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+            <button
+              type="button"
+              onClick={() => setSimpleMode(false)}
+              className="mt-3 flex items-center justify-center gap-1.5 rounded-xl border border-dashed border-sidebar-border px-3 py-2 text-xs font-medium text-muted-foreground transition hover:border-foreground/30 hover:bg-sidebar-accent/50 hover:text-foreground"
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" />
+              {tr("Afficher tous les outils", "إظهار جميع الأدوات")}
+            </button>
+          </div>
         ) : (
           NAV.map((section) => {
             const items = section.items.filter((i) => canAccessAdminPath(i.to, auth));
@@ -576,7 +687,10 @@ function MobileTabBar({
 export function AdminShell({ children }: { children: ReactNode }) {
   const { tr, locale, setLocale } = useI18n();
   const auth = useAuth();
+  const { simpleMode } = useAdminSimpleMode();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const [dismissedGuides, setDismissedGuides] = useState<Record<string, boolean>>({});
+  const pageGuide = PAGE_GUIDES[pathname as AdminPath];
   const tab = useRouterState({
     select: (s) => (s.location.search as Record<string, unknown>)["tab"],
   });
@@ -898,6 +1012,22 @@ export function AdminShell({ children }: { children: ReactNode }) {
                 )}
               </nav>
             )}
+          {simpleMode && pageGuide && !dismissedGuides[pathname] && (
+            <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-primary/20 bg-primary/5 px-3.5 py-2.5 text-xs text-foreground">
+              <div className="flex items-center gap-2.5">
+                <HelpCircle className="h-4 w-4 shrink-0 text-primary" />
+                <p className="leading-relaxed">{tr(pageGuide.fr, pageGuide.ar)}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDismissedGuides((g) => ({ ...g, [pathname]: true }))}
+                aria-label={tr("Fermer l'aide", "إغلاق المساعدة")}
+                className="shrink-0 rounded-md p-1 text-muted-foreground hover:bg-background hover:text-foreground"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
           {auth.loading ? (
             <div className="flex min-h-[40vh] items-center justify-center">
               <Loader2 className="h-6 w-6 animate-spin text-primary" />

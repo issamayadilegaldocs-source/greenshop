@@ -24,6 +24,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState, ErrorState } from "@/components/admin/AdminShell";
 import { AdminMorningBriefing } from "@/components/admin/dashboard/AdminMorningBriefing";
 import { HomeSwitch } from "@/components/admin/dashboard/HomeSwitch";
+import { SimpleDashboardView } from "@/components/admin/dashboard/SimpleDashboardView";
+import { useAdminSimpleMode } from "@/hooks/use-admin-mode";
 import { useSystemHealth } from "@/components/admin/system/use-system-health";
 import { PANEL, TONE, TONE_DOT, type Tone } from "@/components/admin/ui";
 import { OrderStatusBadge } from "@/components/store/OrderStatus";
@@ -177,6 +179,7 @@ function DashboardPage() {
   const { tr, locale } = useI18n();
   const [draftOpen, setDraftOpen] = useState(false);
   const auth = useAuth();
+  const { simpleMode } = useAdminSimpleMode();
   const [days, setDays] = useStoredState<"7" | "30" | "90">("dashboard.days", "30");
   const period = Number(days);
   const q = useDashboardData(period);
@@ -376,6 +379,40 @@ function DashboardPage() {
         },
       ]
     : [];
+
+  if (simpleMode && d) {
+    return (
+      <>
+        <DraftOrderDialog open={draftOpen} onOpenChange={setDraftOpen} />
+        <SimpleDashboardView
+          firstName={name}
+          period={period}
+          counts={{
+            queue: d.pending + d.unreachable,
+            pending: d.pending,
+            lowStock: d.lowStock,
+            returns: d.returns,
+          }}
+          stats={{
+            orderCount: cur.count,
+            sales: cur.sales,
+            collected: cur.collected,
+            deliveryRate: cur.rate,
+          }}
+          tasks={tasks.map((t) => ({
+            count: t.count,
+            label: t.label,
+            sub: t.sub,
+            cta: t.cta,
+            to: t.to,
+            urgent: t.tone === "err",
+          }))}
+          recentOrders={d.orders.slice(0, 6)}
+          onNewOrder={() => setDraftOpen(true)}
+        />
+      </>
+    );
+  }
 
   return (
     <div className="space-y-7">
