@@ -66,6 +66,11 @@ export function dbErrorMessage(error: unknown): string {
     insufficient_stock_at_pickup:
       "Stock insuffisant dans ce point de retrait. Choisissez un autre magasin ou la livraison.",
     invalid_bundle: "Ce pack n'est plus valide ou sa composition a changé.",
+    mfa_admin_enrollment_required:
+      "Enrôlez d'abord la MFA sur au moins un compte administrateur avant d'activer cette obligation.",
+    mfa_aal2_required: "Vérification MFA (code à 6 chiffres) requise pour cette opération sensible.",
+    sod_same_actor_forbidden:
+      "Séparation des tâches : vous ne pouvez pas valider votre propre demande.",
     reason_required: "Indiquez un motif (5 caractères minimum).",
     table_not_deletable: "Cet enregistrement ne peut pas être supprimé.",
     record_not_found: "Enregistrement introuvable.",

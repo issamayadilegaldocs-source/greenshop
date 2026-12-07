@@ -254,6 +254,9 @@ export type AppConfigMap = {
     auto_resolve: boolean;
     sources: Record<string, { enabled: boolean; severity: "low" | "medium" | "high" | "critical" }>;
   };
+  "security.mfa_required_admin_finance": boolean;
+  "security.enforce_sod": boolean;
+  "fiscal.require_tax_id_for_invoice": boolean;
   "storage.image_limits": StorageImageLimitsConfig;
   "reports.max_rows": number;
   "features.pos_availability": PosAvailabilityFeatureConfig;
@@ -331,6 +334,9 @@ export const APP_CONFIG_DEFAULTS: AppConfigMap = {
       expired_pickup: { enabled: true, severity: "medium" },
     },
   },
+  "security.mfa_required_admin_finance": false,
+  "security.enforce_sod": false,
+  "fiscal.require_tax_id_for_invoice": false,
   "storage.image_limits": {
     max_mb: 5,
     max_side_px: 2000,
@@ -669,6 +675,46 @@ export const APP_SETTING_REGISTRY: readonly AppSettingDescriptor[] = [
     requiredPermission: "settings.manage",
     isPublic: false,
     defaultValue: APP_CONFIG_DEFAULTS["ops.incidents"],
+  },
+  {
+    key: "security.mfa_required_admin_finance",
+    domain: "technologie",
+    label_fr: "MFA obligatoire pour les rôles admin et finance",
+    label_ar: "المصادقة الثنائية الإلزامية للمديرين والمالية",
+    description_fr:
+      "Exige une session vérifiée MFA (aal2) côté serveur pour les exports, validations de prix et dépenses.",
+    description_ar: "يفرض مصادقة ثنائية (aal2) على الخادم للعمليات المالية والحساسة.",
+    impact_fr: "Ne peut être activé que si au moins un administrateur a déjà enrôlé la MFA.",
+    impact_ar: "لا يمكن تفعيله إلا بعد تسجيل مدير واحد على الأقل في المصادقة الثنائية.",
+    requiredPermission: "settings.manage",
+    isPublic: false,
+    defaultValue: APP_CONFIG_DEFAULTS["security.mfa_required_admin_finance"],
+  },
+  {
+    key: "security.enforce_sod",
+    domain: "technologie",
+    label_fr: "Séparation des tâches (double validation)",
+    label_ar: "فصل المهام (التحقق المزدوج)",
+    description_fr: "Empêche le créateur d'une demande de prix ou dépense de la valider lui-même.",
+    description_ar: "يمنع منشئ طلب السعر أو المصروف من الموافقة عليه بنفسه.",
+    impact_fr: "Un second administrateur ou responsable est requis pour approuver.",
+    impact_ar: "يتطلب مديراً أو مسؤولاً ثانياً للموافقة.",
+    requiredPermission: "settings.manage",
+    isPublic: false,
+    defaultValue: APP_CONFIG_DEFAULTS["security.enforce_sod"],
+  },
+  {
+    key: "fiscal.require_tax_id_for_invoice",
+    domain: "management",
+    label_fr: "Exiger le matricule fiscal avant édition de facture",
+    label_ar: "اشتراط المعرف الجبائي قبل إصدار الفاتورة",
+    description_fr: "Bloque l'édition d'une facture tant que le matricule fiscal n'est pas saisi.",
+    description_ar: "يمنع إصدار الفاتورة قبل إدخال المعرف الجبائي في الإعدادات.",
+    impact_fr: "Garantit la conformité fiscale des factures émises.",
+    impact_ar: "يضمن مطابقة الفواتير للقانون الجبائي.",
+    requiredPermission: "finances.manage",
+    isPublic: false,
+    defaultValue: APP_CONFIG_DEFAULTS["fiscal.require_tax_id_for_invoice"],
   },
   {
     key: "storage.image_limits",
