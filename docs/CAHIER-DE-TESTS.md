@@ -182,3 +182,23 @@ ST-18 et RO-03 à RO-06 avec ces protections actives.
 | L10-01 | NF-07 (T-007) | finance / livraison / client | Appeler `export_accounting_ledger` et `export_carrier_manifest` avec chaque rôle | Finance autorisé uniquement sur comptabilité, livraison uniquement sur bordereau, client refusé partout, audit tracé | `db-lot10-rbac-retention` |
 | L10-02 | NF-10 | utilisateur | Soumettre un fichier HTML renommé en `.jpg` à `validateUploadedBinary` | Rejeté (`unsupported_or_spoofed_binary`) | `file-magic` |
 | L10-03 | NF-11 | admin / cron | Exécuter `run_data_retention_purge()` avec des erreurs > 30 j et < 30 j | Seules les lignes expirées sont supprimées | `db-lot10-rbac-retention` |
+
+
+---
+
+## Fiches de preuve manuelles T-001 à T-012 (Annexe B du cahier des charges)
+
+| ID | Scénario | Données de test | Étapes (clics) | Résultat attendu | Verdict |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **T-001** | Commande COD standard + timbre fiscal | 1 produit 50 DT, ville Tunis | Ajouter au panier → `/cart` → Remplir formulaire → Valider | Sous-total 50 DT + livraison + timbre 1 DT ; référence `WS...` créée ; stock réservé | [ ] OK / [ ] KO |
+| **T-002** | Commande Pack produit (prix serveur) | Pack A (50 DT) + B (30 DT) vendu 65 DT | Fiche produit → *Ajouter le pack au panier* → `/cart` → Commander | 1 ligne groupée au panier (économie 15 DT), sous-total commande = 65 DT, `bundle_id` renseigné | [ ] OK / [ ] KO |
+| **T-003** | Cadeau offert automatique sur palier | Règle cadeau dès 90 DT, produit 100 DT | Ajouter produit 100 DT → `/cart` → Commander | Bannière cadeau au panier ; ligne cadeau à 0 DT ajoutée en base ; mouvement `reservation` dans le journal | [ ] OK / [ ] KO |
+| **T-004** | Concurrence stock (0 survente) | Variante staging stock = 10 | Lancer `EXPECTED_STOCK=10 node scripts/stock-race-test.mjs 50` sur staging | Exactement 10 succès, 40 `insufficient_stock`, 0 erreur inattendue | [ ] OK / [ ] KO |
+| **T-005** | Retrait magasin (Click & Collect) + réservation | Magasin avec 5 unités | Passer cmd retrait 3 u → tenter 2e cmd retrait 3 u → annuler 1re | 1re acceptée (`reserved=3`), 2e refusée (`insufficient_stock_at_pickup`), annulation libère `reserved=0` | [ ] OK / [ ] KO |
+| **T-006** | Prix plancher multi-variantes + validation | Produit 3 variantes, coût 600 DT, marge min 15 % (`block`) | Staff `product_manager` met V2 à 620 DT → Enregistrer → *Demander une validation* → Admin valide | Texte/images sauvés ; ligne V2 affichée avec minimum 690 DT ; admin approuve → prix V2 appliqué + audité | [ ] OK / [ ] KO |
+| **T-007** | Import produits CSV/Excel + annulation | Fichier 3 nouveaux + 1 SKU existant modifié | Admin → Produits → Importer → *Historique des imports* → *Annuler cet import* | 3 créés supprimés (ou archivés si commandés), 1 modifié restauré à son ancien prix | [ ] OK / [ ] KO |
+| **T-008** | Exports protégés par rôle & journalisés | Compte `product_manager` vs `admin` | Tenter export comptable / transporteur / newsletter en `product_manager`, puis en `admin` | Refusé pour `product_manager` ; téléchargé avec BOM UTF-8 (arabe lisible) et ligne dans `sensitive_access_logs` | [ ] OK / [ ] KO |
+| **T-009** | Aperçu CMS avant publication (`noindex`) | Article brouillon non publié | Admin → Blog → *Prévisualiser* → vérifier code source HTML + tester mauvais slug | Brouillon visible avec bandeau « Aperçu, non publié » + `<meta name="robots" content="noindex, nofollow">` ; refusé sur un autre article | [ ] OK / [ ] KO |
+| **T-010** | Mode dégradé connecteur paiement | Connecteur `online_payment` à 2 échecs (`auth_error` ou 503) | Admin → Système → *Tester* (2 échecs) → ouvrir `/cart` | Badge « Clé refusée » / « Mode dégradé » + incident ouvert ; paiement en ligne masqué au panier, COD disponible | [ ] OK / [ ] KO |
+| **T-011** | MFA obligatoire (`aal2`) & Séparation des tâches | 2 comptes admin, MFA enrôlée sur Admin 1 | Activer `security.mfa_required_admin_finance` et `security.enforce_sod` → tester export en `aal1` puis `aal2` | Refus `mfa_aal2_required` en `aal1`, accepté en `aal2` ; créateur ne peut pas approuver sa propre demande | [ ] OK / [ ] KO |
+| **T-012** | Sauvegarde chiffrée & restauration staging | Workflow GitHub Actions + bucket externe | Lancer `Nightly Encrypted Database Backup` puis `Monthly Backup Restore Verification` | Archive `.sql.gz.age` déposée, date affichée dans Admin → Système, restauration staging validée | [ ] OK / [ ] KO |
