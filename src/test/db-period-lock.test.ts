@@ -76,7 +76,9 @@ describe("closed periods and product states", () => {
       `insert into finance_entries(entry_type, amount, dedupe_key) values ('damage_loss', 1, 'y')`,
     );
     await expect(
-      db.query(`select set_finance_period_lock(current_date, 'trop tôt')`),
+      db.query(
+        `select set_finance_period_lock((now() at time zone 'Africa/Tunis')::date, 'trop tôt')`,
+      ),
     ).rejects.toThrow(/period_not_finished/);
     await db.query(`select set_finance_period_lock(null, 'réouverture')`);
     await db.query(`delete from operating_expenses where id = $1`, [old.id]);

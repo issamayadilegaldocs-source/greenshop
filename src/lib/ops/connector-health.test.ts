@@ -71,4 +71,66 @@ describe("probeConnector (Point 3 & Finitions 4 #1)", () => {
     expect(res.status).toBe("error");
     expect(res.detail).toBe("timeout_8s");
   });
+
+  it("reads the Aramex 200 body: credential error is auth_error, unknown shipment is ok, bad body is error", async () => {
+    const env = { ARAMEX_USERNAME: "user", ARAMEX_PASSWORD: "pass" };
+    const authBody = JSON.stringify({
+      HasErrors: true,
+      Notifications: [{ Code: "ERR01", Message: "Invalid UserName or Password" }],
+    });
+    const resAuth = await probeConnector("aramex_tn", {
+      env,
+      fetcher: vi
+        .fn()
+        .mockResolvedValue(new Response(authBody, { status: 200 })) as unknown as typeof fetch,
+    });
+    expect(resAuth.status).toBe("auth_error");
+
+    const notFoundBody = JSON.stringify({
+      HasErrors: true,
+      Notifications: [{ Code: "REQ39", Message: "Shipment 0000000000 not found" }],
+      TrackingResults: [],
+    });
+    const resOk = await probeConnector("aramex_tn", {
+      env,
+      fetcher: vi
+        .fn()
+        .mockResolvedValue(new Response(notFoundBody, { status: 200 })) as unknown as typeof fetch,
+    });
+    expect(resOk.status).toBe("ok");
+
+    const resBad = await probeConnector("aramex_tn", {
+      env,
+      fetcher: vi
+        .fn()
+        .mockResolvedValue(
+          new Response("<html>oops</html>", { status: 200 }),
+        ) as unknown as typeof fetch,
+    });
+    expect(resBad.status).toBe("error");
+  });
+
+  it("never tests Navex with First Delivery's endpoint or key", async () => {
+    const fetcher = vi.fn().mockResolvedValue(new Response("{}", { status: 200 }));
+    const res = await probeConnector("navex", {
+      env: { FIRST_DELIVERY_API_KEY: "fd-key", FIRST_DELIVERY_API_URL: "https://fd.example/etat" },
+      fetcher: fetcher as unknown as typeof fetch,
+    });
+    expect(res.status).toBe("not_configured");
+    expect(fetcher).not.toHaveBeenCalled();
+
+    const res2 = await probeConnector("navex", {
+      env: {
+        NAVEX_API_URL: "https://navex.example/status",
+        NAVEX_API_KEY: "nx-key",
+        FIRST_DELIVERY_API_KEY: "fd-key",
+      },
+      fetcher: fetcher as unknown as typeof fetch,
+    });
+    expect(res2.status).toBe("ok");
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    const [url, init] = fetcher.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("https://navex.example/status");
+    expect((init.headers as Record<string, string>)["Authorization"]).toBe("Bearer nx-key");
+  });
 });

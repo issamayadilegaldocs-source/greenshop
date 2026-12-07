@@ -50,6 +50,31 @@ async function fetchWithTimeout(
   }
 }
 
+const ARAMEX_AUTH_ERROR =
+  /authenticat|invalid\s*(user|account|credential|pin|password)|user\s*name|password|unauthori[sz]ed|ERR0?1\b/i;
+
+/** Aramex returns HasErrors + Notifications in a 200 body; only credential errors mean auth_error. */
+export function classifyAramexBody(code: string, body: string): ConnectorProbeResult {
+  let parsed: { HasErrors?: boolean; Notifications?: Array<{ Code?: string; Message?: string }> };
+  try {
+    parsed = JSON.parse(body);
+  } catch {
+    return { code, status: "error", detail: "carrier_invalid_body" };
+  }
+  if (!parsed || typeof parsed !== "object") {
+    return { code, status: "error", detail: "carrier_invalid_body" };
+  }
+  if (parsed.HasErrors) {
+    const notes = Array.isArray(parsed.Notifications) ? parsed.Notifications : [];
+    const isAuth = notes.some((n) =>
+      ARAMEX_AUTH_ERROR.test(`${n?.Code ?? ""} ${n?.Message ?? ""}`),
+    );
+    if (isAuth) return { code, status: "auth_error", detail: "auth_error" };
+  }
+  // Credentials accepted (an unknown dummy shipment is expected and fine).
+  return { code, status: "ok" };
+}
+
 function classifyAuthenticatedStatus(
   code: string,
   httpStatus: number,
@@ -139,7 +164,11 @@ export async function probeConnector(
 
   if (code === "sms_whatsapp") {
     const waToken = (ctx.dbConfig?.whatsappToken || env["WHATSAPP_ACCESS_TOKEN"] || "").trim();
-    const waPhoneId = (ctx.dbConfig?.whatsappPhoneId || env["WHATSAPP_PHONE_NUMBER_ID"] || "").trim();
+    const waPhoneId = (
+      ctx.dbConfig?.whatsappPhoneId ||
+      env["WHATSAPP_PHONE_NUMBER_ID"] ||
+      ""
+    ).trim();
     const smsKey = (ctx.dbConfig?.smsApiKey || env["SMS_API_KEY"] || "").trim();
     if (!waToken && !smsKey) {
       return { code, status: "not_configured", detail: "missing_messaging_credentials" };
@@ -190,60 +219,64 @@ export async function probeConnector(
     });
   }
 
-  if (code === "aramex_tn" || code === "first_delivery" || code === "navex") {
+  if (code === "aramex_tn") {
     const aramexUser = (env["ARAMEX_USERNAME"] || "").trim();
     const aramexPass = (env["ARAMEX_PASSWORD"] || "").trim();
-    const carrierUrl = (
+    if (!aramexUser || !aramexPass) {
+      return { code, status: "not_configured", detail: "missing_carrier_credentials" };
+    }
+    const url = (
       ctx.dbConfig?.carrierEndpoint ||
-      (code === "aramex_tn" ? env["ARAMEX_API_URL"] : undefined) ||
-      (code === "first_delivery" ? env["FIRST_DELIVERY_API_URL"] : undefined) ||
-      (code === "navex" ? env["NAVEX_API_URL"] : undefined) ||
-      ""
+      env["ARAMEX_API_URL"] ||
+      "https://ws.aramex.net/ShippingAPI.V2/Tracking/Service_1_0.svc/json/TrackShipments"
     ).trim();
-    const carrierKey = (
-      ctx.dbConfig?.carrierApiKey ||
-      aramexUser ||
-      env["FIRST_DELIVERY_API_KEY"] ||
-      env["NAVEX_API_KEY"] ||
-      ""
-    ).trim();
+    return wrap(async () => {
+      const res = await fetchWithTimeout(
+        fetcher,
+        url,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify({
+            ClientInfo: {
+              UserName: aramexUser,
+              Password: aramexPass,
+              Version: "v1.0",
+              AccountNumber: env["ARAMEX_ACCOUNT_NUMBER"] || "",
+              AccountPin: env["ARAMEX_ACCOUNT_PIN"] || "",
+              AccountEntity: env["ARAMEX_ACCOUNT_ENTITY"] || "TUN",
+              AccountCountryCode: env["ARAMEX_COUNTRY_CODE"] || "TN",
+            },
+            Shipments: ["0000000000"],
+          }),
+        },
+        timeoutMs,
+      );
+      if (res.status < 200 || res.status >= 300) {
+        return classifyAuthenticatedStatus(code, res.status, "carrier", true);
+      }
+      // Aramex answers HTTP 200 even when credentials are wrong: the error is in the body.
+      return classifyAramexBody(code, await res.text());
+    });
+  }
 
-    if (!carrierUrl && !carrierKey) {
+  if (code === "first_delivery" || code === "navex") {
+    // Each carrier uses only its own endpoint and key (never another carrier's).
+    const prefix = code === "first_delivery" ? "FIRST_DELIVERY" : "NAVEX";
+    const defaultUrl =
+      code === "first_delivery" ? "https://api.firstdeliverygroup.com/api/v2/etat/0000000000" : "";
+    const url = (ctx.dbConfig?.carrierEndpoint || env[`${prefix}_API_URL`] || defaultUrl).trim();
+    const key = (ctx.dbConfig?.carrierApiKey || env[`${prefix}_API_KEY`] || "").trim();
+    if (!url || !key) {
       return { code, status: "not_configured", detail: "missing_carrier_credentials" };
     }
     return wrap(async () => {
-      if (code === "aramex_tn" && aramexUser) {
-        const url =
-          carrierUrl ||
-          "https://ws.aramex.net/ShippingAPI.V2/Tracking/Service_1_0.svc/json/TrackShipments";
-        const res = await fetchWithTimeout(
-          fetcher,
-          url,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              ClientInfo: {
-                UserName: aramexUser,
-                Password: aramexPass,
-                Version: "v1.0",
-                AccountNumber: env["ARAMEX_ACCOUNT_NUMBER"] || "",
-                AccountPin: env["ARAMEX_ACCOUNT_PIN"] || "",
-                AccountEntity: env["ARAMEX_ACCOUNT_ENTITY"] || "TUN",
-                AccountCountryCode: env["ARAMEX_COUNTRY_CODE"] || "TN",
-              },
-              Shipments: ["0000000000"],
-            }),
-          },
-          timeoutMs,
-        );
-        return classifyAuthenticatedStatus(code, res.status, "carrier", true);
-      }
-      // First Delivery / Navex: authenticated GET with Bearer/API-Key header
-      const url = carrierUrl || "https://api.firstdeliverygroup.com/api/v2/etat/0000000000";
-      const headers: Record<string, string> = { Accept: "application/json" };
-      if (carrierKey) headers["Authorization"] = `Bearer ${carrierKey}`;
-      const res = await fetchWithTimeout(fetcher, url, { method: "GET", headers }, timeoutMs);
+      const res = await fetchWithTimeout(
+        fetcher,
+        url,
+        { method: "GET", headers: { Accept: "application/json", Authorization: `Bearer ${key}` } },
+        timeoutMs,
+      );
       return classifyAuthenticatedStatus(code, res.status, "carrier", true);
     });
   }
