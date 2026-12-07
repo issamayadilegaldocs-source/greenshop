@@ -7,16 +7,29 @@ import { pickLocale, useI18n } from "@/lib/i18n";
 import { useWishlist } from "@/lib/wishlist";
 import { useB2bPricing } from "@/lib/commerce/use-b2b-pricing";
 import { formatPromoBadge } from "@/lib/commerce/reference-features";
+import {
+  buildResponsiveSrcSet,
+  buildTransformedImageUrl,
+  getConfiguredImageCdnProvider,
+} from "@/lib/image-transform";
 import { cn } from "@/lib/utils";
 import { PriceTag, discountPercent } from "./PriceTag";
 import { QuickViewDialog } from "./QuickViewDialog";
 import { QuickSizes } from "./QuickSizes";
 import { tilt } from "./tilt";
 
-/** Serve a lighter rendition for grid cards when the host supports a width param (Pexels). */
-const thumb = (url: string, w = 520) => url.replace("w=900", `w=${w}`);
+/** Serve a lighter rendition for grid cards via configured CDN provider (NF-18) or Pexels fallback. */
+const thumb = (url: string, w = 520) => {
+  const provider = getConfiguredImageCdnProvider();
+  if (provider !== "none") return buildTransformedImageUrl(url, { width: w, provider });
+  return url.replace("w=900", `w=${w}`);
+};
 // Phones get the smaller copy: the grid shows two cards per row there.
-const srcSet = (url: string) => `${thumb(url, 400)} 400w, ${thumb(url, 520)} 520w`;
+const srcSet = (url: string) => {
+  const provider = getConfiguredImageCdnProvider();
+  if (provider !== "none") return buildResponsiveSrcSet(url, [400, 520, 800], provider);
+  return `${thumb(url, 400)} 400w, ${thumb(url, 520)} 520w`;
+};
 const SIZES = "(max-width: 768px) 50vw, 25vw";
 
 export function ProductCard({ product, eager }: { product: ProductCardData; eager?: boolean }) {

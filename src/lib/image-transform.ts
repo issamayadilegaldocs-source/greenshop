@@ -53,6 +53,16 @@ export function computeCenterCrop(
 
 export type ImageCdnProvider = "none" | "supabase" | "vercel";
 
+/** Reads VITE_IMAGE_CDN_PROVIDER ("supabase" | "vercel" | "none", default "none"). */
+export function getConfiguredImageCdnProvider(): ImageCdnProvider {
+  const raw =
+    typeof import.meta !== "undefined" && import.meta.env
+      ? (import.meta.env["VITE_IMAGE_CDN_PROVIDER"] as string | undefined)
+      : undefined;
+  if (raw === "supabase" || raw === "vercel") return raw;
+  return "none";
+}
+
 export type TransformOptions = {
   width: number;
   quality?: number;

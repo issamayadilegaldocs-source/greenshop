@@ -5,6 +5,11 @@ import { Carousel, CarouselContent, CarouselItem } from "@/components/ui/carouse
 import type { CarouselApi } from "@/components/ui/carousel";
 import { cn } from "@/lib/utils";
 import { getAppConfig } from "@/lib/config-center";
+import {
+  buildResponsiveSrcSet,
+  buildTransformedImageUrl,
+  getConfiguredImageCdnProvider,
+} from "@/lib/image-transform";
 import { useI18n } from "@/lib/i18n";
 import { PhotoBanner } from "./PhotoBanner";
 
@@ -125,12 +130,20 @@ export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
 function CustomSlide({ slide, eager }: { slide: HeroSlide; eager: boolean }) {
   const { src, href, eyebrow } = slide.custom!;
   const hasText = Boolean(eyebrow || slide.title || slide.subtitle || slide.cta);
+  const provider = getConfiguredImageCdnProvider();
+  const imgSrc =
+    provider !== "none" ? buildTransformedImageUrl(src, { width: 1400, provider }) : src;
+  const imgSrcSet =
+    provider !== "none" ? buildResponsiveSrcSet(src, [640, 1024, 1400], provider) : undefined;
   return (
     <a href={href} className="absolute inset-0 block">
       <img
-        src={src}
+        src={imgSrc}
+        srcSet={imgSrcSet}
+        sizes="100vw"
         alt={slide.custom!.alt || slide.title}
         loading={eager ? "eager" : "lazy"}
+        fetchPriority={eager ? "high" : undefined}
         referrerPolicy="no-referrer"
         className="absolute inset-0 h-full w-full object-cover"
       />
