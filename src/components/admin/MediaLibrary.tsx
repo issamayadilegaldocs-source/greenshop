@@ -1,13 +1,16 @@
 import { useAuth } from "@/hooks/use-auth";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
+import { Crop, Upload } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
 import { dbErrorMessage } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
+import type { CropAspect } from "@/lib/image-transform";
+import { uploadCatalogImage } from "@/lib/storage";
 
 const FOLDERS = ["products", "categories", "home"] as const;
 const PAGE = 48;
@@ -19,6 +22,9 @@ export function MediaLibrary() {
   const [folder, setFolder] = useState<(typeof FOLDERS)[number]>("products");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
+  const [cropAspect, setCropAspect] = useState<CropAspect>("original");
+  const [uploading, setUploading] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const q = useQuery({
     queryKey: ["admin", "media", folder, search, page],
     queryFn: async () => {
@@ -87,6 +93,62 @@ export function MediaLibrary() {
           placeholder={tr("Nom du fichier", "اسم الملف")}
           aria-label={tr("Nom du fichier", "اسم الملف")}
         />
+        {isAdmin && (
+          <div className="ms-auto flex flex-wrap items-center gap-2">
+            <label className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+              <Crop className="h-3.5 w-3.5" />
+              <select
+                className="h-9 rounded-md border bg-background px-2 text-xs text-foreground"
+                value={cropAspect}
+                aria-label={tr("Recadrage avant envoi", "قص الصورة قبل الرفع")}
+                onChange={(e) => setCropAspect(e.target.value as CropAspect)}
+              >
+                <option value="original">{tr("Format original (AVIF/WebP)", "الحجم الأصلي (AVIF/WebP)")}</option>
+                <option value="1:1">{tr("Recadrer 1:1 (Carré produit)", "قص 1:1 (مربع)")}</option>
+                <option value="4:3">{tr("Recadrer 4:3 (Catalogue)", "قص 4:3")}</option>
+                <option value="3:4">{tr("Recadrer 3:4 (Portrait)", "قص 3:4 (عمودي)")}</option>
+                <option value="16:9">{tr("Recadrer 16:9 (Bannière)", "قص 16:9 (لافتة)")}</option>
+              </select>
+            </label>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/avif"
+              className="hidden"
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                setUploading(true);
+                try {
+                  await uploadCatalogImage(file, folder, cropAspect);
+                  toast.success(
+                    tr(
+                      "Image recadrée et optimisée (AVIF/WebP) ajoutée",
+                      "تم قص الصورة وتحسينها (AVIF/WebP) وإضافتها",
+                    ),
+                  );
+                  await q.refetch();
+                } catch (err) {
+                  toast.error(err instanceof Error ? err.message : dbErrorMessage(err));
+                } finally {
+                  setUploading(false);
+                  if (fileInputRef.current) fileInputRef.current.value = "";
+                }
+              }}
+            />
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={uploading}
+              onClick={() => fileInputRef.current?.click()}
+            >
+              <Upload className="me-1.5 h-3.5 w-3.5" />
+              {uploading
+                ? tr("Optimisation…", "جارٍ التحسين…")
+                : tr("Importer (AVIF/WebP)", "رفع (AVIF/WebP)")}
+            </Button>
+          </div>
+        )}
       </div>
       {q.error ? (
         <p className="text-destructive">{dbErrorMessage(q.error)}</p>

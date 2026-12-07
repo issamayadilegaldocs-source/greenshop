@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Eye, HelpCircle, Redo2, Undo2 } from "lucide-react";
+import { Eye, HelpCircle, Monitor, Redo2, RotateCcw, Smartphone, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
@@ -10,12 +10,16 @@ import { allowedThemeFontKeys } from "@/lib/config-center";
 import { dbErrorMessage } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import {
+  DEFAULT_THEME_TOKENS,
   sanitizeTheme,
   THEME_FONTS,
   THEME_HEX,
   THEME_RADII,
+  THEME_SHADOWS,
+  type ThemeDensity,
   type ThemeFont,
   type ThemeRadius,
+  type ThemeShadow,
   type ThemeTokens,
 } from "@/lib/themes";
 
@@ -26,6 +30,9 @@ const COLOR_KEYS = [
   ["foreground", "Texte principal", "لون النص الرئيسي"],
   ["highlight", "Accent (promotions, badges)", "لون التمييز والعروض"],
   ["highlight_foreground", "Texte sur accent", "نص على لون التمييز"],
+  ["card", "Fond des cartes", "خلفية البطاقات"],
+  ["muted", "Fond secondaire (bandeaux)", "خلفية ثانوية"],
+  ["border", "Couleur des bordures", "لون الحدود"],
 ] as const;
 
 type Row = {
@@ -43,10 +50,11 @@ export function ThemesCard() {
   const qc = useQueryClient();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [name, setName] = useState({ fr: "", ar: "" });
-  const [tokens, setTokens] = useState<ThemeTokens | null>(null);
-  const [undoStack, setUndoStack] = useState<ThemeTokens[]>([]);
-  const [redoStack, setRedoStack] = useState<ThemeTokens[]>([]);
-  const [previewLang, setPreviewLang] = useState<"fr" | "ar">("fr");
+  const [tokens, setTokens] = useState<Required<ThemeTokens> | null>(null);
+  const [undoStack, setUndoStack] = useState<Required<ThemeTokens>[]>([]);
+  const [redoStack, setRedoStack] = useState<Required<ThemeTokens>[]>([]);
+  const [previewLang, setPreviewLang] = useState<"fr" | "ar" | "both">("fr");
+  const [previewDevice, setPreviewDevice] = useState<"mobile" | "desktop">("desktop");
 
   const list = useQuery({
     queryKey: ["admin", "themes"],
@@ -268,7 +276,7 @@ export function ThemesCard() {
             ))}
 
             <label className="flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-xs">
-              <span>{tr("Police", "الخط")}</span>
+              <span>{tr("Police texte", "خط النصوص")}</span>
               <select
                 className="h-8 rounded-md border bg-background px-2 text-xs"
                 value={tokens.font}
@@ -285,10 +293,27 @@ export function ThemesCard() {
             </label>
 
             <label className="flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-xs">
+              <span>{tr("Police titres", "خط العناوين")}</span>
+              <select
+                className="h-8 rounded-md border bg-background px-2 text-xs"
+                value={tokens.font_display}
+                onChange={(e) => updateToken({ font_display: e.target.value as ThemeFont })}
+              >
+                {Object.keys(THEME_FONTS)
+                  .filter((f) => f === tokens.font_display || allowedThemeFontKeys().includes(f))
+                  .map((f) => (
+                  <option key={f} value={f}>
+                    {f}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-xs">
               <span>{tr("Arrondis des boutons", "استدارة الأزرار")}</span>
               <select
                 className="h-8 rounded-md border bg-background px-2 text-xs"
-                value={tokens.radius ?? "md"}
+                value={tokens.radius}
                 onChange={(e) => updateToken({ radius: e.target.value as ThemeRadius })}
               >
                 <option value="none">{tr("Carré (0 px)", "مربع")}</option>
@@ -298,12 +323,47 @@ export function ThemesCard() {
               </select>
             </label>
 
+            <label className="flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-xs">
+              <span>{tr("Ombres des cartes", "ظلال البطاقات")}</span>
+              <select
+                className="h-8 rounded-md border bg-background px-2 text-xs"
+                value={tokens.shadow}
+                onChange={(e) => updateToken({ shadow: e.target.value as ThemeShadow })}
+              >
+                <option value="none">{tr("Aucune", "بدون")}</option>
+                <option value="sm">{tr("Subtile", "خفيف")}</option>
+                <option value="md">{tr("Moyenne", "متوسط")}</option>
+                <option value="lg">{tr("Marquée", "بارز")}</option>
+              </select>
+            </label>
+
+            <label className="flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-xs sm:col-span-2">
+              <span>{tr("Espacement des sections", "تباعد الأقسام")}</span>
+              <select
+                className="h-8 rounded-md border bg-background px-2 text-xs"
+                value={tokens.density}
+                onChange={(e) => updateToken({ density: e.target.value as ThemeDensity })}
+              >
+                <option value="compact">{tr("Compact", "مضغوط")}</option>
+                <option value="normal">{tr("Standard", "عادي")}</option>
+                <option value="relaxed">{tr("Aéré", "واسع")}</option>
+              </select>
+            </label>
+
             <p className="text-[11px] text-muted-foreground sm:col-span-2">
               {tr("Couleurs hexadécimales validées", "ألوان سداسية عشرية موثقة")} ({THEME_HEX.source})
             </p>
-            <div className="flex gap-2 sm:col-span-2">
+            <div className="flex flex-wrap gap-2 sm:col-span-2">
               <Button type="submit" disabled={save.isPending}>
                 {tr("Enregistrer le thème", "حفظ السمة")}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => updateToken(DEFAULT_THEME_TOKENS)}
+              >
+                <RotateCcw className="me-1.5 h-3.5 w-3.5" />
+                {tr("Rétablir défaut", "استعادة الافتراضي")}
               </Button>
               <Button type="button" variant="ghost" onClick={() => setEditingId(null)}>
                 {tr("Fermer", "إغلاق")}
@@ -311,82 +371,162 @@ export function ThemesCard() {
             </div>
           </form>
 
-          {/* Live interactive preview card (FR / AR) */}
-          <div className="space-y-2 rounded-xl border p-3">
-            <div className="flex items-center justify-between">
+          {/* Live interactive preview card (FR / AR / side-by-side + Mobile / Desktop) */}
+          <div className="space-y-3 rounded-xl border p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
                 <Eye className="h-3.5 w-3.5" />
                 {tr("Aperçu en direct", "معاينة مباشرة")}
               </span>
-              <div className="flex gap-1">
-                {(["fr", "ar"] as const).map((l) => (
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex gap-1">
                   <button
-                    key={l}
                     type="button"
-                    onClick={() => setPreviewLang(l)}
-                    className={`rounded px-2 py-0.5 text-[11px] font-medium ${
-                      previewLang === l ? "bg-primary text-primary-foreground" : "bg-muted"
+                    aria-label={tr("Aperçu mobile", "معاينة الهاتف")}
+                    onClick={() => setPreviewDevice("mobile")}
+                    className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium ${
+                      previewDevice === "mobile" ? "bg-primary text-primary-foreground" : "bg-muted"
                     }`}
                   >
-                    {l.toUpperCase()}
+                    <Smartphone className="h-3 w-3" />
+                    {tr("Mobile", "هاتف")}
                   </button>
-                ))}
+                  <button
+                    type="button"
+                    aria-label={tr("Aperçu ordinateur", "معاينة الحاسوب")}
+                    onClick={() => setPreviewDevice("desktop")}
+                    className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium ${
+                      previewDevice === "desktop" ? "bg-primary text-primary-foreground" : "bg-muted"
+                    }`}
+                  >
+                    <Monitor className="h-3 w-3" />
+                    {tr("PC", "حاسوب")}
+                  </button>
+                </div>
+                <div className="flex gap-1">
+                  {(
+                    [
+                      ["fr", "FR"],
+                      ["ar", "AR"],
+                      ["both", "FR + AR"],
+                    ] as const
+                  ).map(([l, label]) => (
+                    <button
+                      key={l}
+                      type="button"
+                      onClick={() => setPreviewLang(l)}
+                      className={`rounded px-2 py-0.5 text-[11px] font-medium ${
+                        previewLang === l ? "bg-primary text-primary-foreground" : "bg-muted"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
 
             <div
-              dir={previewLang === "ar" ? "rtl" : "ltr"}
-              className="overflow-hidden border shadow-xs"
-              style={{
-                backgroundColor: tokens.background,
-                color: tokens.foreground,
-                fontFamily: THEME_FONTS[tokens.font],
-                borderRadius: THEME_RADII[tokens.radius ?? "md"],
-              }}
+              className={`grid gap-3 ${previewLang === "both" ? "sm:grid-cols-2" : "grid-cols-1"}`}
             >
-              <div
-                className="flex items-center justify-between px-4 py-2.5 text-xs font-bold"
-                style={{
-                  backgroundColor: tokens.primary,
-                  color: tokens.primary_foreground,
-                }}
-              >
-                <span>Maison Noura</span>
-                <span
-                  className="px-2 py-0.5 text-[10px] font-semibold"
-                  style={{
-                    backgroundColor: tokens.highlight,
-                    color: tokens.highlight_foreground,
-                    borderRadius: THEME_RADII[tokens.radius ?? "md"],
-                  }}
-                >
-                  {previewLang === "ar" ? "تخفيض -20%" : "PROMO -20%"}
-                </span>
-              </div>
-              <div className="space-y-3 p-4">
-                <p className="text-sm font-bold">
-                  {previewLang === "ar"
-                    ? "زربية بربرية تقليدية — الدفع عند الاستلام"
-                    : "Tapis Berbère Artisanal — Paiement à la livraison"}
-                </p>
-                <div className="flex items-baseline gap-2">
-                  <span className="text-base font-extrabold" style={{ color: tokens.highlight }}>
-                    199.000 DT
-                  </span>
-                  <span className="text-xs line-through opacity-60">249.000 DT</span>
-                </div>
-                <button
-                  type="button"
-                  className="w-full py-2 text-xs font-semibold"
-                  style={{
-                    backgroundColor: tokens.primary,
-                    color: tokens.primary_foreground,
-                    borderRadius: THEME_RADII[tokens.radius ?? "md"],
-                  }}
-                >
-                  {previewLang === "ar" ? "أضف إلى السلة" : "Ajouter au panier"}
-                </button>
-              </div>
+              {(previewLang === "both" ? (["fr", "ar"] as const) : ([previewLang] as const)).map(
+                (lang) => (
+                  <div
+                    key={lang}
+                    dir={lang === "ar" ? "rtl" : "ltr"}
+                    className={`mx-auto w-full overflow-hidden border ${
+                      previewDevice === "mobile" ? "max-w-[290px]" : ""
+                    }`}
+                    style={{
+                      backgroundColor: tokens.background,
+                      color: tokens.foreground,
+                      borderColor: tokens.border,
+                      fontFamily: THEME_FONTS[tokens.font],
+                      borderRadius: THEME_RADII[tokens.radius],
+                      boxShadow: THEME_SHADOWS[tokens.shadow],
+                    }}
+                  >
+                    <div
+                      className="flex items-center justify-between px-4 py-2.5 text-xs font-bold"
+                      style={{
+                        backgroundColor: tokens.primary,
+                        color: tokens.primary_foreground,
+                        fontFamily: THEME_FONTS[tokens.font_display],
+                      }}
+                    >
+                      <span>Maison Noura</span>
+                      <span
+                        className="px-2 py-0.5 text-[10px] font-semibold"
+                        style={{
+                          backgroundColor: tokens.highlight,
+                          color: tokens.highlight_foreground,
+                          borderRadius: THEME_RADII[tokens.radius],
+                        }}
+                      >
+                        {lang === "ar" ? "تخفيض -20%" : "PROMO -20%"}
+                      </span>
+                    </div>
+                    <div
+                      className="px-3 py-1.5 text-[11px]"
+                      style={{
+                        backgroundColor: tokens.muted,
+                        color: tokens.muted_foreground,
+                        borderBottom: `1px solid ${tokens.border}`,
+                      }}
+                    >
+                      {lang === "ar"
+                        ? "توصيل سريع في كامل تونس · الدفع عند الاستلام"
+                        : "Livraison partout en Tunisie · Paiement à la livraison"}
+                    </div>
+                    <div className="p-3.5">
+                      <div
+                        className="space-y-2.5 border p-3"
+                        style={{
+                          backgroundColor: tokens.card,
+                          color: tokens.card_foreground,
+                          borderColor: tokens.border,
+                          borderRadius: THEME_RADII[tokens.radius],
+                          boxShadow: THEME_SHADOWS[tokens.shadow],
+                        }}
+                      >
+                        <p
+                          className="text-sm font-bold"
+                          style={{ fontFamily: THEME_FONTS[tokens.font_display] }}
+                        >
+                          {lang === "ar"
+                            ? "زربية بربرية تقليدية"
+                            : "Tapis Berbère Artisanal"}
+                        </p>
+                        <div className="flex items-baseline gap-2">
+                          <span
+                            className="text-base font-extrabold"
+                            style={{ color: tokens.highlight }}
+                          >
+                            199.000 DT
+                          </span>
+                          <span
+                            className="text-xs line-through"
+                            style={{ color: tokens.muted_foreground }}
+                          >
+                            249.000 DT
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          className="w-full py-2 text-xs font-semibold"
+                          style={{
+                            backgroundColor: tokens.primary,
+                            color: tokens.primary_foreground,
+                            borderRadius: THEME_RADII[tokens.radius],
+                          }}
+                        >
+                          {lang === "ar" ? "أضف إلى السلة" : "Ajouter au panier"}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ),
+              )}
             </div>
           </div>
         </div>

@@ -8,7 +8,7 @@ import {
   type DeviceVisibility,
 } from "@/lib/home-config";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import {
   ArrowDown,
@@ -435,6 +435,85 @@ function SectionCard({
   const [from, setFrom] = useState(() => toTunisInput(saved["visible_from"]));
   const [until, setUntil] = useState(() => toTunisInput(saved["visible_until"]));
   const [device, setDevice] = useState<DeviceVisibility>(() => deviceVisibility(saved));
+  const autosaveKey = `cms:home:autosave:${key}`;
+  const [autosavedAt, setAutosavedAt] = useState<string | null>(null);
+  const [pendingLocal, setPendingLocal] = useState<{
+    titleFr: string;
+    titleAr: string;
+    subFr: string;
+    subAr: string;
+    device: DeviceVisibility;
+    savedAt: string;
+  } | null>(() => {
+    if (typeof window === "undefined") return null;
+    try {
+      const raw = window.localStorage.getItem(autosaveKey);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as {
+        titleFr?: string;
+        titleAr?: string;
+        subFr?: string;
+        subAr?: string;
+        device?: DeviceVisibility;
+        savedAt?: string;
+      };
+      if (!parsed.savedAt) return null;
+      const changed =
+        parsed.titleFr !== section.title_fr ||
+        parsed.titleAr !== section.title_ar ||
+        (parsed.subFr ?? "") !== (section.subtitle_fr ?? "") ||
+        (parsed.subAr ?? "") !== (section.subtitle_ar ?? "") ||
+        parsed.device !== deviceVisibility(saved);
+      return changed
+        ? {
+            titleFr: parsed.titleFr ?? section.title_fr,
+            titleAr: parsed.titleAr ?? section.title_ar,
+            subFr: parsed.subFr ?? "",
+            subAr: parsed.subAr ?? "",
+            device: parsed.device ?? deviceVisibility(saved),
+            savedAt: parsed.savedAt,
+          }
+        : null;
+    } catch {
+      return null;
+    }
+  });
+
+  useEffect(() => {
+    if (!open || typeof window === "undefined") return;
+    const isDirty =
+      titleFr !== section.title_fr ||
+      titleAr !== section.title_ar ||
+      subFr !== (section.subtitle_fr ?? "") ||
+      subAr !== (section.subtitle_ar ?? "") ||
+      device !== deviceVisibility(saved);
+    if (!isDirty) return;
+    const timer = window.setTimeout(() => {
+      try {
+        const now = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+        window.localStorage.setItem(
+          autosaveKey,
+          JSON.stringify({ titleFr, titleAr, subFr, subAr, device, savedAt: now }),
+        );
+        setAutosavedAt(now);
+      } catch {
+        // Ignore quota errors in private browsing
+      }
+    }, 800);
+    return () => window.clearTimeout(timer);
+  }, [open, titleFr, titleAr, subFr, subAr, device, autosaveKey, section, saved]);
+
+  function clearAutosave() {
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.removeItem(autosaveKey);
+      } catch {
+        // Ignore
+      }
+    }
+    setAutosavedAt(null);
+    setPendingLocal(null);
+  }
 
   const banner = key.startsWith("banner_");
   const productRow = key.startsWith("row_");
@@ -474,6 +553,7 @@ function SectionCard({
       visible_until: fromTunisInput(until),
       device_visibility: device,
     };
+    clearAutosave();
     apply({
       title_fr: titleFr.trim() || section.title_fr,
       title_ar: titleAr.trim() || section.title_ar,
@@ -542,6 +622,48 @@ function SectionCard({
 
       {open && (
         <div className="mt-4 space-y-4 border-t pt-4">
+          {pendingLocal && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+              <span>
+                {tr(
+                  `Sauvegarde automatique locale trouvée (${pendingLocal.savedAt}).`,
+                  `تم العثور على حفظ تلقائي محلي (${pendingLocal.savedAt}).`,
+                )}
+              </span>
+              <div className="flex gap-1.5">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-7 px-2 text-xs"
+                  onClick={() => {
+                    setTitleFr(pendingLocal.titleFr);
+                    setTitleAr(pendingLocal.titleAr);
+                    setSubFr(pendingLocal.subFr);
+                    setSubAr(pendingLocal.subAr);
+                    setDevice(pendingLocal.device);
+                    setPendingLocal(null);
+                  }}
+                >
+                  {tr("Restaurer", "استعادة")}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="h-7 px-2 text-xs"
+                  onClick={clearAutosave}
+                >
+                  {tr("Ignorer", "تجاهل")}
+                </Button>
+              </div>
+            </div>
+          )}
+          {autosavedAt && (
+            <p className="text-[11px] text-muted-foreground">
+              {tr(`Sauvegarde auto locale à ${autosavedAt}`, `حفظ تلقائي محلي في ${autosavedAt}`)}
+            </p>
+          )}
           <div className="grid gap-2 md:grid-cols-2">
             <Input
               value={titleFr}
