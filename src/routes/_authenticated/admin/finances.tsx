@@ -1108,7 +1108,14 @@ function AdminFinancesPage() {
                     />
                   </div>
                   <div className="space-y-1.5 sm:col-span-2">
-                    <Label>{tr("Matricule fiscal société", "المعرف الجبائي")}</Label>
+                    <Label className="flex items-center gap-2">
+                      {tr("Matricule fiscal société", "المعرف الجبائي")}
+                      {!fiscalId.trim() && (
+                        <Badge variant="outline" className="border-amber-400 text-[10px] text-amber-800">
+                          {tr("À compléter", "يجب إكماله")}
+                        </Badge>
+                      )}
+                    </Label>
                     <Input
                       value={fiscalId}
                       onChange={(e) => setFiscalId(e.target.value)}

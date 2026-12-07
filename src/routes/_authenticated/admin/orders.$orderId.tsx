@@ -1,3 +1,4 @@
+import { getAppConfig } from "@/lib/config-center";
 import { FollowUpTasks } from "@/components/admin/FollowUpTasks";
 import { ErpAttachmentsPanel } from "@/components/admin/erp/ErpAttachmentsPanel";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
@@ -674,6 +675,15 @@ function AdminOrderDetailPage() {
 
   function printDoc(mode: "invoice" | "delivery_note") {
     if (mode === "invoice" && !taxQ.data?.fiscal_id) {
+      if (getAppConfig("fiscal.require_tax_id_for_invoice")) {
+        toast.error(
+          tr(
+            "Édition bloquée : renseignez le matricule fiscal dans Finances → Fiscalité.",
+            "تم حظر الإصدار: يرجى إدخال المعرّف الجبائي في المالية ← الجباية.",
+          ),
+        );
+        return;
+      }
       toast.warning(
         tr(
           "Matricule fiscal vide : renseignez-le dans Finances → Fiscalité avant d'envoyer la facture.",

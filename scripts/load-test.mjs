@@ -21,6 +21,13 @@ if (!base) {
   process.exit(1);
 }
 
+// Guardrail (B4): strictly refuse targeting production
+const lowerBase = base.toLowerCase();
+if (lowerBase.includes("greenshop-drab.vercel.app") || lowerBase.includes("msjlwxjsmijwnyywhknf")) {
+  console.error("REFUSED: load tests must NEVER target production (greenshop-drab.vercel.app / msjlwxjsmijwnyywhknf). Use staging URL.");
+  process.exit(2);
+}
+
 const scenario = flag("scenario", "nominal");
 const conc = Number(flag("concurrency", args[1] && !args[1].startsWith("--") ? args[1] : "20"));
 const secs = Number(flag("seconds", args[2] && !args[2].startsWith("--") ? args[2] : "60"));
@@ -63,6 +70,8 @@ const catalogPaths = [
   `${root}/`,
   `${root}/shop`,
   `${root}/categories`,
+  `${root}/cart`,
+  `${root}/track`,
   `${root}/sitemap.xml`,
   ...(product ? [product] : []),
 ];
