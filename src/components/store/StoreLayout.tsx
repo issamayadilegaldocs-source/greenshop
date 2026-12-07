@@ -1,4 +1,5 @@
 import { useVisitBeacon } from "@/lib/marketing/visits";
+import { StagingBanner } from "@/components/StagingBanner";
 import { CmsPreviewBanner } from "./CmsPreviewBanner";
 import { getAppConfig } from "@/lib/config-center";
 import { parseFooterConfig } from "@/lib/home-config";
@@ -871,6 +872,7 @@ export function StoreLayout({ children }: { children: ReactNode }) {
           <SearchBox />
         </div>
       </header>
+      <StagingBanner />
       <CmsPreviewBanner />
       <main key={pathname} className="flex-1 animate-in fade-in overflow-x-clip duration-300">
         <ThemeStyle />

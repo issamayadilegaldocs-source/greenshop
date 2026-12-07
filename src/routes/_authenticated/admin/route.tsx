@@ -1,6 +1,7 @@
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 import { AdminShell } from "@/components/admin/AdminShell";
+import { StagingBanner } from "@/components/StagingBanner";
 import { ADMIN_MFA_REQUIRED } from "@/lib/admin-rbac";
 import { sessionCheck } from "@/lib/session-check";
 
@@ -39,6 +40,7 @@ export const Route = createFileRoute("/_authenticated/admin")({
   },
   component: () => (
     <AdminShell>
+      <StagingBanner />
       <Outlet />
     </AdminShell>
   ),

@@ -1,57 +1,58 @@
-# Environnements, déploiement et retour arrière
+# Environnement de Staging & Déploiement (NF-01)
 
-| Environnement | Application | Base |
-|---|---|---|
-| Développement | `npm run dev` | projet Supabase de staging |
-| Staging | Vercel « Preview » | second projet Supabase |
-| Production | Vercel « Production » (branche `main`) | projet de production |
+Ce guide explique comment isoler complètement la pré-production (`staging`) de la production (`main` / Supabase `msjlwxjsmijwnyywhknf`).
 
-Le staging **n'existe pas encore** : les étapes 1 à 3 demandent le compte du propriétaire.
+---
 
-## Note : à faire au début des vrais tests
+## 1. Créer le projet Supabase de staging (gratuit)
 
-Décision : le second projet Supabase sera créé quand les vrais tests commenceront, pas avant.
+1. Ouvrir [Supabase Dashboard](https://supabase.com/dashboard) → **New Project**.
+2. Nommer le projet **`greenshop-staging`**, choisir la région EU (`eu-central-1` ou `eu-west-3`), définir un mot de passe base de données fort.
+3. Une fois le projet prêt, récupérer dans **Project Settings → API / Database** :
+   - `STAGING_SUPABASE_URL` (`https://<ref-staging>.supabase.co`)
+   - `STAGING_SUPABASE_ANON_KEY` (publishable key)
+   - `STAGING_SUPABASE_SERVICE_ROLE_KEY` (secret serveur)
+   - `STAGING_DB_URL` (`postgresql://postgres:<password>@db.<ref-staging>.supabase.co:5432/postgres`)
 
-Pourquoi : le seul projet actuel (`livrini`) est la production. Un test complet y créerait de
-fausses commandes, bougerait le stock réel, fausserait la caisse et les statistiques et pourrait
-écrire à de vrais numéros ; certaines écritures ne s'effacent pas proprement.
+## 2. Initialiser le schéma et le jeu de données de staging
 
-Alternative : si aucun vrai client ne commande encore et que les données sont jetables, tester sur
-`livrini` puis nettoyer avant l'ouverture.
+```bash
+# 1. Appliquer le schéma complet (bootstrap.sql) ou toutes les migrations manquantes
+export STAGING_DB_URL="postgresql://postgres:<password>@db.<ref-staging>.supabase.co:5432/postgres"
+node scripts/staging-apply-migrations.mjs
 
-Ensuite : suivre les étapes ci-dessous, puis `CAHIER-DE-TESTS.md`.
+# 2. Charger un jeu de données réaliste (magasins, produits, lots, packs)
+node scripts/seed-staging.mjs
+```
 
-## Créer le staging
+> **Garde-fou intégré** : `scripts/staging-apply-migrations.mjs` et `scripts/seed-staging.mjs` refusent immédiatement de s'exécuter si `STAGING_DB_URL` contient la référence du projet de production (`msjlwxjsmijwnyywhknf`).
 
-1. Supabase : créer un second projet, sans copier de données clients réelles.
-2. Appliquer le schéma : coller `supabase/bootstrap.sql` dans son éditeur SQL. En ligne de commande,
-   viser le staging sans changer le projet relié : `npx supabase db query --remote=<ref-staging> -f <fichier>`.
-3. Vercel > Settings > Environment Variables, portée **Preview** : URL et clés du projet de
-   staging. Ne jamais mettre de clé de production en Preview. Paiement et transporteurs en sandbox.
-4. Créer le premier administrateur via `/admin-setup`.
+## 3. Configurer l'environnement Vercel Preview (branche `staging`)
 
-## Mettre en production
+1. Créer la branche `staging` depuis `main` : `git checkout -b staging && git push -u origin staging`.
+2. Dans **Vercel Dashboard → Project → Settings → Environment Variables**, ajouter pour l'environnement **Preview** (scopé à la branche `staging`) :
+   - `APP_ENV=staging`
+   - `VITE_APP_ENV=staging`
+   - `VITE_SUPABASE_URL=<STAGING_SUPABASE_URL>`
+   - `VITE_SUPABASE_PUBLISHABLE_KEY=<STAGING_SUPABASE_ANON_KEY>`
+   - `SUPABASE_SERVICE_ROLE_KEY=<STAGING_SUPABASE_SERVICE_ROLE_KEY>`
+   - `CRON_SECRET=<secret-staging-distinct>`
+3. Lorsque `APP_ENV=staging` / `VITE_APP_ENV=staging` est actif :
+   - un bandeau jaune **« STAGING »** s'affiche en haut de la boutique et de l'administration ;
+   - les envois externes (e-mails, SMS, WhatsApp, API transporteurs) passent automatiquement en **mode simulation** (aucun client réel n'est contacté).
 
-1. `npm run typecheck && npm test && npm run build`.
-2. Nouvelle migration (ne jamais modifier une migration appliquée) : l'appliquer en staging,
-   tester, sauvegarder la production, puis l'appliquer en production.
-3. Appliquer la migration **avant** de pousser le code qui l'utilise.
-4. Pousser `main`, vérifier le déploiement Vercel, l'accueil, une fiche produit et le panier.
-5. Après une migration : `npm run db:types`.
+## 4. Déploiement en production (`main`)
 
-Le projet travaille directement sur `main` : tant qu'aucun flux Preview n'est en place, le test
-en staging se fait avant le commit.
-
-## Retour arrière
-
-- **Code** : Vercel > Deployments > déploiement précédent > « Promote to Production », puis
-  `git revert` du commit fautif.
-- **Base** : pas de retour arrière automatique. Corriger par une nouvelle migration. En cas de
-  perte de données, restaurer la sauvegarde (`MISE-EN-SERVICE-ET-EXPLOITATION.md`, section 6).
-
-## Appliquer une migration en production
-
-`npm run db:push` échoue sur ce projet : l'historique distant utilise des versions horodatées. Ne pas lancer
-`supabase migration repair`. Appliquer chaque nouveau fichier avec
-`npx supabase db query --linked -f supabase/migrations/<fichier>.sql`, vérifier, puis `npm run db:types`.
-Depuis `0101`, les migrations appliquées ainsi ne figurent pas dans l'historique distant.
+1. **Toujours appliquer les nouvelles migrations SQL sur Supabase AVANT de pousser le code** :
+   ```bash
+   npx supabase db query --remote --yes -f supabase/migrations/0XXX_nom.sql
+   ```
+   *(Ne pas utiliser `supabase db push` sur ce projet.)*
+2. Régénérer les types TypeScript et le bundle :
+   ```bash
+   npm run db:types
+   npm run db:bundle
+   npx tsc --noEmit
+   npx vitest run
+   ```
+3. Pousser sur `main` (`git push origin main`) pour déclencher le déploiement Vercel automatique, puis vérifier `/api/health`.

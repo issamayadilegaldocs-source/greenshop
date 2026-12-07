@@ -1,3 +1,4 @@
+import { shouldSimulateExternalDispatch } from "@/lib/env-mode";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
@@ -252,7 +253,13 @@ export const dispatchOrderViaCarrierApi = createServerFn({ method: "POST" })
       );
     }
 
-    const parcel = await createCarrierParcel({
+    const parcel = shouldSimulateExternalDispatch()
+      ? {
+          trackingNumber: `STG-${order.reference}`,
+          labelUrl: null,
+          rawResponse: { simulated: true, env: "staging" },
+        }
+      : await createCarrierParcel({
       provider: prov as CarrierProviderRecord,
       orderReference: String(order.reference),
       customerName: String(order.customer_name),

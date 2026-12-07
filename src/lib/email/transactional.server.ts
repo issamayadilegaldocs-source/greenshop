@@ -1,3 +1,5 @@
+import { shouldSimulateExternalDispatch } from "@/lib/env-mode";
+
 export type EmailProviderName = "resend" | "brevo" | "none";
 
 export type ResolvedEmailConfig = {
@@ -38,6 +40,14 @@ export async function sendTransactionalEmail(input: {
   text?: string | undefined;
   overrideConfig?: Partial<ResolvedEmailConfig> | undefined;
 }): Promise<SendEmailResult> {
+  if (shouldSimulateExternalDispatch()) {
+    return {
+      sent: false,
+      simulated: true,
+      provider: "none",
+      reason: "staging_simulation_mode",
+    };
+  }
   const envCfg = resolveEnvEmailConfig();
   const provider: EmailProviderName =
     input.overrideConfig?.provider && input.overrideConfig.provider !== "none"
