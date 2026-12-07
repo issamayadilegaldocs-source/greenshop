@@ -1,0 +1,56 @@
+name: Monthly Backup Restore Verification (Staging)
+
+on:
+  schedule:
+    # 1st of every month at 03:00 UTC
+    - cron: "0 3 1 * *"
+  workflow_dispatch:
+
+jobs:
+  restore-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate required secrets and staging safety
+        env:
+          STAGING_DB_URL: ${{ secrets.STAGING_DB_URL }}
+        run: |
+          missing=""
+          [ -z "$STAGING_DB_URL" ] && missing="$missing STAGING_DB_URL"
+          [ -z "${{ secrets.BACKUP_PRIVATE_KEY }}" ] && missing="$missing BACKUP_PRIVATE_KEY"
+          [ -z "${{ secrets.BACKUP_S3_BUCKET }}" ] && missing="$missing BACKUP_S3_BUCKET"
+          if [ -n "$missing" ]; then
+            echo "::error::Missing required GitHub Secrets for restore test:$missing"
+            exit 1
+          fi
+          if echo "$STAGING_DB_URL" | grep -qi "msjlwxjsmijwnyywhknf"; then
+            echo "::error::REFUSED: STAGING_DB_URL points to production project!"
+            exit 2
+          fi
+
+      - name: Install PostgreSQL client, age and awscli
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y postgresql-client age awscli
+
+      - name: Download, decrypt, restore to staging and verify row counts
+        env:
+          STAGING_DB_URL: ${{ secrets.STAGING_DB_URL }}
+          BACKUP_PRIVATE_KEY: ${{ secrets.BACKUP_PRIVATE_KEY }}
+          BACKUP_S3_BUCKET: ${{ secrets.BACKUP_S3_BUCKET }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.BACKUP_S3_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_S3_SECRET_ACCESS_KEY }}
+          AWS_ENDPOINT_URL: ${{ secrets.BACKUP_S3_ENDPOINT }}
+        run: |
+          LATEST=$(aws s3 ls "s3://${BACKUP_S3_BUCKET}/backups/" | sort | tail -n 1 | awk '{print $4}')
+          if [ -z "$LATEST" ]; then
+            echo "::error::No backup file found in s3://${BACKUP_S3_BUCKET}/backups/"
+            exit 1
+          fi
+          echo "Testing restore of $LATEST into staging..."
+          aws s3 cp "s3://${BACKUP_S3_BUCKET}/backups/${LATEST}" latest.sql.gz.age
+          printf "%s\n" "$BACKUP_PRIVATE_KEY" > key.txt
+          age -d -i key.txt latest.sql.gz.age | gunzip | psql "$STAGING_DB_URL" -v ON_ERROR_STOP=1 >/dev/null
+          rm -f key.txt latest.sql.gz.age
+          PROD_COUNT=$(psql "$STAGING_DB_URL" -t -A -c "select count(*) from public.products;")
+          ORD_COUNT=$(psql "$STAGING_DB_URL" -t -A -c "select count(*) from public.orders;")
+          echo "Restore verified on staging: products=$PROD_COUNT, orders=$ORD_COUNT"

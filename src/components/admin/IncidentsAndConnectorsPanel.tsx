@@ -141,10 +141,51 @@ export function IncidentsAndConnectorsPanel() {
     onError: (e) => toast.error(dbErrorMessage(e)),
   });
 
+  const backupQ = useQuery({
+    queryKey: ["admin", "last-backup-run"],
+    queryFn: async () => {
+      const { data, error } = await tbl("backup_runs")
+        .select("id, status, size_bytes, created_at")
+        .eq("status", "success")
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (error) return null;
+      return data as { id: string; status: string; size_bytes: number | null; created_at: string } | null;
+    },
+  });
+
+  const lastBackup = backupQ.data;
+  const backupStale =
+    !lastBackup || Date.now() - new Date(lastBackup.created_at).getTime() > 48 * 3_600_000;
+
   const openCount = (incidentsQ.data ?? []).filter((i) => i.status !== "resolved").length;
 
   return (
     <div className="space-y-6">
+      {/* B2: Last successful backup status */}
+      <Card>
+        <CardContent className="flex flex-wrap items-center justify-between gap-2 py-3 text-xs">
+          <div>
+            <p className="font-semibold">
+              {tr("Dernière sauvegarde réussie", "آخر نسخة احتياطية ناجحة")} :{" "}
+              {lastBackup
+                ? new Date(lastBackup.created_at).toLocaleString(locale === "ar" ? "ar-TN" : "fr-TN")
+                : tr("Aucune sauvegarde enregistrée", "لم يتم تسجيل أي نسخة احتياطية بعد")}
+            </p>
+            {lastBackup?.size_bytes ? (
+              <p className="text-[11px] text-muted-foreground">
+                {(lastBackup.size_bytes / 1024 / 1024).toFixed(2)} Mo
+              </p>
+            ) : null}
+          </div>
+          <Badge variant={backupStale ? "destructive" : "secondary"}>
+            {backupStale
+              ? tr("Alerte (> 48 h)", "تنبيه (> 48 ساعة)")
+              : tr("À jour", "محدّث")}
+          </Badge>
+        </CardContent>
+      </Card>
       {/* B9: Connector health & degraded mode */}
       <Card>
         <CardHeader>
