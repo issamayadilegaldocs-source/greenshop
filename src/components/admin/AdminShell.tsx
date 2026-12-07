@@ -762,7 +762,8 @@ export function AdminShell({ children }: { children: ReactNode }) {
           className={cn(
             "sticky top-0 z-20 flex h-17 items-center gap-2 border-b border-border bg-card px-4 md:px-8",
             // These screens carry their own title bar on desktop; Ctrl+K still opens search.
-            ["/admin/queue", "/admin/orders", "/admin/system"].includes(pathname) && "lg:hidden",
+            ["/admin/queue", "/admin/orders", "/admin/system", "/admin/homepage"].includes(pathname) &&
+              "lg:hidden",
           )}
         >
           <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
@@ -863,9 +864,17 @@ export function AdminShell({ children }: { children: ReactNode }) {
           </div>
         </header>
 
-        <main className="mx-auto max-w-7xl overflow-x-clip px-4 pb-24 pt-5 md:px-8 lg:pb-14 lg:pt-7">
+        <main
+          className={cn(
+            pathname === "/admin/homepage"
+              ? "h-[calc(100vh-4.25rem)] overflow-hidden p-0 lg:h-screen"
+              : "mx-auto max-w-7xl overflow-x-clip px-4 pb-24 pt-5 md:px-8 lg:pb-14 lg:pt-7",
+          )}
+        >
           {activeBreadcrumb &&
-            !["/admin/dashboard", "/admin/queue", "/admin/system"].includes(pathname) && (
+            !["/admin/dashboard", "/admin/queue", "/admin/system", "/admin/homepage"].includes(
+              pathname,
+            ) && (
               <nav
                 aria-label={tr("Fil d'Ariane", "مسار التنقل")}
                 className="mb-3 flex min-w-0 flex-wrap items-center gap-1.5 text-[13px] text-muted-foreground"

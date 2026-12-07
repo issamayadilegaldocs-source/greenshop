@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { MousePointerClick, Pencil } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { LayoutTemplate, MousePointerClick, Pencil } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useAuth } from "@/hooks/use-auth";
 import { useI18n } from "@/lib/i18n";
@@ -36,6 +37,13 @@ export function HomeEditBar({
   return (
     <>
       <div className="fixed bottom-24 start-4 z-40 flex flex-wrap gap-2 md:bottom-6">
+        <Link
+          to="/admin/homepage"
+          className="inline-flex items-center gap-2 rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground shadow-lg transition hover:opacity-95"
+        >
+          <LayoutTemplate className="h-3.5 w-3.5" aria-hidden />
+          {tr("Studio visuel", "المحرر البصري")}
+        </Link>
         <button
           type="button"
           onClick={() => setOpen(true)}
