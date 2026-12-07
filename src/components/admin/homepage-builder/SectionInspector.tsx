@@ -30,8 +30,6 @@ import {
   categoryRow,
   deviceVisibility,
   fromTunisInput,
-  homeImages,
-  homeSlides,
   isTailKey,
   ROW_SORTS,
   safeHref,
@@ -60,6 +58,21 @@ import {
 } from "./types";
 
 type Entry = Record<string, string>;
+
+/** Read raw slide/tile/banner entries from config without discarding newly added items that don't have an image yet. */
+function readDraftEntries(config: Record<string, unknown>, key: string): Entry[] {
+  const raw = config[key];
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === "object"))
+    .map((item) => {
+      const out: Entry = {};
+      for (const [k, v] of Object.entries(item)) {
+        if (typeof v === "string") out[k] = v;
+      }
+      return out;
+    });
+}
 
 export function SectionInspector({
   section,
@@ -113,9 +126,9 @@ export function SectionInspector({
   const canDelete = isTailKey(key) && !BUILTIN_BANNERS.includes(key);
 
   const savedConfig = ((section.config ?? {}) as Record<string, unknown>) || {};
-  const slides = homeSlides(section.config) as Entry[];
-  const tiles = homeImages(section.config, "tiles") as Entry[];
-  const items = homeImages(section.config) as Entry[];
+  const slides = readDraftEntries(savedConfig, "slides");
+  const tiles = readDraftEntries(savedConfig, "tiles");
+  const items = readDraftEntries(savedConfig, "items");
   const row = categoryRow(section.config);
   const device = deviceVisibility(savedConfig);
   const visibleFrom = toTunisInput(savedConfig["visible_from"]);
@@ -627,7 +640,9 @@ function VisualEntryList({
 }) {
   const { tr, locale } = useI18n();
   const { data: categories = [] } = useQuery(publicCategoriesQuery());
-  const [pickerTarget, setPickerTarget] = useState<{ index: number; field: "image_fr" | "image_ar" } | null>(null);
+  const [pickerTarget, setPickerTarget] = useState<
+    { mode: "edit"; index: number; field: "image_fr" | "image_ar" } | { mode: "add" } | null
+  >(null);
 
   const patch = (i: number, change: Entry) => {
     const next: Entry[] = value.map((e, j) =>
@@ -727,7 +742,7 @@ function VisualEntryList({
                   patch(i, { [imgField]: url });
                 }
               }}
-              onOpenLibrary={() => setPickerTarget({ index: i, field: imgField })}
+              onOpenLibrary={() => setPickerTarget({ mode: "edit", index: i, field: imgField })}
             />
 
             {/* Click destination link */}
@@ -837,29 +852,41 @@ function VisualEntryList({
       })}
 
       {value.length < max && (
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          className="w-full gap-1.5 border-dashed text-xs"
-          onClick={() =>
-            onChange([
-              ...value,
-              {
-                image_fr: "",
-                image_ar: "",
-                link: "/shop",
-                title_fr: "",
-                title_ar: "",
-                alt_fr: "Bannière",
-                alt_ar: "لافتة",
-              },
-            ])
-          }
-        >
-          <Plus className="h-3.5 w-3.5" />
-          {tr("Ajouter une image", "إضافة صورة")}
-        </Button>
+        <div className="grid grid-cols-2 gap-1.5">
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="gap-1.5 border-dashed text-xs"
+            onClick={() =>
+              onChange([
+                ...value,
+                {
+                  image_fr: "",
+                  image_ar: "",
+                  link: "/shop",
+                  title_fr: "",
+                  title_ar: "",
+                  alt_fr: "Bannière",
+                  alt_ar: "لافتة",
+                },
+              ])
+            }
+          >
+            <Plus className="h-3.5 w-3.5" />
+            {tr("Ajouter une image", "إضافة صورة")}
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            className="gap-1.5 text-xs"
+            onClick={() => setPickerTarget({ mode: "add" })}
+          >
+            <FolderOpen className="h-3.5 w-3.5" />
+            {tr("Depuis médiathèque", "من المكتبة")}
+          </Button>
+        </div>
       )}
 
       <MediaPickerDialog
@@ -869,11 +896,26 @@ function VisualEntryList({
         }}
         onSelect={(url) => {
           if (!pickerTarget) return;
-          const entry = value[pickerTarget.index];
-          if (pickerTarget.field === "image_ar" && !entry?.["image_fr"]) {
-            patch(pickerTarget.index, { image_fr: url, image_ar: url });
+          if (pickerTarget.mode === "add") {
+            onChange([
+              ...value,
+              {
+                image_fr: url,
+                image_ar: "",
+                link: "/shop",
+                title_fr: "",
+                title_ar: "",
+                alt_fr: "Bannière",
+                alt_ar: "لافتة",
+              },
+            ]);
           } else {
-            patch(pickerTarget.index, { [pickerTarget.field]: url });
+            const entry = value[pickerTarget.index];
+            if (pickerTarget.field === "image_ar" && !entry?.["image_fr"]) {
+              patch(pickerTarget.index, { image_fr: url, image_ar: url });
+            } else {
+              patch(pickerTarget.index, { [pickerTarget.field]: url });
+            }
           }
           setPickerTarget(null);
         }}
