@@ -33,6 +33,8 @@ Les droits sont vérifiés côté base : un rôle ne voit que ses modules.
 - **Stock** (`/admin/inventory`) : mouvements et niveaux. Les produits indisponibles sortent des sélections en premier ; les stocks faibles déclenchent une alerte.
 - **Réapprovisionnement** : une fois le stock rentré, les produits revenus disponibles sont signalés (retour en stock).
 - **Achats et fournisseurs** (`/admin/purchases`, `/admin/suppliers`) : les coûts d'achat restent réservés aux rôles finances.
+- **Import / Export et coût de revient** (fiche produit, section du même nom) : choisir le régime de l'article (achat local, import, export), le code SH, le pays d'origine ou de destination, les taux de droit de douane et de droit de consommation, et la TVA du produit (vide = taux de la boutique). Le simulateur calcule le coût de revient unitaire (import : valeur CIF + droits + frais, TVA import récupérable ou non ; export : TVA 0 % et prix dans la devise de vente) et un prix conseillé selon la marge visée. Ces données servent d'estimation : elles ne changent ni les prix ni la TVA des commandes et factures. Table `product_trade_profiles`, écriture par `save_product_trade_profile` (rôles admin et gestion produits).
+- **Imports** (`/admin/imports`) : dans un arrivage, l'encart « Douane estimée d'après les fiches produits » calcule les droits ligne par ligne (CIF = valeur d'achat + fret et assurance déjà saisis, répartis par valeur) et pré-remplit le frais « Droits de douane » ; on corrige ensuite avec la quittance réelle avant d'appliquer le landed cost.
 
 ## 5. Commandes, livraison et retours
 

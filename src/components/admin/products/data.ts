@@ -56,8 +56,16 @@ export async function fetchProductForEdit(id: string) {
     .maybeSingle();
   if (error) throw error;
   if (!data) return null;
+  // Separate, tolerant read: the product form must still open if the trade-profile table is missing
+  // (code deployed before migration 0179) or unreadable for this role.
+  const { data: tradeProfile } = await supabase
+    .from("product_trade_profiles")
+    .select("*")
+    .eq("product_id", id)
+    .maybeSingle();
   return {
     product: data,
+    tradeProfile: tradeProfile ?? null,
     purchasePrice: one(data.product_private)?.purchase_price ?? 0,
     values: data.product_attribute_values ?? [],
     images: [...(data.product_images ?? [])].sort((a, b) => a.position - b.position),

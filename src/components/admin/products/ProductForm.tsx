@@ -39,6 +39,13 @@ import {
 import { DescriptionGenerator } from "@/components/admin/ai/DescriptionGenerator";
 import { PhotoToProductCard } from "@/components/admin/products/PhotoToProductCard";
 import { ProductQualityCoach } from "@/components/admin/products/ProductQualityCoach";
+import { ProductTradeSection } from "@/components/admin/products/ProductTradeSection";
+import {
+  isDefaultTradeProfile,
+  saveTradeProfile,
+  tradeProfileToForm,
+  type TradeProfileForm,
+} from "@/lib/erp/trade-api";
 import type { ProductQuickFixResult } from "@/lib/ai/product-coach.functions";
 import type { PhotoProductDraft } from "@/lib/ai-photo-product.schema";
 import { supabase } from "@/integrations/supabase/client";
@@ -190,6 +197,9 @@ export function ProductForm({
   const [descFr, setDescFr] = useState(p?.description_fr ?? "");
   const [descAr, setDescAr] = useState(p?.description_ar ?? "");
   const [purchase, setPurchase] = useState(str(initial?.purchasePrice ?? null));
+  const [trade, setTrade] = useState<TradeProfileForm>(() =>
+    tradeProfileToForm(initial?.tradeProfile),
+  );
   const [values, setValues] = useState<Record<string, AttrValue>>(() => initialValues(initial));
   const [hasVariants, setHasVariants] = useState(p?.has_variants ?? false);
   const [variants, setVariants] = useState<VariantRow[]>(() =>
@@ -559,6 +569,10 @@ export function ProductForm({
             seo_description_ar: seoDescAr.trim() || null,
           })
           .eq("id", data);
+        // Trade regime (local / import / export), customs and VAT data, simulator assumptions.
+        if (initial?.tradeProfile || !isDefaultTradeProfile(trade)) {
+          await saveTradeProfile(data, trade);
+        }
       }
       return { id: data, blockedCount: detectedBlocked.length };
     },
@@ -1438,6 +1452,50 @@ export function ProductForm({
                 .
               </p>
             )}
+          </Section>
+
+          <Section
+            title={tr("Import / Export et coût de revient", "الاستيراد / التصدير وسعر التكلفة")}
+            description={tr(
+              "Régime de l'article, données douanières et calcul des charges. Visible uniquement par l'équipe.",
+              "نظام المنتج، البيانات الديوانية وحساب المصاريف. مرئي للفريق فقط.",
+            )}
+          >
+            <ProductTradeSection
+              value={trade}
+              onChange={setTrade}
+              currentPriceTtc={num(variants[0]?.price ?? "")}
+              onApplyCost={(cost) => {
+                setPurchase(cost.toFixed(3));
+                toast.success(
+                  tr(
+                    "Prix d'achat mis à jour. Enregistrez le produit pour le garder.",
+                    "تم تحديث سعر الشراء. احفظ المنتج.",
+                  ),
+                );
+              }}
+              onApplyPrice={(price) => {
+                const v = price.toFixed(3);
+                setVariants((rs) =>
+                  rs.length
+                    ? useVariants
+                      ? rs.map((r) => ({ ...r, price: v }))
+                      : [{ ...rs[0]!, price: v }, ...rs.slice(1)]
+                    : [{ ...emptyVariant(sku), price: v }],
+                );
+                toast.success(
+                  useVariants
+                    ? tr(
+                        "Prix conseillé appliqué à toutes les variantes. Enregistrez pour le garder.",
+                        "تم تطبيق السعر على كل المتغيرات. احفظ المنتج.",
+                      )
+                    : tr(
+                        "Prix conseillé appliqué. Enregistrez pour le garder.",
+                        "تم تطبيق السعر المقترح. احفظ المنتج.",
+                      ),
+                );
+              }}
+            />
           </Section>
         </div>
 

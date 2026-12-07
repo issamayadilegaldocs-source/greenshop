@@ -75,6 +75,8 @@ import {
   type ImportExpenseRow,
   type ImportShipmentRow,
 } from "@/lib/erp/erp-api";
+import { fetchCustomsProfiles } from "@/lib/erp/trade-api";
+import { estimateShipmentCustoms } from "@/lib/erp/trade-costing";
 
 export const Route = createFileRoute("/_authenticated/admin/imports")({
   head: () => ({
@@ -292,6 +294,42 @@ function ImportsPage() {
     }));
     return calculateLandedCost(inputs, totalExpensesTnd, method);
   }, [activeShipment, totalExpensesTnd, method, manualShares]);
+
+  // Customs estimate from each product's customs rates (product form → Import / Export).
+  const customsProductIds = useMemo(
+    () => (activeShipment?.purchase_orders?.purchase_order_items ?? []).map((i) => i.product_id),
+    [activeShipment],
+  );
+  const customsProfilesQ = useQuery({
+    queryKey: ["erp", "customs-profiles", customsProductIds],
+    queryFn: () => fetchCustomsProfiles(customsProductIds),
+    enabled: customsProductIds.length > 0,
+  });
+  const customsEstimate = useMemo(() => {
+    const po = activeShipment?.purchase_orders;
+    const items = po?.purchase_order_items ?? [];
+    if (!po || !items.length || !customsProfilesQ.data) return null;
+    const freightAndInsurance = (activeShipment?.import_expenses ?? [])
+      .filter((e) => e.expense_type === "shipping" || e.expense_type === "insurance")
+      .reduce((sum, e) => sum + Number(e.amount_tnd), 0);
+    return estimateShipmentCustoms(
+      items.map((i) => ({
+        purchase_order_item_id: i.id,
+        product_id: i.product_id,
+        variant_id: i.variant_id,
+        sku: i.sku,
+        product_name: i.product_name,
+        quantity: i.quantity_ordered,
+        unit_cost_foreign: Number(i.unit_cost_foreign),
+        po_exchange_rate: Number(po.exchange_rate || 1),
+        unit_weight_grams: Number(i.unit_weight_grams ?? 0),
+        unit_volume_cm3: Number(i.unit_volume_cm3 ?? 0),
+      })),
+      customsProfilesQ.data,
+      freightAndInsurance,
+    );
+  }, [activeShipment, customsProfilesQ.data]);
+  const [customsOpen, setCustomsOpen] = useState(false);
 
   const applyLandedMut = useMutation({
     mutationFn: async () => {
@@ -931,6 +969,104 @@ function ImportsPage() {
                     />
                   </div>
                 </div>
+
+                {customsEstimate && (
+                  <div className="space-y-2 rounded-lg border bg-background p-2.5 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p>
+                        <span className="font-semibold">
+                          {tr(
+                            "Douane estimée d'après les fiches produits :",
+                            "تقدير الديوانة من بطاقات المنتجات:",
+                          )}
+                        </span>{" "}
+                        {formatTND(customsEstimate.total_tnd, locale)}
+                        <span className="text-muted-foreground">
+                          {" "}
+                          · CIF {formatTND(customsEstimate.cif_total_tnd, locale)}
+                        </span>
+                      </p>
+                      <div className="flex gap-1.5">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          className="h-7 text-xs"
+                          onClick={() => setCustomsOpen((v) => !v)}
+                        >
+                          {customsOpen ? tr("Masquer", "إخفاء") : tr("Détail", "التفاصيل")}
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="h-7 text-xs"
+                          disabled={customsEstimate.total_tnd <= 0}
+                          onClick={() => {
+                            const total = customsEstimate.total_tnd.toFixed(3);
+                            setExpForm({
+                              ...expForm,
+                              expense_type: "customs",
+                              label: tr("Droits de douane (estimés)", "المعاليم الديوانية (تقدير)"),
+                              currency: "TND",
+                              exchange_rate: "1",
+                              amount_foreign: total,
+                              estimated_tnd: total,
+                              variance_note: "",
+                            });
+                            toast.info(
+                              tr(
+                                "Frais de douane pré-rempli. Corrigez le montant avec la quittance réelle, puis ajoutez-le.",
+                                "تم ملء مصروف الديوانة. صحّح المبلغ ثم أضفه.",
+                              ),
+                            );
+                          }}
+                        >
+                          <Calculator className="h-3.5 w-3.5" />
+                          {tr("Pré-remplir le frais douane", "ملء مصروف الديوانة")}
+                        </Button>
+                      </div>
+                    </div>
+                    {customsEstimate.missing_count > 0 && (
+                      <p className="flex items-center gap-1.5 text-amber-700 dark:text-amber-300">
+                        <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                        {tr(
+                          `${customsEstimate.missing_count} article(s) sans taux de douane sur la fiche produit (comptés à 0 %).`,
+                          `${customsEstimate.missing_count} منتج(ات) دون نسبة ديوانية (محتسبة بـ 0 %).`,
+                        )}
+                      </p>
+                    )}
+                    {customsOpen && (
+                      <ul className="divide-y rounded-md border">
+                        {customsEstimate.lines.map((l) => (
+                          <li
+                            key={l.purchase_order_item_id}
+                            className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5"
+                          >
+                            <span>
+                              <span className="font-mono">{l.sku}</span> {l.product_name}
+                              {l.hs_code && (
+                                <span className="text-muted-foreground"> · SH {l.hs_code}</span>
+                              )}
+                            </span>
+                            <span className="tabular-nums text-muted-foreground">
+                              CIF {formatTND(l.cif_tnd, locale)} · DD {l.customs_duty_pct} % ={" "}
+                              {formatTND(l.customs_duty_tnd, locale)}
+                              {l.consumption_tax_tnd > 0 &&
+                                ` · DC ${formatTND(l.consumption_tax_tnd, locale)}`}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    <p className="text-muted-foreground">
+                      {tr(
+                        "CIF = valeur d'achat + fret et assurance déjà saisis, répartis par valeur. Les taux se règlent dans chaque fiche produit (Import / Export).",
+                        "CIF = قيمة الشراء + الشحن والتأمين المسجّلان. تُضبط النسب في بطاقة كل منتج.",
+                      )}
+                    </p>
+                  </div>
+                )}
 
                 {(activeShipment.import_expenses ?? []).length > 0 && (
                   <ul className="divide-y rounded-lg border bg-background text-xs">

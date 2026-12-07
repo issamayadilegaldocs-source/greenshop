@@ -5440,6 +5440,57 @@ export type Database = {
           },
         ]
       }
+      product_trade_profiles: {
+        Row: {
+          consumption_tax_pct: number
+          cost_assumptions: Json
+          customs_duty_pct: number
+          destination_country: string | null
+          hs_code: string | null
+          origin_country: string | null
+          product_id: string
+          trade_type: string
+          updated_at: string
+          updated_by: string | null
+          vat_rate_pct: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          consumption_tax_pct?: number
+          cost_assumptions?: Json
+          customs_duty_pct?: number
+          destination_country?: string | null
+          hs_code?: string | null
+          origin_country?: string | null
+          product_id: string
+          trade_type?: string
+          updated_at?: string
+          updated_by?: string | null
+          vat_rate_pct?: number | null
+        }
+        Update: {
+          consumption_tax_pct?: number
+          cost_assumptions?: Json
+          customs_duty_pct?: number
+          destination_country?: string | null
+          hs_code?: string | null
+          origin_country?: string | null
+          product_id?: string
+          trade_type?: string
+          updated_at?: string
+          updated_by?: string | null
+          vat_rate_pct?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "product_trade_profiles_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: true
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       product_variants: {
         Row: {
           barcode: string | null
@@ -10178,6 +10229,10 @@ export type Database = {
           _variants: Json
         }
         Returns: string
+      }
+      save_product_trade_profile: {
+        Args: { _product_id: string; _profile: Json }
+        Returns: undefined
       }
       schedule_price: {
         Args: {
