@@ -79,6 +79,7 @@ import { Route as AuthenticatedAdminSystemRouteImport } from './routes/_authenti
 import { Route as AuthenticatedAdminWarehousesRouteImport } from './routes/_authenticated/admin/warehouses'
 import { Route as ApiCronDailyOpsRouteImport } from './routes/api/cron/daily-ops'
 import { Route as ApiCronNotificationsRouteImport } from './routes/api/cron/notifications'
+import { Route as ApiOpsBackupReportRouteImport } from './routes/api/ops/backup-report'
 import { Route as AuthenticatedAdminOrdersIndexRouteImport } from './routes/_authenticated/admin/orders.index'
 import { Route as AuthenticatedAdminOrdersOrderIdRouteImport } from './routes/_authenticated/admin/orders.$orderId'
 import { Route as AuthenticatedAdminProductsIndexRouteImport } from './routes/_authenticated/admin/products.index'
@@ -462,6 +463,11 @@ const ApiCronNotificationsRoute = ApiCronNotificationsRouteImport.update({
   path: '/api/cron/notifications',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiOpsBackupReportRoute = ApiOpsBackupReportRouteImport.update({
+  id: '/api/ops/backup-report',
+  path: '/api/ops/backup-report',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AuthenticatedAdminOrdersIndexRoute =
   AuthenticatedAdminOrdersIndexRouteImport.update({
     id: '/orders/',
@@ -556,6 +562,7 @@ export interface FileRoutesByFullPath {
   '/admin/warehouses': typeof AuthenticatedAdminWarehousesRoute
   '/api/cron/daily-ops': typeof ApiCronDailyOpsRoute
   '/api/cron/notifications': typeof ApiCronNotificationsRoute
+  '/api/ops/backup-report': typeof ApiOpsBackupReportRoute
   '/admin/': typeof AuthenticatedAdminIndexRoute
   '/admin/orders/$orderId': typeof AuthenticatedAdminOrdersOrderIdRoute
   '/admin/products/$productId': typeof AuthenticatedAdminProductsProductIdRoute
@@ -630,6 +637,7 @@ export interface FileRoutesByTo {
   '/admin/warehouses': typeof AuthenticatedAdminWarehousesRoute
   '/api/cron/daily-ops': typeof ApiCronDailyOpsRoute
   '/api/cron/notifications': typeof ApiCronNotificationsRoute
+  '/api/ops/backup-report': typeof ApiOpsBackupReportRoute
   '/admin': typeof AuthenticatedAdminIndexRoute
   '/admin/orders/$orderId': typeof AuthenticatedAdminOrdersOrderIdRoute
   '/admin/products/$productId': typeof AuthenticatedAdminProductsProductIdRoute
@@ -707,6 +715,7 @@ export interface FileRoutesById {
   '/_authenticated/admin/warehouses': typeof AuthenticatedAdminWarehousesRoute
   '/api/cron/daily-ops': typeof ApiCronDailyOpsRoute
   '/api/cron/notifications': typeof ApiCronNotificationsRoute
+  '/api/ops/backup-report': typeof ApiOpsBackupReportRoute
   '/_authenticated/admin/': typeof AuthenticatedAdminIndexRoute
   '/_authenticated/admin/orders/$orderId': typeof AuthenticatedAdminOrdersOrderIdRoute
   '/_authenticated/admin/products/$productId': typeof AuthenticatedAdminProductsProductIdRoute
@@ -784,6 +793,7 @@ export interface FileRouteTypes {
     | '/admin/warehouses'
     | '/api/cron/daily-ops'
     | '/api/cron/notifications'
+    | '/api/ops/backup-report'
     | '/admin/'
     | '/admin/orders/$orderId'
     | '/admin/products/$productId'
@@ -858,6 +868,7 @@ export interface FileRouteTypes {
     | '/admin/warehouses'
     | '/api/cron/daily-ops'
     | '/api/cron/notifications'
+    | '/api/ops/backup-report'
     | '/admin'
     | '/admin/orders/$orderId'
     | '/admin/products/$productId'
@@ -934,6 +945,7 @@ export interface FileRouteTypes {
     | '/_authenticated/admin/warehouses'
     | '/api/cron/daily-ops'
     | '/api/cron/notifications'
+    | '/api/ops/backup-report'
     | '/_authenticated/admin/'
     | '/_authenticated/admin/orders/$orderId'
     | '/_authenticated/admin/products/$productId'
@@ -975,6 +987,7 @@ export interface RootRouteChildren {
   BlogIndexRoute: typeof BlogIndexRoute
   ApiCronDailyOpsRoute: typeof ApiCronDailyOpsRoute
   ApiCronNotificationsRoute: typeof ApiCronNotificationsRoute
+  ApiOpsBackupReportRoute: typeof ApiOpsBackupReportRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -1469,6 +1482,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiCronNotificationsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/ops/backup-report': {
+      id: '/api/ops/backup-report'
+      path: '/api/ops/backup-report'
+      fullPath: '/api/ops/backup-report'
+      preLoaderRoute: typeof ApiOpsBackupReportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_authenticated/admin/orders/': {
       id: '/_authenticated/admin/orders/'
       path: '/orders'
@@ -1638,6 +1658,7 @@ const rootRouteChildren: RootRouteChildren = {
   BlogIndexRoute: BlogIndexRoute,
   ApiCronDailyOpsRoute: ApiCronDailyOpsRoute,
   ApiCronNotificationsRoute: ApiCronNotificationsRoute,
+  ApiOpsBackupReportRoute: ApiOpsBackupReportRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -9022,6 +9022,10 @@ export type Database = {
         Args: { _order_id: string }
         Returns: undefined
       }
+      _require_mfa_aal2_if_enabled: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       _run_workflow_actions: {
         Args: {
           _dry: boolean

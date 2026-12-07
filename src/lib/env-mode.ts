@@ -19,7 +19,7 @@ export function isStagingEnv(
   const viteVal =
     typeof import.meta !== "undefined" &&
     (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.["VITE_APP_ENV"];
-  if ((viteVal ?? "").toLowerCase() === "staging") return true;
+  if (String(viteVal ?? "").toLowerCase() === "staging") return true;
   if (typeof process !== "undefined" && process.env) {
     return (
       (process.env["APP_ENV"] ?? "").toLowerCase() === "staging" ||

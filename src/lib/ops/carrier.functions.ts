@@ -256,7 +256,11 @@ export const dispatchOrderViaCarrierApi = createServerFn({ method: "POST" })
     const parcel = shouldSimulateExternalDispatch()
       ? {
           trackingNumber: `STG-${order.reference}`,
+          trackingUrl: null,
           labelUrl: null,
+          status: "pending" as const,
+          mode: "sandbox" as const,
+          message: "Mode simulation staging",
           rawResponse: { simulated: true, env: "staging" },
         }
       : await createCarrierParcel({
