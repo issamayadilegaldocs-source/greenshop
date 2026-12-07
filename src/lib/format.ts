@@ -69,6 +69,15 @@ export function dbErrorMessage(error: unknown): string {
     mfa_admin_enrollment_required:
       "Enrôlez d'abord la MFA sur au moins un compte administrateur avant d'activer cette obligation.",
     mfa_aal2_required: "Vérification MFA (code à 6 chiffres) requise pour cette opération sensible.",
+    dual_validation_requires_second_approver:
+      "Une autre personne que l'auteur de la dépense doit la valider.",
+    expense_not_pending: "Cette dépense a déjà été validée ou refusée.",
+    approval_variant_missing:
+      "Cette demande ne précise pas la variante concernée : refaites la demande depuis la fiche produit.",
+    already_reviewed: "Cette demande a déjà été traitée.",
+    approval_not_found: "Demande introuvable.",
+    expense_not_found: "Dépense introuvable.",
+    admin_only: "Action réservée aux administrateurs.",
     sod_same_actor_forbidden:
       "Séparation des tâches : vous ne pouvez pas valider votre propre demande.",
     reason_required: "Indiquez un motif (5 caractères minimum).",

@@ -513,6 +513,46 @@ describe("R5 fixes: POS, returns, loyalty, contact, click & collect", () => {
     expect(end).toEqual({ status: "returned", stock_state: "released" });
   });
 
+  it("separation of duties: the staff member who created a return cannot refund it", async () => {
+    const o = await placeOrder(null, 1);
+    await fullDelivery(o.order_id);
+    const oi = await one<{ id: string }>("select id from order_items where order_id=$1", [
+      o.order_id,
+    ]);
+    await db.query(
+      `update app_settings set value = 'true'::jsonb where key = 'security.enforce_sod'`,
+    );
+    try {
+      const ret = await as("staff", () =>
+        one<{ r: { return_id: string } }>(
+          `select public.admin_create_return($1,$2::jsonb,'Retour SoD',null,'received') as r`,
+          [o.order_id, JSON.stringify([{ order_item_id: oi.id, quantity: 1 }])],
+        ),
+      );
+      const ri = await one<{ id: string }>("select id from return_items where return_id=$1", [
+        ret.r.return_id,
+      ]);
+      const items = JSON.stringify([{ return_item_id: ri.id, condition: "resalable" }]);
+      await fails(
+        as("staff", () =>
+          db.query(`select public.process_return($1,$2::jsonb,'OK')`, [ret.r.return_id, items]),
+        ),
+        /sod_same_actor_forbidden/,
+      );
+      const pr = await as("admin", () =>
+        one<{ r: { refund: number } }>(`select public.process_return($1,$2::jsonb,'OK') as r`, [
+          ret.r.return_id,
+          items,
+        ]),
+      );
+      expect(Number(pr.r.refund)).toBeGreaterThan(0);
+    } finally {
+      await db.query(
+        `update app_settings set value = 'false'::jsonb where key = 'security.enforce_sod'`,
+      );
+    }
+  });
+
   it("loyalty generates collision-free codes and accrues/reverses points on delivery/return", async () => {
     const u1 = "a0000000-0000-0000-0000-000000000091";
     const u2 = "a0000000-0000-0000-0000-000000000092";

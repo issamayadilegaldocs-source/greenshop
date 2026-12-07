@@ -39,7 +39,7 @@ node scripts/seed-staging.mjs
    - `CRON_SECRET=<secret-staging-distinct>`
 3. Lorsque `APP_ENV=staging` / `VITE_APP_ENV=staging` est actif :
    - un bandeau jaune **« STAGING »** s'affiche en haut de la boutique et de l'administration ;
-   - les envois externes (e-mails, SMS, WhatsApp, API transporteurs) passent automatiquement en **mode simulation** (aucun client réel n'est contacté).
+   - les envois externes (e-mails, SMS, codes OTP, WhatsApp, API transporteurs, événements Meta) passent automatiquement en **mode simulation** (aucun client réel n'est contacté).
 
 ## 4. Déploiement en production (`main`)
 
@@ -56,3 +56,4 @@ node scripts/seed-staging.mjs
    npx vitest run
    ```
 3. Pousser sur `main` (`git push origin main`) pour déclencher le déploiement Vercel automatique, puis vérifier `/api/health`.
+4. **Ne jamais pousser si `npx tsc --noEmit` ou `npx vitest run` n'est pas 100 % vert.** Le workflow GitHub `CI` (`.github/workflows/ci.yml`) relance le typecheck et tous les tests à chaque push : s'il est rouge, corriger immédiatement.

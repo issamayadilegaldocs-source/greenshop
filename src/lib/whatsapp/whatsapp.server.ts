@@ -1,3 +1,4 @@
+import { shouldSimulateExternalDispatch } from "@/lib/env-mode";
 import { toE164Tunisia } from "../sms/sms.server";
 
 /**
@@ -13,6 +14,10 @@ export async function sendWhatsapp(
   input: { to: string; text: string },
   fetchImpl: typeof fetch = fetch,
 ): Promise<WhatsappResult> {
+  // Staging: never message real phone numbers.
+  if (shouldSimulateExternalDispatch()) {
+    return { sent: false, simulated: true, reason: "staging_simulation_mode" };
+  }
   const token = process.env["WHATSAPP_TOKEN"]?.trim();
   const phoneId = process.env["WHATSAPP_PHONE_NUMBER_ID"]?.trim();
   if (!token || !phoneId)

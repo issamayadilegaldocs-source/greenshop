@@ -1,3 +1,4 @@
+import { shouldSimulateExternalDispatch } from "@/lib/env-mode";
 import { randomInt } from "node:crypto";
 import { serviceClient } from "../notifications/outbox.server";
 import { sendSms } from "./sms.server";
@@ -25,6 +26,10 @@ export async function issuePhoneOtp(phone: string): Promise<{ sent: boolean; sim
     .select("store_name, sms_provider" as never)
     .maybeSingle();
   const s = (settings ?? {}) as { store_name?: string; sms_provider?: string };
+  if (shouldSimulateExternalDispatch()) {
+    // Staging only: the SMS is simulated, so the code is shown in the server logs for testers.
+    console.info(`[staging] OTP ${phone}: ${code}`);
+  }
   const res = await sendSms(
     { to: phone, text: `${s.store_name || "Maison Noura"}: code ${code} (valable 5 min)` },
     s.sms_provider,

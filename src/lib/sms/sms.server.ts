@@ -6,6 +6,7 @@
  *  - "log":     nothing is sent (default, safe for staging)
  * Secrets stay in server environment variables only.
  */
+import { shouldSimulateExternalDispatch } from "@/lib/env-mode";
 export type SmsProviderName = "log" | "twilio" | "generic";
 
 export type SmsResult =
@@ -33,6 +34,10 @@ export async function sendSms(
   const provider = resolveSmsProvider(settingProvider);
   const to = toE164Tunisia(input.to);
   if (!to) throw new Error("invalid_sms_recipient");
+  // Staging: never text real phone numbers.
+  if (shouldSimulateExternalDispatch()) {
+    return { sent: false, simulated: true, provider, reason: "staging_simulation_mode" };
+  }
   const text = input.text.slice(0, 640);
 
   if (provider === "twilio") {

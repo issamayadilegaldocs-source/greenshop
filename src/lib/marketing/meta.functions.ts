@@ -6,6 +6,7 @@ import { supabasePublishableKey, supabaseUrl } from "@/integrations/supabase/env
 import { createSupabaseFetch } from "@/integrations/supabase/fetch";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { withServerCache } from "@/lib/cache/server-cache.server";
+import { shouldSimulateExternalDispatch } from "@/lib/env-mode";
 
 const publicClient = createServerOnlyFn(() => {
   const key = supabasePublishableKey();
@@ -180,6 +181,23 @@ export const sendMetaCapiTestEvent = createServerFn({ method: "POST" })
     const row = Array.isArray(cfgData) ? cfgData[0] : cfgData;
     const pixelId = row?.pixel_id?.trim();
     const token = row?.capi_access_token?.trim();
+
+    if (shouldSimulateExternalDispatch()) {
+      // Staging: never send events to the real Meta pixel.
+      await sb.from("meta_events_log").insert({
+        event_id: eventId,
+        event_name: data.eventName,
+        source: "server_capi",
+        value_tnd: data.valueTnd ?? null,
+        status: "skipped_unconfigured",
+        error_message: "Staging : envoi simulé, rien n'est transmis à Meta.",
+      });
+      return {
+        ok: false,
+        status: "skipped_unconfigured",
+        message: "Staging : événement simulé (non envoyé à Meta).",
+      };
+    }
 
     if (!pixelId || !token) {
       await sb.from("meta_events_log").insert({
