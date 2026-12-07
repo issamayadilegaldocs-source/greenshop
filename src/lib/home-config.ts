@@ -111,7 +111,11 @@ const CORE_KEYS = [
   "newsletter",
 ];
 
-export const isTailKey = (key: string) => key.startsWith("row_") || key.startsWith("banner_");
+export const isTailKey = (key: string) =>
+  key.startsWith("row_") ||
+  key.startsWith("banner_") ||
+  key.startsWith("grid_") ||
+  key.startsWith("feature_");
 
 /** F-49: Ready-to-insert section library templates for non-technical admins. */
 export type HomeSectionTemplate = {
@@ -263,4 +267,207 @@ export function homeOrder(saved: readonly Section[], now = Date.now()): Section[
     : CORE_KEYS.map((section_key) => ({ section_key, is_enabled: true }));
   const all = base.some((s) => isTailKey(s.section_key)) ? base : [...base, ...DEFAULT_TAIL];
   return all.filter((s) => isShown(s, now));
+}
+
+/* ─── Full Visual Builder Section Config Parsers (backward-compatible) ─── */
+
+const longText = z.string().max(600).catch("");
+
+const categoryCardSchema = z.object({
+  image: z.string().catch(""),
+  title_fr: text,
+  title_ar: text,
+  subtitle_fr: text,
+  subtitle_ar: text,
+  link: z.unknown().transform((v) => safeHref(v)),
+});
+export type HomeCategoryCard = z.infer<typeof categoryCardSchema>;
+
+const featuredCategoriesSchema = z.object({
+  cards: z.array(categoryCardSchema).catch([]),
+  columns: z.union([z.literal(3), z.literal(4), z.literal(6)]).catch(6),
+  show_brands: z.boolean().catch(true),
+  brands_title_fr: text,
+  brands_title_ar: text,
+  custom_brands: z.array(z.string().max(80)).catch([]),
+  show_trending: z.boolean().catch(true),
+  trending_title_fr: text,
+  trending_title_ar: text,
+});
+export type FeaturedCategoriesConfig = z.infer<typeof featuredCategoriesSchema>;
+
+export function featuredCategoriesConfig(config: unknown): FeaturedCategoriesConfig {
+  const obj = config && typeof config === "object" ? (config as Record<string, unknown>) : {};
+  return featuredCategoriesSchema.parse({
+    cards: [],
+    columns: 6,
+    show_brands: true,
+    brands_title_fr: "",
+    brands_title_ar: "",
+    custom_brands: [],
+    show_trending: true,
+    trending_title_fr: "",
+    trending_title_ar: "",
+    ...obj,
+  });
+}
+
+const perkSchema = z.object({
+  title_fr: text,
+  title_ar: text,
+  desc_fr: text,
+  desc_ar: text,
+});
+export type HomePerk = z.infer<typeof perkSchema>;
+
+const heroExtrasSchema = z.object({
+  show_flash_bar: z.boolean().catch(true),
+  show_perks: z.boolean().catch(true),
+  perks: z.array(perkSchema).catch([]),
+});
+export type HeroExtrasConfig = z.infer<typeof heroExtrasSchema>;
+
+export function heroExtrasConfig(config: unknown): HeroExtrasConfig {
+  const obj = config && typeof config === "object" ? (config as Record<string, unknown>) : {};
+  return heroExtrasSchema.parse({
+    show_flash_bar: true,
+    show_perks: true,
+    perks: [],
+    ...obj,
+  });
+}
+
+const reviewSchema = z.object({
+  name: z.string().max(120).catch(""),
+  rating: z.number().min(1).max(5).catch(5),
+  text_fr: longText,
+  text_ar: longText,
+});
+export type HomeReview = z.infer<typeof reviewSchema>;
+
+const stepSchema = z.object({
+  title_fr: text,
+  title_ar: text,
+  desc_fr: longText,
+  desc_ar: longText,
+});
+export type HomeStep = z.infer<typeof stepSchema>;
+
+const testimonialsSchema = z.object({
+  badge_fr: text,
+  badge_ar: text,
+  reviews: z.array(reviewSchema).catch([]),
+  show_steps: z.boolean().catch(true),
+  steps: z.array(stepSchema).catch([]),
+});
+export type TestimonialsConfig = z.infer<typeof testimonialsSchema>;
+
+export function testimonialsConfig(config: unknown): TestimonialsConfig {
+  const obj = config && typeof config === "object" ? (config as Record<string, unknown>) : {};
+  return testimonialsSchema.parse({
+    badge_fr: "",
+    badge_ar: "",
+    reviews: [],
+    show_steps: true,
+    steps: [],
+    ...obj,
+  });
+}
+
+const newsletterSchema = z.object({
+  badge_fr: text,
+  badge_ar: text,
+  placeholder_fr: text,
+  placeholder_ar: text,
+  button_fr: text,
+  button_ar: text,
+  theme: z.enum(["soft", "light", "dark"]).catch("soft"),
+});
+export type NewsletterConfig = z.infer<typeof newsletterSchema>;
+
+export function newsletterConfig(config: unknown): NewsletterConfig {
+  const obj = config && typeof config === "object" ? (config as Record<string, unknown>) : {};
+  return newsletterSchema.parse({
+    badge_fr: "",
+    badge_ar: "",
+    placeholder_fr: "",
+    placeholder_ar: "",
+    button_fr: "",
+    button_ar: "",
+    theme: "soft",
+    ...obj,
+  });
+}
+
+const customGridSchema = z.object({
+  columns: z.union([z.literal(2), z.literal(3), z.literal(4), z.literal(6)]).catch(4),
+  aspect: z.enum(["portrait", "square", "landscape"]).catch("portrait"),
+  cards: z.array(categoryCardSchema).catch([]),
+});
+export type CustomGridConfig = z.infer<typeof customGridSchema>;
+
+export function customGridConfig(config: unknown): CustomGridConfig {
+  const obj = config && typeof config === "object" ? (config as Record<string, unknown>) : {};
+  return customGridSchema.parse({
+    columns: 4,
+    aspect: "portrait",
+    cards: [],
+    ...obj,
+  });
+}
+
+const featureBlockSchema = z.object({
+  image_fr: z.string().catch(""),
+  image_ar: z.string().catch(""),
+  image_side: z.enum(["left", "right"]).catch("left"),
+  badge_fr: text,
+  badge_ar: text,
+  body_fr: longText,
+  body_ar: longText,
+  cta_fr: text,
+  cta_ar: text,
+  link: z.unknown().transform((v) => safeHref(v)),
+  theme: z.enum(["white", "soft", "dark", "accent"]).catch("soft"),
+});
+export type FeatureBlockConfig = z.infer<typeof featureBlockSchema>;
+
+export function featureBlockConfig(config: unknown): FeatureBlockConfig {
+  const obj = config && typeof config === "object" ? (config as Record<string, unknown>) : {};
+  return featureBlockSchema.parse({
+    image_fr: "",
+    image_ar: "",
+    image_side: "left",
+    badge_fr: "",
+    badge_ar: "",
+    body_fr: "",
+    body_ar: "",
+    cta_fr: "",
+    cta_ar: "",
+    link: "/shop",
+    theme: "soft",
+    ...obj,
+  });
+}
+
+const productSectionExtrasSchema = z.object({
+  limit: z.number().min(2).max(20).catch(12),
+  cta_fr: text,
+  cta_ar: text,
+  show_showcase_3d: z.boolean().catch(true),
+  showcase_title_fr: text,
+  showcase_title_ar: text,
+});
+export type ProductSectionExtrasConfig = z.infer<typeof productSectionExtrasSchema>;
+
+export function productSectionExtras(config: unknown): ProductSectionExtrasConfig {
+  const obj = config && typeof config === "object" ? (config as Record<string, unknown>) : {};
+  return productSectionExtrasSchema.parse({
+    limit: 12,
+    cta_fr: "",
+    cta_ar: "",
+    show_showcase_3d: true,
+    showcase_title_fr: "",
+    showcase_title_ar: "",
+    ...obj,
+  });
 }

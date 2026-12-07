@@ -41,6 +41,28 @@ function SectionIcon({ sectionKey }: { sectionKey: string }) {
 
 /** Mini visual wireframe preview for each block template so non-technical users understand at a glance. */
 function TemplateMiniWireframe({ visual }: { visual: VisualBlockTemplate["visual"] }) {
+  if (visual === "custom-grid") {
+    return (
+      <div className="grid h-10 w-full grid-cols-4 gap-1">
+        <div className="rounded bg-indigo-100 dark:bg-indigo-950/60" />
+        <div className="rounded bg-rose-100 dark:bg-rose-950/60" />
+        <div className="rounded bg-amber-100 dark:bg-amber-950/60" />
+        <div className="rounded bg-emerald-100 dark:bg-emerald-950/60" />
+      </div>
+    );
+  }
+  if (visual === "feature-split") {
+    return (
+      <div className="grid h-10 w-full grid-cols-2 gap-1.5 rounded-md border bg-muted/40 p-1">
+        <div className="rounded bg-primary/25" />
+        <div className="flex flex-col justify-center gap-1 px-1">
+          <div className="h-1.5 w-3/4 rounded bg-foreground/70" />
+          <div className="h-1 w-full rounded bg-muted-foreground/40" />
+          <div className="h-2 w-10 rounded-full bg-primary/80" />
+        </div>
+      </div>
+    );
+  }
   if (visual === "wide-banner") {
     return (
       <div className="flex h-10 w-full items-center justify-between rounded-md bg-gradient-to-r from-neutral-900 to-neutral-700 px-2.5 text-white">

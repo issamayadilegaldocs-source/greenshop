@@ -44,6 +44,15 @@ import { dbErrorMessage } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { MediaPickerDialog } from "./MediaPickerDialog";
 import {
+  CustomGridEditor,
+  FeaturedCategoriesEditor,
+  FeatureSplitEditor,
+  HeroExtrasEditor,
+  NewArrivalsExtrasEditor,
+  NewsletterEditor,
+  TestimonialsEditor,
+} from "./SectionContentEditors";
+import {
   BUILTIN_BANNERS,
   getSectionMeta,
   type BuilderLang,
@@ -323,7 +332,61 @@ export function SectionInspector({
               />
             )}
 
-            {/* Hero Slides & Tiles */}
+            {/* Featured Categories: full cards, brands & trending editor */}
+            {key === "featured_categories" && (
+              <FeaturedCategoriesEditor
+                config={section.config}
+                previewLang={previewLang}
+                patchConfig={patchConfig}
+              />
+            )}
+
+            {/* Custom Visual Grid (grid_*) */}
+            {key.startsWith("grid_") && (
+              <CustomGridEditor
+                config={section.config}
+                previewLang={previewLang}
+                patchConfig={patchConfig}
+              />
+            )}
+
+            {/* Custom Split Image + Text + CTA (feature_*) */}
+            {key.startsWith("feature_") && (
+              <FeatureSplitEditor
+                config={section.config}
+                previewLang={previewLang}
+                patchConfig={patchConfig}
+              />
+            )}
+
+            {/* Testimonials & 3 Steps */}
+            {key === "testimonials" && (
+              <TestimonialsEditor
+                config={section.config}
+                previewLang={previewLang}
+                patchConfig={patchConfig}
+              />
+            )}
+
+            {/* Newsletter */}
+            {key === "newsletter" && (
+              <NewsletterEditor
+                config={section.config}
+                previewLang={previewLang}
+                patchConfig={patchConfig}
+              />
+            )}
+
+            {/* New Arrivals 3D showcase + limit */}
+            {key === "new_arrivals" && (
+              <NewArrivalsExtrasEditor
+                config={section.config}
+                previewLang={previewLang}
+                patchConfig={patchConfig}
+              />
+            )}
+
+            {/* Hero Slides, Tiles & Perks */}
             {hero && (
               <div className="space-y-5">
                 <VisualEntryList
@@ -348,6 +411,11 @@ export function SectionInspector({
                   previewLang={previewLang}
                   value={tiles}
                   onChange={(nextTiles) => patchConfig({ tiles: nextTiles })}
+                />
+                <HeroExtrasEditor
+                  config={section.config}
+                  previewLang={previewLang}
+                  patchConfig={patchConfig}
                 />
               </div>
             )}

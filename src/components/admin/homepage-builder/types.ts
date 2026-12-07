@@ -123,6 +123,24 @@ export function getSectionMeta(
     };
   }
 
+  if (sectionKey.startsWith("grid_")) {
+    return {
+      label: tr("Grille visuelle / Catégories", "شبكة صور وأقسام"),
+      desc: tr("Cartes cliquables avec vos propres photos, titres et liens.", "بطاقات قابلة للنقر بصورك وعناوينك الخاصة."),
+      category: "banners",
+      pinned: false,
+    };
+  }
+
+  if (sectionKey.startsWith("feature_")) {
+    return {
+      label: tr("Bloc Image + Texte", "كتلة صورة + نص"),
+      desc: tr("Section éditoriale ou promo avec photo, texte et bouton d'action.", "قسم ترويجي بصورة ونص وزر."),
+      category: "engagement",
+      pinned: false,
+    };
+  }
+
   return {
     label: tr("Bloc Bannières", "كتلة لافتات"),
     desc: tr("1 à 4 images cliquables en pleine largeur ou en grille.", "من 1 إلى 4 صور قابلة للنقر."),
@@ -133,8 +151,17 @@ export function getSectionMeta(
 
 export type VisualBlockTemplate = {
   id: string;
-  kind: "row" | "banner";
-  visual: "promo-row" | "category-row" | "trending-row" | "new-row" | "wide-banner" | "grid-banner" | "mobile-banner";
+  kind: "row" | "banner" | "grid" | "feature";
+  visual:
+    | "promo-row"
+    | "category-row"
+    | "trending-row"
+    | "new-row"
+    | "wide-banner"
+    | "grid-banner"
+    | "mobile-banner"
+    | "custom-grid"
+    | "feature-split";
   labelFr: string;
   labelAr: string;
   descFr: string;
@@ -145,6 +172,53 @@ export type VisualBlockTemplate = {
 };
 
 export const VISUAL_BLOCK_TEMPLATES: readonly VisualBlockTemplate[] = [
+  {
+    id: "tpl_custom_grid",
+    kind: "grid",
+    visual: "custom-grid",
+    labelFr: "Grille Catégories / Collections",
+    labelAr: "شبكة أقسام ومجموعات مخصصة",
+    descFr: "Créez vos propres cartes visuelles (photos, titres, liens) sur 2 à 6 colonnes.",
+    descAr: "أنشئ بطاقاتك الخاصة بالصور والعناوين والروابط.",
+    titleFr: "Explorez nos collections",
+    titleAr: "اكتشف مجموعاتنا",
+    config: {
+      columns: 4,
+      aspect: "portrait",
+      cards: [
+        { image: "", title_fr: "Collection 1", title_ar: "تشكيلة 1", subtitle_fr: "", subtitle_ar: "", link: "/shop" },
+        { image: "", title_fr: "Collection 2", title_ar: "تشكيلة 2", subtitle_fr: "", subtitle_ar: "", link: "/shop" },
+        { image: "", title_fr: "Collection 3", title_ar: "تشكيلة 3", subtitle_fr: "", subtitle_ar: "", link: "/shop" },
+        { image: "", title_fr: "Collection 4", title_ar: "تشكيلة 4", subtitle_fr: "", subtitle_ar: "", link: "/shop" },
+      ],
+      device_visibility: "all",
+    },
+  },
+  {
+    id: "tpl_feature_split",
+    kind: "feature",
+    visual: "feature-split",
+    labelFr: "Bloc Image + Texte + Bouton",
+    labelAr: "كتلة صورة + نص + زر",
+    descFr: "Mettez en valeur une histoire, une offre ou un produit phare (50/50).",
+    descAr: "أبرز قصة علامتك أو عرضاً خاصاً مع صورة وزر.",
+    titleFr: "La qualité livrée chez vous",
+    titleAr: "الجودة تصلك حتى باب منزلك",
+    config: {
+      image_fr: "",
+      image_ar: "",
+      image_side: "left",
+      badge_fr: "Sélection exclusive",
+      badge_ar: "اختيار حصري",
+      body_fr: "Découvrez nos pièces soigneusement sélectionnées, livrées partout en Tunisie avec paiement à la réception.",
+      body_ar: "اكتشف منتجاتنا المختارة بعناية مع التوصيل لكامل تونس والدفع عند الاستلام.",
+      cta_fr: "Découvrir maintenant",
+      cta_ar: "اكتشف الآن",
+      link: "/shop",
+      theme: "soft",
+      device_visibility: "all",
+    },
+  },
   {
     id: "tpl_category_row",
     kind: "row",

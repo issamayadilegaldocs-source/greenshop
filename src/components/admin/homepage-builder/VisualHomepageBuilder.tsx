@@ -324,7 +324,13 @@ export function VisualHomepageBuilder() {
   // Duplicate a custom section
   const duplicateMut = useMutation({
     mutationFn: async (section: BuilderSection) => {
-      const kind = section.section_key.startsWith("row_") ? "row" : "banner";
+      const kind = section.section_key.startsWith("row_")
+        ? "row"
+        : section.section_key.startsWith("grid_")
+          ? "grid"
+          : section.section_key.startsWith("feature_")
+            ? "feature"
+            : "banner";
       const newKey = `${kind}_${crypto.randomUUID().slice(0, 8)}`;
       const nextOrder = Math.max(0, ...working.map((s) => s.display_order)) + 1;
       await createHomepageSection({

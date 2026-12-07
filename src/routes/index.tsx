@@ -45,6 +45,8 @@ import { ROW_ITEM, ScrollRow } from "@/components/store/ScrollRow";
 import {
   BrandsStrip,
   CategoryRow,
+  CustomCategoryGrid,
+  FeatureSplitBlock,
   ImageBanners,
   SeoBlock,
   TriBanners,
@@ -54,12 +56,19 @@ import { TrendingProductsBlock } from "@/components/store/TrendingProductsBlock"
 import { useRecentlyViewed } from "@/lib/wishlist";
 import {
   categoryRow,
+  customGridConfig,
   deviceVisibilityClass,
+  featureBlockConfig,
+  featuredCategoriesConfig,
+  heroExtrasConfig,
   isShown,
   homeImages,
   homeOrder,
   homeSlides,
   imageFor,
+  newsletterConfig,
+  productSectionExtras,
+  testimonialsConfig,
   type HomeImage,
 } from "@/lib/home-config";
 import { pickLocale, useI18n } from "@/lib/i18n";
@@ -320,69 +329,73 @@ function Index() {
               )}
             </div>
           </div>
-          <FlashSaleBanner />
-          {/* 4-Pillar COD & Delivery Reassurance Strip */}
-          <section className="border-b border-[#e5e5e5] bg-white">
-            <div className="mx-auto grid max-w-[1400px] grid-cols-2 gap-3 px-4 py-4 md:grid-cols-4 md:gap-6 md:px-6">
-              <div className="flex items-center gap-2.5 text-xs">
-                <span className="grid h-9 w-9 shrink-0 place-items-center bg-[#f3f3f3] text-black">
-                  <Banknote className="h-4 w-4" />
-                </span>
-                <div>
-                  <p className="font-semibold text-black">
-                    {tr("Paiement à la livraison", "الدفع عند الاستلام")}
-                  </p>
-                  <p className="text-[11px] text-[#666666]">
-                    {tr("Espèces au livreur (COD)", "نقداً عند استلام الطرد")}
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-center gap-2.5 text-xs">
-                <span className="grid h-9 w-9 shrink-0 place-items-center bg-[#f3f3f3] text-black">
-                  <Truck className="h-4 w-4" />
-                </span>
-                <div>
-                  <p className="font-semibold text-black">
-                    {tr("Livraison 24–72h", "توصيل 24–72 ساعة")}
-                  </p>
-                  <p className="text-[11px] text-[#666666]">
-                    {tr("Partout sur les 24 gouvernorats", "لكامل الـ 24 ولاية")}
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-center gap-2.5 text-xs">
-                <span className="grid h-9 w-9 shrink-0 place-items-center bg-[#f3f3f3] text-black">
-                  <RotateCcw className="h-4 w-4" />
-                </span>
-                <div>
-                  <p className="font-semibold text-black">
-                    {tr("Échange & Retour faciles", "إرجاع واستبدال سهل")}
-                  </p>
-                  <p className="text-[11px] text-[#666666]">
-                    {tr(
-                      `Sous ${settings.return_window_days ?? 14} jours`,
-                      `خلال ${settings.return_window_days ?? 14} يوماً`,
-                    )}
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-center gap-2.5 text-xs">
-                <span className="grid h-9 w-9 shrink-0 place-items-center bg-[#f3f3f3] text-black">
-                  <PackageCheck className="h-4 w-4" />
-                </span>
-                <div>
-                  <p className="font-semibold text-black">
-                    {tr("Suivi colis en direct", "تتبع مباشر للطرد")}
-                  </p>
-                  <p className="text-[11px] text-[#666666]">
-                    <Link to="/track-order" className="font-medium text-black underline">
-                      {tr("Suivre ma commande →", "تتبع طلبي ←")}
-                    </Link>
-                  </p>
-                </div>
-              </div>
-            </div>
-          </section>
+          {(() => {
+            const heroExtras = heroExtrasConfig(heroConfig);
+            const defaultPerks = [
+              {
+                icon: Banknote,
+                title: tr("Paiement à la livraison", "الدفع عند الاستلام"),
+                desc: tr("Espèces au livreur (COD)", "نقداً عند استلام الطرد"),
+              },
+              {
+                icon: Truck,
+                title: tr("Livraison 24–72h", "توصيل 24–72 ساعة"),
+                desc: tr("Partout sur les 24 gouvernorats", "لكامل الـ 24 ولاية"),
+              },
+              {
+                icon: RotateCcw,
+                title: tr("Échange & Retour faciles", "إرجاع واستبدال سهل"),
+                desc: tr(
+                  `Sous ${settings.return_window_days ?? 14} jours`,
+                  `خلال ${settings.return_window_days ?? 14} يوماً`,
+                ),
+              },
+              {
+                icon: PackageCheck,
+                title: tr("Suivi colis en direct", "تتبع مباشر للطرد"),
+                desc: tr("Suivre ma commande →", "تتبع طلبي ←"),
+                isTrackLink: true,
+              },
+            ];
+            return (
+              <>
+                {heroExtras.show_flash_bar && <FlashSaleBanner />}
+                {heroExtras.show_perks && (
+                  <section className="border-b border-[#e5e5e5] bg-white">
+                    <div className="mx-auto grid max-w-[1400px] grid-cols-2 gap-3 px-4 py-4 md:grid-cols-4 md:gap-6 md:px-6">
+                      {defaultPerks.map((def, idx) => {
+                        const Icon = def.icon;
+                        const custom = heroExtras.perks[idx];
+                        const pTitle =
+                          (custom ? pickLocale(custom, "title", locale) : "") || def.title;
+                        const pDesc =
+                          (custom ? pickLocale(custom, "desc", locale) : "") || def.desc;
+                        return (
+                          <div key={idx} className="flex items-center gap-2.5 text-xs">
+                            <span className="grid h-9 w-9 shrink-0 place-items-center bg-[#f3f3f3] text-black">
+                              <Icon className="h-4 w-4" />
+                            </span>
+                            <div>
+                              <p className="font-semibold text-black">{pTitle}</p>
+                              <p className="text-[11px] text-[#666666]">
+                                {def.isTrackLink ? (
+                                  <Link to="/track-order" className="font-medium text-black underline">
+                                    {pDesc}
+                                  </Link>
+                                ) : (
+                                  pDesc
+                                )}
+                              </p>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </section>
+                )}
+              </>
+            );
+          })()}
         </>
       )}
 
@@ -412,7 +425,55 @@ function Index() {
                 return <WideBanner key={key} photoId={20752060} to="Urban Lab" />;
               return null;
             }
+            if (key.startsWith("grid_")) {
+              const grid = customGridConfig(section.config);
+              return (
+                <CustomCategoryGrid
+                  key={key}
+                  title={pickLocale(section as Record<string, unknown>, "title", locale)}
+                  cards={grid.cards}
+                  columns={grid.columns}
+                  aspect={grid.aspect}
+                />
+              );
+            }
+            if (key.startsWith("feature_")) {
+              const feat = featureBlockConfig(section.config);
+              return (
+                <FeatureSplitBlock
+                  key={key}
+                  title={pickLocale(section as Record<string, unknown>, "title", locale)}
+                  config={feat}
+                />
+              );
+            }
             if (key === "featured_categories") {
+              const fc = featuredCategoriesConfig(section.config);
+              const activeBrands = fc.custom_brands.length ? fc.custom_brands : brands;
+              const brandsTitle =
+                pickLocale(fc, "brands_title", locale) || tr("Marques populaires", "العلامات المميزة");
+              const trendingTitle =
+                pickLocale(fc, "trending_title", locale) || tr("Tendances du moment", "الأكثر رواجاً الآن");
+
+              if (fc.cards.length > 0) {
+                return (
+                  <div key={key}>
+                    <CustomCategoryGrid
+                      title={sectionTitle("featured_categories", "Nos catégories", "أقسامنا")}
+                      cards={fc.cards}
+                      columns={fc.columns}
+                    />
+                    {fc.show_brands && <BrandsStrip brands={activeBrands} title={brandsTitle} />}
+                    {fc.show_trending && (
+                      <ProductSection
+                        title={trendingTitle}
+                        products={home.best.items}
+                        search={{ sort: "popular" }}
+                      />
+                    )}
+                  </div>
+                );
+              }
               if (universes.length >= 2)
                 return (
                   <div key={key}>
@@ -425,12 +486,14 @@ function Index() {
                         "أقسامنا",
                       )}
                     />
-                    <BrandsStrip brands={brands} />
-                    <ProductSection
-                      title={tr("Tendances du moment", "الأكثر رواجاً الآن")}
-                      products={home.best.items}
-                      search={{ sort: "popular" }}
-                    />
+                    {fc.show_brands && <BrandsStrip brands={activeBrands} title={brandsTitle} />}
+                    {fc.show_trending && (
+                      <ProductSection
+                        title={trendingTitle}
+                        products={home.best.items}
+                        search={{ sort: "popular" }}
+                      />
+                    )}
                   </div>
                 );
               return (
@@ -501,12 +564,15 @@ function Index() {
             }
 
             if (key === "new_arrivals") {
+              const extras = productSectionExtras(section.config);
+              const showcaseTitle =
+                pickLocale(extras, "showcase_title", locale) ||
+                tr("Nouvelle collection", "التشكيلة الجديدة");
               return (
                 <div key={key}>
-                  <Showcase3D
-                    products={home.newest}
-                    title={tr("Nouvelle collection", "التشكيلة الجديدة")}
-                  />
+                  {extras.show_showcase_3d && (
+                    <Showcase3D products={home.newest} title={showcaseTitle} />
+                  )}
                   {homeImages(sectionMap.get("new_arrivals")?.config).length ? (
                     <ImageBanners items={homeImages(sectionMap.get("new_arrivals")?.config)} />
                   ) : (
@@ -519,7 +585,7 @@ function Index() {
                       "Derniers arrivages prêts à expédier",
                       "أحدث المنتجات الجاهزة للشحن",
                     )}
-                    products={home.newest}
+                    products={home.newest.slice(0, extras.limit)}
                     search={{ sort: "new" }}
                   />
                 </div>
@@ -544,44 +610,89 @@ function Index() {
             }
 
             if (key === "testimonials") {
+              const tc = testimonialsConfig(section.config);
+              const reviewList = tc.reviews.length
+                ? tc.reviews.map((r) => ({
+                    name: r.name,
+                    rating: r.rating,
+                    text: pickLocale(r, "text", locale),
+                  }))
+                : [
+                    {
+                      name: "Amira B. — Tunis",
+                      rating: 5,
+                      text: tr(
+                        "Commande reçue en 24h à Tunis, emballage soigné et paiement à la livraison très rassurant.",
+                        "وصلت الطلبية في 24 ساعة بتونس، تغليف ممتاز والدفع عند الاستلام مريح جداً.",
+                      ),
+                    },
+                    {
+                      name: "Mehdi K. — Sousse",
+                      rating: 5,
+                      text: tr(
+                        "Excellente qualité sur la machine espresso et suivi clair de la commande du début à la fin.",
+                        "جودة رائعة لماكينة القهوة وتتبع واضح للطلبية من البداية إلى الاستلام.",
+                      ),
+                    },
+                    {
+                      name: "Ines M. — Sfax",
+                      rating: 5,
+                      text: tr(
+                        "Service client réactif et articles exactement conformes aux photos. Je recommande Maison Noura.",
+                        "خدمة حرفاء سريعة ومنتجات مطابقة تماماً للصور. أنصح بدار نورة.",
+                      ),
+                    },
+                  ];
+              const stepIcons = [Ruler, ShoppingBag, PackageCheck];
+              const stepList = tc.steps.length
+                ? tc.steps.map((st, idx) => ({
+                    icon: stepIcons[idx % stepIcons.length]!,
+                    title: pickLocale(st, "title", locale),
+                    text: pickLocale(st, "desc", locale),
+                  }))
+                : [
+                    {
+                      icon: Ruler,
+                      title: tr("Choisissez vos options", "اختر المواصفات"),
+                      text: tr(
+                        "Comparez les couleurs, tailles et caractéristiques disponibles.",
+                        "قارن الألوان والمقاسات والمواصفات المتوفرة.",
+                      ),
+                    },
+                    {
+                      icon: ShoppingBag,
+                      title: tr("Ajoutez vos articles", "أضف منتجاتك"),
+                      text: tr(
+                        "Sélectionnez la quantité souhaitée, à l'unité.",
+                        "حدد الكمية التي تريدها بالقطعة.",
+                      ),
+                    },
+                    {
+                      icon: PackageCheck,
+                      title: tr("Commandez sereinement", "أكمل طلبك بسهولة"),
+                      text: tr(
+                        "Payez à la livraison, partout en Tunisie.",
+                        "ادفع عند الاستلام أينما كنت في تونس.",
+                      ),
+                    },
+                  ];
+
               return (
                 <section key={key} className="mx-auto max-w-7xl px-4 pt-20">
                   <div className="mb-6">
                     <p className="label-stamp text-xs text-primary">
-                      {tr("Confiance vérifiée", "ثقة مضمونة")}
+                      {pickLocale(tc, "badge", locale) || tr("Confiance vérifiée", "ثقة مضمونة")}
                     </p>
                     <h2 className="mt-2 text-2xl font-semibold md:text-3xl">
                       {sectionTitle("testimonials", "Avis de nos clients", "آراء حرفائنا")}
                     </h2>
                   </div>
                   <div className="grid gap-4 md:grid-cols-3">
-                    {[
-                      {
-                        name: "Amira B. — Tunis",
-                        text: tr(
-                          "Commande reçue en 24h à Tunis, emballage soigné et paiement à la livraison très rassurant.",
-                          "وصلت الطلبية في 24 ساعة بتونس، تغليف ممتاز والدفع عند الاستلام مريح جداً.",
-                        ),
-                      },
-                      {
-                        name: "Mehdi K. — Sousse",
-                        text: tr(
-                          "Excellente qualité sur la machine espresso et suivi clair de la commande du début à la fin.",
-                          "جودة رائعة لماكينة القهوة وتتبع واضح للطلبية من البداية إلى الاستلام.",
-                        ),
-                      },
-                      {
-                        name: "Ines M. — Sfax",
-                        text: tr(
-                          "Service client réactif et articles exactement conformes aux photos. Je recommande Maison Noura.",
-                          "خدمة حرفاء سريعة ومنتجات مطابقة تماماً للصور. أنصح بدار نورة.",
-                        ),
-                      },
-                    ].map((rev) => (
-                      <div key={rev.name} className="rounded-2xl border bg-card p-5 shadow-card">
+                    {reviewList.map((rev, idx) => (
+                      <div key={idx} className="rounded-2xl border bg-card p-5 shadow-card">
                         <div className="flex items-center justify-between">
                           <div className="flex gap-0.5 text-warning">
-                            {Array.from({ length: 5 }).map((_, i) => (
+                            {Array.from({ length: rev.rating }).map((_, i) => (
                               <Star key={i} className="h-4 w-4 fill-current" />
                             ))}
                           </div>
@@ -595,56 +706,37 @@ function Index() {
                     ))}
                   </div>
 
-                  {/* How it works strip */}
-                  <ol className="mt-10 grid gap-4 md:grid-cols-3">
-                    {[
-                      {
-                        icon: Ruler,
-                        title: tr("Choisissez vos options", "اختر المواصفات"),
-                        text: tr(
-                          "Comparez les couleurs, tailles et caractéristiques disponibles.",
-                          "قارن الألوان والمقاسات والمواصفات المتوفرة.",
-                        ),
-                      },
-                      {
-                        icon: ShoppingBag,
-                        title: tr("Ajoutez vos articles", "أضف منتجاتك"),
-                        text: tr(
-                          "Sélectionnez la quantité souhaitée, à l'unité.",
-                          "حدد الكمية التي تريدها بالقطعة.",
-                        ),
-                      },
-                      {
-                        icon: PackageCheck,
-                        title: tr("Commandez sereinement", "أكمل طلبك بسهولة"),
-                        text: tr(
-                          "Payez à la livraison, partout en Tunisie.",
-                          "ادفع عند الاستلام أينما كنت في تونس.",
-                        ),
-                      },
-                    ].map(({ icon: Icon, title, text }, index) => (
-                      <li key={title} className="rounded-2xl border bg-card p-5 shadow-card">
-                        <div className="flex items-center justify-between">
-                          <span className="grid h-11 w-11 place-items-center rounded-xl bg-primary-soft text-primary">
-                            <Icon className="h-5 w-5" />
-                          </span>
-                          <span className="font-display text-4xl font-semibold text-primary">
-                            {String(index + 1).padStart(2, "0")}
-                          </span>
-                        </div>
-                        <h3 className="mt-4 font-semibold">{title}</h3>
-                        <p className="mt-1 text-sm text-muted-foreground">{text}</p>
-                      </li>
-                    ))}
-                  </ol>
+                  {tc.show_steps && (
+                    <ol className="mt-10 grid gap-4 md:grid-cols-3">
+                      {stepList.map(({ icon: Icon, title, text }, index) => (
+                        <li key={index} className="rounded-2xl border bg-card p-5 shadow-card">
+                          <div className="flex items-center justify-between">
+                            <span className="grid h-11 w-11 place-items-center rounded-xl bg-primary-soft text-primary">
+                              <Icon className="h-5 w-5" />
+                            </span>
+                            <span className="font-display text-4xl font-semibold text-primary">
+                              {String(index + 1).padStart(2, "0")}
+                            </span>
+                          </div>
+                          <h3 className="mt-4 font-semibold">{title}</h3>
+                          <p className="mt-1 text-sm text-muted-foreground">{text}</p>
+                        </li>
+                      ))}
+                    </ol>
+                  )}
                 </section>
               );
             }
 
             if (key === "newsletter") {
+              const nc = newsletterConfig(section.config);
               return (
                 <NewsletterSection
                   key={key}
+                  badge={pickLocale(nc, "badge", locale) || undefined}
+                  placeholder={pickLocale(nc, "placeholder", locale) || undefined}
+                  buttonLabel={pickLocale(nc, "button", locale) || undefined}
+                  theme={nc.theme}
                   title={sectionTitle(
                     "newsletter",
                     "Restez informé de nos arrivages",
@@ -763,7 +855,21 @@ function PromoBanners({ brands }: { brands: string[] }) {
   );
 }
 
-function NewsletterSection({ title, subtitle }: { title: string; subtitle: string }) {
+function NewsletterSection({
+  title,
+  subtitle,
+  badge,
+  placeholder,
+  buttonLabel,
+  theme = "soft",
+}: {
+  title: string;
+  subtitle: string;
+  badge?: string | undefined;
+  placeholder?: string | undefined;
+  buttonLabel?: string | undefined;
+  theme?: "soft" | "light" | "dark";
+}) {
   const { tr, locale } = useI18n();
   const [email, setEmail] = useState("");
   const sub = useMutation({
@@ -783,30 +889,43 @@ function NewsletterSection({ title, subtitle }: { title: string; subtitle: strin
     sub.mutate();
   }
 
+  const boxCls =
+    theme === "dark"
+      ? "bg-[#111111] text-white border-[#222]"
+      : theme === "light"
+        ? "bg-white text-black border-[#e5e5e5]"
+        : "bg-primary-soft/60 border";
+
   return (
     <section className="mx-auto max-w-7xl px-4 pt-20">
-      <div className="flex flex-col items-start justify-between gap-6 rounded-3xl border bg-primary-soft/60 p-8 md:flex-row md:items-center md:p-10">
+      <div
+        className={`flex flex-col items-start justify-between gap-6 rounded-3xl p-8 md:flex-row md:items-center md:p-10 ${boxCls}`}
+      >
         <div className="max-w-xl space-y-2">
-          <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-primary">
+          <div
+            className={`inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wide ${
+              theme === "dark" ? "text-amber-300" : "text-primary"
+            }`}
+          >
             <Mail className="h-4 w-4" />
-            {tr("Newsletter Maison Noura", "النشرة البريدية لدار نورة")}
+            {badge || tr("Newsletter Maison Noura", "النشرة البريدية لدار نورة")}
           </div>
           <h2 className="text-2xl font-bold">{title}</h2>
-          <p className="text-sm text-muted-foreground">{subtitle}</p>
+          <p className={`text-sm ${theme === "dark" ? "text-white/75" : "text-muted-foreground"}`}>
+            {subtitle}
+          </p>
         </div>
         <form onSubmit={onSubmit} className="flex w-full max-w-md gap-2">
           <Input
             type="email"
             required
-            dir="ltr"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="votre@email.tn"
-            className="bg-background"
+            placeholder={placeholder || tr("Votre adresse e-mail", "بريدك الإلكتروني")}
+            className={theme === "dark" ? "border-white/20 bg-white/10 text-white placeholder:text-white/50" : ""}
           />
           <Button type="submit" disabled={sub.isPending}>
-            {sub.isPending && <Loader2 className="animate-spin" />}
-            {tr("S'inscrire", "اشترك")}
+            {sub.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : buttonLabel || tr("S'inscrire", "اشترك")}
           </Button>
         </form>
       </div>

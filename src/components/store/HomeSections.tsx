@@ -2,8 +2,14 @@ import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { shopQuery } from "@/lib/shop.functions";
-import { pickLocale, useI18n } from "@/lib/i18n";
-import { imageFor, type HomeImage } from "@/lib/home-config";
+import { pickLocale, useI18n, type Locale } from "@/lib/i18n";
+import {
+  imageFor,
+  type CustomGridConfig,
+  type FeatureBlockConfig,
+  type HomeCategoryCard,
+  type HomeImage,
+} from "@/lib/home-config";
 import { slugifyBrand } from "@/lib/brand-slug";
 import { ProductCard } from "./ProductCard";
 import { PhotoBanner } from "./PhotoBanner";
@@ -146,7 +152,7 @@ export function WideBanner({ photoId, to }: { photoId: number; to: string }) {
 }
 
 /** Bordered brand grid. */
-export function BrandsStrip({ brands }: { brands: string[] }) {
+export function BrandsStrip({ brands, title }: { brands: string[]; title?: string }) {
   const { tr } = useI18n();
   if (brands.length === 0) return null;
   return (
@@ -155,7 +161,7 @@ export function BrandsStrip({ brands }: { brands: string[] }) {
       className="mx-auto mt-16 w-full max-w-[1360px] scroll-mt-56 px-4 md:px-8 lg:scroll-mt-24"
     >
       <h2 className="mb-5 text-xl font-extrabold tracking-tight text-black md:text-[26px]">
-        {tr("Marques populaires", "العلامات المميزة")}
+        {title || tr("Marques populaires", "العلامات المميزة")}
       </h2>
       <div className="grid grid-cols-3 border-s border-t border-[#e5e5e5] md:grid-cols-4 lg:grid-cols-6">
         {brands.map((b) => (
@@ -168,6 +174,159 @@ export function BrandsStrip({ brands }: { brands: string[] }) {
             {b}
           </Link>
         ))}
+      </div>
+    </section>
+  );
+}
+
+const CARD_COLS: Record<number, string> = {
+  2: "grid-cols-2",
+  3: "grid-cols-2 md:grid-cols-3",
+  4: "grid-cols-2 md:grid-cols-4",
+  6: "grid-cols-2 sm:grid-cols-3 lg:grid-cols-6",
+};
+
+const CARD_ASPECT: Record<CustomGridConfig["aspect"], string> = {
+  portrait: "aspect-[3/4]",
+  square: "aspect-square",
+  landscape: "aspect-[4/3]",
+};
+
+/** Editable visual grid of category / collection cards (used by featured_categories & grid_*). */
+export function CustomCategoryGrid({
+  title,
+  cards,
+  columns = 6,
+  aspect = "portrait",
+  localeOverride,
+}: {
+  title: string;
+  cards: HomeCategoryCard[];
+  columns?: 2 | 3 | 4 | 6;
+  aspect?: CustomGridConfig["aspect"];
+  localeOverride?: Locale;
+}) {
+  const { tr, locale: i18nLocale } = useI18n();
+  const locale = localeOverride ?? i18nLocale;
+  if (cards.length === 0) return null;
+
+  return (
+    <section className="mx-auto w-full max-w-[1360px] px-4 pt-14 md:px-8">
+      <div className="mb-5 flex items-baseline justify-between gap-4">
+        <h2 className="text-xl font-extrabold tracking-tight text-black md:text-[26px]">{title}</h2>
+        <Link to="/shop" className="text-sm font-semibold text-black underline">
+          {tr("Tout voir", "عرض الكل")}
+        </Link>
+      </div>
+      <div className={`grid gap-3.5 ${CARD_COLS[columns] ?? CARD_COLS[4]}`}>
+        {cards.map((card, i) => {
+          const cardTitle = pickLocale(card, "title", locale);
+          const cardSub = pickLocale(card, "subtitle", locale);
+          return (
+            <a key={i} href={card.link} className="group flex flex-col gap-2">
+              <span
+                className={`relative block overflow-hidden bg-[#f3f3f3] ${CARD_ASPECT[aspect]}`}
+              >
+                {card.image ? (
+                  <img
+                    src={card.image}
+                    alt={cardTitle}
+                    loading="lazy"
+                    referrerPolicy="no-referrer"
+                    className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                  />
+                ) : (
+                  <span className="grid h-full w-full place-items-center text-xs text-[#999]">
+                    {cardTitle || `#${i + 1}`}
+                  </span>
+                )}
+              </span>
+              {cardTitle && <span className="text-sm font-bold text-black">{cardTitle}</span>}
+              {cardSub && <span className="text-xs text-[#666666]">{cardSub}</span>}
+            </a>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+/** Editable split image + editorial/promo text + CTA button block (feature_*). */
+export function FeatureSplitBlock({
+  title,
+  config,
+  localeOverride,
+}: {
+  title: string;
+  config: FeatureBlockConfig;
+  localeOverride?: Locale;
+}) {
+  const { locale: i18nLocale } = useI18n();
+  const locale = localeOverride ?? i18nLocale;
+  const img =
+    locale === "ar" && config.image_ar ? config.image_ar : config.image_fr || config.image_ar;
+  const badge = pickLocale(config, "badge", locale);
+  const body = pickLocale(config, "body", locale);
+  const cta = pickLocale(config, "cta", locale);
+
+  const themeCls =
+    config.theme === "dark"
+      ? "bg-[#111111] text-white"
+      : config.theme === "accent"
+        ? "bg-[#14532d] text-white"
+        : config.theme === "white"
+          ? "border border-[#e5e5e5] bg-white text-black"
+          : "bg-[#f6f6f6] text-black";
+
+  const mutedCls =
+    config.theme === "dark" || config.theme === "accent" ? "text-white/75" : "text-[#555555]";
+
+  const btnCls =
+    config.theme === "dark" || config.theme === "accent"
+      ? "bg-white text-black hover:bg-neutral-200"
+      : "bg-black text-white hover:bg-neutral-800";
+
+  return (
+    <section className={WRAP}>
+      <div className={`grid overflow-hidden rounded-2xl md:grid-cols-2 ${themeCls}`}>
+        <div
+          className={`relative min-h-[260px] bg-black/5 ${
+            config.image_side === "right" ? "md:order-2" : ""
+          }`}
+        >
+          {img ? (
+            <img
+              src={img}
+              alt={title}
+              loading="lazy"
+              referrerPolicy="no-referrer"
+              className="h-full w-full object-cover"
+            />
+          ) : (
+            <div className="grid h-full min-h-[260px] place-items-center text-xs opacity-50">
+              Image
+            </div>
+          )}
+        </div>
+        <div className="flex flex-col justify-center gap-3 p-8 md:p-12">
+          {badge && (
+            <span className="text-[11px] font-bold uppercase tracking-[0.18em] opacity-80">
+              {badge}
+            </span>
+          )}
+          <h2 className="text-2xl font-extrabold tracking-tight md:text-3xl">{title}</h2>
+          {body && <p className={`text-sm leading-relaxed ${mutedCls}`}>{body}</p>}
+          {cta && (
+            <div className="pt-2">
+              <a
+                href={config.link}
+                className={`inline-flex items-center rounded-full px-6 py-2.5 text-xs font-bold uppercase tracking-wider transition ${btnCls}`}
+              >
+                {cta}
+              </a>
+            </div>
+          )}
+        </div>
       </div>
     </section>
   );

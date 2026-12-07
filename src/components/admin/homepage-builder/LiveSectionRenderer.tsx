@@ -26,6 +26,8 @@ import { PhotoBanner } from "@/components/store/PhotoBanner";
 import { ROW_ITEM, ScrollRow } from "@/components/store/ScrollRow";
 import {
   BrandsStrip,
+  CustomCategoryGrid,
+  FeatureSplitBlock,
   ImageBanners,
   SeoBlock,
   TriBanners,
@@ -34,9 +36,16 @@ import {
 import { discountPercent } from "@/components/store/PriceTag";
 import {
   categoryRow,
+  customGridConfig,
+  featureBlockConfig,
+  featuredCategoriesConfig,
+  heroExtrasConfig,
   homeImages,
   homeSlides,
   imageFor,
+  newsletterConfig,
+  productSectionExtras,
+  testimonialsConfig,
   type HomeImage,
 } from "@/lib/home-config";
 import type { PublicCategory } from "@/lib/catalog.functions";
@@ -465,67 +474,65 @@ export function LiveSectionContent({
             )}
           </div>
         </div>
-        <FlashSaleBanner />
-        <section className="border-b border-[#e5e5e5] bg-white">
-          <div className="mx-auto grid max-w-[1400px] grid-cols-2 gap-3 px-4 py-4 md:grid-cols-4 md:gap-6 md:px-6">
-            <div className="flex items-center gap-2.5 text-xs">
-              <span className="grid h-9 w-9 shrink-0 place-items-center bg-[#f3f3f3] text-black">
-                <Banknote className="h-4 w-4" />
-              </span>
-              <div>
-                <p className="font-semibold text-black">
-                  {pTr(previewLang, "Paiement à la livraison", "الدفع عند الاستلام")}
-                </p>
-                <p className="text-[11px] text-[#666666]">
-                  {pTr(previewLang, "Espèces au livreur (COD)", "نقداً عند استلام الطرد")}
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center gap-2.5 text-xs">
-              <span className="grid h-9 w-9 shrink-0 place-items-center bg-[#f3f3f3] text-black">
-                <Truck className="h-4 w-4" />
-              </span>
-              <div>
-                <p className="font-semibold text-black">
-                  {pTr(previewLang, "Livraison 24–72h", "توصيل 24–72 ساعة")}
-                </p>
-                <p className="text-[11px] text-[#666666]">
-                  {pTr(previewLang, "Partout sur les 24 gouvernorats", "لكامل الـ 24 ولاية")}
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center gap-2.5 text-xs">
-              <span className="grid h-9 w-9 shrink-0 place-items-center bg-[#f3f3f3] text-black">
-                <RotateCcw className="h-4 w-4" />
-              </span>
-              <div>
-                <p className="font-semibold text-black">
-                  {pTr(previewLang, "Échange & Retour faciles", "إرجاع واستبدال سهل")}
-                </p>
-                <p className="text-[11px] text-[#666666]">
-                  {pTr(
-                    previewLang,
-                    `Sous ${settings.return_window_days ?? 14} jours`,
-                    `خلال ${settings.return_window_days ?? 14} يوماً`,
-                  )}
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center gap-2.5 text-xs">
-              <span className="grid h-9 w-9 shrink-0 place-items-center bg-[#f3f3f3] text-black">
-                <PackageCheck className="h-4 w-4" />
-              </span>
-              <div>
-                <p className="font-semibold text-black">
-                  {pTr(previewLang, "Suivi colis en direct", "تتبع مباشر للطرد")}
-                </p>
-                <p className="text-[11px] text-[#666666] underline">
-                  {pTr(previewLang, "Suivre ma commande →", "تتبع طلبي ←")}
-                </p>
-              </div>
-            </div>
-          </div>
-        </section>
+        {(() => {
+          const heroExtras = heroExtrasConfig(section.config);
+          const defaultPerks = [
+            {
+              icon: Banknote,
+              title: pTr(previewLang, "Paiement à la livraison", "الدفع عند الاستلام"),
+              desc: pTr(previewLang, "Espèces au livreur (COD)", "نقداً عند استلام الطرد"),
+            },
+            {
+              icon: Truck,
+              title: pTr(previewLang, "Livraison 24–72h", "توصيل 24–72 ساعة"),
+              desc: pTr(previewLang, "Partout sur les 24 gouvernorats", "لكامل الـ 24 ولاية"),
+            },
+            {
+              icon: RotateCcw,
+              title: pTr(previewLang, "Échange & Retour faciles", "إرجاع واستبدال سهل"),
+              desc: pTr(
+                previewLang,
+                `Sous ${settings.return_window_days ?? 14} jours`,
+                `خلال ${settings.return_window_days ?? 14} يوماً`,
+              ),
+            },
+            {
+              icon: PackageCheck,
+              title: pTr(previewLang, "Suivi colis en direct", "تتبع مباشر للطرد"),
+              desc: pTr(previewLang, "Suivre ma commande →", "تتبع طلبي ←"),
+            },
+          ];
+          return (
+            <>
+              {heroExtras.show_flash_bar && <FlashSaleBanner />}
+              {heroExtras.show_perks && (
+                <section className="border-b border-[#e5e5e5] bg-white">
+                  <div className="mx-auto grid max-w-[1400px] grid-cols-2 gap-3 px-4 py-4 md:grid-cols-4 md:gap-6 md:px-6">
+                    {defaultPerks.map((def, idx) => {
+                      const Icon = def.icon;
+                      const custom = heroExtras.perks[idx];
+                      const pTitle =
+                        (custom ? pickLocale(custom, "title", previewLang) : "") || def.title;
+                      const pDesc =
+                        (custom ? pickLocale(custom, "desc", previewLang) : "") || def.desc;
+                      return (
+                        <div key={idx} className="flex items-center gap-2.5 text-xs">
+                          <span className="grid h-9 w-9 shrink-0 place-items-center bg-[#f3f3f3] text-black">
+                            <Icon className="h-4 w-4" />
+                          </span>
+                          <div>
+                            <p className="font-semibold text-black">{pTitle}</p>
+                            <p className="text-[11px] text-[#666666]">{pDesc}</p>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
+            </>
+          );
+        })()}
       </div>
     );
   }
@@ -572,7 +579,60 @@ export function LiveSectionContent({
     );
   }
 
+  if (key.startsWith("grid_")) {
+    const grid = customGridConfig(section.config);
+    return (
+      <CustomCategoryGrid
+        title={title || pTr(previewLang, "Nos collections", "مجموعاتنا")}
+        cards={grid.cards}
+        columns={grid.columns}
+        aspect={grid.aspect}
+        localeOverride={previewLang}
+      />
+    );
+  }
+
+  if (key.startsWith("feature_")) {
+    const feat = featureBlockConfig(section.config);
+    return (
+      <FeatureSplitBlock
+        title={title || pTr(previewLang, "Bloc éditorial", "قسم ترويجي")}
+        config={feat}
+        localeOverride={previewLang}
+      />
+    );
+  }
+
   if (key === "featured_categories") {
+    const fc = featuredCategoriesConfig(section.config);
+    const activeBrands = fc.custom_brands.length ? fc.custom_brands : derived.brands;
+    const brandsTitle =
+      pickLocale(fc, "brands_title", previewLang) ||
+      pTr(previewLang, "Marques populaires", "العلامات المميزة");
+    const trendingTitle =
+      pickLocale(fc, "trending_title", previewLang) ||
+      pTr(previewLang, "Tendances du moment", "الأكثر رواجاً الآن");
+
+    if (fc.cards.length > 0) {
+      return (
+        <div>
+          <CustomCategoryGrid
+            title={title || pTr(previewLang, "Nos catégories", "أقسامنا")}
+            cards={fc.cards}
+            columns={fc.columns}
+            localeOverride={previewLang}
+          />
+          {fc.show_brands && <BrandsStrip brands={activeBrands} title={brandsTitle} />}
+          {fc.show_trending && (
+            <PreviewProductSection
+              title={trendingTitle}
+              products={home.best.items}
+              previewLang={previewLang}
+            />
+          )}
+        </div>
+      );
+    }
     if (derived.universes.length >= 2) {
       return (
         <div>
@@ -581,12 +641,14 @@ export function LiveSectionContent({
             categories={categories}
             title={title || pTr(previewLang, "Acheter par catégorie", "أقسامنا")}
           />
-          <BrandsStrip brands={derived.brands} />
-          <PreviewProductSection
-            title={pTr(previewLang, "Tendances du moment", "الأكثر رواجاً الآن")}
-            products={home.best.items}
-            previewLang={previewLang}
-          />
+          {fc.show_brands && <BrandsStrip brands={activeBrands} title={brandsTitle} />}
+          {fc.show_trending && (
+            <PreviewProductSection
+              title={trendingTitle}
+              products={home.best.items}
+              previewLang={previewLang}
+            />
+          )}
         </div>
       );
     }
@@ -634,12 +696,15 @@ export function LiveSectionContent({
 
   if (key === "new_arrivals") {
     const customBanners = homeImages(section.config);
+    const extras = productSectionExtras(section.config);
+    const showcaseTitle =
+      pickLocale(extras, "showcase_title", previewLang) ||
+      pTr(previewLang, "Nouvelle collection", "التشكيلة الجديدة");
     return (
       <div>
-        <Showcase3D
-          products={home.newest}
-          title={pTr(previewLang, "Nouvelle collection", "التشكيلة الجديدة")}
-        />
+        {extras.show_showcase_3d && (
+          <Showcase3D products={home.newest} title={showcaseTitle} />
+        )}
         {customBanners.length > 0 ? (
           <ImageBanners items={customBanners} />
         ) : (
@@ -651,7 +716,7 @@ export function LiveSectionContent({
             subtitle ||
             pTr(previewLang, "Derniers arrivages prêts à expédier", "أحدث المنتجات الجاهزة للشحن")
           }
-          products={home.newest}
+          products={home.newest.slice(0, extras.limit)}
           previewLang={previewLang}
         />
       </div>
@@ -677,47 +742,84 @@ export function LiveSectionContent({
   }
 
   if (key === "testimonials") {
+    const tc = testimonialsConfig(section.config);
+    const reviewList = tc.reviews.length
+      ? tc.reviews.map((r) => ({
+          name: r.name,
+          rating: r.rating,
+          text: pickLocale(r, "text", previewLang),
+        }))
+      : [
+          {
+            name: "Amira B. — Tunis",
+            rating: 5,
+            text: pTr(
+              previewLang,
+              "Commande reçue en 24h à Tunis, emballage soigné et paiement à la livraison très rassurant.",
+              "وصلت الطلبية في 24 ساعة بتونس، تغليف ممتاز والدفع عند الاستلام مريح جداً.",
+            ),
+          },
+          {
+            name: "Mehdi K. — Sousse",
+            rating: 5,
+            text: pTr(
+              previewLang,
+              "Excellente qualité et suivi clair de la commande du début à la fin.",
+              "جودة رائعة وتتبع واضح للطلبية من البداية إلى الاستلام.",
+            ),
+          },
+          {
+            name: "Ines M. — Sfax",
+            rating: 5,
+            text: pTr(
+              previewLang,
+              "Service client réactif et articles exactement conformes aux photos.",
+              "خدمة حرفاء سريعة ومنتجات مطابقة تماماً للصور.",
+            ),
+          },
+        ];
+    const stepIcons = [Ruler, ShoppingBag, PackageCheck];
+    const stepList = tc.steps.length
+      ? tc.steps.map((st, idx) => ({
+          icon: stepIcons[idx % stepIcons.length]!,
+          label: pickLocale(st, "title", previewLang),
+          text: pickLocale(st, "desc", previewLang),
+        }))
+      : [
+          {
+            icon: Ruler,
+            label: pTr(previewLang, "Choisissez vos options", "اختر المواصفات"),
+            text: pTr(previewLang, "Couleurs, tailles et caractéristiques.", "الألوان والمقاسات."),
+          },
+          {
+            icon: ShoppingBag,
+            label: pTr(previewLang, "Ajoutez vos articles", "أضف منتجاتك"),
+            text: pTr(previewLang, "Sélectionnez la quantité souhaitée.", "حدد الكمية المطلوبة."),
+          },
+          {
+            icon: PackageCheck,
+            label: pTr(previewLang, "Commandez sereinement", "أكمل طلبك بسهولة"),
+            text: pTr(previewLang, "Payez à la livraison, partout en Tunisie.", "ادفع عند الاستلام."),
+          },
+        ];
+
     return (
       <section className="mx-auto max-w-7xl px-4 py-12 text-black">
         <div className="mb-6">
           <p className="text-xs font-bold uppercase tracking-wider text-primary">
-            {pTr(previewLang, "Confiance vérifiée", "ثقة مضمونة")}
+            {pickLocale(tc, "badge", previewLang) ||
+              pTr(previewLang, "Confiance vérifiée", "ثقة مضمونة")}
           </p>
           <h2 className="mt-2 text-2xl font-semibold md:text-3xl">
             {title || pTr(previewLang, "Avis de nos clients", "آراء حرفائنا")}
           </h2>
         </div>
         <div className="grid gap-4 md:grid-cols-3">
-          {[
-            {
-              name: "Amira B. — Tunis",
-              text: pTr(
-                previewLang,
-                "Commande reçue en 24h à Tunis, emballage soigné et paiement à la livraison très rassurant.",
-                "وصلت الطلبية في 24 ساعة بتونس، تغليف ممتاز والدفع عند الاستلام مريح جداً.",
-              ),
-            },
-            {
-              name: "Mehdi K. — Sousse",
-              text: pTr(
-                previewLang,
-                "Excellente qualité et suivi clair de la commande du début à la fin.",
-                "جودة رائعة وتتبع واضح للطلبية من البداية إلى الاستلام.",
-              ),
-            },
-            {
-              name: "Ines M. — Sfax",
-              text: pTr(
-                previewLang,
-                "Service client réactif et articles exactement conformes aux photos.",
-                "خدمة حرفاء سريعة ومنتجات مطابقة تماماً للصور.",
-              ),
-            },
-          ].map((rev) => (
-            <div key={rev.name} className="rounded-2xl border border-[#e5e5e5] bg-white p-5 shadow-xs">
+          {reviewList.map((rev, idx) => (
+            <div key={idx} className="rounded-2xl border border-[#e5e5e5] bg-white p-5 shadow-xs">
               <div className="flex items-center justify-between">
                 <div className="flex gap-0.5 text-amber-500">
-                  {Array.from({ length: 5 }).map((_, i) => (
+                  {Array.from({ length: rev.rating }).map((_, i) => (
                     <Star key={i} className="h-4 w-4 fill-current" />
                   ))}
                 </div>
@@ -728,55 +830,54 @@ export function LiveSectionContent({
             </div>
           ))}
         </div>
-        <ol className="mt-8 grid gap-4 md:grid-cols-3">
-          {[
-            {
-              icon: Ruler,
-              label: pTr(previewLang, "Choisissez vos options", "اختر المواصفات"),
-              text: pTr(previewLang, "Couleurs, tailles et caractéristiques.", "الألوان والمقاسات."),
-            },
-            {
-              icon: ShoppingBag,
-              label: pTr(previewLang, "Ajoutez vos articles", "أضف منتجاتك"),
-              text: pTr(previewLang, "Sélectionnez la quantité souhaitée.", "حدد الكمية المطلوبة."),
-            },
-            {
-              icon: PackageCheck,
-              label: pTr(previewLang, "Commandez sereinement", "أكمل طلبك بسهولة"),
-              text: pTr(previewLang, "Payez à la livraison, partout en Tunisie.", "ادفع عند الاستلام."),
-            },
-          ].map(({ icon: Icon, label, text }, idx) => (
-            <li key={label} className="rounded-2xl border border-[#e5e5e5] bg-white p-5">
-              <div className="flex items-center justify-between">
-                <span className="grid h-10 w-10 place-items-center rounded-xl bg-[#f3f3f3] text-black">
-                  <Icon className="h-5 w-5" />
-                </span>
-                <span className="font-display text-3xl font-semibold text-black/20">
-                  {String(idx + 1).padStart(2, "0")}
-                </span>
-              </div>
-              <h3 className="mt-3 font-semibold text-black">{label}</h3>
-              <p className="mt-1 text-xs text-[#666]">{text}</p>
-            </li>
-          ))}
-        </ol>
+        {tc.show_steps && (
+          <ol className="mt-8 grid gap-4 md:grid-cols-3">
+            {stepList.map(({ icon: Icon, label, text }, idx) => (
+              <li key={idx} className="rounded-2xl border border-[#e5e5e5] bg-white p-5">
+                <div className="flex items-center justify-between">
+                  <span className="grid h-10 w-10 place-items-center rounded-xl bg-[#f3f3f3] text-black">
+                    <Icon className="h-5 w-5" />
+                  </span>
+                  <span className="font-display text-3xl font-semibold text-black/20">
+                    {String(idx + 1).padStart(2, "0")}
+                  </span>
+                </div>
+                <h3 className="mt-3 font-semibold text-black">{label}</h3>
+                <p className="mt-1 text-xs text-[#666]">{text}</p>
+              </li>
+            ))}
+          </ol>
+        )}
       </section>
     );
   }
 
   if (key === "newsletter") {
+    const nc = newsletterConfig(section.config);
+    const boxCls =
+      nc.theme === "dark"
+        ? "bg-[#111111] text-white border-[#222]"
+        : nc.theme === "light"
+          ? "bg-white text-black border-[#e5e5e5]"
+          : "bg-[#f7f7f7] text-black border-[#e5e5e5]";
     return (
-      <section className="mx-auto max-w-7xl px-4 py-12 text-black">
-        <div className="flex flex-col items-start justify-between gap-6 rounded-3xl border border-[#e5e5e5] bg-[#f7f7f7] p-8 md:flex-row md:items-center">
+      <section className="mx-auto max-w-7xl px-4 py-12">
+        <div
+          className={`flex flex-col items-start justify-between gap-6 rounded-3xl border p-8 md:flex-row md:items-center ${boxCls}`}
+        >
           <div className="max-w-xl space-y-2">
-            <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-black">
+            <div
+              className={`inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wide ${
+                nc.theme === "dark" ? "text-amber-300" : "text-black"
+              }`}
+            >
               <Mail className="h-4 w-4" />
-              {pTr(previewLang, "Newsletter", "النشرة البريدية")}
+              {pickLocale(nc, "badge", previewLang) || pTr(previewLang, "Newsletter", "النشرة البريدية")}
             </div>
-            <h2 className="text-2xl font-bold text-black">
+            <h2 className="text-2xl font-bold">
               {title || pTr(previewLang, "Restez informé de nos arrivages", "اشترك في نشرتنا البريدية")}
             </h2>
-            <p className="text-sm text-[#555]">
+            <p className={`text-sm ${nc.theme === "dark" ? "text-white/75" : "text-[#555]"}`}>
               {subtitle ||
                 pTr(
                   previewLang,
@@ -786,11 +887,22 @@ export function LiveSectionContent({
             </p>
           </div>
           <div className="flex w-full max-w-md gap-2">
-            <div className="flex h-10 flex-1 items-center rounded-lg border border-[#d4d4d4] bg-white px-3 text-xs text-[#888]">
-              {pTr(previewLang, "votre@email.tn", "بريدك@الإلكتروني.tn")}
+            <div
+              className={`flex h-10 flex-1 items-center rounded-lg border px-3 text-xs ${
+                nc.theme === "dark"
+                  ? "border-white/20 bg-white/10 text-white/60"
+                  : "border-[#d4d4d4] bg-white text-[#888]"
+              }`}
+            >
+              {pickLocale(nc, "placeholder", previewLang) ||
+                pTr(previewLang, "votre@email.tn", "بريدك@الإلكتروني.tn")}
             </div>
-            <span className="inline-flex h-10 items-center rounded-lg bg-black px-4 text-xs font-semibold text-white">
-              {pTr(previewLang, "S'inscrire", "اشترك")}
+            <span
+              className={`inline-flex h-10 items-center rounded-lg px-4 text-xs font-semibold ${
+                nc.theme === "dark" ? "bg-white text-black" : "bg-black text-white"
+              }`}
+            >
+              {pickLocale(nc, "button", previewLang) || pTr(previewLang, "S'inscrire", "اشترك")}
             </span>
           </div>
         </div>
