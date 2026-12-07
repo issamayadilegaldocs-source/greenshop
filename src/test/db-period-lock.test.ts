@@ -75,11 +75,16 @@ describe("closed periods and product states", () => {
     await db.query(
       `insert into finance_entries(entry_type, amount, dedupe_key) values ('damage_loss', 1, 'y')`,
     );
-    await expect(
-      db.query(
-        `select set_finance_period_lock((now() at time zone 'Africa/Tunis')::date, 'trop tôt')`,
-      ),
-    ).rejects.toThrow(/period_not_finished/);
+    // Regardless of session timezone (UTC, Pacific/Honolulu, etc.), today in Africa/Tunis is rejected
+    for (const tz of ["UTC", "Pacific/Honolulu", "Asia/Tokyo"]) {
+      await db.query(`set timezone = '${tz}'`);
+      await expect(
+        db.query(
+          `select set_finance_period_lock((now() at time zone 'Africa/Tunis')::date, 'trop tôt')`,
+        ),
+      ).rejects.toThrow(/period_not_finished/);
+    }
+    await db.query(`set timezone = 'UTC'`);
     await db.query(`select set_finance_period_lock(null, 'réouverture')`);
     await db.query(`delete from operating_expenses where id = $1`, [old.id]);
   });
