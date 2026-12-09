@@ -1551,8 +1551,10 @@ export type Database = {
           category_id: string
           code: string
           created_at: string
+          definition_version: number
           display_order: number
           id: string
+          is_comparable: boolean
           is_filterable: boolean
           is_required: boolean
           is_searchable: boolean
@@ -1561,14 +1563,17 @@ export type Database = {
           name_fr: string
           type: Database["public"]["Enums"]["attribute_type"]
           unit: string | null
+          validation_schema: Json | null
         }
         ComputedFields: never
         Insert: {
           category_id: string
           code: string
           created_at?: string
+          definition_version?: number
           display_order?: number
           id?: string
+          is_comparable?: boolean
           is_filterable?: boolean
           is_required?: boolean
           is_searchable?: boolean
@@ -1577,13 +1582,16 @@ export type Database = {
           name_fr: string
           type?: Database["public"]["Enums"]["attribute_type"]
           unit?: string | null
+          validation_schema?: Json | null
         }
         Update: {
           category_id?: string
           code?: string
           created_at?: string
+          definition_version?: number
           display_order?: number
           id?: string
+          is_comparable?: boolean
           is_filterable?: boolean
           is_required?: boolean
           is_searchable?: boolean
@@ -1592,6 +1600,7 @@ export type Database = {
           name_fr?: string
           type?: Database["public"]["Enums"]["attribute_type"]
           unit?: string | null
+          validation_schema?: Json | null
         }
         Relationships: [
           {
@@ -5529,6 +5538,7 @@ export type Database = {
           product_id: string
           value_boolean: boolean | null
           value_date: string | null
+          value_json: Json | null
           value_number: number | null
           value_text: string | null
         }
@@ -5540,6 +5550,7 @@ export type Database = {
           product_id: string
           value_boolean?: boolean | null
           value_date?: string | null
+          value_json?: Json | null
           value_number?: number | null
           value_text?: string | null
         }
@@ -5550,6 +5561,7 @@ export type Database = {
           product_id?: string
           value_boolean?: boolean | null
           value_date?: string | null
+          value_json?: Json | null
           value_number?: number | null
           value_text?: string | null
         }
@@ -11142,6 +11154,9 @@ export type Database = {
         | "color"
         | "date"
         | "measurement"
+        | "range"
+        | "dimension"
+        | "structured"
       finance_entry_type:
         | "revenue"
         | "cogs"
@@ -11358,6 +11373,9 @@ export const Constants = {
         "color",
         "date",
         "measurement",
+        "range",
+        "dimension",
+        "structured",
       ],
       finance_entry_type: [
         "revenue",

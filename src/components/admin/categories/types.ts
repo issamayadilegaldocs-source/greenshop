@@ -17,6 +17,9 @@ export const ATTRIBUTE_TYPES: {
   { value: "measurement", fr: "Mesure (avec unité)", ar: "قياس (مع وحدة)", hasOptions: false },
   { value: "boolean", fr: "Oui / Non", ar: "نعم / لا", hasOptions: false },
   { value: "date", fr: "Date", ar: "تاريخ", hasOptions: false },
+  { value: "range", fr: "Plage (min–max + unité)", ar: "مجال (أدنى-أقصى)", hasOptions: false },
+  { value: "dimension", fr: "Dimensions (L × l × H)", ar: "الأبعاد (طول × عرض × ارتفاع)", hasOptions: false },
+  { value: "structured", fr: "Structuré (schéma validé)", ar: "مهيكل (مخطط معتمد)", hasOptions: false },
   { value: "dropdown", fr: "Liste (choix unique)", ar: "قائمة (اختيار واحد)", hasOptions: true },
   {
     value: "multi_select",

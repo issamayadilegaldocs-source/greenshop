@@ -60,6 +60,7 @@ export function AttributeDialog({ open, onOpenChange, categoryId, editing, nextO
     is_required: false,
     is_filterable: true,
     is_searchable: false,
+    is_comparable: false,
     is_variant: false,
     display_order: 0,
   });
@@ -77,6 +78,7 @@ export function AttributeDialog({ open, onOpenChange, categoryId, editing, nextO
       is_required: editing?.is_required ?? false,
       is_filterable: editing?.is_filterable ?? true,
       is_searchable: editing?.is_searchable ?? false,
+      is_comparable: (editing as (AttributeWithOptions & { is_comparable?: boolean }) | null)?.is_comparable ?? false,
       is_variant: editing?.is_variant ?? false,
       display_order: editing?.display_order ?? nextOrder,
     });
@@ -121,10 +123,16 @@ export function AttributeDialog({ open, onOpenChange, categoryId, editing, nextO
         code,
         type: form.type,
         unit:
-          form.type === "measurement" || form.type === "number" ? form.unit.trim() || null : null,
+          form.type === "measurement" ||
+          form.type === "number" ||
+          form.type === "range" ||
+          form.type === "dimension"
+            ? form.unit.trim() || null
+            : null,
         is_required: form.is_required,
         is_filterable: form.is_filterable,
         is_searchable: form.is_searchable,
+        is_comparable: form.is_comparable,
         is_variant: canBeVariant ? form.is_variant : false,
         display_order: Number(form.display_order) || 0,
       };
