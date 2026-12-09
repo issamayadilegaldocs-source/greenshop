@@ -1,9 +1,9 @@
-/** GreenShop V5 §23: MFA is required by default for privileged admin accounts unless explicitly
- * disabled in non-production testing via VITE_DISABLE_ADMIN_MFA=true. */
+/** TOTP / MFA disabled by default at the owner's request (9 Dec 2026).
+ * Enable via VITE_REQUIRE_ADMIN_MFA=true or in Admin -> Configuration (security.mfa_required_admin_finance). */
 export const ADMIN_MFA_REQUIRED: boolean =
   (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.[
-    "VITE_DISABLE_ADMIN_MFA"
-  ] !== "true";
+    "VITE_REQUIRE_ADMIN_MFA"
+  ] === "true";
 
 export type AdminRbacContext = {
   isAdmin: boolean;
