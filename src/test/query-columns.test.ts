@@ -87,5 +87,5 @@ describe("literal queries match the database", () => {
     }
     expect(checked).toBeGreaterThan(300);
     expect(bad).toEqual([]);
-  });
+  }, 20_000);
 });

@@ -61,6 +61,7 @@ describe("admin-rbac", () => {
       "/admin/dashboard",
       "/admin/orders",
       "/admin/orders/abc-123",
+      "/admin/picking",
       "/admin/pos",
       "/admin/delivery",
       "/admin/customers",

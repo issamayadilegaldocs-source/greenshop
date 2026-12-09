@@ -1,6 +1,9 @@
-/** TEMPORARILY off at the owner's request (3 Dec 2026) so that testers can use the admin without
- * TOTP. Set back to true after testing. Accounts that already have a factor are still asked for it. */
-export const ADMIN_MFA_REQUIRED: boolean = false;
+/** GreenShop V5 §23: MFA is required by default for privileged admin accounts unless explicitly
+ * disabled in non-production testing via VITE_DISABLE_ADMIN_MFA=true. */
+export const ADMIN_MFA_REQUIRED: boolean =
+  (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.[
+    "VITE_DISABLE_ADMIN_MFA"
+  ] !== "true";
 
 export type AdminRbacContext = {
   isAdmin: boolean;
