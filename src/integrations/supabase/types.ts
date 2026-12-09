@@ -736,6 +736,63 @@ export type Database = {
         }
         Relationships: []
       }
+      automation_dead_letters: {
+        Row: {
+          attempt_count: number
+          correlation_id: string
+          created_at: string
+          error_message: string
+          id: string
+          idempotency_key: string | null
+          max_attempts: number
+          next_retry_at: string
+          payload: NonNullable<Json>
+          status: string
+          trigger_event: string
+          updated_at: string
+          workflow_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          attempt_count?: number
+          correlation_id: string
+          created_at?: string
+          error_message: string
+          id?: string
+          idempotency_key?: string | null
+          max_attempts?: number
+          next_retry_at?: string
+          payload?: NonNullable<Json>
+          status?: string
+          trigger_event: string
+          updated_at?: string
+          workflow_id?: string | null
+        }
+        Update: {
+          attempt_count?: number
+          correlation_id?: string
+          created_at?: string
+          error_message?: string
+          id?: string
+          idempotency_key?: string | null
+          max_attempts?: number
+          next_retry_at?: string
+          payload?: NonNullable<Json>
+          status?: string
+          trigger_event?: string
+          updated_at?: string
+          workflow_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "automation_dead_letters_workflow_id_fkey"
+            columns: ["workflow_id"]
+            isOneToOne: false
+            referencedRelation: "automation_workflows"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       automation_executions: {
         Row: {
           error_message: string | null
@@ -784,6 +841,54 @@ export type Database = {
           },
         ]
       }
+      automation_workflow_versions: {
+        Row: {
+          actions: NonNullable<Json>
+          conditions: NonNullable<Json>
+          id: string
+          priority: number
+          saved_at: string
+          saved_by: string | null
+          schedule_window: Json | null
+          trigger_event: string
+          version: number
+          workflow_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          actions: NonNullable<Json>
+          conditions: NonNullable<Json>
+          id?: string
+          priority: number
+          saved_at?: string
+          saved_by?: string | null
+          schedule_window?: Json | null
+          trigger_event: string
+          version: number
+          workflow_id: string
+        }
+        Update: {
+          actions?: NonNullable<Json>
+          conditions?: NonNullable<Json>
+          id?: string
+          priority?: number
+          saved_at?: string
+          saved_by?: string | null
+          schedule_window?: Json | null
+          trigger_event?: string
+          version?: number
+          workflow_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "automation_workflow_versions_workflow_id_fkey"
+            columns: ["workflow_id"]
+            isOneToOne: false
+            referencedRelation: "automation_workflows"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       automation_workflows: {
         Row: {
           actions: NonNullable<Json>
@@ -795,12 +900,16 @@ export type Database = {
           id: string
           is_active: boolean
           last_run_at: string | null
+          max_actions_per_event: number
           name_ar: string
           name_fr: string
+          priority: number
           run_count: number
+          schedule_window: Json | null
           slug: string
           trigger_event: string
           updated_at: string
+          version: number
         }
         ComputedFields: never
         Insert: {
@@ -813,12 +922,16 @@ export type Database = {
           id?: string
           is_active?: boolean
           last_run_at?: string | null
+          max_actions_per_event?: number
           name_ar: string
           name_fr: string
+          priority?: number
           run_count?: number
+          schedule_window?: Json | null
           slug: string
           trigger_event: string
           updated_at?: string
+          version?: number
         }
         Update: {
           actions?: NonNullable<Json>
@@ -830,12 +943,16 @@ export type Database = {
           id?: string
           is_active?: boolean
           last_run_at?: string | null
+          max_actions_per_event?: number
           name_ar?: string
           name_fr?: string
+          priority?: number
           run_count?: number
+          schedule_window?: Json | null
           slug?: string
           trigger_event?: string
           updated_at?: string
+          version?: number
         }
         Relationships: []
       }
@@ -10217,6 +10334,14 @@ export type Database = {
         Returns: undefined
       }
       delete_product: { Args: { _product_id: string }; Returns: string }
+      detect_automation_conflicts: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          conflicting_slugs: string[]
+          priority: number
+          trigger_event: string
+        }[]
+      }
       dispatch_back_in_stock_for_variant: {
         Args: { _variant_id: string }
         Returns: number
@@ -10224,6 +10349,17 @@ export type Database = {
       document_price_change: {
         Args: { _id: string; _reason: string }
         Returns: undefined
+      }
+      enqueue_automation_dead_letter: {
+        Args: {
+          _correlation_id: string
+          _error_message: string
+          _idempotency_key?: string
+          _payload: Json
+          _trigger_event: string
+          _workflow_id: string
+        }
+        Returns: Json
       }
       experiment_results: {
         Args: { _experiment_id: string }
@@ -10717,6 +10853,10 @@ export type Database = {
           last_activity: string
         }[]
       }
+      retry_automation_dead_letter: {
+        Args: { _dead_letter_id: string; _mark_resolved?: boolean }
+        Returns: Json
+      }
       return_to_supplier: {
         Args: {
           _amount_tnd: number
@@ -10729,6 +10869,10 @@ export type Database = {
       }
       review_price_floor_approval: {
         Args: { _approval_id: string; _approve: boolean }
+        Returns: Json
+      }
+      rollback_automation_workflow: {
+        Args: { _target_version: number; _workflow_id: string }
         Returns: Json
       }
       rollback_product_import_batch: {
