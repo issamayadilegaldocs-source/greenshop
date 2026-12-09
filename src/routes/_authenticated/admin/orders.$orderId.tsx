@@ -40,6 +40,7 @@ import {
 import { CarrierApiDispatchDialog } from "@/components/admin/delivery/CarrierApiPanel";
 import { CreateReturnDialog } from "@/components/admin/returns/CreateReturnDialog";
 import { ContactAttemptsCard } from "@/components/admin/orders/ContactAttemptsCard";
+import { OrderStateMachinesCard } from "@/components/admin/orders/OrderStateMachinesCard";
 import { SplitOrderDialog } from "@/components/admin/orders/SplitOrderDialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -148,6 +149,9 @@ type OrderDetail = {
   status: OrderStatus;
   payment_status: PaymentStatus;
   payment_method: string;
+  order_state?: string | null;
+  shipment_state?: string | null;
+  collection_state?: string | null;
   delivery_mode?: string | null;
   promised_dispatch_date?: string | null;
   pickup_warehouse_id?: string | null;
@@ -1118,6 +1122,19 @@ function AdminOrderDetailPage() {
           created_at: h.created_at,
           note: h.note,
         }))}
+      />
+
+      {/* GreenShop V5 §9 — Three Independent State Machines */}
+      <OrderStateMachinesCard
+        orderId={o.id}
+        orderState={o.order_state ?? "PENDING_CONFIRMATION"}
+        shipmentState={o.shipment_state ?? "NOT_CREATED"}
+        collectionState={o.collection_state ?? "NOT_DUE"}
+        isAdmin={isAdmin}
+        onChanged={() => {
+          qc.invalidateQueries({ queryKey: ["admin", "order", orderId] });
+          qc.invalidateQueries({ queryKey: ["admin", "orders"] });
+        }}
       />
 
       {/* Main 2-Column Workspace */}

@@ -4664,6 +4664,57 @@ export type Database = {
           },
         ]
       }
+      order_state_events: {
+        Row: {
+          actor_id: string | null
+          created_at: string
+          domain: string
+          from_state: string
+          id: string
+          idempotency_key: string | null
+          metadata: NonNullable<Json>
+          order_id: string
+          reason: string | null
+          source: string
+          to_state: string
+        }
+        ComputedFields: never
+        Insert: {
+          actor_id?: string | null
+          created_at?: string
+          domain: string
+          from_state: string
+          id?: string
+          idempotency_key?: string | null
+          metadata?: NonNullable<Json>
+          order_id: string
+          reason?: string | null
+          source?: string
+          to_state: string
+        }
+        Update: {
+          actor_id?: string | null
+          created_at?: string
+          domain?: string
+          from_state?: string
+          id?: string
+          idempotency_key?: string | null
+          metadata?: NonNullable<Json>
+          order_id?: string
+          reason?: string | null
+          source?: string
+          to_state?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "order_state_events_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       order_status_history: {
         Row: {
           changed_by: string | null
@@ -4712,6 +4763,7 @@ export type Database = {
           cancelled_at: string | null
           channel: string
           city: string
+          collection_state: string
           confirmed_at: string | null
           created_at: string
           customer_name: string
@@ -4732,6 +4784,7 @@ export type Database = {
           locale: string | null
           loyalty_discount: number
           loyalty_points_used: number
+          order_state: string
           payment_method: string
           payment_status: Database["public"]["Enums"]["payment_status"]
           phone: string
@@ -4743,6 +4796,7 @@ export type Database = {
           promo_code: string | null
           promotion_id: string | null
           reference: string
+          shipment_state: string
           shipped_at: string | null
           split_from_order_id: string | null
           stamp_duty: number
@@ -4762,6 +4816,7 @@ export type Database = {
           cancelled_at?: string | null
           channel?: string
           city: string
+          collection_state?: string
           confirmed_at?: string | null
           created_at?: string
           customer_name: string
@@ -4782,6 +4837,7 @@ export type Database = {
           locale?: string | null
           loyalty_discount?: number
           loyalty_points_used?: number
+          order_state?: string
           payment_method?: string
           payment_status?: Database["public"]["Enums"]["payment_status"]
           phone: string
@@ -4793,6 +4849,7 @@ export type Database = {
           promo_code?: string | null
           promotion_id?: string | null
           reference: string
+          shipment_state?: string
           shipped_at?: string | null
           split_from_order_id?: string | null
           stamp_duty?: number
@@ -4811,6 +4868,7 @@ export type Database = {
           cancelled_at?: string | null
           channel?: string
           city?: string
+          collection_state?: string
           confirmed_at?: string | null
           created_at?: string
           customer_name?: string
@@ -4831,6 +4889,7 @@ export type Database = {
           locale?: string | null
           loyalty_discount?: number
           loyalty_points_used?: number
+          order_state?: string
           payment_method?: string
           payment_status?: Database["public"]["Enums"]["payment_status"]
           phone?: string
@@ -4842,6 +4901,7 @@ export type Database = {
           promo_code?: string | null
           promotion_id?: string | null
           reference?: string
+          shipment_state?: string
           shipped_at?: string | null
           split_from_order_id?: string | null
           stamp_duty?: number
@@ -5443,7 +5503,7 @@ export type Database = {
       product_trade_profiles: {
         Row: {
           consumption_tax_pct: number
-          cost_assumptions: Json
+          cost_assumptions: NonNullable<Json>
           customs_duty_pct: number
           destination_country: string | null
           hs_code: string | null
@@ -5457,7 +5517,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           consumption_tax_pct?: number
-          cost_assumptions?: Json
+          cost_assumptions?: NonNullable<Json>
           customs_duty_pct?: number
           destination_country?: string | null
           hs_code?: string | null
@@ -5470,7 +5530,7 @@ export type Database = {
         }
         Update: {
           consumption_tax_pct?: number
-          cost_assumptions?: Json
+          cost_assumptions?: NonNullable<Json>
           customs_duty_pct?: number
           destination_country?: string | null
           hs_code?: string | null
@@ -9010,6 +9070,15 @@ export type Database = {
         Args: { _haystack: string; _tok: string }
         Returns: boolean
       }
+      _is_valid_domain_transition: {
+        Args: {
+          _allow_reopen?: boolean
+          _domain: string
+          _from: string
+          _to: string
+        }
+        Returns: boolean
+      }
       _move_stock: {
         Args: {
           _actor: string
@@ -10532,6 +10601,19 @@ export type Database = {
       }
       track_sav_repair: {
         Args: { _phone: string; _ticket_number: string }
+        Returns: Json
+      }
+      transition_order_domain_state: {
+        Args: {
+          _allow_reopen?: boolean
+          _domain: string
+          _idempotency_key?: string
+          _metadata?: Json
+          _order_id: string
+          _reason?: string
+          _source?: string
+          _to_state: string
+        }
         Returns: Json
       }
       unmerge_customers: { Args: { _merge_id: string }; Returns: undefined }
