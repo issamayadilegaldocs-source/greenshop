@@ -1783,6 +1783,158 @@ export type Database = {
           },
         ]
       }
+      cod_statement_imports: {
+        Row: {
+          created_at: string
+          disputed_rows: number
+          duplicate_rows: number
+          file_hash: string
+          file_name: string
+          id: string
+          imported_by: string | null
+          matched_rows: number
+          partial_rows: number
+          provider_id: string | null
+          statement_date: string
+          statement_ref: string
+          status: string
+          total_fees_tnd: number
+          total_net_received_tnd: number
+          total_rows: number
+          total_statement_tnd: number
+          unmatched_rows: number
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          disputed_rows?: number
+          duplicate_rows?: number
+          file_hash: string
+          file_name: string
+          id?: string
+          imported_by?: string | null
+          matched_rows?: number
+          partial_rows?: number
+          provider_id?: string | null
+          statement_date?: string
+          statement_ref: string
+          status?: string
+          total_fees_tnd?: number
+          total_net_received_tnd?: number
+          total_rows?: number
+          total_statement_tnd?: number
+          unmatched_rows?: number
+        }
+        Update: {
+          created_at?: string
+          disputed_rows?: number
+          duplicate_rows?: number
+          file_hash?: string
+          file_name?: string
+          id?: string
+          imported_by?: string | null
+          matched_rows?: number
+          partial_rows?: number
+          provider_id?: string | null
+          statement_date?: string
+          statement_ref?: string
+          status?: string
+          total_fees_tnd?: number
+          total_net_received_tnd?: number
+          total_rows?: number
+          total_statement_tnd?: number
+          unmatched_rows?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cod_statement_imports_provider_id_fkey"
+            columns: ["provider_id"]
+            isOneToOne: false
+            referencedRelation: "delivery_providers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      cod_statement_lines: {
+        Row: {
+          carrier_fee_tnd: number
+          carrier_reported_collected_tnd: number
+          created_at: string
+          expected_cod_due_tnd: number
+          id: string
+          import_id: string
+          match_status: string
+          net_remitted_tnd: number
+          note: string | null
+          order_id: string | null
+          order_reference: string | null
+          row_index: number
+          shipment_id: string | null
+          statement_amount_tnd: number
+          tracking_number: string | null
+          variance_tnd: number
+        }
+        ComputedFields: never
+        Insert: {
+          carrier_fee_tnd?: number
+          carrier_reported_collected_tnd?: number
+          created_at?: string
+          expected_cod_due_tnd?: number
+          id?: string
+          import_id: string
+          match_status: string
+          net_remitted_tnd?: number
+          note?: string | null
+          order_id?: string | null
+          order_reference?: string | null
+          row_index: number
+          shipment_id?: string | null
+          statement_amount_tnd?: number
+          tracking_number?: string | null
+          variance_tnd?: number
+        }
+        Update: {
+          carrier_fee_tnd?: number
+          carrier_reported_collected_tnd?: number
+          created_at?: string
+          expected_cod_due_tnd?: number
+          id?: string
+          import_id?: string
+          match_status?: string
+          net_remitted_tnd?: number
+          note?: string | null
+          order_id?: string | null
+          order_reference?: string | null
+          row_index?: number
+          shipment_id?: string | null
+          statement_amount_tnd?: number
+          tracking_number?: string | null
+          variance_tnd?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cod_statement_lines_import_id_fkey"
+            columns: ["import_id"]
+            isOneToOne: false
+            referencedRelation: "cod_statement_imports"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "cod_statement_lines_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "cod_statement_lines_shipment_id_fkey"
+            columns: ["shipment_id"]
+            isOneToOne: false
+            referencedRelation: "delivery_shipments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       connector_health_checks: {
         Row: {
           checked_at: string
@@ -2386,6 +2538,8 @@ export type Database = {
           carrier_fee_tnd: number
           city: string
           cod_amount_tnd: number
+          cod_dispute_tnd: number
+          cod_reconciled_tnd: number
           cod_remittance_id: string | null
           created_at: string
           created_by: string | null
@@ -2411,6 +2565,8 @@ export type Database = {
           carrier_fee_tnd?: number
           city: string
           cod_amount_tnd?: number
+          cod_dispute_tnd?: number
+          cod_reconciled_tnd?: number
           cod_remittance_id?: string | null
           created_at?: string
           created_by?: string | null
@@ -2435,6 +2591,8 @@ export type Database = {
           carrier_fee_tnd?: number
           city?: string
           cod_amount_tnd?: number
+          cod_dispute_tnd?: number
+          cod_reconciled_tnd?: number
           cod_remittance_id?: string | null
           created_at?: string
           created_by?: string | null
@@ -10199,6 +10357,17 @@ export type Database = {
         Returns: boolean
       }
       has_staff_permission: { Args: { _perm: string }; Returns: boolean }
+      import_cod_statement: {
+        Args: {
+          _file_hash: string
+          _file_name: string
+          _lines: Json
+          _provider_id: string
+          _statement_date: string
+          _statement_ref: string
+        }
+        Returns: Json
+      }
       is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       is_seller: { Args: Record<PropertyKey, never>; Returns: boolean }
       is_staff: { Args: Record<PropertyKey, never>; Returns: boolean }

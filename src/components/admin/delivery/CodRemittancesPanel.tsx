@@ -37,6 +37,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { ErpAttachmentsPanel } from "@/components/admin/erp/ErpAttachmentsPanel";
+import { CodStatementImportPanel } from "@/components/admin/delivery/CodStatementImportPanel";
 import {
   fetchCodRemittances,
   reconcileCodRemittanceRpc,
@@ -219,6 +220,8 @@ export function CodRemittancesPanel({
           {tr("Nouveau bordereau COD", "كشف تحويل جديد")}
         </Button>
       </div>
+
+      <CodStatementImportPanel providers={providers} />
 
       {rows.length > 0 && (
         <div className="overflow-hidden rounded-2xl border bg-card shadow-card">
