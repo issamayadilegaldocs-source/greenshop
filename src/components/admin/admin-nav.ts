@@ -62,6 +62,7 @@ export type AdminPath =
   | "/admin/configuration"
   | "/admin/settings"
   | "/admin/orders"
+  | "/admin/picking"
   | "/admin/delivery"
   | "/admin/customers"
   | "/admin/returns"
@@ -159,6 +160,13 @@ export const NAV: NavSection[] = [
         fr: "Livraison & COD",
         ar: "التوصيل والتحصيل",
         keywords: "aramex transporteurs zones express",
+      },
+      {
+        to: "/admin/picking",
+        icon: ClipboardList,
+        fr: "Picking & Packing",
+        ar: "التحضير والتغليف",
+        keywords: "scan barcode colis preparation entrepot",
       },
       {
         to: "/admin/pos",

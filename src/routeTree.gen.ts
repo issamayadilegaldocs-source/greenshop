@@ -64,6 +64,7 @@ import { Route as AuthenticatedAdminInfluencersRouteImport } from './routes/_aut
 import { Route as AuthenticatedAdminInventoryRouteImport } from './routes/_authenticated/admin/inventory'
 import { Route as AuthenticatedAdminMarketingRouteImport } from './routes/_authenticated/admin/marketing'
 import { Route as AuthenticatedAdminNotificationsRouteImport } from './routes/_authenticated/admin/notifications'
+import { Route as AuthenticatedAdminPickingRouteImport } from './routes/_authenticated/admin/picking'
 import { Route as AuthenticatedAdminPosRouteImport } from './routes/_authenticated/admin/pos'
 import { Route as AuthenticatedAdminPromosRouteImport } from './routes/_authenticated/admin/promos'
 import { Route as AuthenticatedAdminPurchasesRouteImport } from './routes/_authenticated/admin/purchases'
@@ -377,6 +378,12 @@ const AuthenticatedAdminNotificationsRoute =
     path: '/notifications',
     getParentRoute: () => AuthenticatedAdminRouteRoute,
   } as any)
+const AuthenticatedAdminPickingRoute =
+  AuthenticatedAdminPickingRouteImport.update({
+    id: '/picking',
+    path: '/picking',
+    getParentRoute: () => AuthenticatedAdminRouteRoute,
+  } as any)
 const AuthenticatedAdminPosRoute = AuthenticatedAdminPosRouteImport.update({
   id: '/pos',
   path: '/pos',
@@ -547,6 +554,7 @@ export interface FileRoutesByFullPath {
   '/admin/inventory': typeof AuthenticatedAdminInventoryRoute
   '/admin/marketing': typeof AuthenticatedAdminMarketingRoute
   '/admin/notifications': typeof AuthenticatedAdminNotificationsRoute
+  '/admin/picking': typeof AuthenticatedAdminPickingRoute
   '/admin/pos': typeof AuthenticatedAdminPosRoute
   '/admin/promos': typeof AuthenticatedAdminPromosRoute
   '/admin/purchases': typeof AuthenticatedAdminPurchasesRoute
@@ -622,6 +630,7 @@ export interface FileRoutesByTo {
   '/admin/inventory': typeof AuthenticatedAdminInventoryRoute
   '/admin/marketing': typeof AuthenticatedAdminMarketingRoute
   '/admin/notifications': typeof AuthenticatedAdminNotificationsRoute
+  '/admin/picking': typeof AuthenticatedAdminPickingRoute
   '/admin/pos': typeof AuthenticatedAdminPosRoute
   '/admin/promos': typeof AuthenticatedAdminPromosRoute
   '/admin/purchases': typeof AuthenticatedAdminPurchasesRoute
@@ -700,6 +709,7 @@ export interface FileRoutesById {
   '/_authenticated/admin/inventory': typeof AuthenticatedAdminInventoryRoute
   '/_authenticated/admin/marketing': typeof AuthenticatedAdminMarketingRoute
   '/_authenticated/admin/notifications': typeof AuthenticatedAdminNotificationsRoute
+  '/_authenticated/admin/picking': typeof AuthenticatedAdminPickingRoute
   '/_authenticated/admin/pos': typeof AuthenticatedAdminPosRoute
   '/_authenticated/admin/promos': typeof AuthenticatedAdminPromosRoute
   '/_authenticated/admin/purchases': typeof AuthenticatedAdminPurchasesRoute
@@ -778,6 +788,7 @@ export interface FileRouteTypes {
     | '/admin/inventory'
     | '/admin/marketing'
     | '/admin/notifications'
+    | '/admin/picking'
     | '/admin/pos'
     | '/admin/promos'
     | '/admin/purchases'
@@ -853,6 +864,7 @@ export interface FileRouteTypes {
     | '/admin/inventory'
     | '/admin/marketing'
     | '/admin/notifications'
+    | '/admin/picking'
     | '/admin/pos'
     | '/admin/promos'
     | '/admin/purchases'
@@ -930,6 +942,7 @@ export interface FileRouteTypes {
     | '/_authenticated/admin/inventory'
     | '/_authenticated/admin/marketing'
     | '/_authenticated/admin/notifications'
+    | '/_authenticated/admin/picking'
     | '/_authenticated/admin/pos'
     | '/_authenticated/admin/promos'
     | '/_authenticated/admin/purchases'
@@ -1377,6 +1390,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAdminNotificationsRouteImport
       parentRoute: typeof AuthenticatedAdminRouteRoute
     }
+    '/_authenticated/admin/picking': {
+      id: '/_authenticated/admin/picking'
+      path: '/picking'
+      fullPath: '/admin/picking'
+      preLoaderRoute: typeof AuthenticatedAdminPickingRouteImport
+      parentRoute: typeof AuthenticatedAdminRouteRoute
+    }
     '/_authenticated/admin/pos': {
       id: '/_authenticated/admin/pos'
       path: '/pos'
@@ -1539,6 +1559,7 @@ interface AuthenticatedAdminRouteRouteChildren {
   AuthenticatedAdminInventoryRoute: typeof AuthenticatedAdminInventoryRoute
   AuthenticatedAdminMarketingRoute: typeof AuthenticatedAdminMarketingRoute
   AuthenticatedAdminNotificationsRoute: typeof AuthenticatedAdminNotificationsRoute
+  AuthenticatedAdminPickingRoute: typeof AuthenticatedAdminPickingRoute
   AuthenticatedAdminPosRoute: typeof AuthenticatedAdminPosRoute
   AuthenticatedAdminPromosRoute: typeof AuthenticatedAdminPromosRoute
   AuthenticatedAdminPurchasesRoute: typeof AuthenticatedAdminPurchasesRoute
@@ -1579,6 +1600,7 @@ const AuthenticatedAdminRouteRouteChildren: AuthenticatedAdminRouteRouteChildren
     AuthenticatedAdminInventoryRoute: AuthenticatedAdminInventoryRoute,
     AuthenticatedAdminMarketingRoute: AuthenticatedAdminMarketingRoute,
     AuthenticatedAdminNotificationsRoute: AuthenticatedAdminNotificationsRoute,
+    AuthenticatedAdminPickingRoute: AuthenticatedAdminPickingRoute,
     AuthenticatedAdminPosRoute: AuthenticatedAdminPosRoute,
     AuthenticatedAdminPromosRoute: AuthenticatedAdminPromosRoute,
     AuthenticatedAdminPurchasesRoute: AuthenticatedAdminPurchasesRoute,

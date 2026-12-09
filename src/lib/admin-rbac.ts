@@ -49,6 +49,7 @@ const ROUTE_PERMISSION_RULES: ReadonlyArray<{
 
   // Ventes & Operations
   { prefix: "/admin/queue", anyOf: ["orders.manage"] },
+  { prefix: "/admin/picking", anyOf: ["orders.manage", "delivery.manage", "inventory.manage"] },
   { prefix: "/admin/orders", anyOf: ["orders.view", "orders.manage"] },
   { prefix: "/admin/pos", anyOf: ["orders.manage"] },
   { prefix: "/admin/delivery", anyOf: ["delivery.manage"] },

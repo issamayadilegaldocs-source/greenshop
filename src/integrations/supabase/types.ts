@@ -2970,6 +2970,140 @@ export type Database = {
           },
         ]
       }
+      fulfillment_task_items: {
+        Row: {
+          damaged_qty: number
+          expected_qty: number
+          id: string
+          missing_qty: number
+          order_item_id: string
+          picked_qty: number
+          product_name: string
+          sku: string
+          status: string
+          task_id: string
+          updated_at: string
+          variant_id: string | null
+          variant_label: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          damaged_qty?: number
+          expected_qty: number
+          id?: string
+          missing_qty?: number
+          order_item_id: string
+          picked_qty?: number
+          product_name: string
+          sku: string
+          status?: string
+          task_id: string
+          updated_at?: string
+          variant_id?: string | null
+          variant_label?: string | null
+        }
+        Update: {
+          damaged_qty?: number
+          expected_qty?: number
+          id?: string
+          missing_qty?: number
+          order_item_id?: string
+          picked_qty?: number
+          product_name?: string
+          sku?: string
+          status?: string
+          task_id?: string
+          updated_at?: string
+          variant_id?: string | null
+          variant_label?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fulfillment_task_items_order_item_id_fkey"
+            columns: ["order_item_id"]
+            isOneToOne: false
+            referencedRelation: "order_items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fulfillment_task_items_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "fulfillment_tasks"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fulfillment_task_items_variant_id_fkey"
+            columns: ["variant_id"]
+            isOneToOne: false
+            referencedRelation: "product_variants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      fulfillment_tasks: {
+        Row: {
+          assigned_to: string | null
+          carrier_handover_ref: string | null
+          created_at: string
+          exception_approved_by: string | null
+          exception_reason: string | null
+          handed_over_at: string | null
+          handed_over_by: string | null
+          id: string
+          order_id: string
+          package_type: string | null
+          packing_checklist: NonNullable<Json>
+          parcel_dimensions: string | null
+          parcel_weight_kg: number | null
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          assigned_to?: string | null
+          carrier_handover_ref?: string | null
+          created_at?: string
+          exception_approved_by?: string | null
+          exception_reason?: string | null
+          handed_over_at?: string | null
+          handed_over_by?: string | null
+          id?: string
+          order_id: string
+          package_type?: string | null
+          packing_checklist?: NonNullable<Json>
+          parcel_dimensions?: string | null
+          parcel_weight_kg?: number | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          assigned_to?: string | null
+          carrier_handover_ref?: string | null
+          created_at?: string
+          exception_approved_by?: string | null
+          exception_reason?: string | null
+          handed_over_at?: string | null
+          handed_over_by?: string | null
+          id?: string
+          order_id?: string
+          package_type?: string | null
+          packing_checklist?: NonNullable<Json>
+          parcel_dimensions?: string | null
+          parcel_weight_kg?: number | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fulfillment_tasks_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: true
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       gift_cards: {
         Row: {
           code: string
@@ -8601,6 +8735,45 @@ export type Database = {
           },
         ]
       }
+      variant_barcodes: {
+        Row: {
+          code: string
+          created_at: string
+          created_by: string | null
+          id: string
+          is_primary: boolean
+          origin: string
+          variant_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          code: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          is_primary?: boolean
+          origin?: string
+          variant_id: string
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          is_primary?: boolean
+          origin?: string
+          variant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "variant_barcodes_variant_id_fkey"
+            columns: ["variant_id"]
+            isOneToOne: false
+            referencedRelation: "product_variants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       variant_costs: {
         Row: {
           cost: number
@@ -8624,6 +8797,74 @@ export type Database = {
             columns: ["variant_id"]
             isOneToOne: true
             referencedRelation: "product_variants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      warehouse_scan_logs: {
+        Row: {
+          actor_id: string | null
+          context: string
+          created_at: string
+          expected_sku: string | null
+          id: string
+          note: string | null
+          order_id: string | null
+          outcome: string
+          qty: number
+          resolved_variant_id: string | null
+          scanned_code: string
+          task_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          actor_id?: string | null
+          context: string
+          created_at?: string
+          expected_sku?: string | null
+          id?: string
+          note?: string | null
+          order_id?: string | null
+          outcome: string
+          qty?: number
+          resolved_variant_id?: string | null
+          scanned_code: string
+          task_id?: string | null
+        }
+        Update: {
+          actor_id?: string | null
+          context?: string
+          created_at?: string
+          expected_sku?: string | null
+          id?: string
+          note?: string | null
+          order_id?: string | null
+          outcome?: string
+          qty?: number
+          resolved_variant_id?: string | null
+          scanned_code?: string
+          task_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "warehouse_scan_logs_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "warehouse_scan_logs_resolved_variant_id_fkey"
+            columns: ["resolved_variant_id"]
+            isOneToOne: false
+            referencedRelation: "product_variants"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "warehouse_scan_logs_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "fulfillment_tasks"
             referencedColumns: ["id"]
           },
         ]
@@ -9708,6 +9949,19 @@ export type Database = {
         Args: { _error?: string; _id: string; _ok: boolean }
         Returns: undefined
       }
+      complete_packing_and_handover: {
+        Args: {
+          _approve_exception?: boolean
+          _carrier_ref?: string
+          _checklist?: Json
+          _dimensions?: string
+          _handover?: boolean
+          _package_type?: string
+          _task_id: string
+          _weight_kg?: number
+        }
+        Returns: Json
+      }
       conversion_stats: { Args: { _days?: number }; Returns: Json }
       convert_preorder: { Args: { _id: string }; Returns: string }
       convert_quote_to_order: { Args: { _quote_id: string }; Returns: Json }
@@ -10157,7 +10411,26 @@ export type Database = {
         Returns: undefined
       }
       redeem_loyalty_points: { Args: { _points?: number }; Returns: Json }
+      register_variant_barcode: {
+        Args: {
+          _code?: string
+          _is_primary?: boolean
+          _origin?: string
+          _variant_id: string
+        }
+        Returns: Json
+      }
       replay_notification: { Args: { _id: string }; Returns: undefined }
+      report_picking_exception: {
+        Args: {
+          _qty: number
+          _reason: string
+          _task_id: string
+          _task_item_id: string
+          _type: string
+        }
+        Returns: Json
+      }
       request_account_deletion: { Args: { _note?: string }; Returns: undefined }
       request_customer_quote: {
         Args: {
@@ -10302,6 +10575,10 @@ export type Database = {
       save_product_trade_profile: {
         Args: { _product_id: string; _profile: Json }
         Returns: undefined
+      }
+      scan_picking_item: {
+        Args: { _code: string; _qty?: number; _task_id: string }
+        Returns: Json
       }
       schedule_price: {
         Args: {
@@ -10488,6 +10765,7 @@ export type Database = {
         }
         Returns: undefined
       }
+      start_fulfillment_task: { Args: { _order_id: string }; Returns: Json }
       stock_state_breakdown: {
         Args: Record<PropertyKey, never>
         Returns: {
