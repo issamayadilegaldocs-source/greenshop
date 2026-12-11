@@ -157,18 +157,17 @@ export function SimpleDashboardView({
 
         <div className="flex flex-wrap items-center gap-2.5">
           {canCreateOrder && (
-            <Button size="lg" className="h-11 gap-2 rounded-xl font-bold shadow-xs" onClick={onNewOrder}>
+            <Button
+              size="lg"
+              className="h-11 gap-2 rounded-xl font-bold shadow-xs"
+              onClick={onNewOrder}
+            >
               <Plus className="h-4 w-4" />
               {tr("Nouvelle commande", "طلبية جديدة")}
             </Button>
           )}
           {canManageProducts && (
-            <Button
-              size="lg"
-              variant="outline"
-              asChild
-              className="h-11 gap-2 rounded-xl font-bold"
-            >
+            <Button size="lg" variant="outline" asChild className="h-11 gap-2 rounded-xl font-bold">
               <Link to="/admin/products/$productId" params={{ productId: "new" }}>
                 <PackagePlus className="h-4 w-4" />
                 {tr("Ajouter un produit", "إضافة منتج")}
@@ -340,10 +339,7 @@ export function SimpleDashboardView({
             <h2 className="text-base font-bold text-foreground">
               {tr("Dernières commandes", "أحدث الطلبيات")}
             </h2>
-            <Link
-              to="/admin/orders"
-              className="text-xs font-semibold text-primary hover:underline"
-            >
+            <Link to="/admin/orders" className="text-xs font-semibold text-primary hover:underline">
               {tr("Voir toutes les commandes →", "عرض كل الطلبيات ←")}
             </Link>
           </div>

@@ -233,7 +233,10 @@ function WarehousesPage() {
                             className="h-8 w-8 text-destructive"
                             onClick={() =>
                               confirm({
-                                title: tr(`Supprimer l'entrepôt « ${w.name_fr} » ?`, `حذف المستودع « ${w.name_fr} »؟`),
+                                title: tr(
+                                  `Supprimer l'entrepôt « ${w.name_fr} » ?`,
+                                  `حذف المستودع « ${w.name_fr} »؟`,
+                                ),
                                 confirmLabel: tr("Supprimer", "حذف"),
                                 destructive: true,
                                 onConfirm: () => delWhM.mutate(w.id),

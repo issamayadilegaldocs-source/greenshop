@@ -3,6 +3,7 @@
 > **Règle absolue** : ne jamais exécuter ces scripts contre la production (`greenshop-drab.vercel.app` ou `msjlwxjsmijwnyywhknf`). Les deux scripts refusent automatiquement toute URL de production.
 
 ## 1. Cible du cahier des charges
+
 - **Trafic nominal** : 500 000 pages vues / jour (~6 req/s en moyenne, ~20 req/s en journée).
 - **Commandes** : 500 commandes / jour, avec **pic ×5 sur 1 heure** (~105 commandes/h, ~30–100 visiteurs simultanés).
 - **Parcours testés** : accueil (`/`), catalogue & filtres (`/shop`, `/shop?q=...`, `/shop?sort=price_asc`), fiche produit (`/product/<slug>`), panier (`/cart`), suivi de commande (`/track`), création de commande concurrente (`scripts/stock-race-test.mjs`).
@@ -33,6 +34,7 @@ node scripts/stock-race-test.mjs 50
 ```
 
 ## 3. Seuils de réussite
+
 - **p95 nominal** : ≤ 1 500 ms · **taux d'erreur** : ≤ 0,5 %.
 - **p95 pic ×5** : ≤ 2 500 ms · **taux d'erreur** : ≤ 1,0 %.
 - **p95 recherche** : ≤ 500 ms.
@@ -41,10 +43,10 @@ node scripts/stock-race-test.mjs 50
 
 ## 4. Tableau de résultats (à remplir par le propriétaire après exécution sur staging)
 
-| Date | Scénario | URL Staging | Requêtes | p50 (ms) | p95 (ms) | Erreurs (%) | Cache HIT (%) | Verdict (OK/KO) |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| _YYYY-MM-DD_ | Nominal (20 VU) | | | | | | | [ ] |
-| _YYYY-MM-DD_ | Pic ×5 (100 VU) | | | | | | | [ ] |
-| _YYYY-MM-DD_ | Recherche FR/AR | | | | | | | [ ] |
-| _YYYY-MM-DD_ | Endurance | | | | | | | [ ] |
-| _YYYY-MM-DD_ | Concurrence 50/10 | | 50 | — | — | — | — | [ ] |
+| Date         | Scénario          | URL Staging | Requêtes | p50 (ms) | p95 (ms) | Erreurs (%) | Cache HIT (%) | Verdict (OK/KO) |
+| :----------- | :---------------- | :---------- | :------- | :------- | :------- | :---------- | :------------ | :-------------- |
+| _YYYY-MM-DD_ | Nominal (20 VU)   |             |          |          |          |             |               | [ ]             |
+| _YYYY-MM-DD_ | Pic ×5 (100 VU)   |             |          |          |          |             |               | [ ]             |
+| _YYYY-MM-DD_ | Recherche FR/AR   |             |          |          |          |             |               | [ ]             |
+| _YYYY-MM-DD_ | Endurance         |             |          |          |          |             |               | [ ]             |
+| _YYYY-MM-DD_ | Concurrence 50/10 |             | 50       | —        | —        | —           | —             | [ ]             |

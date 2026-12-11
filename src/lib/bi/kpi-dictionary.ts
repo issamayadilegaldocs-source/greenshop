@@ -23,7 +23,8 @@ export const KPI_DICTIONARY: readonly KpiEntry[] = [
     domain: "sales",
     name_fr: "Chiffre d'affaires engagé (brut)",
     name_ar: "رقم المعاملات الإجمالي",
-    formula_fr: "Somme des totaux commandes hors statuts annulé, refusé, retourné (TND TTC, timbre inclus).",
+    formula_fr:
+      "Somme des totaux commandes hors statuts annulé, refusé, retourné (TND TTC, timbre inclus).",
     formula_ar: "مجموع الطلبات باستثناء الملغاة والمرفوضة والمرتجعة (بالدينار التونسي).",
     source: "orders (archived_at IS NULL)",
     freshness_fr: "Temps réel (requête directe)",
@@ -36,7 +37,8 @@ export const KPI_DICTIONARY: readonly KpiEntry[] = [
     domain: "margin",
     name_fr: "Marge estimée",
     name_ar: "الهامش التقديري",
-    formula_fr: "∑(line_total − quantity × unit_cost) sur les lignes non annulées disposant d'un coût unitaire.",
+    formula_fr:
+      "∑(line_total − quantity × unit_cost) sur les lignes non annulées disposant d'un coût unitaire.",
     formula_ar: "مجموع (قيمة السطر − الكمية × تكلفة الوحدة) للطلبات غير الملغاة.",
     source: "order_items + orders",
     freshness_fr: "Temps réel · taux de complétude affiché",
@@ -54,7 +56,8 @@ export const KPI_DICTIONARY: readonly KpiEntry[] = [
     source: "order_items + order_batch_allocations",
     freshness_fr: "Temps réel · recalculé à chaque livraison",
     freshness_ar: "فوري · يُحسب عند كل تسليم",
-    period_status_fr: "Clôturé dès que la période comptable est verrouillée ; ajustements via écriture dédiée.",
+    period_status_fr:
+      "Clôturé dès que la période comptable est verrouillée ; ajustements via écriture dédiée.",
     period_status_ar: "مغلق بمجرد قفل الفترة المحاسبية؛ أي تصحيح يتم بقيد تسوية.",
   },
   {
@@ -62,7 +65,8 @@ export const KPI_DICTIONARY: readonly KpiEntry[] = [
     domain: "cod",
     name_fr: "COD restant dû (transporteurs)",
     name_ar: "المبالغ المستحقة عند الاستلام (شركات التوصيل)",
-    formula_fr: "COD encaissé sur commandes livrées − montants reversés et rapprochés en banque/caisse.",
+    formula_fr:
+      "COD encaissé sur commandes livrées − montants reversés et rapprochés en banque/caisse.",
     formula_ar: "المبالغ المحصلة عند التسليم − المبالغ المحولة والمطابقة.",
     source: "orders + cod_remittances + financial_entries",
     freshness_fr: "Temps réel (mis à jour à chaque rapprochement)",
@@ -75,7 +79,8 @@ export const KPI_DICTIONARY: readonly KpiEntry[] = [
     domain: "stock",
     name_fr: "Valeur du stock (FIFO)",
     name_ar: "قيمة المخزون (FIFO)",
-    formula_fr: "∑(quantité restante du lot × coût rendu TND du lot) sur tous les lots actifs non expirés.",
+    formula_fr:
+      "∑(quantité restante du lot × coût rendu TND du lot) sur tous les lots actifs non expirés.",
     formula_ar: "مجموع (الكمية المتبقية في الدفعة × التكلفة النهائية بالدينار).",
     source: "inventory_batches (FIFO)",
     freshness_fr: "Temps réel (à chaque réception ou mouvement de stock)",
@@ -101,7 +106,8 @@ export const KPI_DICTIONARY: readonly KpiEntry[] = [
     domain: "marketing",
     name_fr: "CAC & ROAS marketing",
     name_ar: "تكلفة الاستحواذ والعائد الإعلاني",
-    formula_fr: "CAC = Dépenses campagne ÷ Nouveaux clients attribués · ROAS = CA attribué ÷ Dépenses.",
+    formula_fr:
+      "CAC = Dépenses campagne ÷ Nouveaux clients attribués · ROAS = CA attribué ÷ Dépenses.",
     formula_ar: "CAC = مصاريف الحملة ÷ العملاء الجدد · ROAS = المبيعات المنسوبة ÷ المصاريف.",
     source: "marketing_campaigns + order_attribution",
     freshness_fr: "Quotidien / à la saisie des dépenses campagne",

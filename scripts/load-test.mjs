@@ -24,7 +24,9 @@ if (!base) {
 // Guardrail (B4): strictly refuse targeting production
 const lowerBase = base.toLowerCase();
 if (lowerBase.includes("greenshop-drab.vercel.app") || lowerBase.includes("msjlwxjsmijwnyywhknf")) {
-  console.error("REFUSED: load tests must NEVER target production (greenshop-drab.vercel.app / msjlwxjsmijwnyywhknf). Use staging URL.");
+  console.error(
+    "REFUSED: load tests must NEVER target production (greenshop-drab.vercel.app / msjlwxjsmijwnyywhknf). Use staging URL.",
+  );
   process.exit(2);
 }
 
@@ -126,7 +128,8 @@ const p95First = pct(firstHalfTimes, 0.95);
 const p95Second = pct(secondHalfTimes, 0.95);
 const driftPct = p95First > 0 ? Number((((p95Second - p95First) / p95First) * 100).toFixed(1)) : 0;
 const errRate = times.length ? Number(((errors / times.length) * 100).toFixed(2)) : 100;
-const cacheHitPct = cacheMeasured > 0 ? Number(((cacheHits / cacheMeasured) * 100).toFixed(1)) : null;
+const cacheHitPct =
+  cacheMeasured > 0 ? Number(((cacheHits / cacheMeasured) * 100).toFixed(1)) : null;
 
 const pass =
   p95 <= limits.maxP95Ms &&

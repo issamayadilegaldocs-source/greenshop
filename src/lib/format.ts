@@ -68,7 +68,8 @@ export function dbErrorMessage(error: unknown): string {
     invalid_bundle: "Ce pack n'est plus valide ou sa composition a changé.",
     mfa_admin_enrollment_required:
       "Enrôlez d'abord la MFA sur au moins un compte administrateur avant d'activer cette obligation.",
-    mfa_aal2_required: "Vérification MFA (code à 6 chiffres) requise pour cette opération sensible.",
+    mfa_aal2_required:
+      "Vérification MFA (code à 6 chiffres) requise pour cette opération sensible.",
     dual_validation_requires_second_approver:
       "Une autre personne que l'auteur de la dépense doit la valider.",
     expense_not_pending: "Cette dépense a déjà été validée ou refusée.",

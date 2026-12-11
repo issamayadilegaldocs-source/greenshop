@@ -964,7 +964,6 @@ export const shopQuery = (input: ShopInput) =>
 
 /* ---------------- Brand page ---------------- */
 
-
 const brandPageInput = z.object({
   slug: z.string().min(1).max(120),
   c: z.string().max(120).optional(),

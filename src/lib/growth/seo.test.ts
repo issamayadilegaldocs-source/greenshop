@@ -90,6 +90,8 @@ describe("growth SEO engine", () => {
       "https://greenshop-drab.vercel.app/contact?lang=ar",
     );
     const fr = buildHreflangLinks("/contact", {});
-    expect(fr.find((l) => l.rel === "canonical")?.href).toBe("https://greenshop-drab.vercel.app/contact");
+    expect(fr.find((l) => l.rel === "canonical")?.href).toBe(
+      "https://greenshop-drab.vercel.app/contact",
+    );
   });
 });

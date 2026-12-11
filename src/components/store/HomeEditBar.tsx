@@ -78,7 +78,9 @@ export function HomeEditBar({
       >
         <DialogContent className="max-h-[90vh] max-w-5xl overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>{tr("Éditeur visuel de l'accueil", "المحرر البصري للصفحة الرئيسية")}</DialogTitle>
+            <DialogTitle>
+              {tr("Éditeur visuel de l'accueil", "المحرر البصري للصفحة الرئيسية")}
+            </DialogTitle>
           </DialogHeader>
           <Suspense
             fallback={

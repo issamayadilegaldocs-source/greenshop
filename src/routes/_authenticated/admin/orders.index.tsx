@@ -696,9 +696,7 @@ function AdminOrdersPage() {
       a.download = `commandes-${new Date().toISOString().slice(0, 10)}.csv`;
       a.click();
       URL.revokeObjectURL(url);
-      toast.success(
-        tr(`${rows.length} commande(s) exportée(s)`, `تم تصدير ${rows.length} طلبية`),
-      );
+      toast.success(tr(`${rows.length} commande(s) exportée(s)`, `تم تصدير ${rows.length} طلبية`));
     } catch (e) {
       toast.error(dbErrorMessage(e));
     }

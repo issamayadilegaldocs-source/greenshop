@@ -25,14 +25,7 @@ export type VercelSupervisionStatus = {
   deployments: VercelDeploymentItem[];
 };
 
-const VALID_STATES = new Set([
-  "READY",
-  "BUILDING",
-  "ERROR",
-  "CANCELED",
-  "QUEUED",
-  "INITIALIZING",
-]);
+const VALID_STATES = new Set(["READY", "BUILDING", "ERROR", "CANCELED", "QUEUED", "INITIALIZING"]);
 
 /** Safely parses a Vercel `/v6/deployments` JSON response into typed deployment summaries. */
 export function parseVercelDeployments(raw: unknown): VercelDeploymentItem[] {
@@ -49,13 +42,12 @@ export function parseVercelDeployments(raw: unknown): VercelDeploymentItem[] {
     const state = (
       VALID_STATES.has(rawState) ? rawState : "UNKNOWN"
     ) as VercelDeploymentItem["state"];
-    const meta = (e["meta"] && typeof e["meta"] === "object"
-      ? (e["meta"] as Record<string, unknown>)
-      : {}) as Record<string, unknown>;
-    const commitMessage = String(meta["githubCommitMessage"] ?? meta["gitCommitMessage"] ?? "").slice(
-      0,
-      120,
-    );
+    const meta = (
+      e["meta"] && typeof e["meta"] === "object" ? (e["meta"] as Record<string, unknown>) : {}
+    ) as Record<string, unknown>;
+    const commitMessage = String(
+      meta["githubCommitMessage"] ?? meta["gitCommitMessage"] ?? "",
+    ).slice(0, 120);
     const commitSha = String(meta["githubCommitSha"] ?? meta["gitCommitSha"] ?? "").slice(0, 7);
     const createdAt = typeof e["created"] === "number" ? e["created"] : Date.now();
     const target = typeof e["target"] === "string" ? e["target"] : "preview";

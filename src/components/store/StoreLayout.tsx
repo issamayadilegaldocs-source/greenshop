@@ -446,87 +446,90 @@ function CartButton() {
                 const compQty = Math.max(1, it.bundleComponentQty ?? 1);
                 const packQty = isBundle ? Math.max(1, Math.round(it.qty / compQty)) : it.qty;
                 return (
-                <li key={`${it.bundleGroupId ?? "std"}:${it.variantId}`} className="flex gap-3 p-4">
-                  <Link
-                    to="/product/$slug"
-                    params={{ slug: it.slug }}
-                    onClick={close}
-                    className="h-24 w-20 shrink-0 overflow-hidden bg-muted"
+                  <li
+                    key={`${it.bundleGroupId ?? "std"}:${it.variantId}`}
+                    className="flex gap-3 p-4"
                   >
-                    {it.image && (
-                      <img
-                        src={it.image.replace("w=900", "w=200")}
-                        alt=""
-                        referrerPolicy="no-referrer"
-                        className="h-full w-full object-cover"
-                      />
-                    )}
-                  </Link>
-                  <div className="flex min-w-0 flex-1 flex-col">
-                    <div className="flex items-start justify-between gap-2">
-                      <Link
-                        to="/product/$slug"
-                        params={{ slug: it.slug }}
-                        onClick={close}
-                        className="line-clamp-2 text-[13px] font-medium hover:underline"
-                      >
-                        {locale === "ar" && it.name_ar ? it.name_ar : it.name_fr}
-                      </Link>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          isBundle && it.bundleGroupId
-                            ? removeBundle(it.bundleGroupId)
-                            : remove(it.variantId)
-                        }
-                        aria-label={tr("Retirer", "إزالة")}
-                        className="shrink-0 p-1 text-muted-foreground transition hover:text-destructive"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                      {isBundle ? `${tr("Pack", "باقة")} · ` : ""}
-                      {locale === "ar" ? it.label_ar : it.label_fr}
-                    </p>
-                    <div className="mt-auto flex items-center justify-between pt-2">
-                      <div className="flex items-center rounded-full border text-sm">
+                    <Link
+                      to="/product/$slug"
+                      params={{ slug: it.slug }}
+                      onClick={close}
+                      className="h-24 w-20 shrink-0 overflow-hidden bg-muted"
+                    >
+                      {it.image && (
+                        <img
+                          src={it.image.replace("w=900", "w=200")}
+                          alt=""
+                          referrerPolicy="no-referrer"
+                          className="h-full w-full object-cover"
+                        />
+                      )}
+                    </Link>
+                    <div className="flex min-w-0 flex-1 flex-col">
+                      <div className="flex items-start justify-between gap-2">
+                        <Link
+                          to="/product/$slug"
+                          params={{ slug: it.slug }}
+                          onClick={close}
+                          className="line-clamp-2 text-[13px] font-medium hover:underline"
+                        >
+                          {locale === "ar" && it.name_ar ? it.name_ar : it.name_fr}
+                        </Link>
                         <button
                           type="button"
-                          className="h-7 w-7"
-                          aria-label="-"
                           onClick={() =>
                             isBundle && it.bundleGroupId
-                              ? packQty <= 1
-                                ? removeBundle(it.bundleGroupId)
-                                : setBundleQty(it.bundleGroupId, packQty - 1)
-                              : it.qty <= 1
-                                ? remove(it.variantId)
-                                : setQty(it.variantId, it.qty - 1)
+                              ? removeBundle(it.bundleGroupId)
+                              : remove(it.variantId)
                           }
+                          aria-label={tr("Retirer", "إزالة")}
+                          className="shrink-0 p-1 text-muted-foreground transition hover:text-destructive"
                         >
-                          −
-                        </button>
-                        <span className="w-6 text-center text-xs tabular-nums">{it.qty}</span>
-                        <button
-                          type="button"
-                          className="h-7 w-7"
-                          aria-label="+"
-                          onClick={() =>
-                            isBundle && it.bundleGroupId
-                              ? setBundleQty(it.bundleGroupId, packQty + 1)
-                              : setQty(it.variantId, it.qty + 1)
-                          }
-                        >
-                          +
+                          <Trash2 className="h-3.5 w-3.5" />
                         </button>
                       </div>
-                      <span className="text-sm font-semibold tabular-nums">
-                        {formatTND(it.unitPrice * it.qty, locale)}
-                      </span>
+                      <p className="text-xs text-muted-foreground">
+                        {isBundle ? `${tr("Pack", "باقة")} · ` : ""}
+                        {locale === "ar" ? it.label_ar : it.label_fr}
+                      </p>
+                      <div className="mt-auto flex items-center justify-between pt-2">
+                        <div className="flex items-center rounded-full border text-sm">
+                          <button
+                            type="button"
+                            className="h-7 w-7"
+                            aria-label="-"
+                            onClick={() =>
+                              isBundle && it.bundleGroupId
+                                ? packQty <= 1
+                                  ? removeBundle(it.bundleGroupId)
+                                  : setBundleQty(it.bundleGroupId, packQty - 1)
+                                : it.qty <= 1
+                                  ? remove(it.variantId)
+                                  : setQty(it.variantId, it.qty - 1)
+                            }
+                          >
+                            −
+                          </button>
+                          <span className="w-6 text-center text-xs tabular-nums">{it.qty}</span>
+                          <button
+                            type="button"
+                            className="h-7 w-7"
+                            aria-label="+"
+                            onClick={() =>
+                              isBundle && it.bundleGroupId
+                                ? setBundleQty(it.bundleGroupId, packQty + 1)
+                                : setQty(it.variantId, it.qty + 1)
+                            }
+                          >
+                            +
+                          </button>
+                        </div>
+                        <span className="text-sm font-semibold tabular-nums">
+                          {formatTND(it.unitPrice * it.qty, locale)}
+                        </span>
+                      </div>
                     </div>
-                  </div>
-                </li>
+                  </li>
                 );
               })}
             </ul>

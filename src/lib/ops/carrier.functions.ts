@@ -264,17 +264,17 @@ export const dispatchOrderViaCarrierApi = createServerFn({ method: "POST" })
           rawResponse: { simulated: true, env: "staging" },
         }
       : await createCarrierParcel({
-      provider: prov as CarrierProviderRecord,
-      orderReference: String(order.reference),
-      customerName: String(order.customer_name),
-      phone: String(order.phone),
-      city: String(order.city),
-      address: String(order.address),
-      codAmountTnd: Number(order.total),
-      itemCount,
-      designation,
-      comment: data.note || order.instructions || undefined,
-    });
+          provider: prov as CarrierProviderRecord,
+          orderReference: String(order.reference),
+          customerName: String(order.customer_name),
+          phone: String(order.phone),
+          city: String(order.city),
+          address: String(order.address),
+          codAmountTnd: Number(order.total),
+          itemCount,
+          designation,
+          comment: data.note || order.instructions || undefined,
+        });
 
     const { commissionTnd, netPayableTnd } = computeCodSettlement(
       Number(order.total),

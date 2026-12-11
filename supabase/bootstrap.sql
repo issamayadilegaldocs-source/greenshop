@@ -192,6 +192,12 @@
 --   0177_fix_0176_expense_and_price_review_regressions.sql
 --   0178_mfa_all_sensitive_rpcs_and_refund_sod.sql
 --   0179_product_trade_profiles.sql
+--   0180_v5_independent_state_machines.sql
+--   0181_v5_picking_packing_barcodes.sql
+--   0182_v5_cod_statement_reconciliation.sql
+--   0183_v5_pim_attributes_and_publish_guard.sql
+--   0184_v5_bre_priority_schedule_deadletter.sql
+--   0185_v5_audit_remediation.sql
 -- =========================================================
 
 -- ===== 0000_clean_old_supabase =====
@@ -43212,6 +43218,2521 @@ $$;
 
 revoke all on function public.save_product_trade_profile(uuid, jsonb) from public, anon;
 grant execute on function public.save_product_trade_profile(uuid, jsonb) to authenticated;
+
+-- ===== 0180_v5_independent_state_machines.sql =====
+-- 0180: GreenShop V5 §9 — Three Independent State Machines (Order, Shipment, Collection/Payment)
+-- Adds explicit, decoupled state columns on orders, an immutable event log (order_state_events),
+-- a central transactional SECURITY DEFINER transition service with idempotency keys,
+-- and backward-compatible sync triggers with existing order/shipment/COD flows.
+
+-- 1. Decoupled state columns on orders
+alter table public.orders
+  add column if not exists order_state text not null default 'PENDING_CONFIRMATION',
+  add column if not exists shipment_state text not null default 'NOT_CREATED',
+  add column if not exists collection_state text not null default 'NOT_DUE';
+
+alter table public.orders
+  drop constraint if exists orders_order_state_check,
+  add constraint orders_order_state_check check (
+    order_state in (
+      'DRAFT',
+      'PENDING_CONFIRMATION',
+      'CONFIRMED',
+      'PROCESSING',
+      'READY_TO_PACK',
+      'PACKED',
+      'CANCELLED',
+      'COMPLETED',
+      'REVIEW_REQUIRED'
+    )
+  );
+
+alter table public.orders
+  drop constraint if exists orders_shipment_state_check,
+  add constraint orders_shipment_state_check check (
+    shipment_state in (
+      'NOT_CREATED',
+      'LABEL_CREATED',
+      'READY_FOR_PICKUP',
+      'HANDED_OVER',
+      'IN_TRANSIT',
+      'OUT_FOR_DELIVERY',
+      'DELIVERED',
+      'DELIVERY_FAILED',
+      'RETURN_TO_SENDER',
+      'RETURNED'
+    )
+  );
+
+alter table public.orders
+  drop constraint if exists orders_collection_state_check,
+  add constraint orders_collection_state_check check (
+    collection_state in (
+      'NOT_DUE',
+      'COD_DUE',
+      'CARRIER_REPORTED_COLLECTED',
+      'PARTIALLY_REMITTED',
+      'REMITTED',
+      'RECONCILED',
+      'DISPUTED',
+      'REFUND_PENDING',
+      'REFUNDED'
+    )
+  );
+
+create index if not exists idx_orders_order_state on public.orders (order_state) where archived_at is null;
+create index if not exists idx_orders_shipment_state on public.orders (shipment_state) where archived_at is null;
+create index if not exists idx_orders_collection_state on public.orders (collection_state) where archived_at is null;
+
+-- 2. Backfill existing orders deterministically from legacy status + payment_status + delivery_shipments
+update public.orders o
+set
+  order_state = case o.status::text
+    when 'pending' then 'PENDING_CONFIRMATION'
+    when 'unreachable' then 'REVIEW_REQUIRED'
+    when 'confirmed' then 'CONFIRMED'
+    when 'preparing' then 'PROCESSING'
+    when 'ready_to_ship' then 'PACKED'
+    when 'shipped' then 'PACKED'
+    when 'out_for_delivery' then 'PACKED'
+    when 'delivered' then 'COMPLETED'
+    when 'cancelled' then 'CANCELLED'
+    when 'refused' then 'REVIEW_REQUIRED'
+    when 'return_in_progress' then 'REVIEW_REQUIRED'
+    when 'returned' then 'CANCELLED'
+    else 'PENDING_CONFIRMATION'
+  end,
+  shipment_state = case o.status::text
+    when 'ready_to_ship' then 'READY_FOR_PICKUP'
+    when 'shipped' then 'IN_TRANSIT'
+    when 'out_for_delivery' then 'OUT_FOR_DELIVERY'
+    when 'delivered' then 'DELIVERED'
+    when 'refused' then 'DELIVERY_FAILED'
+    when 'return_in_progress' then 'RETURN_TO_SENDER'
+    when 'returned' then 'RETURNED'
+    else 'NOT_CREATED'
+  end,
+  collection_state = case
+    when o.payment_status::text = 'refunded' then 'REFUNDED'
+    when o.payment_status::text = 'paid' then 'RECONCILED'
+    when o.status::text in ('shipped', 'out_for_delivery', 'delivered') and o.payment_method = 'cod' then 'COD_DUE'
+    else 'NOT_DUE'
+  end;
+
+-- 3. Immutable State Machine Event Log (append-only)
+create table if not exists public.order_state_events (
+  id uuid primary key default gen_random_uuid(),
+  order_id uuid not null references public.orders(id) on delete cascade,
+  domain text not null check (domain in ('order', 'shipment', 'collection')),
+  from_state text not null,
+  to_state text not null,
+  actor_id uuid references auth.users(id),
+  source text not null default 'admin',
+  reason text,
+  idempotency_key text,
+  metadata jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_order_state_events_order_created
+  on public.order_state_events (order_id, created_at desc);
+
+create index if not exists idx_order_state_events_domain
+  on public.order_state_events (domain, created_at desc);
+
+create unique index if not exists uq_order_state_events_idempotency
+  on public.order_state_events (idempotency_key)
+  where idempotency_key is not null;
+
+alter table public.order_state_events enable row level security;
+
+drop policy if exists "staff read order_state_events" on public.order_state_events;
+create policy "staff read order_state_events"
+  on public.order_state_events for select
+  to authenticated
+  using (
+    public.is_admin()
+    or public.has_permission('orders.view')
+    or public.has_permission('orders.manage')
+    or public.has_permission('delivery.manage')
+    or public.has_permission('finances.view')
+    or public.has_permission('finances.manage')
+    or public.has_permission('audit.view')
+  );
+
+-- No direct client inserts/updates/deletes; transitions MUST go through central RPC.
+revoke insert, update, delete on public.order_state_events from anon, authenticated;
+
+-- 4. Validation helper for allowed transitions per domain
+create or replace function public._is_valid_domain_transition(
+  _domain text,
+  _from text,
+  _to text,
+  _allow_reopen boolean default false
+) returns boolean
+language plpgsql
+immutable
+as $$
+begin
+  if _from = _to then
+    return false;
+  end if;
+
+  if _domain = 'order' then
+    if _from in ('CANCELLED', 'COMPLETED') and _allow_reopen then
+      return _to = 'REVIEW_REQUIRED';
+    end if;
+    return case _from
+      when 'DRAFT' then _to in ('PENDING_CONFIRMATION', 'CANCELLED')
+      when 'PENDING_CONFIRMATION' then _to in ('CONFIRMED', 'REVIEW_REQUIRED', 'CANCELLED')
+      when 'REVIEW_REQUIRED' then _to in ('CONFIRMED', 'PROCESSING', 'CANCELLED', 'COMPLETED')
+      when 'CONFIRMED' then _to in ('PROCESSING', 'REVIEW_REQUIRED', 'CANCELLED')
+      when 'PROCESSING' then _to in ('READY_TO_PACK', 'PACKED', 'REVIEW_REQUIRED', 'CANCELLED')
+      when 'READY_TO_PACK' then _to in ('PACKED', 'REVIEW_REQUIRED', 'CANCELLED')
+      when 'PACKED' then _to in ('COMPLETED', 'REVIEW_REQUIRED', 'CANCELLED')
+      else false
+    end;
+  elsif _domain = 'shipment' then
+    if _from in ('DELIVERED', 'RETURNED') and _allow_reopen then
+      return _to in ('RETURN_TO_SENDER', 'DELIVERY_FAILED');
+    end if;
+    return case _from
+      when 'NOT_CREATED' then _to in ('LABEL_CREATED', 'READY_FOR_PICKUP')
+      when 'LABEL_CREATED' then _to in ('READY_FOR_PICKUP', 'HANDED_OVER', 'NOT_CREATED')
+      when 'READY_FOR_PICKUP' then _to in ('HANDED_OVER', 'IN_TRANSIT')
+      when 'HANDED_OVER' then _to in ('IN_TRANSIT', 'OUT_FOR_DELIVERY', 'DELIVERED', 'DELIVERY_FAILED', 'RETURN_TO_SENDER')
+      when 'IN_TRANSIT' then _to in ('OUT_FOR_DELIVERY', 'DELIVERED', 'DELIVERY_FAILED', 'RETURN_TO_SENDER')
+      when 'OUT_FOR_DELIVERY' then _to in ('DELIVERED', 'DELIVERY_FAILED', 'RETURN_TO_SENDER')
+      when 'DELIVERY_FAILED' then _to in ('OUT_FOR_DELIVERY', 'RETURN_TO_SENDER', 'DELIVERED')
+      when 'RETURN_TO_SENDER' then _to in ('RETURNED')
+      else false
+    end;
+  elsif _domain = 'collection' then
+    if _from in ('RECONCILED', 'REFUNDED') and _allow_reopen then
+      return _to in ('DISPUTED', 'REFUND_PENDING');
+    end if;
+    return case _from
+      when 'NOT_DUE' then _to in ('COD_DUE', 'REMITTED', 'RECONCILED', 'REFUND_PENDING')
+      when 'COD_DUE' then _to in ('CARRIER_REPORTED_COLLECTED', 'PARTIALLY_REMITTED', 'REMITTED', 'RECONCILED', 'DISPUTED', 'NOT_DUE')
+      when 'CARRIER_REPORTED_COLLECTED' then _to in ('PARTIALLY_REMITTED', 'REMITTED', 'RECONCILED', 'DISPUTED')
+      when 'PARTIALLY_REMITTED' then _to in ('PARTIALLY_REMITTED', 'REMITTED', 'RECONCILED', 'DISPUTED')
+      when 'REMITTED' then _to in ('RECONCILED', 'DISPUTED')
+      when 'DISPUTED' then _to in ('CARRIER_REPORTED_COLLECTED', 'PARTIALLY_REMITTED', 'REMITTED', 'RECONCILED', 'REFUND_PENDING')
+      when 'REFUND_PENDING' then _to in ('REFUNDED', 'DISPUTED')
+      else false
+    end;
+  end if;
+
+  return false;
+end;
+$$;
+
+-- 5. Central Transactional Transition Service (V5 §9.6)
+create or replace function public.transition_order_domain_state(
+  _order_id uuid,
+  _domain text,
+  _to_state text,
+  _reason text default null,
+  _source text default 'admin',
+  _idempotency_key text default null,
+  _allow_reopen boolean default false,
+  _metadata jsonb default '{}'::jsonb
+) returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_actor uuid := auth.uid();
+  v_existing public.order_state_events;
+  v_order public.orders;
+  v_from text;
+  v_event public.order_state_events;
+  v_is_terminal boolean;
+begin
+  if _domain not in ('order', 'shipment', 'collection') then
+    raise exception 'invalid_domain';
+  end if;
+
+  -- Domain-specific RBAC check (strict least privilege)
+  if _domain = 'order' then
+    if not (public.is_admin() or public.has_permission('orders.manage')) then
+      raise exception 'forbidden';
+    end if;
+  elsif _domain = 'shipment' then
+    if not (public.is_admin() or public.has_permission('delivery.manage') or public.has_permission('orders.manage')) then
+      raise exception 'forbidden';
+    end if;
+  elsif _domain = 'collection' then
+    if not (public.is_admin() or public.has_permission('finances.manage') or public.has_permission('delivery.manage')) then
+      raise exception 'forbidden';
+    end if;
+  end if;
+
+  -- Idempotency check
+  if _idempotency_key is not null and btrim(_idempotency_key) <> '' then
+    select * into v_existing
+    from public.order_state_events
+    where idempotency_key = _idempotency_key;
+    if found then
+      return jsonb_build_object(
+        'ok', true,
+        'idempotent_replay', true,
+        'event_id', v_existing.id,
+        'order_id', v_existing.order_id,
+        'domain', v_existing.domain,
+        'from_state', v_existing.from_state,
+        'to_state', v_existing.to_state,
+        'created_at', v_existing.created_at
+      );
+    end if;
+  end if;
+
+  -- Lock order row atomically
+  select * into v_order
+  from public.orders
+  where id = _order_id
+  for update;
+
+  if not found then
+    raise exception 'order_not_found';
+  end if;
+
+  v_from := case _domain
+    when 'order' then v_order.order_state
+    when 'shipment' then v_order.shipment_state
+    when 'collection' then v_order.collection_state
+  end;
+
+  -- Terminal reopen requires admin + explicit non-empty reason
+  v_is_terminal := (
+    (_domain = 'order' and v_from in ('CANCELLED', 'COMPLETED'))
+    or (_domain = 'shipment' and v_from in ('DELIVERED', 'RETURNED'))
+    or (_domain = 'collection' and v_from in ('RECONCILED', 'REFUNDED'))
+  );
+
+  if v_is_terminal then
+    if not _allow_reopen then
+      raise exception 'terminal_state_immutable';
+    end if;
+    if not public.is_admin() then
+      raise exception 'reopen_requires_admin';
+    end if;
+    if _reason is null or btrim(_reason) = '' then
+      raise exception 'reopen_reason_required';
+    end if;
+  end if;
+
+  -- Guard: cannot cancel order directly once parcel has been handed over to carrier (V5 §9.4)
+  if _domain = 'order' and _to_state = 'CANCELLED'
+     and v_order.shipment_state in ('HANDED_OVER', 'IN_TRANSIT', 'OUT_FOR_DELIVERY', 'DELIVERED') then
+    raise exception 'parcel_already_dispatched_use_return';
+  end if;
+
+  -- Guard: transition validity
+  if not public._is_valid_domain_transition(_domain, v_from, _to_state, _allow_reopen) then
+    raise exception 'invalid_transition:%->%', v_from, _to_state;
+  end if;
+
+  -- Apply decoupled state update
+  if _domain = 'order' then
+    update public.orders
+    set order_state = _to_state, updated_at = now()
+    where id = _order_id;
+  elsif _domain = 'shipment' then
+    update public.orders
+    set shipment_state = _to_state, updated_at = now()
+    where id = _order_id;
+    -- Side effect: when COD parcel is handed over or delivered and collection is still NOT_DUE, mark COD_DUE
+    if _to_state in ('HANDED_OVER', 'IN_TRANSIT', 'OUT_FOR_DELIVERY', 'DELIVERED')
+       and v_order.payment_method = 'cod'
+       and v_order.collection_state = 'NOT_DUE' then
+      update public.orders
+      set collection_state = 'COD_DUE', updated_at = now()
+      where id = _order_id;
+      insert into public.order_state_events(order_id, domain, from_state, to_state, actor_id, source, reason, metadata)
+      values (_order_id, 'collection', 'NOT_DUE', 'COD_DUE', v_actor, _source, 'Auto-due on COD shipment handover', jsonb_build_object('triggered_by_shipment', _to_state));
+    end if;
+  elsif _domain = 'collection' then
+    update public.orders
+    set
+      collection_state = _to_state,
+      payment_status = case
+        when _to_state = 'RECONCILED' then 'paid'::public.payment_status
+        when _to_state = 'REFUNDED' then 'refunded'::public.payment_status
+        else payment_status
+      end,
+      updated_at = now()
+    where id = _order_id;
+  end if;
+
+  -- Write immutable event
+  insert into public.order_state_events(
+    order_id, domain, from_state, to_state, actor_id, source, reason, idempotency_key, metadata
+  ) values (
+    _order_id,
+    _domain,
+    v_from,
+    _to_state,
+    v_actor,
+    coalesce(nullif(btrim(_source), ''), 'admin'),
+    nullif(btrim(coalesce(_reason, '')), ''),
+    nullif(btrim(coalesce(_idempotency_key, '')), ''),
+    coalesce(_metadata, '{}'::jsonb)
+  )
+  returning * into v_event;
+
+  return jsonb_build_object(
+    'ok', true,
+    'idempotent_replay', false,
+    'event_id', v_event.id,
+    'order_id', v_event.order_id,
+    'domain', v_event.domain,
+    'from_state', v_event.from_state,
+    'to_state', v_event.to_state,
+    'created_at', v_event.created_at
+  );
+end;
+$$;
+
+revoke all on function public.transition_order_domain_state(uuid, text, text, text, text, text, boolean, jsonb) from public, anon;
+grant execute on function public.transition_order_domain_state(uuid, text, text, text, text, text, boolean, jsonb) to authenticated;
+
+-- 6. Backward-compatible sync trigger when legacy orders.status or payment_status changes
+create or replace function public._sync_v5_states_from_legacy_order()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if tg_op = 'INSERT' then
+    new.order_state := case new.status::text
+      when 'pending' then 'PENDING_CONFIRMATION'
+      when 'unreachable' then 'REVIEW_REQUIRED'
+      when 'confirmed' then 'CONFIRMED'
+      when 'preparing' then 'PROCESSING'
+      when 'ready_to_ship' then 'PACKED'
+      when 'shipped' then 'PACKED'
+      when 'out_for_delivery' then 'PACKED'
+      when 'delivered' then 'COMPLETED'
+      when 'cancelled' then 'CANCELLED'
+      else new.order_state
+    end;
+    if new.payment_status::text = 'paid' then
+      new.collection_state := 'RECONCILED';
+    elsif new.payment_status::text = 'refunded' then
+      new.collection_state := 'REFUNDED';
+    end if;
+    return new;
+  end if;
+
+  if new.status is distinct from old.status then
+    if new.order_state is not distinct from old.order_state then
+      new.order_state := case new.status::text
+        when 'pending' then 'PENDING_CONFIRMATION'
+        when 'unreachable' then 'REVIEW_REQUIRED'
+        when 'confirmed' then 'CONFIRMED'
+        when 'preparing' then 'PROCESSING'
+        when 'ready_to_ship' then 'PACKED'
+        when 'shipped' then 'PACKED'
+        when 'out_for_delivery' then 'PACKED'
+        when 'delivered' then 'COMPLETED'
+        when 'cancelled' then 'CANCELLED'
+        when 'refused' then 'REVIEW_REQUIRED'
+        when 'return_in_progress' then 'REVIEW_REQUIRED'
+        when 'returned' then 'CANCELLED'
+        else new.order_state
+      end;
+    end if;
+    if new.shipment_state is not distinct from old.shipment_state then
+      new.shipment_state := case new.status::text
+        when 'ready_to_ship' then 'READY_FOR_PICKUP'
+        when 'shipped' then 'IN_TRANSIT'
+        when 'out_for_delivery' then 'OUT_FOR_DELIVERY'
+        when 'delivered' then 'DELIVERED'
+        when 'refused' then 'DELIVERY_FAILED'
+        when 'return_in_progress' then 'RETURN_TO_SENDER'
+        when 'returned' then 'RETURNED'
+        else new.shipment_state
+      end;
+    end if;
+    if new.collection_state = 'NOT_DUE'
+       and new.payment_method = 'cod'
+       and new.status::text in ('shipped', 'out_for_delivery', 'delivered') then
+      new.collection_state := 'COD_DUE';
+    end if;
+  end if;
+
+  if new.payment_status is distinct from old.payment_status
+     and new.collection_state is not distinct from old.collection_state then
+    if new.payment_status::text = 'paid' then
+      new.collection_state := 'RECONCILED';
+    elsif new.payment_status::text = 'refunded' then
+      new.collection_state := 'REFUNDED';
+    end if;
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_sync_v5_states_from_legacy_order on public.orders;
+create trigger trg_sync_v5_states_from_legacy_order
+  before insert or update on public.orders
+  for each row
+  execute function public._sync_v5_states_from_legacy_order();
+
+-- ===== 0181_v5_picking_packing_barcodes.sql =====
+-- 0181: GreenShop V5 §11 & §12 — Picking, Packing, Handover & Barcode Scanning (P0.2)
+-- Adds variant_barcodes (manufacturer/supplier/internal), fulfillment_tasks,
+-- fulfillment_task_items, immutable warehouse_scan_logs, and transactional RPCs.
+
+-- 1. Multi-barcode registry with origin tracking (V5 §6.5 & §12.1)
+create table if not exists public.variant_barcodes (
+  id uuid primary key default gen_random_uuid(),
+  variant_id uuid not null references public.product_variants(id) on delete cascade,
+  code text not null,
+  origin text not null default 'internal' check (origin in ('manufacturer', 'supplier', 'internal')),
+  is_primary boolean not null default false,
+  created_by uuid references auth.users(id),
+  created_at timestamptz not null default now(),
+  constraint uq_variant_barcodes_code unique (code)
+);
+
+create index if not exists idx_variant_barcodes_variant on public.variant_barcodes (variant_id);
+
+-- Backfill existing product_variants.barcode entries into variant_barcodes
+insert into public.variant_barcodes (variant_id, code, origin, is_primary)
+select id, btrim(barcode), 'manufacturer', true
+from public.product_variants
+where barcode is not null and btrim(barcode) <> ''
+on conflict (code) do nothing;
+
+alter table public.variant_barcodes enable row level security;
+
+drop policy if exists "staff read variant_barcodes" on public.variant_barcodes;
+create policy "staff read variant_barcodes"
+  on public.variant_barcodes for select
+  to authenticated
+  using (
+    public.is_admin()
+    or public.has_permission('products.view')
+    or public.has_permission('products.manage')
+    or public.has_permission('inventory.view')
+    or public.has_permission('inventory.manage')
+    or public.has_permission('orders.manage')
+    or public.has_permission('delivery.manage')
+  );
+
+revoke insert, update, delete on public.variant_barcodes from anon, authenticated;
+
+-- 2. Fulfillment Tasks (Picking & Packing per order — V5 §11)
+create table if not exists public.fulfillment_tasks (
+  id uuid primary key default gen_random_uuid(),
+  order_id uuid not null references public.orders(id) on delete cascade,
+  assigned_to uuid references auth.users(id),
+  status text not null default 'picking' check (
+    status in ('pending', 'picking', 'picked', 'packing', 'packed', 'handed_over', 'blocked')
+  ),
+  packing_checklist jsonb not null default '{"items_verified": false, "protective_wrap": false, "invoice_enclosed": false}'::jsonb,
+  parcel_weight_kg numeric(8,3),
+  parcel_dimensions text,
+  package_type text,
+  exception_reason text,
+  exception_approved_by uuid references auth.users(id),
+  carrier_handover_ref text,
+  handed_over_at timestamptz,
+  handed_over_by uuid references auth.users(id),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint uq_fulfillment_tasks_order unique (order_id)
+);
+
+create index if not exists idx_fulfillment_tasks_status on public.fulfillment_tasks (status, created_at desc);
+
+create table if not exists public.fulfillment_task_items (
+  id uuid primary key default gen_random_uuid(),
+  task_id uuid not null references public.fulfillment_tasks(id) on delete cascade,
+  order_item_id uuid not null references public.order_items(id) on delete cascade,
+  variant_id uuid references public.product_variants(id) on delete set null,
+  sku text not null,
+  product_name text not null,
+  variant_label text,
+  expected_qty integer not null check (expected_qty > 0),
+  picked_qty integer not null default 0 check (picked_qty >= 0),
+  damaged_qty integer not null default 0 check (damaged_qty >= 0),
+  missing_qty integer not null default 0 check (missing_qty >= 0),
+  status text not null default 'pending' check (status in ('pending', 'partial', 'picked', 'exception')),
+  updated_at timestamptz not null default now(),
+  constraint uq_fulfillment_task_items_order_item unique (task_id, order_item_id)
+);
+
+create index if not exists idx_fulfillment_task_items_task on public.fulfillment_task_items (task_id);
+
+-- 3. Immutable Warehouse Scan Audit Log (V5 §12.1 & §12.2)
+create table if not exists public.warehouse_scan_logs (
+  id uuid primary key default gen_random_uuid(),
+  context text not null check (context in ('receiving', 'picking', 'packing', 'inventory', 'return')),
+  order_id uuid references public.orders(id) on delete set null,
+  task_id uuid references public.fulfillment_tasks(id) on delete set null,
+  scanned_code text not null,
+  resolved_variant_id uuid references public.product_variants(id) on delete set null,
+  expected_sku text,
+  outcome text not null check (outcome in ('accepted', 'wrong_sku', 'over_quantity', 'not_found', 'damaged', 'missing')),
+  qty integer not null default 1,
+  actor_id uuid references auth.users(id),
+  note text,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_warehouse_scan_logs_task on public.warehouse_scan_logs (task_id, created_at desc);
+create index if not exists idx_warehouse_scan_logs_order on public.warehouse_scan_logs (order_id, created_at desc);
+
+alter table public.fulfillment_tasks enable row level security;
+alter table public.fulfillment_task_items enable row level security;
+alter table public.warehouse_scan_logs enable row level security;
+
+drop policy if exists "staff read fulfillment_tasks" on public.fulfillment_tasks;
+create policy "staff read fulfillment_tasks"
+  on public.fulfillment_tasks for select to authenticated
+  using (
+    public.is_admin()
+    or public.has_permission('orders.view')
+    or public.has_permission('orders.manage')
+    or public.has_permission('delivery.manage')
+    or public.has_permission('inventory.manage')
+  );
+
+drop policy if exists "staff read fulfillment_task_items" on public.fulfillment_task_items;
+create policy "staff read fulfillment_task_items"
+  on public.fulfillment_task_items for select to authenticated
+  using (
+    public.is_admin()
+    or public.has_permission('orders.view')
+    or public.has_permission('orders.manage')
+    or public.has_permission('delivery.manage')
+    or public.has_permission('inventory.manage')
+  );
+
+drop policy if exists "staff read warehouse_scan_logs" on public.warehouse_scan_logs;
+create policy "staff read warehouse_scan_logs"
+  on public.warehouse_scan_logs for select to authenticated
+  using (
+    public.is_admin()
+    or public.has_permission('orders.view')
+    or public.has_permission('orders.manage')
+    or public.has_permission('delivery.manage')
+    or public.has_permission('inventory.manage')
+    or public.has_permission('audit.view')
+  );
+
+revoke insert, update, delete on public.fulfillment_tasks from anon, authenticated;
+revoke insert, update, delete on public.fulfillment_task_items from anon, authenticated;
+revoke insert, update, delete on public.warehouse_scan_logs from anon, authenticated;
+
+-- 4. RPC: Register or generate internal barcode for a variant (V5 §6.5 & §12.1)
+create or replace function public.register_variant_barcode(
+  _variant_id uuid,
+  _code text default null,
+  _origin text default 'internal',
+  _is_primary boolean default true
+) returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_variant public.product_variants;
+  v_code text;
+  v_row public.variant_barcodes;
+begin
+  if not (public.is_admin() or public.has_permission('products.manage') or public.has_permission('inventory.manage')) then
+    raise exception 'forbidden';
+  end if;
+
+  select * into v_variant from public.product_variants where id = _variant_id for update;
+  if not found then
+    raise exception 'variant_not_found';
+  end if;
+
+  v_code := nullif(btrim(coalesce(_code, '')), '');
+  if v_code is null then
+    v_code := 'GS-' || upper(regexp_replace(coalesce(v_variant.sku, left(v_variant.id::text, 8)), '[^A-Za-z0-9\-]', '', 'g'));
+  end if;
+
+  if _is_primary then
+    update public.variant_barcodes set is_primary = false where variant_id = _variant_id;
+  end if;
+
+  insert into public.variant_barcodes (variant_id, code, origin, is_primary, created_by)
+  values (_variant_id, v_code, _origin, _is_primary, auth.uid())
+  returning * into v_row;
+
+  if _is_primary or v_variant.barcode is null then
+    update public.product_variants set barcode = v_code where id = _variant_id;
+  end if;
+
+  return jsonb_build_object(
+    'id', v_row.id,
+    'variant_id', v_row.variant_id,
+    'code', v_row.code,
+    'origin', v_row.origin,
+    'is_primary', v_row.is_primary
+  );
+end;
+$$;
+
+revoke all on function public.register_variant_barcode(uuid, text, text, boolean) from public, anon;
+grant execute on function public.register_variant_barcode(uuid, text, text, boolean) to authenticated;
+
+-- 5. RPC: Start or claim a picking/packing task for an order (V5 §11.2)
+create or replace function public.start_fulfillment_task(_order_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_order public.orders;
+  v_task public.fulfillment_tasks;
+begin
+  if not (public.is_admin() or public.has_permission('orders.manage') or public.has_permission('delivery.manage') or public.has_permission('inventory.manage')) then
+    raise exception 'forbidden';
+  end if;
+
+  select * into v_order from public.orders where id = _order_id for update;
+  if not found then
+    raise exception 'order_not_found';
+  end if;
+
+  if v_order.order_state in ('CANCELLED', 'COMPLETED') then
+    raise exception 'order_not_eligible_for_picking';
+  end if;
+
+  insert into public.fulfillment_tasks (order_id, assigned_to, status)
+  values (_order_id, auth.uid(), 'picking')
+  on conflict (order_id) do update
+    set assigned_to = coalesce(public.fulfillment_tasks.assigned_to, excluded.assigned_to),
+        updated_at = now()
+  returning * into v_task;
+
+  insert into public.fulfillment_task_items (
+    task_id, order_item_id, variant_id, sku, product_name, variant_label, expected_qty
+  )
+  select
+    v_task.id,
+    oi.id,
+    oi.variant_id,
+    coalesce(nullif(btrim(oi.sku), ''), 'SKU-' || left(oi.id::text, 8)),
+    oi.product_name,
+    oi.variant_label,
+    oi.quantity
+  from public.order_items oi
+  where oi.order_id = _order_id
+  on conflict (task_id, order_item_id) do nothing;
+
+  if v_order.order_state = 'CONFIRMED' then
+    perform public.transition_order_domain_state(
+      _order_id, 'order', 'PROCESSING', 'Picking task started', 'picking'
+    );
+  end if;
+
+  return jsonb_build_object(
+    'task_id', v_task.id,
+    'order_id', v_task.order_id,
+    'status', v_task.status,
+    'assigned_to', v_task.assigned_to
+  );
+end;
+$$;
+
+revoke all on function public.start_fulfillment_task(uuid) from public, anon;
+grant execute on function public.start_fulfillment_task(uuid) to authenticated;
+
+-- 6. RPC: Scan a barcode or SKU during Picking (V5 §11.4 & §12.2)
+create or replace function public.scan_picking_item(
+  _task_id uuid,
+  _code text,
+  _qty integer default 1
+) returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_task public.fulfillment_tasks;
+  v_clean text := btrim(coalesce(_code, ''));
+  v_variant_id uuid;
+  v_item public.fulfillment_task_items;
+  v_expected_skus text[];
+  v_remaining integer;
+  v_all_picked boolean;
+begin
+  if not (public.is_admin() or public.has_permission('orders.manage') or public.has_permission('delivery.manage') or public.has_permission('inventory.manage')) then
+    raise exception 'forbidden';
+  end if;
+
+  if v_clean = '' or _qty is null or _qty <= 0 then
+    raise exception 'invalid_scan_input';
+  end if;
+
+  select * into v_task from public.fulfillment_tasks where id = _task_id for update;
+  if not found then
+    raise exception 'task_not_found';
+  end if;
+
+  if v_task.status in ('packed', 'handed_over') then
+    raise exception 'task_already_completed';
+  end if;
+
+  -- Resolve scanned code via variant_barcodes -> product_variants.barcode -> product_variants.sku
+  select vb.variant_id into v_variant_id
+  from public.variant_barcodes vb
+  where lower(vb.code) = lower(v_clean)
+  limit 1;
+
+  if v_variant_id is null then
+    select pv.id into v_variant_id
+    from public.product_variants pv
+    where lower(coalesce(pv.barcode, '')) = lower(v_clean)
+       or lower(coalesce(pv.sku, '')) = lower(v_clean)
+    limit 1;
+  end if;
+
+  -- Match against task items (by resolved variant_id OR directly by task item SKU)
+  select * into v_item
+  from public.fulfillment_task_items fti
+  where fti.task_id = _task_id
+    and (
+      (v_variant_id is not null and fti.variant_id = v_variant_id)
+      or lower(fti.sku) = lower(v_clean)
+    )
+  order by (fti.picked_qty < fti.expected_qty) desc
+  limit 1
+  for update;
+
+  select array_agg(sku order by sku) into v_expected_skus
+  from public.fulfillment_task_items
+  where task_id = _task_id and picked_qty < expected_qty;
+
+  if v_item.id is null then
+    insert into public.warehouse_scan_logs (
+      context, order_id, task_id, scanned_code, resolved_variant_id, expected_sku, outcome, qty, actor_id, note
+    ) values (
+      'picking', v_task.order_id, _task_id, v_clean, v_variant_id,
+      array_to_string(coalesce(v_expected_skus, array[]::text[]), ','),
+      'wrong_sku', _qty, auth.uid(), 'Scanned SKU/barcode does not match order pick list'
+    );
+    return jsonb_build_object(
+      'ok', false,
+      'outcome', 'wrong_sku',
+      'scanned_code', v_clean,
+      'expected_skus', coalesce(v_expected_skus, array[]::text[])
+    );
+  end if;
+
+  -- Check over-quantity
+  if v_item.picked_qty + _qty > v_item.expected_qty then
+    insert into public.warehouse_scan_logs (
+      context, order_id, task_id, scanned_code, resolved_variant_id, expected_sku, outcome, qty, actor_id, note
+    ) values (
+      'picking', v_task.order_id, _task_id, v_clean, v_item.variant_id, v_item.sku,
+      'over_quantity', _qty, auth.uid(),
+      format('Attempted %s + %s > expected %s', v_item.picked_qty, _qty, v_item.expected_qty)
+    );
+    return jsonb_build_object(
+      'ok', false,
+      'outcome', 'over_quantity',
+      'sku', v_item.sku,
+      'picked_qty', v_item.picked_qty,
+      'expected_qty', v_item.expected_qty
+    );
+  end if;
+
+  -- Accept scan
+  update public.fulfillment_task_items
+  set
+    picked_qty = picked_qty + _qty,
+    status = case when picked_qty + _qty >= expected_qty then 'picked' else 'partial' end,
+    updated_at = now()
+  where id = v_item.id
+  returning * into v_item;
+
+  insert into public.warehouse_scan_logs (
+    context, order_id, task_id, scanned_code, resolved_variant_id, expected_sku, outcome, qty, actor_id
+  ) values (
+    'picking', v_task.order_id, _task_id, v_clean, v_item.variant_id, v_item.sku,
+    'accepted', _qty, auth.uid()
+  );
+
+  select count(*) into v_remaining
+  from public.fulfillment_task_items
+  where task_id = _task_id and picked_qty < expected_qty;
+
+  v_all_picked := (v_remaining = 0);
+
+  if v_all_picked then
+    update public.fulfillment_tasks
+    set status = 'picked', updated_at = now()
+    where id = _task_id;
+
+    -- Move V5 Order State to READY_TO_PACK if currently PROCESSING
+    if exists (select 1 from public.orders where id = v_task.order_id and order_state = 'PROCESSING') then
+      perform public.transition_order_domain_state(
+        v_task.order_id, 'order', 'READY_TO_PACK', 'All items picked and verified', 'picking'
+      );
+    end if;
+  end if;
+
+  return jsonb_build_object(
+    'ok', true,
+    'outcome', 'accepted',
+    'sku', v_item.sku,
+    'picked_qty', v_item.picked_qty,
+    'expected_qty', v_item.expected_qty,
+    'all_picked', v_all_picked
+  );
+end;
+$$;
+
+revoke all on function public.scan_picking_item(uuid, text, integer) from public, anon;
+grant execute on function public.scan_picking_item(uuid, text, integer) to authenticated;
+
+-- 7. RPC: Report Missing or Damaged Item Exception during Picking/Packing (V5 §11.4)
+create or replace function public.report_picking_exception(
+  _task_id uuid,
+  _task_item_id uuid,
+  _type text,
+  _qty integer,
+  _reason text
+) returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_task public.fulfillment_tasks;
+  v_item public.fulfillment_task_items;
+begin
+  if not (public.is_admin() or public.has_permission('orders.manage') or public.has_permission('delivery.manage') or public.has_permission('inventory.manage')) then
+    raise exception 'forbidden';
+  end if;
+
+  if _type not in ('missing', 'damaged') then
+    raise exception 'invalid_exception_type';
+  end if;
+
+  if _qty is null or _qty <= 0 then
+    raise exception 'invalid_exception_qty';
+  end if;
+
+  select * into v_task from public.fulfillment_tasks where id = _task_id for update;
+  if not found then raise exception 'task_not_found'; end if;
+
+  select * into v_item from public.fulfillment_task_items where id = _task_item_id and task_id = _task_id for update;
+  if not found then raise exception 'task_item_not_found'; end if;
+
+  update public.fulfillment_task_items
+  set
+    missing_qty = case when _type = 'missing' then missing_qty + _qty else missing_qty end,
+    damaged_qty = case when _type = 'damaged' then damaged_qty + _qty else damaged_qty end,
+    status = 'exception',
+    updated_at = now()
+  where id = _task_item_id;
+
+  update public.fulfillment_tasks
+  set
+    status = 'blocked',
+    exception_reason = coalesce(nullif(btrim(_reason), ''), _type),
+    updated_at = now()
+  where id = _task_id;
+
+  insert into public.warehouse_scan_logs (
+    context, order_id, task_id, scanned_code, resolved_variant_id, expected_sku, outcome, qty, actor_id, note
+  ) values (
+    'picking', v_task.order_id, _task_id, v_item.sku, v_item.variant_id, v_item.sku,
+    _type, _qty, auth.uid(), _reason
+  );
+
+  return jsonb_build_object(
+    'ok', true,
+    'task_status', 'blocked',
+    'exception_type', _type,
+    'sku', v_item.sku
+  );
+end;
+$$;
+
+revoke all on function public.report_picking_exception(uuid, uuid, text, integer, text) from public, anon;
+grant execute on function public.report_picking_exception(uuid, uuid, text, integer, text) to authenticated;
+
+-- 8. RPC: Complete Packing & Optional Carrier Handover (V5 §11.1 & §11.2)
+create or replace function public.complete_packing_and_handover(
+  _task_id uuid,
+  _checklist jsonb default null,
+  _weight_kg numeric default null,
+  _dimensions text default null,
+  _package_type text default null,
+  _carrier_ref text default null,
+  _handover boolean default false,
+  _approve_exception boolean default false
+) returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_task public.fulfillment_tasks;
+  v_order public.orders;
+  v_incomplete integer;
+  v_next_task_status text;
+begin
+  if not (public.is_admin() or public.has_permission('orders.manage') or public.has_permission('delivery.manage')) then
+    raise exception 'forbidden';
+  end if;
+
+  select * into v_task from public.fulfillment_tasks where id = _task_id for update;
+  if not found then raise exception 'task_not_found'; end if;
+
+  select * into v_order from public.orders where id = v_task.order_id for update;
+
+  select count(*) into v_incomplete
+  from public.fulfillment_task_items
+  where task_id = _task_id and picked_qty < expected_qty;
+
+  if v_incomplete > 0 then
+    if not (_approve_exception and public.is_admin()) then
+      raise exception 'picking_incomplete_packing_blocked';
+    end if;
+  end if;
+
+  v_next_task_status := case when _handover then 'handed_over' else 'packed' end;
+
+  update public.fulfillment_tasks
+  set
+    status = v_next_task_status,
+    packing_checklist = coalesce(_checklist, packing_checklist),
+    parcel_weight_kg = coalesce(_weight_kg, parcel_weight_kg),
+    parcel_dimensions = coalesce(nullif(btrim(_dimensions), ''), parcel_dimensions),
+    package_type = coalesce(nullif(btrim(_package_type), ''), package_type),
+    carrier_handover_ref = coalesce(nullif(btrim(_carrier_ref), ''), carrier_handover_ref),
+    exception_approved_by = case when v_incomplete > 0 and _approve_exception then auth.uid() else exception_approved_by end,
+    handed_over_at = case when _handover then now() else handed_over_at end,
+    handed_over_by = case when _handover then auth.uid() else handed_over_by end,
+    updated_at = now()
+  where id = _task_id
+  returning * into v_task;
+
+  -- Advance Order State to PACKED if eligible
+  if v_order.order_state in ('PROCESSING', 'READY_TO_PACK') then
+    perform public.transition_order_domain_state(
+      v_task.order_id, 'order', 'PACKED', 'Packing validated', 'packing'
+    );
+  end if;
+
+  -- Advance Shipment State
+  if _handover then
+    if v_order.shipment_state = 'NOT_CREATED' then
+      perform public.transition_order_domain_state(v_task.order_id, 'shipment', 'READY_FOR_PICKUP', 'Label ready', 'packing');
+    end if;
+    if exists (select 1 from public.orders where id = v_task.order_id and shipment_state in ('LABEL_CREATED', 'READY_FOR_PICKUP')) then
+      perform public.transition_order_domain_state(
+        v_task.order_id, 'shipment', 'HANDED_OVER',
+        coalesce('Handover ref: ' || nullif(btrim(_carrier_ref), ''), 'Handed over to carrier'),
+        'packing'
+      );
+    end if;
+  else
+    if v_order.shipment_state = 'NOT_CREATED' then
+      perform public.transition_order_domain_state(
+        v_task.order_id, 'shipment', 'READY_FOR_PICKUP', 'Parcel packed and ready for pickup', 'packing'
+      );
+    end if;
+  end if;
+
+  return jsonb_build_object(
+    'ok', true,
+    'task_id', v_task.id,
+    'status', v_task.status,
+    'handed_over_at', v_task.handed_over_at
+  );
+end;
+$$;
+
+revoke all on function public.complete_packing_and_handover(uuid, jsonb, numeric, text, text, text, boolean, boolean) from public, anon;
+grant execute on function public.complete_packing_and_handover(uuid, jsonb, numeric, text, text, text, boolean, boolean) to authenticated;
+
+-- ===== 0182_v5_cod_statement_reconciliation.sql =====
+-- 0182: GreenShop V5 §15 — COD Statement CSV/XLSX Import, Duplicate Detection, Partial Remittances & Disputes
+
+-- 1. Track cumulative reconciled and disputed amounts on delivery_shipments
+alter table public.delivery_shipments
+  add column if not exists cod_reconciled_tnd numeric(12,3) not null default 0,
+  add column if not exists cod_dispute_tnd numeric(12,3) not null default 0;
+
+alter table public.delivery_shipments
+  drop constraint if exists delivery_shipments_reconciliation_status_check,
+  add constraint delivery_shipments_reconciliation_status_check check (
+    reconciliation_status in ('unreconciled', 'partial', 'reconciled', 'disputed', 'pending', 'matched')
+  );
+
+-- 2. COD Statement Import batches (unique file_hash prevents double import)
+create table if not exists public.cod_statement_imports (
+  id uuid primary key default gen_random_uuid(),
+  provider_id uuid references public.delivery_providers(id) on delete set null,
+  statement_ref text not null,
+  file_name text not null,
+  file_hash text not null,
+  statement_date date not null default current_date,
+  total_rows integer not null default 0,
+  matched_rows integer not null default 0,
+  partial_rows integer not null default 0,
+  unmatched_rows integer not null default 0,
+  disputed_rows integer not null default 0,
+  duplicate_rows integer not null default 0,
+  total_statement_tnd numeric(12,3) not null default 0,
+  total_fees_tnd numeric(12,3) not null default 0,
+  total_net_received_tnd numeric(12,3) not null default 0,
+  status text not null default 'imported' check (status in ('imported', 'reconciled', 'disputed')),
+  imported_by uuid references auth.users(id),
+  created_at timestamptz not null default now(),
+  constraint uq_cod_statement_imports_file_hash unique (file_hash)
+);
+
+create index if not exists idx_cod_statement_imports_provider_date
+  on public.cod_statement_imports (provider_id, statement_date desc);
+
+-- 3. Individual lines inside an imported carrier COD statement
+create table if not exists public.cod_statement_lines (
+  id uuid primary key default gen_random_uuid(),
+  import_id uuid not null references public.cod_statement_imports(id) on delete cascade,
+  row_index integer not null,
+  tracking_number text,
+  order_reference text,
+  carrier_reported_collected_tnd numeric(12,3) not null default 0,
+  statement_amount_tnd numeric(12,3) not null default 0,
+  carrier_fee_tnd numeric(12,3) not null default 0,
+  net_remitted_tnd numeric(12,3) not null default 0,
+  shipment_id uuid references public.delivery_shipments(id) on delete set null,
+  order_id uuid references public.orders(id) on delete set null,
+  expected_cod_due_tnd numeric(12,3) not null default 0,
+  variance_tnd numeric(12,3) not null default 0,
+  match_status text not null check (match_status in ('matched', 'partial', 'disputed', 'unmatched', 'duplicate')),
+  note text,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_cod_statement_lines_import on public.cod_statement_lines (import_id, row_index);
+create index if not exists idx_cod_statement_lines_status on public.cod_statement_lines (match_status) where match_status in ('unmatched', 'disputed');
+
+alter table public.cod_statement_imports enable row level security;
+alter table public.cod_statement_lines enable row level security;
+
+drop policy if exists "staff read cod_statement_imports" on public.cod_statement_imports;
+create policy "staff read cod_statement_imports"
+  on public.cod_statement_imports for select to authenticated
+  using (
+    public.is_admin()
+    or public.has_permission('finances.view')
+    or public.has_permission('finances.manage')
+    or public.has_permission('delivery.manage')
+    or public.has_permission('audit.view')
+  );
+
+drop policy if exists "staff read cod_statement_lines" on public.cod_statement_lines;
+create policy "staff read cod_statement_lines"
+  on public.cod_statement_lines for select to authenticated
+  using (
+    public.is_admin()
+    or public.has_permission('finances.view')
+    or public.has_permission('finances.manage')
+    or public.has_permission('delivery.manage')
+    or public.has_permission('audit.view')
+  );
+
+revoke insert, update, delete on public.cod_statement_imports from anon, authenticated;
+revoke insert, update, delete on public.cod_statement_lines from anon, authenticated;
+
+-- 4. Transactional RPC: Import & Reconcile a Carrier COD Statement (V5 §15.2 & §15.3)
+create or replace function public.import_cod_statement(
+  _provider_id uuid,
+  _statement_ref text,
+  _file_name text,
+  _file_hash text,
+  _statement_date date,
+  _lines jsonb
+) returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_import_id uuid;
+  v_line jsonb;
+  v_idx integer := 0;
+  v_tracking text;
+  v_order_ref text;
+  v_reported numeric(12,3);
+  v_stmt_amt numeric(12,3);
+  v_fee numeric(12,3);
+  v_net numeric(12,3);
+  v_ship public.delivery_shipments;
+  v_order public.orders;
+  v_expected_due numeric(12,3);
+  v_expected_net numeric(12,3);
+  v_new_reconciled numeric(12,3);
+  v_variance numeric(12,3);
+  v_match_status text;
+  v_note text;
+  v_seen_keys text[] := array[]::text[];
+  v_dedup_key text;
+  v_matched integer := 0;
+  v_partial integer := 0;
+  v_unmatched integer := 0;
+  v_disputed integer := 0;
+  v_duplicates integer := 0;
+  v_sum_stmt numeric(12,3) := 0;
+  v_sum_fees numeric(12,3) := 0;
+  v_sum_net numeric(12,3) := 0;
+  v_target_collection text;
+begin
+  if not (public.is_admin() or public.has_permission('finances.manage') or public.has_permission('delivery.manage')) then
+    raise exception 'forbidden';
+  end if;
+
+  if _file_hash is null or btrim(_file_hash) = '' then
+    raise exception 'missing_file_hash';
+  end if;
+
+  if exists (select 1 from public.cod_statement_imports where file_hash = btrim(_file_hash)) then
+    raise exception 'duplicate_statement_file';
+  end if;
+
+  if _lines is null or jsonb_typeof(_lines) <> 'array' or jsonb_array_length(_lines) = 0 then
+    raise exception 'empty_statement_lines';
+  end if;
+
+  insert into public.cod_statement_imports (
+    provider_id, statement_ref, file_name, file_hash, statement_date, total_rows, imported_by
+  ) values (
+    _provider_id,
+    coalesce(nullif(btrim(_statement_ref), ''), 'STMT-' || to_char(now(), 'YYYYMMDD-HH24MISS')),
+    coalesce(nullif(btrim(_file_name), ''), 'statement.csv'),
+    btrim(_file_hash),
+    coalesce(_statement_date, current_date),
+    jsonb_array_length(_lines),
+    auth.uid()
+  )
+  returning id into v_import_id;
+
+  for v_line in select * from jsonb_array_elements(_lines) loop
+    v_idx := v_idx + 1;
+    v_tracking := nullif(btrim(coalesce(v_line->>'tracking_number', '')), '');
+    v_order_ref := nullif(btrim(coalesce(v_line->>'order_reference', '')), '');
+    v_reported := round(coalesce((v_line->>'carrier_reported_collected_tnd')::numeric, (v_line->>'statement_amount_tnd')::numeric, 0), 3);
+    v_stmt_amt := round(coalesce((v_line->>'statement_amount_tnd')::numeric, v_reported, 0), 3);
+    v_fee := round(coalesce((v_line->>'carrier_fee_tnd')::numeric, 0), 3);
+    v_net := round(coalesce((v_line->>'net_remitted_tnd')::numeric, greatest(0, v_stmt_amt - v_fee)), 3);
+    v_note := nullif(btrim(coalesce(v_line->>'note', '')), '');
+
+    v_sum_stmt := v_sum_stmt + v_stmt_amt;
+    v_sum_fees := v_sum_fees + v_fee;
+    v_sum_net := v_sum_net + v_net;
+
+    v_dedup_key := lower(coalesce(v_tracking, '') || '|' || coalesce(v_order_ref, ''));
+
+    -- Detect duplicate row within same statement
+    if v_dedup_key <> '|' and v_dedup_key = any(v_seen_keys) then
+      v_duplicates := v_duplicates + 1;
+      insert into public.cod_statement_lines (
+        import_id, row_index, tracking_number, order_reference,
+        carrier_reported_collected_tnd, statement_amount_tnd, carrier_fee_tnd, net_remitted_tnd,
+        match_status, note
+      ) values (
+        v_import_id, v_idx, v_tracking, v_order_ref,
+        v_reported, v_stmt_amt, v_fee, v_net,
+        'duplicate', 'Duplicate line inside statement'
+      );
+      continue;
+    end if;
+    if v_dedup_key <> '|' then
+      v_seen_keys := array_append(v_seen_keys, v_dedup_key);
+    end if;
+
+    -- Match shipment by tracking_number first, then order_reference
+    v_ship := null;
+    if v_tracking is not null then
+      select * into v_ship
+      from public.delivery_shipments
+      where lower(coalesce(tracking_number, '')) = lower(v_tracking)
+      limit 1
+      for update;
+    end if;
+
+    if v_ship.id is null and v_order_ref is not null then
+      select * into v_ship
+      from public.delivery_shipments
+      where lower(coalesce(order_reference, '')) = lower(v_order_ref)
+      limit 1
+      for update;
+    end if;
+
+    if v_ship.id is null then
+      v_unmatched := v_unmatched + 1;
+      insert into public.cod_statement_lines (
+        import_id, row_index, tracking_number, order_reference,
+        carrier_reported_collected_tnd, statement_amount_tnd, carrier_fee_tnd, net_remitted_tnd,
+        match_status, note
+      ) values (
+        v_import_id, v_idx, v_tracking, v_order_ref,
+        v_reported, v_stmt_amt, v_fee, v_net,
+        'unmatched', coalesce(v_note, 'No matching shipment found')
+      );
+      continue;
+    end if;
+
+    -- Already fully reconciled shipment cannot be settled twice (V5 §15.3)
+    if v_ship.reconciliation_status = 'reconciled' then
+      v_duplicates := v_duplicates + 1;
+      insert into public.cod_statement_lines (
+        import_id, row_index, tracking_number, order_reference,
+        carrier_reported_collected_tnd, statement_amount_tnd, carrier_fee_tnd, net_remitted_tnd,
+        shipment_id, order_id, expected_cod_due_tnd, match_status, note
+      ) values (
+        v_import_id, v_idx, v_tracking, v_order_ref,
+        v_reported, v_stmt_amt, v_fee, v_net,
+        v_ship.id, v_ship.order_id, coalesce(v_ship.cod_amount_tnd, 0), 'duplicate',
+        'Shipment already fully reconciled'
+      );
+      continue;
+    end if;
+
+    v_expected_due := round(coalesce(v_ship.cod_amount_tnd, 0), 3);
+    v_expected_net := round(greatest(0, v_expected_due - coalesce(v_ship.carrier_fee_tnd, 0) - coalesce(v_ship.carrier_commission_tnd, 0)), 3);
+    v_new_reconciled := round(coalesce(v_ship.cod_reconciled_tnd, 0) + v_net, 3);
+
+    -- Check fee mismatch or overpayment vs expected net
+    v_variance := round(v_new_reconciled - v_expected_net, 3);
+
+    if abs(v_variance) <= 0.010 then
+      -- Exact full match (within 10 millimes rounding tolerance)
+      v_match_status := 'matched';
+      v_matched := v_matched + 1;
+      v_target_collection := 'RECONCILED';
+      update public.delivery_shipments
+      set
+        cod_reconciled_tnd = v_new_reconciled,
+        cod_dispute_tnd = 0,
+        reconciliation_status = 'reconciled',
+        updated_at = now()
+      where id = v_ship.id;
+    elsif v_new_reconciled > 0 and v_new_reconciled < v_expected_net and abs(v_fee - coalesce(v_ship.carrier_fee_tnd, 0)) <= 0.010 then
+      -- Clean partial remittance
+      v_match_status := 'partial';
+      v_partial := v_partial + 1;
+      v_target_collection := 'PARTIALLY_REMITTED';
+      update public.delivery_shipments
+      set
+        cod_reconciled_tnd = v_new_reconciled,
+        reconciliation_status = 'partial',
+        updated_at = now()
+      where id = v_ship.id;
+    else
+      -- Discrepancy (unexpected fee deduction or amount variance) -> open dispute
+      v_match_status := 'disputed';
+      v_disputed := v_disputed + 1;
+      v_target_collection := 'DISPUTED';
+      v_note := coalesce(v_note, format('Variance %s TND (expected net %s, received cumulative %s, fee %s)', v_variance, v_expected_net, v_new_reconciled, v_fee));
+      update public.delivery_shipments
+      set
+        cod_reconciled_tnd = v_new_reconciled,
+        cod_dispute_tnd = abs(v_variance),
+        reconciliation_status = 'disputed',
+        updated_at = now()
+      where id = v_ship.id;
+    end if;
+
+    insert into public.cod_statement_lines (
+      import_id, row_index, tracking_number, order_reference,
+      carrier_reported_collected_tnd, statement_amount_tnd, carrier_fee_tnd, net_remitted_tnd,
+      shipment_id, order_id, expected_cod_due_tnd, variance_tnd, match_status, note
+    ) values (
+      v_import_id, v_idx, v_tracking, v_order_ref,
+      v_reported, v_stmt_amt, v_fee, v_net,
+      v_ship.id, v_ship.order_id, v_expected_due, v_variance, v_match_status, v_note
+    );
+
+    -- Sync V5 Collection State on the parent order via central transition service
+    if v_ship.order_id is not null then
+      select * into v_order from public.orders where id = v_ship.order_id;
+      if found and v_order.collection_state = 'NOT_DUE'
+         and v_target_collection in ('PARTIALLY_REMITTED', 'DISPUTED') then
+        perform public.transition_order_domain_state(
+          v_ship.order_id, 'collection', 'COD_DUE',
+          'Auto-due from COD statement import ' || _statement_ref, 'cod_statement_import'
+        );
+        v_order.collection_state := 'COD_DUE';
+      end if;
+      if found and v_order.collection_state <> v_target_collection
+         and v_order.collection_state not in ('RECONCILED', 'REFUNDED') then
+        perform public.transition_order_domain_state(
+          v_ship.order_id,
+          'collection',
+          v_target_collection,
+          coalesce(v_note, 'COD statement import ' || _statement_ref),
+          'cod_statement_import',
+          'cod-stmt:' || v_import_id::text || ':' || v_idx::text,
+          false,
+          jsonb_build_object('import_id', v_import_id, 'net_remitted_tnd', v_net, 'variance_tnd', v_variance)
+        );
+      end if;
+    end if;
+  end loop;
+
+  update public.cod_statement_imports
+  set
+    matched_rows = v_matched,
+    partial_rows = v_partial,
+    unmatched_rows = v_unmatched,
+    disputed_rows = v_disputed,
+    duplicate_rows = v_duplicates,
+    total_statement_tnd = v_sum_stmt,
+    total_fees_tnd = v_sum_fees,
+    total_net_received_tnd = v_sum_net,
+    status = case
+      when v_disputed > 0 or v_unmatched > 0 then 'disputed'
+      else 'reconciled'
+    end
+  where id = v_import_id;
+
+  return jsonb_build_object(
+    'ok', true,
+    'import_id', v_import_id,
+    'total_rows', v_idx,
+    'matched_rows', v_matched,
+    'partial_rows', v_partial,
+    'unmatched_rows', v_unmatched,
+    'disputed_rows', v_disputed,
+    'duplicate_rows', v_duplicates,
+    'total_net_received_tnd', v_sum_net
+  );
+end;
+$$;
+
+revoke all on function public.import_cod_statement(uuid, text, text, text, date, jsonb) from public, anon;
+grant execute on function public.import_cod_statement(uuid, text, text, text, date, jsonb) to authenticated;
+
+-- ===== 0183_v5_pim_attributes_and_publish_guard.sql =====
+-- 0183: GreenShop V5 §6.2 & §6.4 — PIM Attribute Types (RANGE, DIMENSION, STRUCTURED),
+-- Comparable flag, Schema versioning, and Required-Attribute Publish Guard.
+
+-- 1. Extend attribute_type enum with V5 §6.2 types
+alter type public.attribute_type add value if not exists 'range';
+alter type public.attribute_type add value if not exists 'dimension';
+alter type public.attribute_type add value if not exists 'structured';
+
+-- 2. Add V5 §6.4 metadata columns on category_attributes
+alter table public.category_attributes
+  add column if not exists is_comparable boolean not null default false,
+  add column if not exists validation_schema jsonb,
+  add column if not exists definition_version integer not null default 1 check (definition_version >= 1);
+
+-- 3. Support structured / range / dimension JSON values on product_attribute_values
+alter table public.product_attribute_values
+  add column if not exists value_json jsonb;
+
+-- 4. Publish guard: prevent publishing a product when required category attributes are missing (V5 §6.4)
+create or replace function public._guard_publish_required_attributes()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_missing text[];
+begin
+  if new.status::text <> 'published' or new.category_id is null then
+    return new;
+  end if;
+
+  if tg_op = 'UPDATE' and old.status::text = 'published' then
+    return new;
+  end if;
+
+  select array_agg(ca.code order by ca.display_order, ca.code)
+  into v_missing
+  from public.category_attributes ca
+  where ca.category_id = new.category_id
+    and ca.is_required = true
+    and not exists (
+      select 1
+      from public.product_attribute_values pav
+      where pav.product_id = new.id
+        and pav.attribute_id = ca.id
+        and (
+          pav.option_id is not null
+          or nullif(btrim(coalesce(pav.value_text, '')), '') is not null
+          or pav.value_number is not null
+          or pav.value_boolean is not null
+          or pav.value_date is not null
+          or pav.value_json is not null
+        )
+    );
+
+  if v_missing is not null and array_length(v_missing, 1) > 0 then
+    raise exception 'missing_required_category_attributes:%', array_to_string(v_missing, ',');
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_guard_publish_required_attributes on public.products;
+create trigger trg_guard_publish_required_attributes
+  before insert or update of status, category_id on public.products
+  for each row
+  execute function public._guard_publish_required_attributes();
+
+commit;
+
+begin;
+
+-- ===== 0184_v5_bre_priority_schedule_deadletter.sql =====
+-- 0184: GreenShop V5 §20 — Business Rules Engine (BRE) Governance:
+-- Priority & Conflict Detection, Schedule Windows, Versioning/Rollback,
+-- Dead-Letter Queue with Exponential Backoff, and Safety Guardrails.
+
+-- 1. Extend automation_workflows with V5 §20.1 fields
+alter table public.automation_workflows
+  add column if not exists priority integer not null default 100 check (priority between 1 and 1000),
+  add column if not exists schedule_window jsonb,
+  add column if not exists version integer not null default 1 check (version >= 1),
+  add column if not exists max_actions_per_event integer not null default 5 check (max_actions_per_event between 1 and 20);
+
+create index if not exists idx_automation_workflows_trigger_priority
+  on public.automation_workflows (trigger_event, priority)
+  where is_active = true;
+
+-- 2. Safety guardrail: a rule can NEVER modify RBAC/roles or disable audit (V5 §20.4)
+create or replace function public._guard_automation_workflow_safety()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_actions_text text := lower(coalesce(new.actions::text, ''));
+begin
+  if v_actions_text ~ '(disable_audit|drop_audit|grant_role|modify_rbac|bypass_rls)' then
+    raise exception 'forbidden_bre_action_security_violation';
+  end if;
+  if jsonb_typeof(new.actions) = 'array' and jsonb_array_length(new.actions) > new.max_actions_per_event then
+    raise exception 'bre_max_actions_per_event_exceeded';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_guard_automation_workflow_safety on public.automation_workflows;
+create trigger trg_guard_automation_workflow_safety
+  before insert or update on public.automation_workflows
+  for each row
+  execute function public._guard_automation_workflow_safety();
+
+-- 3. Immutable rule version history & rollback (V5 §20.1)
+create table if not exists public.automation_workflow_versions (
+  id uuid primary key default gen_random_uuid(),
+  workflow_id uuid not null references public.automation_workflows(id) on delete cascade,
+  version integer not null,
+  trigger_event text not null,
+  conditions jsonb not null,
+  actions jsonb not null,
+  priority integer not null,
+  schedule_window jsonb,
+  saved_by uuid references auth.users(id),
+  saved_at timestamptz not null default now(),
+  constraint uq_automation_workflow_version unique (workflow_id, version)
+);
+
+alter table public.automation_workflow_versions enable row level security;
+
+drop policy if exists "staff read automation_workflow_versions" on public.automation_workflow_versions;
+create policy "staff read automation_workflow_versions"
+  on public.automation_workflow_versions for select to authenticated
+  using (public.is_admin() or public.has_permission('automations.manage') or public.has_permission('audit.view'));
+
+revoke insert, update, delete on public.automation_workflow_versions from anon, authenticated;
+
+create or replace function public._snapshot_automation_workflow_version()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if tg_op = 'INSERT' then
+    insert into public.automation_workflow_versions (
+      workflow_id, version, trigger_event, conditions, actions, priority, schedule_window, saved_by
+    ) values (
+      new.id, new.version, new.trigger_event, new.conditions, new.actions, new.priority, new.schedule_window, auth.uid()
+    )
+    on conflict (workflow_id, version) do nothing;
+  elsif tg_op = 'UPDATE' and (
+    new.conditions is distinct from old.conditions
+    or new.actions is distinct from old.actions
+    or new.priority is distinct from old.priority
+    or new.schedule_window is distinct from old.schedule_window
+  ) then
+    insert into public.automation_workflow_versions (
+      workflow_id, version, trigger_event, conditions, actions, priority, schedule_window, saved_by
+    ) values (
+      new.id, new.version, new.trigger_event, new.conditions, new.actions, new.priority, new.schedule_window, auth.uid()
+    )
+    on conflict (workflow_id, version) do update
+      set conditions = excluded.conditions,
+          actions = excluded.actions,
+          priority = excluded.priority,
+          schedule_window = excluded.schedule_window,
+          saved_at = now();
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_snapshot_automation_workflow_version on public.automation_workflows;
+create trigger trg_snapshot_automation_workflow_version
+  after insert or update on public.automation_workflows
+  for each row
+  execute function public._snapshot_automation_workflow_version();
+
+create or replace function public.rollback_automation_workflow(
+  _workflow_id uuid,
+  _target_version integer
+) returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_snap public.automation_workflow_versions;
+  v_wf public.automation_workflows;
+begin
+  if not (public.is_admin() or public.has_permission('automations.manage')) then
+    raise exception 'forbidden';
+  end if;
+
+  select * into v_snap
+  from public.automation_workflow_versions
+  where workflow_id = _workflow_id and version = _target_version;
+  if not found then
+    raise exception 'workflow_version_not_found';
+  end if;
+
+  update public.automation_workflows
+  set
+    conditions = v_snap.conditions,
+    actions = v_snap.actions,
+    priority = v_snap.priority,
+    schedule_window = v_snap.schedule_window,
+    version = version + 1,
+    updated_at = now()
+  where id = _workflow_id
+  returning * into v_wf;
+
+  return jsonb_build_object(
+    'ok', true,
+    'workflow_id', v_wf.id,
+    'restored_from_version', _target_version,
+    'new_version', v_wf.version
+  );
+end;
+$$;
+
+revoke all on function public.rollback_automation_workflow(uuid, integer) from public, anon;
+grant execute on function public.rollback_automation_workflow(uuid, integer) to authenticated;
+
+-- 4. Dead-letter queue with exponential backoff & idempotency (V5 §20.1 & §20.4)
+create table if not exists public.automation_dead_letters (
+  id uuid primary key default gen_random_uuid(),
+  workflow_id uuid references public.automation_workflows(id) on delete set null,
+  trigger_event text not null,
+  correlation_id text not null,
+  idempotency_key text,
+  payload jsonb not null default '{}'::jsonb,
+  error_message text not null,
+  attempt_count integer not null default 1 check (attempt_count >= 1),
+  max_attempts integer not null default 5 check (max_attempts >= 1),
+  next_retry_at timestamptz not null default (now() + interval '5 minutes'),
+  status text not null default 'pending' check (status in ('pending', 'retrying', 'resolved', 'discarded')),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_automation_dead_letters_pending
+  on public.automation_dead_letters (status, next_retry_at)
+  where status in ('pending', 'retrying');
+
+create unique index if not exists uq_automation_dead_letters_idempotency
+  on public.automation_dead_letters (idempotency_key)
+  where idempotency_key is not null;
+
+alter table public.automation_dead_letters enable row level security;
+
+drop policy if exists "staff read automation_dead_letters" on public.automation_dead_letters;
+create policy "staff read automation_dead_letters"
+  on public.automation_dead_letters for select to authenticated
+  using (public.is_admin() or public.has_permission('automations.manage') or public.has_permission('audit.view'));
+
+revoke insert, update, delete on public.automation_dead_letters from anon, authenticated;
+
+create or replace function public.enqueue_automation_dead_letter(
+  _workflow_id uuid,
+  _trigger_event text,
+  _correlation_id text,
+  _payload jsonb,
+  _error_message text,
+  _idempotency_key text default null
+) returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_row public.automation_dead_letters;
+begin
+  if not (public.is_admin() or public.has_permission('automations.manage')) then
+    raise exception 'forbidden';
+  end if;
+
+  if _idempotency_key is not null and btrim(_idempotency_key) <> '' then
+    select * into v_row from public.automation_dead_letters where idempotency_key = btrim(_idempotency_key);
+    if found then
+      return jsonb_build_object('ok', true, 'idempotent_replay', true, 'id', v_row.id, 'attempt_count', v_row.attempt_count);
+    end if;
+  end if;
+
+  insert into public.automation_dead_letters (
+    workflow_id, trigger_event, correlation_id, idempotency_key, payload, error_message
+  ) values (
+    _workflow_id, _trigger_event, coalesce(nullif(btrim(_correlation_id), ''), gen_random_uuid()::text),
+    nullif(btrim(coalesce(_idempotency_key, '')), ''), coalesce(_payload, '{}'::jsonb), _error_message
+  )
+  returning * into v_row;
+
+  return jsonb_build_object('ok', true, 'idempotent_replay', false, 'id', v_row.id, 'next_retry_at', v_row.next_retry_at);
+end;
+$$;
+
+revoke all on function public.enqueue_automation_dead_letter(uuid, text, text, jsonb, text, text) from public, anon;
+grant execute on function public.enqueue_automation_dead_letter(uuid, text, text, jsonb, text, text) to authenticated;
+
+create or replace function public.retry_automation_dead_letter(
+  _dead_letter_id uuid,
+  _mark_resolved boolean default false
+) returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_row public.automation_dead_letters;
+  v_backoff_minutes integer;
+begin
+  if not (public.is_admin() or public.has_permission('automations.manage')) then
+    raise exception 'forbidden';
+  end if;
+
+  select * into v_row from public.automation_dead_letters where id = _dead_letter_id for update;
+  if not found then raise exception 'dead_letter_not_found'; end if;
+
+  if _mark_resolved then
+    update public.automation_dead_letters
+    set status = 'resolved', updated_at = now()
+    where id = _dead_letter_id
+    returning * into v_row;
+  else
+    if v_row.attempt_count >= v_row.max_attempts then
+      update public.automation_dead_letters
+      set status = 'discarded', updated_at = now()
+      where id = _dead_letter_id
+      returning * into v_row;
+    else
+      v_backoff_minutes := power(2, v_row.attempt_count)::integer * 5;
+      update public.automation_dead_letters
+      set
+        attempt_count = attempt_count + 1,
+        status = 'retrying',
+        next_retry_at = now() + make_interval(mins => v_backoff_minutes),
+        updated_at = now()
+      where id = _dead_letter_id
+      returning * into v_row;
+    end if;
+  end if;
+
+  return jsonb_build_object(
+    'ok', true,
+    'id', v_row.id,
+    'status', v_row.status,
+    'attempt_count', v_row.attempt_count,
+    'next_retry_at', v_row.next_retry_at
+  );
+end;
+$$;
+
+revoke all on function public.retry_automation_dead_letter(uuid, boolean) from public, anon;
+grant execute on function public.retry_automation_dead_letter(uuid, boolean) to authenticated;
+
+-- 5. Priority conflict detection across active rules (V5 §20.4)
+create or replace function public.detect_automation_conflicts()
+returns table (
+  trigger_event text,
+  priority integer,
+  conflicting_slugs text[]
+)
+language sql
+security definer
+set search_path = public
+as $$
+  select
+    w.trigger_event,
+    w.priority,
+    array_agg(w.slug order by w.slug) as conflicting_slugs
+  from public.automation_workflows w
+  where w.is_active = true
+  group by w.trigger_event, w.priority
+  having count(*) > 1;
+$$;
+
+revoke all on function public.detect_automation_conflicts() from public, anon;
+grant execute on function public.detect_automation_conflicts() to authenticated;
+
+-- ===== 0185_v5_audit_remediation.sql =====
+-- 0185: GreenShop V5 Audit Remediation (P0/P1/P2)
+-- 1. RBAC guard on detect_automation_conflicts() (V5 §3 & §20)
+-- 2. Atomic stock release & legacy status sync when cancelling via transition_order_domain_state (V5 §9.5)
+-- 3. Automatic quarantine record when reporting damaged item in picking (V5 §11.4)
+-- 4. Idempotency key on scan_picking_item against network retries (V5 §11.4)
+-- 5. Manual matching & dispute resolution RPC for COD statement lines (V5 §15.2)
+-- 6. RPC to persist PIM value_json for range/dimension/structured attributes (V5 §6.2)
+
+-- ============================================================================
+-- 1. RBAC guard on detect_automation_conflicts()
+-- ============================================================================
+create or replace function public.detect_automation_conflicts()
+returns table (
+  trigger_event text,
+  priority integer,
+  conflicting_slugs text[]
+)
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if not (
+    public.is_admin()
+    or public.has_permission('automations.manage')
+    or public.has_permission('audit.view')
+  ) then
+    raise exception 'forbidden';
+  end if;
+
+  return query
+  select
+    w.trigger_event,
+    w.priority,
+    array_agg(w.slug order by w.slug) as conflicting_slugs
+  from public.automation_workflows w
+  where w.is_active = true
+  group by w.trigger_event, w.priority
+  having count(*) > 1;
+end;
+$$;
+
+revoke all on function public.detect_automation_conflicts() from public, anon;
+grant execute on function public.detect_automation_conflicts() to authenticated;
+
+-- ============================================================================
+-- 2. Atomic stock release on V5 order cancellation (transition_order_domain_state)
+-- ============================================================================
+create or replace function public.transition_order_domain_state(
+  _order_id uuid,
+  _domain text,
+  _to_state text,
+  _reason text default null,
+  _source text default 'admin',
+  _idempotency_key text default null,
+  _allow_reopen boolean default false,
+  _metadata jsonb default '{}'::jsonb
+) returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_actor uuid := auth.uid();
+  v_existing public.order_state_events;
+  v_order public.orders;
+  v_from text;
+  v_event public.order_state_events;
+  v_is_terminal boolean;
+begin
+  if _domain not in ('order', 'shipment', 'collection') then
+    raise exception 'invalid_domain';
+  end if;
+
+  -- Domain-specific RBAC check (strict least privilege)
+  if _domain = 'order' then
+    if not (public.is_admin() or public.has_permission('orders.manage')) then
+      raise exception 'forbidden';
+    end if;
+  elsif _domain = 'shipment' then
+    if not (public.is_admin() or public.has_permission('delivery.manage') or public.has_permission('orders.manage')) then
+      raise exception 'forbidden';
+    end if;
+  elsif _domain = 'collection' then
+    if not (public.is_admin() or public.has_permission('finances.manage') or public.has_permission('delivery.manage')) then
+      raise exception 'forbidden';
+    end if;
+  end if;
+
+  -- Idempotency check
+  if _idempotency_key is not null and btrim(_idempotency_key) <> '' then
+    select * into v_existing
+    from public.order_state_events
+    where idempotency_key = _idempotency_key;
+    if found then
+      return jsonb_build_object(
+        'ok', true,
+        'idempotent_replay', true,
+        'event_id', v_existing.id,
+        'order_id', v_existing.order_id,
+        'domain', v_existing.domain,
+        'from_state', v_existing.from_state,
+        'to_state', v_existing.to_state,
+        'created_at', v_existing.created_at
+      );
+    end if;
+  end if;
+
+  -- Lock order row atomically
+  select * into v_order
+  from public.orders
+  where id = _order_id
+  for update;
+
+  if not found then
+    raise exception 'order_not_found';
+  end if;
+
+  v_from := case _domain
+    when 'order' then v_order.order_state
+    when 'shipment' then v_order.shipment_state
+    when 'collection' then v_order.collection_state
+  end;
+
+  -- Terminal reopen requires admin + explicit non-empty reason
+  v_is_terminal := (
+    (_domain = 'order' and v_from in ('CANCELLED', 'COMPLETED'))
+    or (_domain = 'shipment' and v_from in ('DELIVERED', 'RETURNED'))
+    or (_domain = 'collection' and v_from in ('RECONCILED', 'REFUNDED'))
+  );
+
+  if v_is_terminal then
+    if not _allow_reopen then
+      raise exception 'terminal_state_immutable';
+    end if;
+    if not public.is_admin() then
+      raise exception 'reopen_requires_admin';
+    end if;
+    if _reason is null or btrim(_reason) = '' then
+      raise exception 'reopen_reason_required';
+    end if;
+  end if;
+
+  -- Guard: cannot cancel order directly once parcel has been handed over to carrier (V5 §9.4)
+  if _domain = 'order' and _to_state = 'CANCELLED'
+     and v_order.shipment_state in ('HANDED_OVER', 'IN_TRANSIT', 'OUT_FOR_DELIVERY', 'DELIVERED') then
+    raise exception 'parcel_already_dispatched_use_return';
+  end if;
+
+  -- Guard: transition validity
+  if not public._is_valid_domain_transition(_domain, v_from, _to_state, _allow_reopen) then
+    raise exception 'invalid_transition:%->%', v_from, _to_state;
+  end if;
+
+  -- Apply decoupled state update + transactional side effects
+  if _domain = 'order' then
+    if _to_state = 'CANCELLED' and v_order.status::text <> 'cancelled' then
+      -- Atomically release stock reservation & sync legacy order status via authoritative service
+      if public._order_transition_allowed(v_order.status, 'cancelled'::public.order_status) then
+        perform public._apply_order_status(
+          _order_id,
+          'cancelled'::public.order_status,
+          coalesce(nullif(btrim(coalesce(_reason, '')), ''), 'Annulation via V5 State Machine'),
+          v_actor
+        );
+      end if;
+      -- Cancel expected COD due if still unpaid
+      if v_order.collection_state = 'COD_DUE' then
+        update public.orders
+        set collection_state = 'NOT_DUE', updated_at = now()
+        where id = _order_id;
+        insert into public.order_state_events(order_id, domain, from_state, to_state, actor_id, source, reason, metadata)
+        values (_order_id, 'collection', 'COD_DUE', 'NOT_DUE', v_actor, _source, 'COD due cancelled on order cancellation', jsonb_build_object('triggered_by_order', 'CANCELLED'));
+      end if;
+    end if;
+
+    update public.orders
+    set order_state = _to_state, updated_at = now()
+    where id = _order_id;
+  elsif _domain = 'shipment' then
+    update public.orders
+    set shipment_state = _to_state, updated_at = now()
+    where id = _order_id;
+    -- Side effect: when COD parcel is handed over or delivered and collection is still NOT_DUE, mark COD_DUE
+    if _to_state in ('HANDED_OVER', 'IN_TRANSIT', 'OUT_FOR_DELIVERY', 'DELIVERED')
+       and v_order.payment_method = 'cod'
+       and v_order.collection_state = 'NOT_DUE' then
+      update public.orders
+      set collection_state = 'COD_DUE', updated_at = now()
+      where id = _order_id;
+      insert into public.order_state_events(order_id, domain, from_state, to_state, actor_id, source, reason, metadata)
+      values (_order_id, 'collection', 'NOT_DUE', 'COD_DUE', v_actor, _source, 'Auto-due on COD shipment handover', jsonb_build_object('triggered_by_shipment', _to_state));
+    end if;
+  elsif _domain = 'collection' then
+    update public.orders
+    set
+      collection_state = _to_state,
+      payment_status = case
+        when _to_state = 'RECONCILED' then 'paid'::public.payment_status
+        when _to_state = 'REFUNDED' then 'refunded'::public.payment_status
+        else payment_status
+      end,
+      updated_at = now()
+    where id = _order_id;
+  end if;
+
+  -- Write immutable event
+  insert into public.order_state_events(
+    order_id, domain, from_state, to_state, actor_id, source, reason, idempotency_key, metadata
+  ) values (
+    _order_id,
+    _domain,
+    v_from,
+    _to_state,
+    v_actor,
+    coalesce(nullif(btrim(_source), ''), 'admin'),
+    nullif(btrim(coalesce(_reason, '')), ''),
+    nullif(btrim(coalesce(_idempotency_key, '')), ''),
+    coalesce(_metadata, '{}'::jsonb)
+  )
+  returning * into v_event;
+
+  return jsonb_build_object(
+    'ok', true,
+    'idempotent_replay', false,
+    'event_id', v_event.id,
+    'order_id', v_event.order_id,
+    'domain', v_event.domain,
+    'from_state', v_event.from_state,
+    'to_state', v_event.to_state,
+    'created_at', v_event.created_at
+  );
+end;
+$$;
+
+revoke all on function public.transition_order_domain_state(uuid, text, text, text, text, text, boolean, jsonb) from public, anon;
+grant execute on function public.transition_order_domain_state(uuid, text, text, text, text, text, boolean, jsonb) to authenticated;
+
+-- ============================================================================
+-- 3. Idempotency key on scan_picking_item (V5 §11.4 network retry protection)
+-- ============================================================================
+alter table public.warehouse_scan_logs
+  add column if not exists idempotency_key text;
+
+create unique index if not exists uq_warehouse_scan_logs_idempotency
+  on public.warehouse_scan_logs (idempotency_key)
+  where idempotency_key is not null;
+
+drop function if exists public.scan_picking_item(uuid, text, integer);
+
+create or replace function public.scan_picking_item(
+  _task_id uuid,
+  _code text,
+  _qty integer default 1,
+  _idempotency_key text default null
+) returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_task public.fulfillment_tasks;
+  v_clean text := btrim(coalesce(_code, ''));
+  v_idem text := nullif(btrim(coalesce(_idempotency_key, '')), '');
+  v_existing public.warehouse_scan_logs;
+  v_variant_id uuid;
+  v_item public.fulfillment_task_items;
+  v_expected_skus text[];
+  v_remaining integer;
+  v_all_picked boolean;
+begin
+  if not (public.is_admin() or public.has_permission('orders.manage') or public.has_permission('delivery.manage') or public.has_permission('inventory.manage')) then
+    raise exception 'forbidden';
+  end if;
+
+  if v_idem is not null then
+    select * into v_existing
+    from public.warehouse_scan_logs
+    where idempotency_key = v_idem;
+    if found then
+      return jsonb_build_object(
+        'ok', v_existing.outcome = 'accepted',
+        'idempotent_replay', true,
+        'outcome', v_existing.outcome,
+        'sku', coalesce(v_existing.expected_sku, v_existing.scanned_code),
+        'scanned_code', v_existing.scanned_code
+      );
+    end if;
+  end if;
+
+  if v_clean = '' or _qty is null or _qty <= 0 then
+    raise exception 'invalid_scan_input';
+  end if;
+
+  select * into v_task from public.fulfillment_tasks where id = _task_id for update;
+  if not found then
+    raise exception 'task_not_found';
+  end if;
+
+  if v_task.status in ('packed', 'handed_over') then
+    raise exception 'task_already_completed';
+  end if;
+
+  -- Resolve scanned code via variant_barcodes -> product_variants.barcode -> product_variants.sku
+  select vb.variant_id into v_variant_id
+  from public.variant_barcodes vb
+  where lower(vb.code) = lower(v_clean)
+  limit 1;
+
+  if v_variant_id is null then
+    select pv.id into v_variant_id
+    from public.product_variants pv
+    where lower(coalesce(pv.barcode, '')) = lower(v_clean)
+       or lower(coalesce(pv.sku, '')) = lower(v_clean)
+    limit 1;
+  end if;
+
+  -- Match against task items (by resolved variant_id OR directly by task item SKU)
+  select * into v_item
+  from public.fulfillment_task_items fti
+  where fti.task_id = _task_id
+    and (
+      (v_variant_id is not null and fti.variant_id = v_variant_id)
+      or lower(fti.sku) = lower(v_clean)
+    )
+  order by (fti.picked_qty < fti.expected_qty) desc
+  limit 1
+  for update;
+
+  select array_agg(sku order by sku) into v_expected_skus
+  from public.fulfillment_task_items
+  where task_id = _task_id and picked_qty < expected_qty;
+
+  if v_item.id is null then
+    insert into public.warehouse_scan_logs (
+      context, order_id, task_id, scanned_code, resolved_variant_id, expected_sku, outcome, qty, actor_id, note, idempotency_key
+    ) values (
+      'picking', v_task.order_id, _task_id, v_clean, v_variant_id,
+      array_to_string(coalesce(v_expected_skus, array[]::text[]), ','),
+      'wrong_sku', _qty, auth.uid(), 'Scanned SKU/barcode does not match order pick list', v_idem
+    );
+    return jsonb_build_object(
+      'ok', false,
+      'idempotent_replay', false,
+      'outcome', 'wrong_sku',
+      'scanned_code', v_clean,
+      'expected_skus', coalesce(v_expected_skus, array[]::text[])
+    );
+  end if;
+
+  -- Check over-quantity
+  if v_item.picked_qty + _qty > v_item.expected_qty then
+    insert into public.warehouse_scan_logs (
+      context, order_id, task_id, scanned_code, resolved_variant_id, expected_sku, outcome, qty, actor_id, note, idempotency_key
+    ) values (
+      'picking', v_task.order_id, _task_id, v_clean, v_item.variant_id, v_item.sku,
+      'over_quantity', _qty, auth.uid(),
+      format('Attempted %s + %s > expected %s', v_item.picked_qty, _qty, v_item.expected_qty), v_idem
+    );
+    return jsonb_build_object(
+      'ok', false,
+      'idempotent_replay', false,
+      'outcome', 'over_quantity',
+      'sku', v_item.sku,
+      'picked_qty', v_item.picked_qty,
+      'expected_qty', v_item.expected_qty
+    );
+  end if;
+
+  -- Accept scan
+  update public.fulfillment_task_items
+  set
+    picked_qty = picked_qty + _qty,
+    status = case when picked_qty + _qty >= expected_qty then 'picked' else 'partial' end,
+    updated_at = now()
+  where id = v_item.id
+  returning * into v_item;
+
+  insert into public.warehouse_scan_logs (
+    context, order_id, task_id, scanned_code, resolved_variant_id, expected_sku, outcome, qty, actor_id, idempotency_key
+  ) values (
+    'picking', v_task.order_id, _task_id, v_clean, v_item.variant_id, v_item.sku,
+    'accepted', _qty, auth.uid(), v_idem
+  );
+
+  select count(*) into v_remaining
+  from public.fulfillment_task_items
+  where task_id = _task_id and picked_qty < expected_qty;
+
+  v_all_picked := (v_remaining = 0);
+
+  if v_all_picked then
+    update public.fulfillment_tasks
+    set status = 'picked', updated_at = now()
+    where id = _task_id;
+
+    if exists (select 1 from public.orders where id = v_task.order_id and order_state = 'PROCESSING') then
+      perform public.transition_order_domain_state(
+        v_task.order_id, 'order', 'READY_TO_PACK', 'All items picked and verified', 'picking'
+      );
+    end if;
+  end if;
+
+  return jsonb_build_object(
+    'ok', true,
+    'idempotent_replay', false,
+    'outcome', 'accepted',
+    'sku', v_item.sku,
+    'picked_qty', v_item.picked_qty,
+    'expected_qty', v_item.expected_qty,
+    'all_picked', v_all_picked
+  );
+end;
+$$;
+
+revoke all on function public.scan_picking_item(uuid, text, integer, text) from public, anon;
+grant execute on function public.scan_picking_item(uuid, text, integer, text) to authenticated;
+
+-- ============================================================================
+-- 4. Automatic quarantine transfer on damaged picking exception (V5 §11.4)
+-- ============================================================================
+create or replace function public.report_picking_exception(
+  _task_id uuid,
+  _task_item_id uuid,
+  _type text,
+  _qty integer,
+  _reason text
+) returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_task public.fulfillment_tasks;
+  v_item public.fulfillment_task_items;
+  v_avail integer := 0;
+  v_quarantine_id uuid;
+  v_clean_reason text;
+begin
+  if not (public.is_admin() or public.has_permission('orders.manage') or public.has_permission('delivery.manage') or public.has_permission('inventory.manage')) then
+    raise exception 'forbidden';
+  end if;
+
+  if _type not in ('missing', 'damaged') then
+    raise exception 'invalid_exception_type';
+  end if;
+
+  if _qty is null or _qty <= 0 then
+    raise exception 'invalid_exception_qty';
+  end if;
+
+  select * into v_task from public.fulfillment_tasks where id = _task_id for update;
+  if not found then raise exception 'task_not_found'; end if;
+
+  select * into v_item from public.fulfillment_task_items where id = _task_item_id and task_id = _task_id for update;
+  if not found then raise exception 'task_item_not_found'; end if;
+
+  v_clean_reason := coalesce(nullif(btrim(_reason), ''), _type);
+
+  update public.fulfillment_task_items
+  set
+    missing_qty = case when _type = 'missing' then missing_qty + _qty else missing_qty end,
+    damaged_qty = case when _type = 'damaged' then damaged_qty + _qty else damaged_qty end,
+    status = 'exception',
+    updated_at = now()
+  where id = _task_item_id;
+
+  update public.fulfillment_tasks
+  set
+    status = 'blocked',
+    exception_reason = v_clean_reason,
+    updated_at = now()
+  where id = _task_id;
+
+  insert into public.warehouse_scan_logs (
+    context, order_id, task_id, scanned_code, resolved_variant_id, expected_sku, outcome, qty, actor_id, note
+  ) values (
+    'picking', v_task.order_id, _task_id, v_item.sku, v_item.variant_id, v_item.sku,
+    _type, _qty, auth.uid(), v_clean_reason
+  );
+
+  -- V5 §11.4: Damaged item in picking -> transfer to quarantine
+  if _type = 'damaged' and v_item.variant_id is not null then
+    select coalesce(available, 0) into v_avail
+    from public.inventory
+    where variant_id = v_item.variant_id
+    for update;
+
+    if v_avail >= _qty then
+      perform public._move_stock(
+        v_item.variant_id, 'available', null, _qty, 'quarantine',
+        'Picking endommagé: ' || left(v_clean_reason, 200), v_task.order_id, null, auth.uid()
+      );
+      perform public._consume_batches_fifo(v_item.variant_id, _qty);
+    end if;
+
+    insert into public.stock_quarantines (variant_id, sku, quantity, reason, created_by)
+    values (
+      v_item.variant_id,
+      v_item.sku,
+      _qty,
+      left('Picking endommagé (' || v_clean_reason || ')', 500),
+      auth.uid()
+    )
+    returning id into v_quarantine_id;
+
+    perform public.log_audit_event(
+      'inventory',
+      'quarantine.opened',
+      format('Quarantaine picking %s ×%s', v_item.sku, _qty),
+      'stock_quarantine',
+      v_quarantine_id::text
+    );
+  end if;
+
+  return jsonb_build_object(
+    'ok', true,
+    'task_status', 'blocked',
+    'exception_type', _type,
+    'sku', v_item.sku,
+    'quarantine_id', v_quarantine_id
+  );
+end;
+$$;
+
+revoke all on function public.report_picking_exception(uuid, uuid, text, integer, text) from public, anon;
+grant execute on function public.report_picking_exception(uuid, uuid, text, integer, text) to authenticated;
+
+-- ============================================================================
+-- 5. Manual matching & dispute resolution RPC for COD statement lines (V5 §15.2)
+-- ============================================================================
+create or replace function public.resolve_cod_statement_line(
+  _line_id uuid,
+  _action text,
+  _shipment_id uuid default null,
+  _note text default null
+) returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_line public.cod_statement_lines;
+  v_ship public.delivery_shipments;
+  v_expected_due numeric(12,3);
+  v_expected_net numeric(12,3);
+  v_new_reconciled numeric(12,3);
+  v_variance numeric(12,3);
+  v_new_status text;
+  v_target_collection text;
+begin
+  if not (public.is_admin() or public.has_permission('finances.manage') or public.has_permission('delivery.manage')) then
+    raise exception 'forbidden';
+  end if;
+
+  if _action not in ('match', 'resolve_dispute', 'ignore') then
+    raise exception 'invalid_action';
+  end if;
+
+  select * into v_line from public.cod_statement_lines where id = _line_id for update;
+  if not found then raise exception 'statement_line_not_found'; end if;
+
+  if _action = 'ignore' then
+    update public.cod_statement_lines
+    set note = coalesce(nullif(btrim(coalesce(_note, '')), ''), 'Ignorée manuellement')
+    where id = _line_id;
+    return jsonb_build_object('ok', true, 'line_id', _line_id, 'match_status', v_line.match_status);
+  end if;
+
+  if _action = 'resolve_dispute' then
+    if v_line.match_status <> 'disputed' then
+      raise exception 'line_not_disputed';
+    end if;
+    if _note is null or btrim(_note) = '' then
+      raise exception 'resolution_note_required';
+    end if;
+
+    update public.cod_statement_lines
+    set match_status = 'matched', note = left(btrim(_note), 500)
+    where id = _line_id;
+
+    if v_line.shipment_id is not null then
+      update public.delivery_shipments
+      set reconciliation_status = 'reconciled', cod_dispute_tnd = 0, updated_at = now()
+      where id = v_line.shipment_id;
+    end if;
+
+    if v_line.order_id is not null then
+      if exists (select 1 from public.orders where id = v_line.order_id and collection_state = 'DISPUTED') then
+        perform public.transition_order_domain_state(
+          v_line.order_id, 'collection', 'RECONCILED',
+          left(btrim(_note), 300), 'cod_dispute_resolution'
+        );
+      end if;
+    end if;
+
+    update public.cod_statement_imports
+    set
+      disputed_rows = greatest(0, disputed_rows - 1),
+      matched_rows = matched_rows + 1,
+      status = case when greatest(0, disputed_rows - 1) = 0 and unmatched_rows = 0 then 'reconciled' else status end
+    where id = v_line.import_id;
+
+    perform public.log_audit_event('finances', 'cod.dispute_resolved', left(btrim(_note), 300), 'cod_statement_line', _line_id::text);
+    return jsonb_build_object('ok', true, 'line_id', _line_id, 'match_status', 'matched');
+  end if;
+
+  -- _action = 'match' (link an unmatched line to a chosen shipment)
+  if v_line.match_status <> 'unmatched' then
+    raise exception 'line_not_unmatched';
+  end if;
+  if _shipment_id is null then
+    raise exception 'shipment_required';
+  end if;
+
+  select * into v_ship from public.delivery_shipments where id = _shipment_id for update;
+  if not found then raise exception 'shipment_not_found'; end if;
+  if v_ship.reconciliation_status = 'reconciled' then
+    raise exception 'shipment_already_reconciled';
+  end if;
+
+  v_expected_due := round(coalesce(v_ship.cod_amount_tnd, 0), 3);
+  v_expected_net := round(greatest(0, v_expected_due - coalesce(v_ship.carrier_fee_tnd, 0) - coalesce(v_ship.carrier_commission_tnd, 0)), 3);
+  v_new_reconciled := round(coalesce(v_ship.cod_reconciled_tnd, 0) + v_line.net_remitted_tnd, 3);
+  v_variance := round(v_new_reconciled - v_expected_net, 3);
+
+  if abs(v_variance) <= 0.010 then
+    v_new_status := 'matched';
+    v_target_collection := 'RECONCILED';
+    update public.delivery_shipments
+    set cod_reconciled_tnd = v_new_reconciled, cod_dispute_tnd = 0, reconciliation_status = 'reconciled', updated_at = now()
+    where id = v_ship.id;
+  elsif v_new_reconciled > 0 and v_new_reconciled < v_expected_net then
+    v_new_status := 'partial';
+    v_target_collection := 'PARTIALLY_REMITTED';
+    update public.delivery_shipments
+    set cod_reconciled_tnd = v_new_reconciled, reconciliation_status = 'partial', updated_at = now()
+    where id = v_ship.id;
+  else
+    v_new_status := 'disputed';
+    v_target_collection := 'DISPUTED';
+    update public.delivery_shipments
+    set cod_reconciled_tnd = v_new_reconciled, cod_dispute_tnd = abs(v_variance), reconciliation_status = 'disputed', updated_at = now()
+    where id = v_ship.id;
+  end if;
+
+  update public.cod_statement_lines
+  set
+    shipment_id = v_ship.id,
+    order_id = v_ship.order_id,
+    expected_cod_due_tnd = v_expected_due,
+    variance_tnd = v_variance,
+    match_status = v_new_status,
+    note = coalesce(nullif(btrim(coalesce(_note, '')), ''), 'Rapproché manuellement')
+  where id = _line_id;
+
+  if v_ship.order_id is not null then
+    if exists (select 1 from public.orders where id = v_ship.order_id and collection_state = 'NOT_DUE')
+       and v_target_collection in ('PARTIALLY_REMITTED', 'DISPUTED') then
+      perform public.transition_order_domain_state(v_ship.order_id, 'collection', 'COD_DUE', 'Manual COD match', 'cod_manual_match');
+    end if;
+    if exists (select 1 from public.orders where id = v_ship.order_id and collection_state not in ('RECONCILED', 'REFUNDED') and collection_state <> v_target_collection) then
+      perform public.transition_order_domain_state(v_ship.order_id, 'collection', v_target_collection, coalesce(_note, 'Manual COD match'), 'cod_manual_match');
+    end if;
+  end if;
+
+  update public.cod_statement_imports
+  set
+    unmatched_rows = greatest(0, unmatched_rows - 1),
+    matched_rows = matched_rows + case when v_new_status = 'matched' then 1 else 0 end,
+    partial_rows = partial_rows + case when v_new_status = 'partial' then 1 else 0 end,
+    disputed_rows = disputed_rows + case when v_new_status = 'disputed' then 1 else 0 end,
+    status = case when greatest(0, unmatched_rows - 1) = 0 and (disputed_rows + case when v_new_status = 'disputed' then 1 else 0 end) = 0 then 'reconciled' else 'disputed' end
+  where id = v_line.import_id;
+
+  return jsonb_build_object('ok', true, 'line_id', _line_id, 'match_status', v_new_status, 'variance_tnd', v_variance);
+end;
+$$;
+
+revoke all on function public.resolve_cod_statement_line(uuid, text, uuid, text) from public, anon;
+grant execute on function public.resolve_cod_statement_line(uuid, text, uuid, text) to authenticated;
+
+-- ============================================================================
+-- 6. RPC to persist PIM value_json for range/dimension/structured attributes
+-- ============================================================================
+create or replace function public.upsert_product_attribute_json_values(
+  _product_id uuid,
+  _items jsonb
+) returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_item jsonb;
+  v_attr_id uuid;
+  v_val_json jsonb;
+  v_val_text text;
+begin
+  if not (public.is_admin() or public.has_permission('products.manage')) then
+    raise exception 'forbidden';
+  end if;
+
+  if _items is null or jsonb_typeof(_items) <> 'array' then
+    return;
+  end if;
+
+  for v_item in select * from jsonb_array_elements(_items) loop
+    v_attr_id := (v_item->>'attribute_id')::uuid;
+    v_val_json := v_item->'value_json';
+    v_val_text := nullif(btrim(coalesce(v_item->>'value_text', '')), '');
+
+    delete from public.product_attribute_values
+    where product_id = _product_id and attribute_id = v_attr_id;
+
+    if v_val_json is not null and v_val_json <> 'null'::jsonb then
+      insert into public.product_attribute_values (product_id, attribute_id, value_text, value_json)
+      values (_product_id, v_attr_id, v_val_text, v_val_json);
+    end if;
+  end loop;
+end;
+$$;
+
+revoke all on function public.upsert_product_attribute_json_values(uuid, jsonb) from public, anon;
+grant execute on function public.upsert_product_attribute_json_values(uuid, jsonb) to authenticated;
 
 commit;
 

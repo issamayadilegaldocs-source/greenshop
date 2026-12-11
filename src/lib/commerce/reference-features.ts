@@ -31,7 +31,9 @@ export function computeExpressDispatchPromise(input: {
   const isTodayWorking = working.has(currentDow);
   const isSameDayDispatch = isTodayWorking && currentHour < input.cutoffHourTunis;
 
-  const dispatch = new Date(Date.UTC(tunis.getUTCFullYear(), tunis.getUTCMonth(), tunis.getUTCDate()));
+  const dispatch = new Date(
+    Date.UTC(tunis.getUTCFullYear(), tunis.getUTCMonth(), tunis.getUTCDate()),
+  );
   if (!isSameDayDispatch) {
     for (let i = 1; i <= 7; i++) {
       dispatch.setUTCDate(dispatch.getUTCDate() + 1);
@@ -98,7 +100,11 @@ export function resolveB2bPrice(input: {
   discountPct: number;
   customPriceTnd?: number | null;
 }): number {
-  if (input.customPriceTnd != null && Number.isFinite(input.customPriceTnd) && input.customPriceTnd >= 0) {
+  if (
+    input.customPriceTnd != null &&
+    Number.isFinite(input.customPriceTnd) &&
+    input.customPriceTnd >= 0
+  ) {
     return roundTnd(input.customPriceTnd);
   }
   const pub = Math.max(0, roundTnd(input.publicPriceTnd));

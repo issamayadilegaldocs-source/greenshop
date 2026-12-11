@@ -47,7 +47,7 @@ node scripts/seed-staging.mjs
    ```bash
    npx supabase db query --remote --yes -f supabase/migrations/0XXX_nom.sql
    ```
-   *(Ne pas utiliser `supabase db push` sur ce projet.)*
+   _(Ne pas utiliser `supabase db push` sur ce projet.)_
 2. Régénérer les types TypeScript et le bundle :
    ```bash
    npm run db:types

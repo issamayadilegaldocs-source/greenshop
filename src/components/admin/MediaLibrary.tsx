@@ -103,7 +103,9 @@ export function MediaLibrary() {
                 aria-label={tr("Recadrage avant envoi", "قص الصورة قبل الرفع")}
                 onChange={(e) => setCropAspect(e.target.value as CropAspect)}
               >
-                <option value="original">{tr("Format original (AVIF/WebP)", "الحجم الأصلي (AVIF/WebP)")}</option>
+                <option value="original">
+                  {tr("Format original (AVIF/WebP)", "الحجم الأصلي (AVIF/WebP)")}
+                </option>
                 <option value="1:1">{tr("Recadrer 1:1 (Carré produit)", "قص 1:1 (مربع)")}</option>
                 <option value="4:3">{tr("Recadrer 4:3 (Catalogue)", "قص 4:3")}</option>
                 <option value="3:4">{tr("Recadrer 3:4 (Portrait)", "قص 3:4 (عمودي)")}</option>

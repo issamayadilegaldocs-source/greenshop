@@ -50,12 +50,7 @@ import {
   NewsletterEditor,
   TestimonialsEditor,
 } from "./SectionContentEditors";
-import {
-  BUILTIN_BANNERS,
-  getSectionMeta,
-  type BuilderLang,
-  type BuilderSection,
-} from "./types";
+import { BUILTIN_BANNERS, getSectionMeta, type BuilderLang, type BuilderSection } from "./types";
 
 type Entry = Record<string, string>;
 
@@ -281,7 +276,9 @@ export function SectionInspector({
               {previewLang === "fr" ? (
                 <div className="space-y-2.5">
                   <div className="space-y-1">
-                    <Label className="text-xs">{tr("Titre affiché (FR)", "العنوان (فرنسية)")}</Label>
+                    <Label className="text-xs">
+                      {tr("Titre affiché (FR)", "العنوان (فرنسية)")}
+                    </Label>
                     <Input
                       value={section.title_fr}
                       maxLength={200}
@@ -339,10 +336,7 @@ export function SectionInspector({
 
             {/* Product Row Settings */}
             {productRow && (
-              <ProductRowInspector
-                value={row}
-                onChange={(nextRow) => patchConfig(nextRow)}
-              />
+              <ProductRowInspector value={row} onChange={(nextRow) => patchConfig(nextRow)} />
             )}
 
             {/* Featured Categories: full cards, brands & trending editor */}
@@ -507,9 +501,7 @@ export function SectionInspector({
                   <Input
                     type="datetime-local"
                     value={visibleFrom}
-                    onChange={(e) =>
-                      patchConfig({ visible_from: fromTunisInput(e.target.value) })
-                    }
+                    onChange={(e) => patchConfig({ visible_from: fromTunisInput(e.target.value) })}
                     className="h-9 bg-background text-xs"
                   />
                 </label>
@@ -520,9 +512,7 @@ export function SectionInspector({
                   <Input
                     type="datetime-local"
                     value={visibleUntil}
-                    onChange={(e) =>
-                      patchConfig({ visible_until: fromTunisInput(e.target.value) })
-                    }
+                    onChange={(e) => patchConfig({ visible_until: fromTunisInput(e.target.value) })}
                     className="h-9 bg-background text-xs"
                   />
                 </label>
@@ -612,10 +602,7 @@ function ProductRowInspector({
             {tr("Affiche seulement les articles en solde", "يعرض المنتجات المخفضة فقط")}
           </p>
         </div>
-        <Switch
-          checked={value.sale}
-          onCheckedChange={(sale) => onChange({ ...value, sale })}
-        />
+        <Switch checked={value.sale} onCheckedChange={(sale) => onChange({ ...value, sale })} />
       </div>
     </div>
   );
@@ -787,9 +774,7 @@ function VisualEntryList({
                 onChange={(e) =>
                   patch(i, {
                     [previewLang === "ar" ? "title_ar" : "title_fr"]: e.target.value,
-                    ...(previewLang === "fr" && !entry["alt_fr"]
-                      ? { alt_fr: e.target.value }
-                      : {}),
+                    ...(previewLang === "fr" && !entry["alt_fr"] ? { alt_fr: e.target.value } : {}),
                   })
                 }
                 placeholder={
@@ -823,9 +808,7 @@ function VisualEntryList({
                       })
                     }
                     placeholder={
-                      previewLang === "ar"
-                        ? "الوصف (عربية)"
-                        : tr("Sous-titre (FR)", "الوصف")
+                      previewLang === "ar" ? "الوصف (عربية)" : tr("Sous-titre (FR)", "الوصف")
                     }
                     className="h-8 text-xs"
                   />

@@ -396,7 +396,10 @@ function AdminFinancesPage() {
       a.click();
       URL.revokeObjectURL(url);
       toast.success(
-        tr(`Export comptable téléchargé (${rows.length} lignes)`, `تم تنزيل التصدير (${rows.length})`),
+        tr(
+          `Export comptable téléchargé (${rows.length} lignes)`,
+          `تم تنزيل التصدير (${rows.length})`,
+        ),
       );
     } catch (e) {
       toast.error(dbErrorMessage(e));
@@ -1111,7 +1114,10 @@ function AdminFinancesPage() {
                     <Label className="flex items-center gap-2">
                       {tr("Matricule fiscal société", "المعرف الجبائي")}
                       {!fiscalId.trim() && (
-                        <Badge variant="outline" className="border-amber-400 text-[10px] text-amber-800">
+                        <Badge
+                          variant="outline"
+                          className="border-amber-400 text-[10px] text-amber-800"
+                        >
                           {tr("À compléter", "يجب إكماله")}
                         </Badge>
                       )}

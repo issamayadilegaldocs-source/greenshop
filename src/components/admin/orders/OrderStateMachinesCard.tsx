@@ -39,6 +39,8 @@ export function OrderStateMachinesCard({
   const [reopenDomain, setReopenDomain] = useState<StateDomain | null>(null);
   const [showLog, setShowLog] = useState(false);
 
+  const [attemptKey, setAttemptKey] = useState(() => `${orderId}:${crypto.randomUUID()}`);
+
   const eventsQ = useQuery({
     queryKey: ["admin", "order-state-events", orderId],
     queryFn: () => fetchOrderStateEvents(orderId),
@@ -53,7 +55,7 @@ export function OrderStateMachinesCard({
         toState: vars.toState,
         reason: reason.trim() || undefined,
         allowReopen: vars.allowReopen,
-        idempotencyKey: `${orderId}:${vars.domain}:${vars.toState}:${Date.now()}`,
+        idempotencyKey: `${attemptKey}:${vars.domain}:${vars.toState}`,
       }),
     onSuccess: (res) => {
       toast.success(
@@ -64,6 +66,7 @@ export function OrderStateMachinesCard({
       );
       setReason("");
       setReopenDomain(null);
+      setAttemptKey(`${orderId}:${crypto.randomUUID()}`);
       qc.invalidateQueries({ queryKey: ["admin", "order-state-events", orderId] });
       onChanged?.();
     },
@@ -114,12 +117,7 @@ export function OrderStateMachinesCard({
             )}
           </p>
         </div>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => setShowLog((v) => !v)}
-        >
+        <Button type="button" variant="outline" size="sm" onClick={() => setShowLog((v) => !v)}>
           <History className="h-3.5 w-3.5 me-1.5" />
           {showLog ? tr("Masquer journal", "إخفاء السجل") : tr("Journal d'états", "سجل الحالات")}
         </Button>

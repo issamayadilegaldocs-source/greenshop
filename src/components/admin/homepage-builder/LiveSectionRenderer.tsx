@@ -369,8 +369,7 @@ export function LiveSectionContent({
     (previewLang === "ar" ? section.title_ar : section.title_fr)?.trim() ||
     section.title_fr ||
     section.title_ar;
-  const subtitle =
-    (previewLang === "ar" ? section.subtitle_ar : section.subtitle_fr)?.trim() || "";
+  const subtitle = (previewLang === "ar" ? section.subtitle_ar : section.subtitle_fr)?.trim() || "";
 
   if (key === "hero_banner") {
     const customSlides = homeSlides(section.config);
@@ -702,9 +701,7 @@ export function LiveSectionContent({
       pTr(previewLang, "Nouvelle collection", "التشكيلة الجديدة");
     return (
       <div>
-        {extras.show_showcase_3d && (
-          <Showcase3D products={home.newest} title={showcaseTitle} />
-        )}
+        {extras.show_showcase_3d && <Showcase3D products={home.newest} title={showcaseTitle} />}
         {customBanners.length > 0 ? (
           <ImageBanners items={customBanners} />
         ) : (
@@ -799,7 +796,11 @@ export function LiveSectionContent({
           {
             icon: PackageCheck,
             label: pTr(previewLang, "Commandez sereinement", "أكمل طلبك بسهولة"),
-            text: pTr(previewLang, "Payez à la livraison, partout en Tunisie.", "ادفع عند الاستلام."),
+            text: pTr(
+              previewLang,
+              "Payez à la livraison, partout en Tunisie.",
+              "ادفع عند الاستلام.",
+            ),
           },
         ];
 
@@ -872,10 +873,12 @@ export function LiveSectionContent({
               }`}
             >
               <Mail className="h-4 w-4" />
-              {pickLocale(nc, "badge", previewLang) || pTr(previewLang, "Newsletter", "النشرة البريدية")}
+              {pickLocale(nc, "badge", previewLang) ||
+                pTr(previewLang, "Newsletter", "النشرة البريدية")}
             </div>
             <h2 className="text-2xl font-bold">
-              {title || pTr(previewLang, "Restez informé de nos arrivages", "اشترك في نشرتنا البريدية")}
+              {title ||
+                pTr(previewLang, "Restez informé de nos arrivages", "اشترك في نشرتنا البريدية")}
             </h2>
             <p className={`text-sm ${nc.theme === "dark" ? "text-white/75" : "text-[#555]"}`}>
               {subtitle ||

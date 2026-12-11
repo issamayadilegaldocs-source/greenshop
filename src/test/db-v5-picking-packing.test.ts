@@ -124,9 +124,10 @@ describe("V5 Picking, Packing & Barcode Scanning (migration 0181)", () => {
 
     // 4. Packing blocked while incomplete!
     await expect(
-      db.query(`select complete_packing_and_handover($1, null, 1.2, '30x20x10', 'box', null, false, false)`, [
-        started.task_id,
-      ]),
+      db.query(
+        `select complete_packing_and_handover($1, null, 1.2, '30x20x10', 'box', null, false, false)`,
+        [started.task_id],
+      ),
     ).rejects.toThrow(/picking_incomplete_packing_blocked/);
 
     // 5. Over-quantity scan (+2 when only 1 left) -> rejected & logged
@@ -163,7 +164,9 @@ describe("V5 Picking, Packing & Barcode Scanning (migration 0181)", () => {
       order_state: string;
       shipment_state: string;
       collection_state: string;
-    }>(`select order_state, shipment_state, collection_state from orders where id = $1`, [order.id]);
+    }>(`select order_state, shipment_state, collection_state from orders where id = $1`, [
+      order.id,
+    ]);
     expect(orderAfter).toEqual({
       order_state: "PACKED",
       shipment_state: "HANDED_OVER",

@@ -31,7 +31,9 @@ if (!url || !key || !variantId || !phone || !email || !Number.isInteger(n) || n 
 }
 
 if (url.toLowerCase().includes("msjlwxjsmijwnyywhknf")) {
-  console.error("REFUSED: stock-race-test.mjs must NEVER target production (msjlwxjsmijwnyywhknf). Use staging.");
+  console.error(
+    "REFUSED: stock-race-test.mjs must NEVER target production (msjlwxjsmijwnyywhknf). Use staging.",
+  );
   process.exit(2);
 }
 
@@ -80,7 +82,8 @@ console.log(`insufficient_stock : ${stock.length}`);
 console.log(`Autres erreurs : ${other.length}`);
 for (const r of other) console.log(`  ${r.text.slice(0, 300)}`);
 
-const pass = ok.length === expectedStock && stock.length === n - expectedStock && other.length === 0;
+const pass =
+  ok.length === expectedStock && stock.length === n - expectedStock && other.length === 0;
 console.log(
   pass
     ? `TEST CONCURRENCE (${n} requêtes / ${expectedStock} unités) : RÉUSSI`

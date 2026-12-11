@@ -20,9 +20,7 @@ export function Lot8OpsPanel() {
     queryKey: ["admin", "price-floor-approvals"],
     queryFn: async () => {
       const { data, error } = await tbl("price_floor_approvals")
-        .select(
-          "*, products(name_fr), product_variants(sku), profiles:requested_by(full_name)",
-        )
+        .select("*, products(name_fr), product_variants(sku), profiles:requested_by(full_name)")
         .order("created_at", { ascending: false })
         .limit(50);
       if (error) throw error;
@@ -136,53 +134,67 @@ export function Lot8OpsPanel() {
             (approvalsQ.data ?? []).map((a) => {
               const gapPct =
                 Number(a.floor_price) > 0
-                  ? Math.round(((Number(a.requested_price) - Number(a.floor_price)) / Number(a.floor_price)) * 100)
+                  ? Math.round(
+                      ((Number(a.requested_price) - Number(a.floor_price)) /
+                        Number(a.floor_price)) *
+                        100,
+                    )
                   : 0;
               return (
-              <div key={a.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
-                <div className="space-y-0.5">
-                  <p className="font-semibold">
-                    {a.products?.name_fr ?? a.product_id}
-                    {a.product_variants?.sku ? ` · ${a.product_variants.sku}` : ""}{" "}
-                    <span className="text-xs font-normal text-muted-foreground">
-                      ({a.field === "promo_price" ? tr("Prix promo", "سعر العرض") : tr("Prix", "السعر")})
-                    </span>
-                  </p>
-                  <p className="text-xs">
-                    {formatTND(Number(a.requested_price), locale)}{" "}
-                    <span className="text-muted-foreground">
-                      ({tr("minimum", "الأدنى")} {formatTND(Number(a.floor_price), locale)} · {gapPct}%)
-                    </span>
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    {a.reason}
-                    {a.profiles?.full_name ? ` — ${a.profiles.full_name}` : ""} ·{" "}
-                    {new Date(a.created_at).toLocaleDateString(locale === "ar" ? "ar-TN" : "fr-TN")}
-                  </p>
+                <div
+                  key={a.id}
+                  className="flex flex-wrap items-center justify-between gap-2 py-2.5"
+                >
+                  <div className="space-y-0.5">
+                    <p className="font-semibold">
+                      {a.products?.name_fr ?? a.product_id}
+                      {a.product_variants?.sku ? ` · ${a.product_variants.sku}` : ""}{" "}
+                      <span className="text-xs font-normal text-muted-foreground">
+                        (
+                        {a.field === "promo_price"
+                          ? tr("Prix promo", "سعر العرض")
+                          : tr("Prix", "السعر")}
+                        )
+                      </span>
+                    </p>
+                    <p className="text-xs">
+                      {formatTND(Number(a.requested_price), locale)}{" "}
+                      <span className="text-muted-foreground">
+                        ({tr("minimum", "الأدنى")} {formatTND(Number(a.floor_price), locale)} ·{" "}
+                        {gapPct}%)
+                      </span>
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {a.reason}
+                      {a.profiles?.full_name ? ` — ${a.profiles.full_name}` : ""} ·{" "}
+                      {new Date(a.created_at).toLocaleDateString(
+                        locale === "ar" ? "ar-TN" : "fr-TN",
+                      )}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Badge variant="outline">{a.status}</Badge>
+                    {a.status === "pending" && (
+                      <>
+                        <Button
+                          size="sm"
+                          onClick={() => reviewMut.mutate({ id: a.id, approve: true })}
+                        >
+                          <Check className="me-1 h-3.5 w-3.5" />
+                          {tr("Valider", "موافقة")}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => reviewMut.mutate({ id: a.id, approve: false })}
+                        >
+                          <X className="me-1 h-3.5 w-3.5" />
+                          {tr("Refuser", "رفض")}
+                        </Button>
+                      </>
+                    )}
+                  </div>
                 </div>
-                <div className="flex items-center gap-2">
-                  <Badge variant="outline">{a.status}</Badge>
-                  {a.status === "pending" && (
-                    <>
-                      <Button
-                        size="sm"
-                        onClick={() => reviewMut.mutate({ id: a.id, approve: true })}
-                      >
-                        <Check className="me-1 h-3.5 w-3.5" />
-                        {tr("Valider", "موافقة")}
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => reviewMut.mutate({ id: a.id, approve: false })}
-                      >
-                        <X className="me-1 h-3.5 w-3.5" />
-                        {tr("Refuser", "رفض")}
-                      </Button>
-                    </>
-                  )}
-                </div>
-              </div>
               );
             })
           )}

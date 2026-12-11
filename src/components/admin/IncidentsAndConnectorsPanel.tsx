@@ -151,7 +151,12 @@ export function IncidentsAndConnectorsPanel() {
         .limit(1)
         .maybeSingle();
       if (error) return null;
-      return data as { id: string; status: string; size_bytes: number | null; created_at: string } | null;
+      return data as {
+        id: string;
+        status: string;
+        size_bytes: number | null;
+        created_at: string;
+      } | null;
     },
   });
 
@@ -170,7 +175,9 @@ export function IncidentsAndConnectorsPanel() {
             <p className="font-semibold">
               {tr("Dernière sauvegarde réussie", "آخر نسخة احتياطية ناجحة")} :{" "}
               {lastBackup
-                ? new Date(lastBackup.created_at).toLocaleString(locale === "ar" ? "ar-TN" : "fr-TN")
+                ? new Date(lastBackup.created_at).toLocaleString(
+                    locale === "ar" ? "ar-TN" : "fr-TN",
+                  )
                 : tr("Aucune sauvegarde enregistrée", "لم يتم تسجيل أي نسخة احتياطية بعد")}
             </p>
             {lastBackup?.size_bytes ? (
@@ -180,9 +187,7 @@ export function IncidentsAndConnectorsPanel() {
             ) : null}
           </div>
           <Badge variant={backupStale ? "destructive" : "secondary"}>
-            {backupStale
-              ? tr("Alerte (> 48 h)", "تنبيه (> 48 ساعة)")
-              : tr("À jour", "محدّث")}
+            {backupStale ? tr("Alerte (> 48 h)", "تنبيه (> 48 ساعة)") : tr("À jour", "محدّث")}
           </Badge>
         </CardContent>
       </Card>

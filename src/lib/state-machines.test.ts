@@ -14,8 +14,12 @@ describe("V5 independent state machines (Order / Shipment / Collection)", () => 
     expect(canTransitionDomainState("shipment", "NOT_CREATED", "LABEL_CREATED")).toBe(true);
     expect(canTransitionDomainState("shipment", "NOT_CREATED", "DELIVERED")).toBe(false);
 
-    expect(canTransitionDomainState("collection", "COD_DUE", "CARRIER_REPORTED_COLLECTED")).toBe(true);
-    expect(canTransitionDomainState("collection", "CARRIER_REPORTED_COLLECTED", "DISPUTED")).toBe(true);
+    expect(canTransitionDomainState("collection", "COD_DUE", "CARRIER_REPORTED_COLLECTED")).toBe(
+      true,
+    );
+    expect(canTransitionDomainState("collection", "CARRIER_REPORTED_COLLECTED", "DISPUTED")).toBe(
+      true,
+    );
     expect(canTransitionDomainState("collection", "NOT_DUE", "REFUNDED")).toBe(false);
   });
 

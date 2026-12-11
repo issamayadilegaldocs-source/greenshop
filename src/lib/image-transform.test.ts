@@ -41,7 +41,9 @@ describe("image crop & CDN transform helper (F-16, NF-18)", () => {
   it("rewrites URLs for Supabase and Vercel CDN transforms", () => {
     const url = "https://x.supabase.co/storage/v1/object/sign/catalog/a.webp?token=abc";
     const sb = buildTransformedImageUrl(url, { width: 800, quality: 75, provider: "supabase" });
-    expect(sb).toContain("/storage/v1/render/image/sign/catalog/a.webp?token=abc&width=800&quality=75");
+    expect(sb).toContain(
+      "/storage/v1/render/image/sign/catalog/a.webp?token=abc&width=800&quality=75",
+    );
 
     const vc = buildTransformedImageUrl(url, { width: 400, quality: 80, provider: "vercel" });
     expect(vc).toContain("/_vercel/image?url=");

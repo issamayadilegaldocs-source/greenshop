@@ -13,9 +13,30 @@ import fs from "node:fs";
 import path from "node:path";
 
 const GOVERNORATES = [
-  "Tunis", "Ariana", "Ben Arous", "Manouba", "Nabeul", "Zaghouan", "Bizerte", "Béja",
-  "Jendouba", "Le Kef", "Siliana", "Sousse", "Monastir", "Mahdia", "Sfax", "Kairouan",
-  "Kasserine", "Sidi Bouzid", "Gabès", "Médenine", "Tataouine", "Gafsa", "Tozeur", "Kébili",
+  "Tunis",
+  "Ariana",
+  "Ben Arous",
+  "Manouba",
+  "Nabeul",
+  "Zaghouan",
+  "Bizerte",
+  "Béja",
+  "Jendouba",
+  "Le Kef",
+  "Siliana",
+  "Sousse",
+  "Monastir",
+  "Mahdia",
+  "Sfax",
+  "Kairouan",
+  "Kasserine",
+  "Sidi Bouzid",
+  "Gabès",
+  "Médenine",
+  "Tataouine",
+  "Gafsa",
+  "Tozeur",
+  "Kébili",
 ];
 
 // Deterministic PRNG (Mulberry32)
@@ -62,11 +83,21 @@ export function generateDataset() {
       const isDual = p < 10 && v === 0;
       const lots = isDual
         ? [
-            { origin: "IMPORT", currency: p % 2 === 0 ? "USD" : "CNY", qty: 20, unit_cost_tnd: round3(price * 0.45) },
+            {
+              origin: "IMPORT",
+              currency: p % 2 === 0 ? "USD" : "CNY",
+              qty: 20,
+              unit_cost_tnd: round3(price * 0.45),
+            },
             { origin: "LOCAL", currency: "TND", qty: 15, unit_cost_tnd: round3(price * 0.55) },
           ]
         : [
-            { origin: p % 2 === 0 ? "IMPORT" : "LOCAL", currency: "TND", qty: 25, unit_cost_tnd: round3(price * 0.5) },
+            {
+              origin: p % 2 === 0 ? "IMPORT" : "LOCAL",
+              currency: "TND",
+              qty: 25,
+              unit_cost_tnd: round3(price * 0.5),
+            },
           ];
       variants.push({ sku, price_tnd: price, lots });
     }
@@ -94,7 +125,9 @@ export function generateDataset() {
     const dayOffset = Math.floor(i / 100);
     const isPeak = i % 100 < 30; // 30% concentrated in 20h-22h Tunis
     const hourTunis = isPeak ? 20 + (i % 2) : Math.floor(rand() * 20);
-    const createdAt = new Date(now - dayOffset * 86_400_000 + (hourTunis - 13) * 3600_000).toISOString();
+    const createdAt = new Date(
+      now - dayOffset * 86_400_000 + (hourTunis - 13) * 3600_000,
+    ).toISOString();
     const total = round3(15 + rand() * 885);
     orders.push({
       reference: `WS2612-${String(i + 1).padStart(6, "0")}`,
@@ -138,10 +171,16 @@ export function generateDataset() {
   };
 }
 
-if (import.meta.url === `file://${process.argv[1]?.replace(/\\/g, "/")}` || process.argv[1]?.endsWith("generate-test-dataset.mjs")) {
+if (
+  import.meta.url === `file://${process.argv[1]?.replace(/\\/g, "/")}` ||
+  process.argv[1]?.endsWith("generate-test-dataset.mjs")
+) {
   const outDir = path.resolve(process.argv[2] || "./tmp-dataset");
   fs.mkdirSync(outDir, { recursive: true });
   const data = generateDataset();
-  fs.writeFileSync(path.join(outDir, "maison-noura-test-dataset.json"), JSON.stringify(data, null, 2));
+  fs.writeFileSync(
+    path.join(outDir, "maison-noura-test-dataset.json"),
+    JSON.stringify(data, null, 2),
+  );
   console.log("Dataset generated:", JSON.stringify(data.summary));
 }

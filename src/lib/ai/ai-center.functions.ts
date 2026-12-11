@@ -463,8 +463,8 @@ export const askAiBusinessAnalyst = createServerFn({ method: "POST" })
             const prod = Array.isArray(v.products) ? v.products[0] : v.products;
             const avail = Number(inv?.available ?? 0);
             const thresh = Number(
-        inv?.low_stock_threshold ?? getAppConfig("inventory.low_stock_threshold"),
-      );
+              inv?.low_stock_threshold ?? getAppConfig("inventory.low_stock_threshold"),
+            );
             if (avail <= 0) outOfStock.push(`${prod?.name_fr ?? v.sku} (${v.sku})`);
             else if (avail <= thresh) {
               lowStock.push({ sku: v.sku, name: prod?.name_fr ?? v.sku, available: avail });

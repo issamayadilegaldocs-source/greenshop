@@ -17,7 +17,11 @@ export const Route = createFileRoute("/espace-entreprise")({
   head: ({ match }) => ({
     meta: [
       { title: "Espace Entreprise (B2B) — Maison Noura" },
-      { name: "description", content: "Compte professionnel, remises dédiées, plafond de crédit et paiement à terme en Tunisie." },
+      {
+        name: "description",
+        content:
+          "Compte professionnel, remises dédiées, plafond de crédit et paiement à terme en Tunisie.",
+      },
     ],
     links: buildHreflangLinks("/espace-entreprise", match.search),
   }),
@@ -77,7 +81,12 @@ function B2bPortalPage() {
       if (error) throw error;
     },
     onSuccess: () => {
-      toast.success(tr("Demande de compte entreprise envoyée pour validation.", "تم إرسال طلب حساب الشركة للمراجعة."));
+      toast.success(
+        tr(
+          "Demande de compte entreprise envoyée pour validation.",
+          "تم إرسال طلب حساب الشركة للمراجعة.",
+        ),
+      );
       qc.invalidateQueries({ queryKey: ["b2b", "my-account"] });
     },
     onError: (e) => toast.error(dbErrorMessage(e)),
@@ -101,7 +110,12 @@ function B2bPortalPage() {
 
         {!user ? (
           <div className="space-y-3 rounded-2xl border bg-card p-6 text-sm">
-            <p>{tr("Connectez-vous pour ouvrir ou consulter votre compte professionnel.", "سجّل الدخول لفتح أو متابعة حساب شركتك.")}</p>
+            <p>
+              {tr(
+                "Connectez-vous pour ouvrir ou consulter votre compte professionnel.",
+                "سجّل الدخول لفتح أو متابعة حساب شركتك.",
+              )}
+            </p>
             <Button asChild>
               <Link to="/auth" search={{ redirect: "/espace-entreprise" }}>
                 {tr("Se connecter", "تسجيل الدخول")}
@@ -129,20 +143,33 @@ function B2bPortalPage() {
 
             <div className="grid gap-3 sm:grid-cols-3">
               <div className="rounded-xl border p-3">
-                <p className="text-xs text-muted-foreground">{tr("Remise pro", "التخفيض المهني")}</p>
+                <p className="text-xs text-muted-foreground">
+                  {tr("Remise pro", "التخفيض المهني")}
+                </p>
                 <p className="text-xl font-bold">{accQ.data.discount_pct} %</p>
               </div>
               <div className="rounded-xl border p-3">
-                <p className="text-xs text-muted-foreground">{tr("Crédit disponible", "الائتمان المتاح")}</p>
+                <p className="text-xs text-muted-foreground">
+                  {tr("Crédit disponible", "الائتمان المتاح")}
+                </p>
                 <p className="text-xl font-bold">
-                  {formatTND(Math.max(0, Number(accQ.data.credit_limit_tnd) - Number(accQ.data.credit_used_tnd)), locale)}
+                  {formatTND(
+                    Math.max(
+                      0,
+                      Number(accQ.data.credit_limit_tnd) - Number(accQ.data.credit_used_tnd),
+                    ),
+                    locale,
+                  )}
                 </p>
                 <p className="text-[11px] text-muted-foreground">
-                  {tr("Plafond :", "السقف:")} {formatTND(Number(accQ.data.credit_limit_tnd), locale)}
+                  {tr("Plafond :", "السقف:")}{" "}
+                  {formatTND(Number(accQ.data.credit_limit_tnd), locale)}
                 </p>
               </div>
               <div className="rounded-xl border p-3">
-                <p className="text-xs text-muted-foreground">{tr("Délai de paiement", "أجل الدفع")}</p>
+                <p className="text-xs text-muted-foreground">
+                  {tr("Délai de paiement", "أجل الدفع")}
+                </p>
                 <p className="text-xl font-bold">{accQ.data.payment_terms_days} j</p>
               </div>
             </div>
@@ -161,19 +188,35 @@ function B2bPortalPage() {
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
                 <Label className="text-xs">{tr("Raison sociale", "اسم الشركة")}</Label>
-                <Input required value={form.company_name} onChange={(e) => setForm({ ...form, company_name: e.target.value })} />
+                <Input
+                  required
+                  value={form.company_name}
+                  onChange={(e) => setForm({ ...form, company_name: e.target.value })}
+                />
               </div>
               <div>
                 <Label className="text-xs">{tr("Matricule fiscal", "المعرف الجبائي")}</Label>
-                <Input required value={form.tax_id} onChange={(e) => setForm({ ...form, tax_id: e.target.value })} />
+                <Input
+                  required
+                  value={form.tax_id}
+                  onChange={(e) => setForm({ ...form, tax_id: e.target.value })}
+                />
               </div>
               <div>
                 <Label className="text-xs">{tr("Responsable", "المسؤول")}</Label>
-                <Input required value={form.contact_name} onChange={(e) => setForm({ ...form, contact_name: e.target.value })} />
+                <Input
+                  required
+                  value={form.contact_name}
+                  onChange={(e) => setForm({ ...form, contact_name: e.target.value })}
+                />
               </div>
               <div>
                 <Label className="text-xs">{tr("Téléphone", "الهاتف")}</Label>
-                <Input required value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+                <Input
+                  required
+                  value={form.phone}
+                  onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                />
               </div>
             </div>
             <Button type="submit" disabled={requestMut.isPending}>

@@ -3,7 +3,8 @@ import { getAppConfig } from "@/lib/config-center";
 export type Attribution = { source: string; medium?: string; campaign?: string };
 
 const KEY = "weshop.attribution";
-const keepMs = () => Math.max(1, Number(getAppConfig("marketing.attribution_window_days")) || 30) * 86_400_000;
+const keepMs = () =>
+  Math.max(1, Number(getAppConfig("marketing.attribution_window_days")) || 30) * 86_400_000;
 
 export function parseUtm(search: string): Attribution | null {
   const p = new URLSearchParams(search);

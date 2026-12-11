@@ -111,7 +111,9 @@ function AdminConfigurationCenter() {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const { data, error } = await (supabase as any)
         .from("app_settings_audit")
-        .select("id, setting_key, domain, old_value, new_value, changed_by_email, reason, created_at")
+        .select(
+          "id, setting_key, domain, old_value, new_value, changed_by_email, reason, created_at",
+        )
         .order("created_at", { ascending: false })
         .limit(100);
       if (error) throw error;
@@ -134,7 +136,12 @@ function AdminConfigurationCenter() {
     isAdmin || permissions.includes(d.requiredPermission);
 
   const saveMut = useMutation({
-    mutationFn: async (input: { key: AppConfigKey; value: unknown; reason: string; isReset?: boolean }) => {
+    mutationFn: async (input: {
+      key: AppConfigKey;
+      value: unknown;
+      reason: string;
+      isReset?: boolean;
+    }) => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const sb = supabase as any;
       const { data, error } = input.isReset
@@ -163,7 +170,10 @@ function AdminConfigurationCenter() {
       qc.invalidateQueries({ queryKey: ["admin", "app-settings-audit"] });
       toast.success(
         vars.isReset
-          ? tr("Valeur par défaut rétablie et journalisée.", "تمت استعادة القيمة الافتراضية وتسجيلها.")
+          ? tr(
+              "Valeur par défaut rétablie et journalisée.",
+              "تمت استعادة القيمة الافتراضية وتسجيلها.",
+            )
           : tr("Réglage enregistré et journalisé.", "تم حفظ الإعداد وتسجيله في السجل."),
       );
     },
@@ -243,11 +253,19 @@ function AdminConfigurationCenter() {
                         <CardTitle className="text-base">
                           {dom.code} · {tr(dom.label_fr, dom.label_ar)}
                         </CardTitle>
-                        <CardDescription>{tr(dom.description_fr, dom.description_ar)}</CardDescription>
+                        <CardDescription>
+                          {tr(dom.description_fr, dom.description_ar)}
+                        </CardDescription>
                       </div>
                       <div className="flex flex-wrap gap-1.5">
                         {dom.legacyModules.map((m) => (
-                          <Button key={m.to + m.label_fr} asChild variant="outline" size="sm" className="h-7 text-xs">
+                          <Button
+                            key={m.to + m.label_fr}
+                            asChild
+                            variant="outline"
+                            size="sm"
+                            className="h-7 text-xs"
+                          >
                             <Link to={m.to}>
                               {tr(m.label_fr, m.label_ar)}
                               <ExternalLink className="ms-1 h-3 w-3" />
@@ -267,7 +285,8 @@ function AdminConfigurationCenter() {
                         const val = currentVal(desc);
                         const saved = savedVal(desc);
                         const dirty = JSON.stringify(val) !== JSON.stringify(saved);
-                        const isDefault = JSON.stringify(saved) === JSON.stringify(desc.defaultValue);
+                        const isDefault =
+                          JSON.stringify(saved) === JSON.stringify(desc.defaultValue);
                         const editable = canEdit(desc);
 
                         return (
@@ -365,7 +384,10 @@ function AdminConfigurationCenter() {
             <CardContent>
               {!auditQ.data?.length ? (
                 <p className="py-6 text-center text-sm text-muted-foreground">
-                  {tr("Aucune modification enregistrée pour l'instant.", "لا توجد تغييرات مسجلة بعد.")}
+                  {tr(
+                    "Aucune modification enregistrée pour l'instant.",
+                    "لا توجد تغييرات مسجلة بعد.",
+                  )}
                 </p>
               ) : (
                 <div className="overflow-x-auto">
@@ -552,7 +574,9 @@ function SettingEditor({
                 onChange={(e) => onChange({ ...obj, [k]: e.target.value })}
               >
                 <option value="alert">{tr("Alerte seulement", "تنبيه فقط")}</option>
-                <option value="block">{tr("Blocage avec validation admin", "منع مع موافقة الإدارة")}</option>
+                <option value="block">
+                  {tr("Blocage avec validation admin", "منع مع موافقة الإدارة")}
+                </option>
               </select>
             ) : k === "badge_format" ? (
               <select

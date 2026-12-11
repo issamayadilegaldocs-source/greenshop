@@ -22,15 +22,15 @@ All **7 test files / 19 unit tests** passing:
 
 ## Live Production E2E Verification (`https://greenshop-drab.vercel.app`)
 
-| Lot | Scope Verified Live | Console Errors | HTTP 4xx/5xx | Status |
-|---|---|---|---|---|
-| **Lot 1** | RBAC 10 roles, Audit Logs, Homepage CMS, Wishlist, Buy Now, Autocomplete, Newsletter, `/sitemap.xml`, `/robots.txt`, Admin Products Plus | 0 | 0 | **PASS** |
-| **Lot 2** | China Suppliers & FX, CNY Purchase Order (`PO-261128-4379`), Import (`IMP-261128-436`), Douane fee, Landed Cost (`13,700 DT/u`), Stock Batch receipt | 0 | 0 | **PASS** |
-| **Lot 3** | Delivery Adapters & Shipment (`FIR-MX0LXRT3`), COD Reconciliation (`54,380 DT` net), CRM 360° note, Notifications & 7 FR/AR templates | 0 | 0 | **PASS** |
-| **Lot 4** | `/api/meta-catalog.xml`, Meta Pixel & CAPI diagnostics, Campaigns ROAS + approval gate, Abandoned Carts, Newsletter CSV | 0 | 0 | **PASS** |
-| **Lot 5** | `/admin/ai-center`: SQL Business Analyst (`830,900 DT`), 53 SKUs Forecasting, Pricing Assistant, Human Approval Queue (`resolve_ai_approval`), AI Usage Logs | 0 | 0 | **PASS** |
-| **Lot 6** | `/admin/automations` (4 visual workflows + live test run + execution logs), `/admin/finances` (P&L, OPEX create/delete, Tunisian Tax), `/admin/analytics` (Recharts BI + CSV/PDF) | 0 | 0 | **PASS** |
-| **Lot 7** | Arabic RTL storefront (`dir="rtl"`), Client RBAC isolation (`client@weshop.tn` blocked from `/admin/*` & sensitive ERP/Finance/AI tables) | Verified live | Verified live | **PASS** |
+| Lot       | Scope Verified Live                                                                                                                                                               | Console Errors | HTTP 4xx/5xx  | Status   |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- | ------------- | -------- |
+| **Lot 1** | RBAC 10 roles, Audit Logs, Homepage CMS, Wishlist, Buy Now, Autocomplete, Newsletter, `/sitemap.xml`, `/robots.txt`, Admin Products Plus                                          | 0              | 0             | **PASS** |
+| **Lot 2** | China Suppliers & FX, CNY Purchase Order (`PO-261128-4379`), Import (`IMP-261128-436`), Douane fee, Landed Cost (`13,700 DT/u`), Stock Batch receipt                              | 0              | 0             | **PASS** |
+| **Lot 3** | Delivery Adapters & Shipment (`FIR-MX0LXRT3`), COD Reconciliation (`54,380 DT` net), CRM 360° note, Notifications & 7 FR/AR templates                                             | 0              | 0             | **PASS** |
+| **Lot 4** | `/api/meta-catalog.xml`, Meta Pixel & CAPI diagnostics, Campaigns ROAS + approval gate, Abandoned Carts, Newsletter CSV                                                           | 0              | 0             | **PASS** |
+| **Lot 5** | `/admin/ai-center`: SQL Business Analyst (`830,900 DT`), 53 SKUs Forecasting, Pricing Assistant, Human Approval Queue (`resolve_ai_approval`), AI Usage Logs                      | 0              | 0             | **PASS** |
+| **Lot 6** | `/admin/automations` (4 visual workflows + live test run + execution logs), `/admin/finances` (P&L, OPEX create/delete, Tunisian Tax), `/admin/analytics` (Recharts BI + CSV/PDF) | 0              | 0             | **PASS** |
+| **Lot 7** | Arabic RTL storefront (`dir="rtl"`), Client RBAC isolation (`client@weshop.tn` blocked from `/admin/*` & sensitive ERP/Finance/AI tables)                                         | Verified live  | Verified live | **PASS** |
 
 ## N-to-N business flow tests (`src/test/db-e2e.test.ts`)
 

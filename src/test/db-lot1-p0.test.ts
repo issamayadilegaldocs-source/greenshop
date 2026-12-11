@@ -90,7 +90,13 @@ describe("Lot 1 (P0) — F-02, F-23, F-28, F-30", () => {
     expect(Number(stamp.s)).toBe(1);
 
     const res = await one<{
-      r: { order_id: string; total: number; stamp_duty: number; locale: string; delivery_fee: number };
+      r: {
+        order_id: string;
+        total: number;
+        stamp_duty: number;
+        locale: string;
+        delivery_fee: number;
+      };
     }>(
       `select public.create_order(
          _customer_name => 'أميرة التونسية',
@@ -121,7 +127,10 @@ describe("Lot 1 (P0) — F-02, F-23, F-28, F-30", () => {
     // Cancel so stock returns to 8 for FIFO test
     await db.query(`select set_config('request.jwt.claim.sub', $1, false)`, [ADMIN_ID]);
     await db.query(`select set_config('request.jwt.claim.role', 'authenticated', false)`);
-    await db.query(`select public.update_order_status($1::uuid, 'cancelled'::order_status, 'cleanup')`, [res.r.order_id]);
+    await db.query(
+      `select public.update_order_status($1::uuid, 'cancelled'::order_status, 'cleanup')`,
+      [res.r.order_id],
+    );
   });
 
   it("F-30: FIFO consumes oldest batch first on a two-batch SKU and values remaining stock accurately", async () => {
@@ -145,7 +154,10 @@ describe("Lot 1 (P0) — F-02, F-23, F-28, F-30", () => {
     );
     await db.query(`select set_config('request.jwt.claim.sub', $1, false)`, [ADMIN_ID]);
     await db.query(`select set_config('request.jwt.claim.role', 'authenticated', false)`);
-    await db.query(`select public.update_order_status($1::uuid, 'confirmed'::order_status, 'fifo1')`, [o1.r.order_id]);
+    await db.query(
+      `select public.update_order_status($1::uuid, 'confirmed'::order_status, 'fifo1')`,
+      [o1.r.order_id],
+    );
 
     const item1 = await one<{ unit_cost: string }>(
       `select unit_cost from order_items where order_id = $1`,
@@ -161,7 +173,10 @@ describe("Lot 1 (P0) — F-02, F-23, F-28, F-30", () => {
     );
     await db.query(`select set_config('request.jwt.claim.sub', $1, false)`, [ADMIN_ID]);
     await db.query(`select set_config('request.jwt.claim.role', 'authenticated', false)`);
-    await db.query(`select public.update_order_status($1::uuid, 'confirmed'::order_status, 'fifo2')`, [o2.r.order_id]);
+    await db.query(
+      `select public.update_order_status($1::uuid, 'confirmed'::order_status, 'fifo2')`,
+      [o2.r.order_id],
+    );
 
     const item2 = await one<{ unit_cost: string }>(
       `select unit_cost from order_items where order_id = $1`,
@@ -169,8 +184,14 @@ describe("Lot 1 (P0) — F-02, F-23, F-28, F-30", () => {
     );
     expect(Number(item2.unit_cost)).toBe(53.333);
 
-    const rem1 = await one<{ quantity_remaining: number }>(`select quantity_remaining from stock_batches where id = $1`, [lot1.id]);
-    const rem2 = await one<{ quantity_remaining: number }>(`select quantity_remaining from stock_batches where id = $1`, [lot2.id]);
+    const rem1 = await one<{ quantity_remaining: number }>(
+      `select quantity_remaining from stock_batches where id = $1`,
+      [lot1.id],
+    );
+    const rem2 = await one<{ quantity_remaining: number }>(
+      `select quantity_remaining from stock_batches where id = $1`,
+      [lot2.id],
+    );
     expect(rem1.quantity_remaining).toBe(0);
     expect(rem2.quantity_remaining).toBe(3);
   });
@@ -207,7 +228,9 @@ describe("Lot 1 (P0) — F-02, F-23, F-28, F-30", () => {
         unassigned: Record<string, number>;
         consolidated: Record<string, number>;
       };
-    }>(`select public.get_origin_financial_summary(now() - interval '30 days', now() + interval '1 day') as s`);
+    }>(
+      `select public.get_origin_financial_summary(now() - interval '30 days', now() + interval '1 day') as s`,
+    );
 
     expect(s.valuation_method).toBe("FIFO");
     for (const k of [

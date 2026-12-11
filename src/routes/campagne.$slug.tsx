@@ -17,15 +17,16 @@ export const Route = createFileRoute("/campagne/$slug")({
   validateSearch: (s) => campaignSearchSchema.parse(s),
   loaderDeps: ({ search }) => ({ preview: search.preview }),
   loader: async ({ params, deps }) => {
-    const landing = await getCampaignLanding({ data: { slug: params.slug, preview: deps.preview } });
+    const landing = await getCampaignLanding({
+      data: { slug: params.slug, preview: deps.preview },
+    });
     if (!landing) throw notFound();
     const products: ProductCardData[] = landing.product_ids.length
       ? await getProductsByIds({ data: { ids: landing.product_ids } })
       : [];
     return { landing, products, isPreview: Boolean(landing.__preview) };
   },
-  headers: ({ loaderData }) =>
-    loaderData?.isPreview ? { "Cache-Control": "no-store" } : {},
+  headers: ({ loaderData }) => (loaderData?.isPreview ? { "Cache-Control": "no-store" } : {}),
   head: ({ params, loaderData, match }) => ({
     meta: [
       ...buildBilingualSeoMeta({

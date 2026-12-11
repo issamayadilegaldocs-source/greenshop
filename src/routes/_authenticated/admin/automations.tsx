@@ -1,4 +1,5 @@
 import { FailedNotificationsCard } from "@/components/admin/notifications/FailedNotificationsCard";
+import { BreGovernancePanel } from "@/components/admin/automations/BreGovernancePanel";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -573,6 +574,10 @@ function AdminAutomationsPage() {
             {tr("Alertes retour en stock", "تنبيهات عودة المخزون")} (
             {(backInStockQ.data ?? []).filter((a) => a.status === "pending").length})
           </TabsTrigger>
+          <TabsTrigger value="governance">
+            <Workflow className="me-1.5 h-4 w-4" />
+            {tr("Gouvernance BRE (V5)", "حوكمة القواعد (V5)")}
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="workflows" className="space-y-4">
@@ -881,6 +886,10 @@ function AdminAutomationsPage() {
               )}
             </CardContent>
           </Card>
+        </TabsContent>
+
+        <TabsContent value="governance">
+          <BreGovernancePanel />
         </TabsContent>
       </Tabs>
     </div>

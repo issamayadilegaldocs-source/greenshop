@@ -5,13 +5,7 @@ import { buildCode39Svg } from "@/lib/ops/tunisia-ops";
 const db = supabase as any;
 
 export type FulfillmentTaskStatus =
-  | "pending"
-  | "picking"
-  | "picked"
-  | "packing"
-  | "packed"
-  | "handed_over"
-  | "blocked";
+  "pending" | "picking" | "picked" | "packing" | "packed" | "handed_over" | "blocked";
 
 export type FulfillmentTaskItemRow = {
   id: string;
@@ -73,7 +67,9 @@ export type WarehouseScanLogRow = {
   created_at: string;
 };
 
-export async function startFulfillmentTask(orderId: string): Promise<{ task_id: string; status: string }> {
+export async function startFulfillmentTask(
+  orderId: string,
+): Promise<{ task_id: string; status: string }> {
   const { data, error } = await db.rpc("start_fulfillment_task", { _order_id: orderId });
   if (error) throw error;
   return data;
@@ -83,14 +79,16 @@ export async function scanPickingItem(
   taskId: string,
   code: string,
   qty = 1,
-): Promise<ScanPickingResult> {
+  idempotencyKey?: string,
+): Promise<ScanPickingResult & { idempotent_replay?: boolean }> {
   const { data, error } = await db.rpc("scan_picking_item", {
     _task_id: taskId,
     _code: code,
     _qty: qty,
+    _idempotency_key: idempotencyKey ?? null,
   });
   if (error) throw error;
-  return data as ScanPickingResult;
+  return data as ScanPickingResult & { idempotent_replay?: boolean };
 }
 
 export async function reportPickingException(params: {
@@ -158,8 +156,7 @@ export function buildInternalBarcodeLabelHtml(params: {
   variantLabel?: string | null;
 }): string {
   const svg = buildCode39Svg(params.barcode);
-  const esc = (s: string) =>
-    s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   return `<!doctype html>
 <html>
 <head>

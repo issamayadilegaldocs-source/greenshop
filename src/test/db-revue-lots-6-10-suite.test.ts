@@ -163,7 +163,9 @@ describe("Revue Lots 6-10 Suite — Points 1 à 8", () => {
 
     // 1 pack: A (50) + B (30) sold at 65 DT (+ 1 DT stamp) & ignores bogus client unitPrice=1
     await act(customerId);
-    const ord1 = await one<{ r: { order_id: string; subtotal: number; stamp_duty: number; total: number } }>(
+    const ord1 = await one<{
+      r: { order_id: string; subtotal: number; stamp_duty: number; total: number };
+    }>(
       `select public.create_order(
          'Client Pack 1', '+21629100001', 'Tunis', '10 Rue Pack', null, null,
          jsonb_build_array(
@@ -290,16 +292,23 @@ describe("Revue Lots 6-10 Suite — Points 1 à 8", () => {
       `select public.apply_import_product_update($1, $2, 'Produit B Mod', 'منتج ب', 45.000, 15.000)`,
       [batchId, prodBId],
     );
-    expect(Number((await one<{ price: number }>(`select price from products where id = $1`, [prodBId])).price)).toBe(45);
+    expect(
+      Number(
+        (await one<{ price: number }>(`select price from products where id = $1`, [prodBId])).price,
+      ),
+    ).toBe(45);
 
     // Rollback -> 3 created deleted, prodB restored to 30
-    const rb = await one<{ r: { deleted: number; archived: number; restored: number; conflicts: unknown[] } }>(
-      `select public.rollback_product_import_batch($1) as r`,
-      [batchId],
-    );
+    const rb = await one<{
+      r: { deleted: number; archived: number; restored: number; conflicts: unknown[] };
+    }>(`select public.rollback_product_import_batch($1) as r`, [batchId]);
     expect(rb.r.deleted).toBe(3);
     expect(rb.r.restored).toBeGreaterThanOrEqual(1);
-    expect(Number((await one<{ price: number }>(`select price from products where id = $1`, [prodBId])).price)).toBe(30);
+    expect(
+      Number(
+        (await one<{ price: number }>(`select price from products where id = $1`, [prodBId])).price,
+      ),
+    ).toBe(30);
 
     // Second rollback -> import_already_rolled_back
     await expect(
@@ -366,9 +375,9 @@ describe("Revue Lots 6-10 Suite — Points 1 à 8", () => {
     await expect(
       db.query(`select public.export_accounting_ledger(current_date - 30, current_date)`),
     ).rejects.toThrow(/forbidden_accounting_export/);
-    await expect(
-      db.query(`select public.export_carrier_manifest('all')`),
-    ).rejects.toThrow(/forbidden_carrier_export/);
+    await expect(db.query(`select public.export_carrier_manifest('all')`)).rejects.toThrow(
+      /forbidden_carrier_export/,
+    );
 
     await act(adminId);
     const manifest = await one<{ r: Array<Record<string, unknown>> }>(
@@ -520,7 +529,9 @@ describe("Revue Lots 6-10 Suite — Points 1 à 8", () => {
 
     // Cancel p3 before confirmation -> reserved drops from 5 to 3
     await act(adminId);
-    await db.query(`select public.update_order_status($1, 'cancelled', 'Annulation test')`, [p3.r.order_id]);
+    await db.query(`select public.update_order_status($1, 'cancelled', 'Annulation test')`, [
+      p3.r.order_id,
+    ]);
     const wsAfterCancel = await one<{ quantity: number; reserved: number }>(
       `select quantity, reserved from warehouse_stock where warehouse_id = $1 and variant_id = $2`,
       [whStoreId, varAId],
@@ -529,7 +540,9 @@ describe("Revue Lots 6-10 Suite — Points 1 à 8", () => {
     expect(wsAfterCancel.reserved).toBe(3);
 
     // Confirm p1 -> quantity drops 5 -> 2 and reserved drops 3 -> 0
-    await db.query(`select public.update_order_status($1, 'confirmed', 'Confirmation test')`, [p1.r.order_id]);
+    await db.query(`select public.update_order_status($1, 'confirmed', 'Confirmation test')`, [
+      p1.r.order_id,
+    ]);
     const wsAfterConfirm = await one<{ quantity: number; reserved: number }>(
       `select quantity, reserved from warehouse_stock where warehouse_id = $1 and variant_id = $2`,
       [whStoreId, varAId],
@@ -584,17 +597,20 @@ describe("Revue Lots 6-10 Suite — Points 1 à 8", () => {
     // Non-admin checks 3 variants: v1 OK (750 >= 690), v2 blocked (620 < 690), v3 promo blocked (600 < 690)
     await act(productStaffId);
     const check = await one<{
-      r: Array<{ variant_id: string; sku: string; field: string; requested_price: number; floor_price: number }>;
-    }>(
-      `select public.check_product_price_floors($1::jsonb) as r`,
-      [
-        JSON.stringify([
-          { id: v1, sku: "MV-1", price: 750, promo_price: null },
-          { id: v2, sku: "MV-2", price: 620, promo_price: null },
-          { id: v3, sku: "MV-3", price: 800, promo_price: 600 },
-        ]),
-      ],
-    );
+      r: Array<{
+        variant_id: string;
+        sku: string;
+        field: string;
+        requested_price: number;
+        floor_price: number;
+      }>;
+    }>(`select public.check_product_price_floors($1::jsonb) as r`, [
+      JSON.stringify([
+        { id: v1, sku: "MV-1", price: 750, promo_price: null },
+        { id: v2, sku: "MV-2", price: 620, promo_price: null },
+        { id: v3, sku: "MV-3", price: 800, promo_price: 600 },
+      ]),
+    ]);
     expect(check.r).toHaveLength(2);
     expect(check.r.map((x) => x.variant_id)).toEqual([v2, v3]);
     expect(check.r[0]!.field).toBe("price");

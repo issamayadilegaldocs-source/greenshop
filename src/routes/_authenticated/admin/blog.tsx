@@ -374,7 +374,12 @@ function AdminBlogCmsPage() {
                         );
                         if (error) throw error;
                         const tok = (data as { token?: string })?.token;
-                        if (tok) window.open(`/blog/${p.slug}?preview=${encodeURIComponent(tok)}`, "_blank", "noopener");
+                        if (tok)
+                          window.open(
+                            `/blog/${p.slug}?preview=${encodeURIComponent(tok)}`,
+                            "_blank",
+                            "noopener",
+                          );
                       } catch (e) {
                         toast.error(dbErrorMessage(e));
                       }
@@ -440,7 +445,12 @@ function AdminBlogCmsPage() {
                       );
                       if (error) throw error;
                       const tok = (data as { token?: string })?.token;
-                      if (tok) window.open(`/page/${p.slug}?preview=${encodeURIComponent(tok)}`, "_blank", "noopener");
+                      if (tok)
+                        window.open(
+                          `/page/${p.slug}?preview=${encodeURIComponent(tok)}`,
+                          "_blank",
+                          "noopener",
+                        );
                     } catch (e) {
                       toast.error(dbErrorMessage(e));
                     }

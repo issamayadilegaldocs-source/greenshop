@@ -117,7 +117,10 @@ export function getSectionMeta(
   if (sectionKey.startsWith("row_")) {
     return {
       label: tr("Rangée de produits", "صف منتجات"),
-      desc: tr("Carrousel dynamique filtré par catégorie, tri ou promos.", "صف منتجات ديناميكي حسب القسم أو العروض."),
+      desc: tr(
+        "Carrousel dynamique filtré par catégorie, tri ou promos.",
+        "صف منتجات ديناميكي حسب القسم أو العروض.",
+      ),
       category: "products",
       pinned: false,
     };
@@ -126,7 +129,10 @@ export function getSectionMeta(
   if (sectionKey.startsWith("grid_")) {
     return {
       label: tr("Grille visuelle / Catégories", "شبكة صور وأقسام"),
-      desc: tr("Cartes cliquables avec vos propres photos, titres et liens.", "بطاقات قابلة للنقر بصورك وعناوينك الخاصة."),
+      desc: tr(
+        "Cartes cliquables avec vos propres photos, titres et liens.",
+        "بطاقات قابلة للنقر بصورك وعناوينك الخاصة.",
+      ),
       category: "banners",
       pinned: false,
     };
@@ -135,7 +141,10 @@ export function getSectionMeta(
   if (sectionKey.startsWith("feature_")) {
     return {
       label: tr("Bloc Image + Texte", "كتلة صورة + نص"),
-      desc: tr("Section éditoriale ou promo avec photo, texte et bouton d'action.", "قسم ترويجي بصورة ونص وزر."),
+      desc: tr(
+        "Section éditoriale ou promo avec photo, texte et bouton d'action.",
+        "قسم ترويجي بصورة ونص وزر.",
+      ),
       category: "engagement",
       pinned: false,
     };
@@ -143,7 +152,10 @@ export function getSectionMeta(
 
   return {
     label: tr("Bloc Bannières", "كتلة لافتات"),
-    desc: tr("1 à 4 images cliquables en pleine largeur ou en grille.", "من 1 إلى 4 صور قابلة للنقر."),
+    desc: tr(
+      "1 à 4 images cliquables en pleine largeur ou en grille.",
+      "من 1 إلى 4 صور قابلة للنقر.",
+    ),
     category: "banners",
     pinned: false,
   };
@@ -186,10 +198,38 @@ export const VISUAL_BLOCK_TEMPLATES: readonly VisualBlockTemplate[] = [
       columns: 4,
       aspect: "portrait",
       cards: [
-        { image: "", title_fr: "Collection 1", title_ar: "تشكيلة 1", subtitle_fr: "", subtitle_ar: "", link: "/shop" },
-        { image: "", title_fr: "Collection 2", title_ar: "تشكيلة 2", subtitle_fr: "", subtitle_ar: "", link: "/shop" },
-        { image: "", title_fr: "Collection 3", title_ar: "تشكيلة 3", subtitle_fr: "", subtitle_ar: "", link: "/shop" },
-        { image: "", title_fr: "Collection 4", title_ar: "تشكيلة 4", subtitle_fr: "", subtitle_ar: "", link: "/shop" },
+        {
+          image: "",
+          title_fr: "Collection 1",
+          title_ar: "تشكيلة 1",
+          subtitle_fr: "",
+          subtitle_ar: "",
+          link: "/shop",
+        },
+        {
+          image: "",
+          title_fr: "Collection 2",
+          title_ar: "تشكيلة 2",
+          subtitle_fr: "",
+          subtitle_ar: "",
+          link: "/shop",
+        },
+        {
+          image: "",
+          title_fr: "Collection 3",
+          title_ar: "تشكيلة 3",
+          subtitle_fr: "",
+          subtitle_ar: "",
+          link: "/shop",
+        },
+        {
+          image: "",
+          title_fr: "Collection 4",
+          title_ar: "تشكيلة 4",
+          subtitle_fr: "",
+          subtitle_ar: "",
+          link: "/shop",
+        },
       ],
       device_visibility: "all",
     },
@@ -210,7 +250,8 @@ export const VISUAL_BLOCK_TEMPLATES: readonly VisualBlockTemplate[] = [
       image_side: "left",
       badge_fr: "Sélection exclusive",
       badge_ar: "اختيار حصري",
-      body_fr: "Découvrez nos pièces soigneusement sélectionnées, livrées partout en Tunisie avec paiement à la réception.",
+      body_fr:
+        "Découvrez nos pièces soigneusement sélectionnées, livrées partout en Tunisie avec paiement à la réception.",
       body_ar: "اكتشف منتجاتنا المختارة بعناية مع التوصيل لكامل تونس والدفع عند الاستلام.",
       cta_fr: "Découvrir maintenant",
       cta_ar: "اكتشف الآن",

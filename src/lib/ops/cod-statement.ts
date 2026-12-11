@@ -66,46 +66,120 @@ export function computeStatementHash(content: string): string {
   return `${(h1 >>> 0).toString(16).padStart(8, "0")}${(h2 >>> 0).toString(16).padStart(8, "0")}`;
 }
 
+export type CodColumnMapping = {
+  trackingCol?: number;
+  orderCol?: number;
+  collectedCol?: number;
+  feeCol?: number;
+  netCol?: number;
+  noteCol?: number;
+};
+
 export type ParsedCodStatement = {
   lines: CodStatementInputLine[];
   errors: string[];
   fileHash: string;
+  headers: string[];
+  detectedMapping: Required<CodColumnMapping>;
+};
+
+export type CodStatementLineRow = {
+  id: string;
+  import_id: string;
+  row_index: number;
+  tracking_number: string | null;
+  order_reference: string | null;
+  carrier_reported_collected_tnd: number;
+  statement_amount_tnd: number;
+  carrier_fee_tnd: number;
+  net_remitted_tnd: number;
+  shipment_id: string | null;
+  order_id: string | null;
+  expected_cod_due_tnd: number;
+  variance_tnd: number;
+  match_status: "matched" | "partial" | "disputed" | "unmatched" | "duplicate";
+  note: string | null;
+  created_at: string;
 };
 
 /** Parse CSV text (comma or semicolon separated) into normalized COD statement lines. */
-export function parseCodStatementCsv(csvText: string): ParsedCodStatement {
+export function parseCodStatementCsv(
+  csvText: string,
+  override?: CodColumnMapping,
+): ParsedCodStatement {
   const normalized = csvText.replace(/\r\n/g, "\n").replace(/\r/g, "\n").trim();
   const fileHash = computeStatementHash(normalized);
+  const emptyMapping: Required<CodColumnMapping> = {
+    trackingCol: -1,
+    orderCol: -1,
+    collectedCol: -1,
+    feeCol: -1,
+    netCol: -1,
+    noteCol: -1,
+  };
   if (!normalized) {
-    return { lines: [], errors: ["Empty CSV file"], fileHash };
+    return {
+      lines: [],
+      errors: ["Empty CSV file"],
+      fileHash,
+      headers: [],
+      detectedMapping: emptyMapping,
+    };
   }
 
   const rawLines = normalized.split("\n").filter((l) => l.trim().length > 0);
   if (rawLines.length < 2) {
-    return { lines: [], errors: ["CSV must contain a header row and at least one data row"], fileHash };
+    return {
+      lines: [],
+      errors: ["CSV must contain a header row and at least one data row"],
+      fileHash,
+      headers: [],
+      detectedMapping: emptyMapping,
+    };
   }
 
   const sep = rawLines[0]!.includes(";") ? ";" : ",";
-  const headers = rawLines[0]!.split(sep).map((h) =>
-    h
-      .replace(/^"|"$/g, "")
-      .trim()
-      .toLowerCase(),
-  );
+  const rawHeaders = rawLines[0]!.split(sep).map((h) => h.replace(/^"|"$/g, "").trim());
+  const headers = rawHeaders.map((h) => h.toLowerCase());
 
   const findCol = (patterns: RegExp[]) => headers.findIndex((h) => patterns.some((p) => p.test(h)));
 
-  const trackingCol = findCol([/track/, /suivi/, /colis/, /awb/, /barcode/]);
-  const orderCol = findCol([/order/, /commande/, /ref/, /num/]);
-  const collectedCol = findCol([/collect/, /cod/, /montant/, /amount/, /brut/]);
-  const feeCol = findCol([/fee/, /frais/, /commission/, /retenue/]);
-  const netCol = findCol([/net/, /vers/, /remit/, /recu/, /reçu/]);
-  const noteCol = findCol([/note/, /motif/, /comment/]);
+  const trackingCol =
+    override?.trackingCol !== undefined
+      ? override.trackingCol
+      : findCol([/track/, /suivi/, /colis/, /awb/, /barcode/]);
+  const orderCol =
+    override?.orderCol !== undefined
+      ? override.orderCol
+      : findCol([/order/, /commande/, /ref/, /num/]);
+  const collectedCol =
+    override?.collectedCol !== undefined
+      ? override.collectedCol
+      : findCol([/collect/, /cod/, /montant/, /amount/, /brut/]);
+  const feeCol =
+    override?.feeCol !== undefined
+      ? override.feeCol
+      : findCol([/fee/, /frais/, /commission/, /retenue/]);
+  const netCol =
+    override?.netCol !== undefined
+      ? override.netCol
+      : findCol([/net/, /vers/, /remit/, /recu/, /reçu/]);
+  const noteCol =
+    override?.noteCol !== undefined ? override.noteCol : findCol([/note/, /motif/, /comment/]);
+
+  const detectedMapping: Required<CodColumnMapping> = {
+    trackingCol,
+    orderCol,
+    collectedCol,
+    feeCol,
+    netCol,
+    noteCol,
+  };
 
   const errors: string[] = [];
   if (trackingCol === -1 && orderCol === -1) {
     errors.push("Missing tracking_number or order_reference column");
-    return { lines: [], errors, fileHash };
+    return { lines: [], errors, fileHash, headers: rawHeaders, detectedMapping };
   }
 
   const lines: CodStatementInputLine[] = [];
@@ -119,7 +193,10 @@ export function parseCodStatementCsv(csvText: string): ParsedCodStatement {
     }
     const collected = collectedCol >= 0 ? parseAmount(cols[collectedCol]) : 0;
     const fee = feeCol >= 0 ? parseAmount(cols[feeCol]) : 0;
-    const net = netCol >= 0 ? parseAmount(cols[netCol]) : Math.max(0, Math.round((collected - fee) * 1000) / 1000);
+    const net =
+      netCol >= 0
+        ? parseAmount(cols[netCol])
+        : Math.max(0, Math.round((collected - fee) * 1000) / 1000);
     const note = noteCol >= 0 ? cols[noteCol] || undefined : undefined;
 
     const line: CodStatementInputLine = {
@@ -134,7 +211,7 @@ export function parseCodStatementCsv(csvText: string): ParsedCodStatement {
     lines.push(line);
   }
 
-  return { lines, errors, fileHash };
+  return { lines, errors, fileHash, headers: rawHeaders, detectedMapping };
 }
 
 export async function importCodStatementRpc(params: {
@@ -165,4 +242,31 @@ export async function fetchCodStatementImports(): Promise<CodStatementImportRow[
     .limit(30);
   if (error) throw error;
   return (data ?? []) as CodStatementImportRow[];
+}
+
+export async function fetchOpenCodStatementLines(): Promise<CodStatementLineRow[]> {
+  const { data, error } = await db
+    .from("cod_statement_lines")
+    .select("*")
+    .in("match_status", ["unmatched", "disputed"])
+    .order("created_at", { ascending: false })
+    .limit(50);
+  if (error) throw error;
+  return (data ?? []) as CodStatementLineRow[];
+}
+
+export async function resolveCodStatementLineRpc(params: {
+  lineId: string;
+  action: "match" | "resolve_dispute" | "ignore";
+  shipmentId?: string | null | undefined;
+  note?: string | null | undefined;
+}): Promise<{ ok: boolean; line_id: string; match_status: string; variance_tnd?: number }> {
+  const { data, error } = await db.rpc("resolve_cod_statement_line", {
+    _line_id: params.lineId,
+    _action: params.action,
+    _shipment_id: params.shipmentId ?? null,
+    _note: params.note ?? null,
+  });
+  if (error) throw error;
+  return data;
 }

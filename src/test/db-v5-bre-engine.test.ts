@@ -74,17 +74,20 @@ describe("V5 Business Rules Engine governance (migration 0184)", () => {
        values ('v5-bre-2', 'Règle 2', 'قاعدة 2', 'low_stock', 50, '[]'::jsonb, '[{"type":"notify_admin"}]'::jsonb, 1)`,
     );
 
-    const conflicts = await db.query<{ trigger_event: string; priority: number; conflicting_slugs: string[] }>(
-      `select * from detect_automation_conflicts()`,
+    const conflicts = await db.query<{
+      trigger_event: string;
+      priority: number;
+      conflicting_slugs: string[];
+    }>(`select * from detect_automation_conflicts()`);
+    const lowStockConflict = conflicts.rows.find(
+      (c) => c.trigger_event === "low_stock" && c.priority === 50,
     );
-    const lowStockConflict = conflicts.rows.find((c) => c.trigger_event === "low_stock" && c.priority === 50);
     expect(lowStockConflict?.conflicting_slugs).toEqual(["v5-bre-1", "v5-bre-2"]);
 
     // 3. Update wf1 to v2 then rollback to v1
-    await db.query(
-      `update automation_workflows set priority = 10, version = 2 where id = $1`,
-      [wf1.id],
-    );
+    await db.query(`update automation_workflows set priority = 10, version = 2 where id = $1`, [
+      wf1.id,
+    ]);
     const rb = (
       await one<{ r: { ok: boolean; restored_from_version: number; new_version: number } }>(
         `select rollback_automation_workflow($1, 1) as r`,
@@ -126,10 +129,9 @@ describe("V5 Business Rules Engine governance (migration 0184)", () => {
     expect(retried).toMatchObject({ status: "retrying", attempt_count: 2 });
 
     const resolved = (
-      await one<{ r: { status: string } }>(
-        `select retry_automation_dead_letter($1, true) as r`,
-        [dl1.id],
-      )
+      await one<{ r: { status: string } }>(`select retry_automation_dead_letter($1, true) as r`, [
+        dl1.id,
+      ])
     ).r;
     expect(resolved.status).toBe("resolved");
   });

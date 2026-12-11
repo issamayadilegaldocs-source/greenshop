@@ -34,7 +34,9 @@ async function handleBackupReport({ request }: { request: Request }) {
   }
 
   const status = body.status === "success" ? "success" : "failed";
-  const sizeBytes = Number.isFinite(Number(body.size_bytes)) ? Math.max(0, Number(body.size_bytes)) : 0;
+  const sizeBytes = Number.isFinite(Number(body.size_bytes))
+    ? Math.max(0, Number(body.size_bytes))
+    : 0;
 
   const admin = createClient<Database>(url, serviceKey, { auth: { persistSession: false } });
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

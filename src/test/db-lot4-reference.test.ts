@@ -155,10 +155,9 @@ describe("Lot 4 (F-51 to F-61) DB workflows", () => {
     expect(Number(ok.remaining_credit_tnd)).toBe(300);
 
     // 1000 DT exceeds 800 DT remaining credit -> blocked, needs_approval = true
-    const { over } = await one<{ over: { allowed: boolean; needs_approval: boolean; reason: string } }>(
-      `select public.check_b2b_credit_order($1::uuid, 1000.000) as over`,
-      [PRO_ID],
-    );
+    const { over } = await one<{
+      over: { allowed: boolean; needs_approval: boolean; reason: string };
+    }>(`select public.check_b2b_credit_order($1::uuid, 1000.000) as over`, [PRO_ID]);
     expect(over.allowed).toBe(false);
     expect(over.needs_approval).toBe(true);
     expect(over.reason).toBe("credit_limit_exceeded");

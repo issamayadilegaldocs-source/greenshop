@@ -85,15 +85,43 @@ describe("V5 COD Statement Import & Reconciliation (migration 0182)", () => {
           unmatched_rows: number;
           duplicate_rows: number;
         };
-      }>(`select import_cod_statement(null, 'STMT-001', 'rel1.csv', 'hash-stmt-001', '2026-12-09', $1::jsonb) as r`, [
-        JSON.stringify([
-          { tracking_number: "TRK-EXACT", statement_amount_tnd: 107, carrier_fee_tnd: 7, net_remitted_tnd: 100 },
-          { tracking_number: "TRK-EXACT", statement_amount_tnd: 107, carrier_fee_tnd: 7, net_remitted_tnd: 100 },
-          { tracking_number: "TRK-PARTIAL", statement_amount_tnd: 127, carrier_fee_tnd: 7, net_remitted_tnd: 120 },
-          { tracking_number: "TRK-DISPUTE", statement_amount_tnd: 107, carrier_fee_tnd: 12, net_remitted_tnd: 95 },
-          { tracking_number: "TRK-UNKNOWN", statement_amount_tnd: 50, carrier_fee_tnd: 7, net_remitted_tnd: 43 },
-        ]),
-      ])
+      }>(
+        `select import_cod_statement(null, 'STMT-001', 'rel1.csv', 'hash-stmt-001', '2026-12-09', $1::jsonb) as r`,
+        [
+          JSON.stringify([
+            {
+              tracking_number: "TRK-EXACT",
+              statement_amount_tnd: 107,
+              carrier_fee_tnd: 7,
+              net_remitted_tnd: 100,
+            },
+            {
+              tracking_number: "TRK-EXACT",
+              statement_amount_tnd: 107,
+              carrier_fee_tnd: 7,
+              net_remitted_tnd: 100,
+            },
+            {
+              tracking_number: "TRK-PARTIAL",
+              statement_amount_tnd: 127,
+              carrier_fee_tnd: 7,
+              net_remitted_tnd: 120,
+            },
+            {
+              tracking_number: "TRK-DISPUTE",
+              statement_amount_tnd: 107,
+              carrier_fee_tnd: 12,
+              net_remitted_tnd: 95,
+            },
+            {
+              tracking_number: "TRK-UNKNOWN",
+              statement_amount_tnd: 50,
+              carrier_fee_tnd: 7,
+              net_remitted_tnd: 43,
+            },
+          ]),
+        ],
+      )
     ).r;
 
     expect(stmt1).toMatchObject({
@@ -126,7 +154,16 @@ describe("V5 COD Statement Import & Reconciliation (migration 0182)", () => {
     const stmt2 = (
       await one<{ r: { matched_rows: number } }>(
         `select import_cod_statement(null, 'STMT-002', 'rel2.csv', 'hash-stmt-002', '2026-12-10', $1::jsonb) as r`,
-        [JSON.stringify([{ tracking_number: "TRK-PARTIAL", statement_amount_tnd: 80, carrier_fee_tnd: 0, net_remitted_tnd: 80 }])],
+        [
+          JSON.stringify([
+            {
+              tracking_number: "TRK-PARTIAL",
+              statement_amount_tnd: 80,
+              carrier_fee_tnd: 0,
+              net_remitted_tnd: 80,
+            },
+          ]),
+        ],
       )
     ).r;
     expect(stmt2.matched_rows).toBe(1);

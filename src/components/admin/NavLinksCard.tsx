@@ -6,11 +6,7 @@ import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
 import { purgeStorefrontCache } from "@/lib/cache/cache.functions";
 import { dbErrorMessage } from "@/lib/format";
-import {
-  DEFAULT_FOOTER_CONFIG,
-  parseFooterConfig,
-  type FooterConfig,
-} from "@/lib/home-config";
+import { DEFAULT_FOOTER_CONFIG, parseFooterConfig, type FooterConfig } from "@/lib/home-config";
 import { useI18n } from "@/lib/i18n";
 
 const EMPTY = { location: "footer", label_fr: "", label_ar: "", href: "/", display_order: 0 };
@@ -167,7 +163,10 @@ export function NavLinksCard() {
       {/* F-13: Configurable footer column titles & contact block */}
       <div className="mt-5 space-y-3 border-t pt-4">
         <h3 className="text-sm font-semibold">
-          {tr("Colonnes et bloc contact du pied de page", "عناوين الأعمدة وبيانات التواصل أسفل الصفحة")}
+          {tr(
+            "Colonnes et bloc contact du pied de page",
+            "عناوين الأعمدة وبيانات التواصل أسفل الصفحة",
+          )}
         </h3>
         <div className="grid gap-2 sm:grid-cols-2">
           <Input

@@ -14,6 +14,7 @@ Commander (paiement à la livraison) ; suivre dans « Mes commandes » ; demande
 ## Procédures quotidiennes par rôle
 
 ### Responsable commandes
+
 1. **Ma file** : appeler les nouvelles commandes ; marquer « Injoignable » si besoin.
 2. **Commandes** : confirmer, suivre la préparation, fractionner une expédition partielle.
 3. Fiche commande : « Documents » (impression), « Créer / Expédier via API » ou saisie du « N° de suivi ».
@@ -21,10 +22,12 @@ Commander (paiement à la livraison) ; suivre dans « Mes commandes » ; demande
    canal, pour que le stock soit réservé.
 
 ### Préparateur
+
 Ouvrir les commandes confirmées, préparer, passer à « en préparation » puis « prête à expédier ».
 Aucune autre action n'est autorisée.
 
 ### Responsable entrepôt
+
 1. **Stock > Stock par variante** : « Ajuster » avec un motif. Sans droit d'approbation, la
    correction part en demande « à approuver » ; le stock ne change qu'après approbation.
 2. **Stock > Inventaire physique** : compter, motiver chaque écart, faire « Valider les écarts »
@@ -33,21 +36,25 @@ Aucune autre action n'est autorisée.
 4. **Retours** : « Traiter » chaque retour reçu (remis en stock ou endommagé).
 
 ### Direction
+
 Accueil et **Analytics** (bouton « Définitions KPI ») ; approuver les corrections de stock ;
 valider les bons de commande au deuxième niveau ; lancer et suivre **Audit Total**
 (« Lancer l'audit maintenant », « Checklists manuelles », « Corriger »).
 
 ### Comptable
+
 **Finances** : Compte de Résultat, Import / Local & Consolidation (dont la prévision de
 trésorerie), Charges d'exploitation, Grand Livre & COD, Fiscalité Tunisie ; « Export CSV
 comptable ». Le traitement comptable et fiscal se valide avec un professionnel.
 
 ### Service client
+
 **Service client** : répondre (« Enregistrer la réponse »), ajouter une « Note interne »,
 enregistrer un « Message reçu du client », « Rouvrir ». Les demandes de suppression de données
 apparaissent en haut de page, visibles par les administrateurs uniquement ; à traiter sous 30 jours.
 
 ### Administrateur
+
 **Paramètres** : Boutique & Livraison, IA & Clés API, Rôles & Permissions, Sécurité & MFA, Page
 d'accueil CMS, Journal d'audit (connexions du personnel, changements de prix, actions sensibles).
 

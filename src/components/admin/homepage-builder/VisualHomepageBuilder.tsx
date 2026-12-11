@@ -30,10 +30,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/admin/AdminShell";
 import { HomepageHistory } from "@/components/admin/HomepageHistory";
-import {
-  publicCategoriesQuery,
-  storeSettingsQuery,
-} from "@/lib/catalog.functions";
+import { publicCategoriesQuery, storeSettingsQuery } from "@/lib/catalog.functions";
 import { homeProductsQuery } from "@/lib/shop.functions";
 import { purgeStorefrontCache } from "@/lib/cache/cache.functions";
 import {
@@ -401,7 +398,10 @@ export function VisualHomepageBuilder() {
       setUndoStack([]);
       setRedoStack([]);
       toast.success(
-        tr("Page d'accueil publiée en direct sur la boutique !", "تم نشر الصفحة الرئيسية على المتجر!"),
+        tr(
+          "Page d'accueil publiée en direct sur la boutique !",
+          "تم نشر الصفحة الرئيسية على المتجر!",
+        ),
       );
     },
     onError: (e) => toast.error(dbErrorMessage(e)),
@@ -431,9 +431,7 @@ export function VisualHomepageBuilder() {
     },
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: ["admin", "homepage-drafts"] });
-      setWorking((prev) =>
-        prev.map((s) => (dirtyIds.has(s.id) ? { ...s, hasDraft: true } : s)),
-      );
+      setWorking((prev) => prev.map((s) => (dirtyIds.has(s.id) ? { ...s, hasDraft: true } : s)));
       toast.success(tr("Brouillon enregistré", "تم حفظ المسودة"));
     },
     onError: (e) => toast.error(dbErrorMessage(e)),
@@ -782,8 +780,7 @@ export function VisualHomepageBuilder() {
                               : "h-1",
                           )}
                         >
-                          {dropSlotIdx === index &&
-                            tr("Déposer le bloc ici", "أفلت القسم هنا")}
+                          {dropSlotIdx === index && tr("Déposer le bloc ici", "أفلت القسم هنا")}
                         </div>
                       )}
 
@@ -848,9 +845,7 @@ export function VisualHomepageBuilder() {
                           dir="ltr"
                           className={cn(
                             "absolute start-3 top-3 z-30 flex items-center gap-1 rounded-full bg-neutral-950/95 px-2 py-1 text-[11px] font-semibold text-white shadow-lg backdrop-blur-xs transition",
-                            isSelected
-                              ? "opacity-100"
-                              : "opacity-0 group-hover/block:opacity-100",
+                            isSelected ? "opacity-100" : "opacity-0 group-hover/block:opacity-100",
                           )}
                           onClick={(e) => e.stopPropagation()}
                         >
@@ -909,9 +904,7 @@ export function VisualHomepageBuilder() {
                             }
                             className="rounded p-1 hover:bg-white/15"
                             title={
-                              section.is_enabled
-                                ? tr("Masquer", "إخفاء")
-                                : tr("Afficher", "إظهار")
+                              section.is_enabled ? tr("Masquer", "إخفاء") : tr("Afficher", "إظهار")
                             }
                           >
                             {section.is_enabled ? (
@@ -938,7 +931,10 @@ export function VisualHomepageBuilder() {
                                 onClick={() => {
                                   if (
                                     window.confirm(
-                                      tr("Supprimer définitivement ce bloc ?", "حذف هذا القسم نهائياً؟"),
+                                      tr(
+                                        "Supprimer définitivement ce bloc ?",
+                                        "حذف هذا القسم نهائياً؟",
+                                      ),
                                     )
                                   ) {
                                     deleteMut.mutate(section.id);
@@ -1028,10 +1024,7 @@ export function VisualHomepageBuilder() {
               </div>
 
               {/* Storefront Footer Preview */}
-              <StorefrontPreviewFooter
-                settings={liveData.settings}
-                previewLang={previewLang}
-              />
+              <StorefrontPreviewFooter settings={liveData.settings} previewLang={previewLang} />
             </div>
           </div>
         </main>
@@ -1046,9 +1039,7 @@ export function VisualHomepageBuilder() {
               onChange={(patch) => {
                 if (selectedSection) handlePatchSection(selectedSection.id, patch);
               }}
-              onDuplicate={
-                selectedSection ? () => duplicateMut.mutate(selectedSection) : undefined
-              }
+              onDuplicate={selectedSection ? () => duplicateMut.mutate(selectedSection) : undefined}
               onDelete={
                 selectedSection
                   ? () => {
@@ -1069,7 +1060,10 @@ export function VisualHomepageBuilder() {
 
       {/* Version History Drawer */}
       <Sheet open={historyOpen} onOpenChange={setHistoryOpen}>
-        <SheetContent side={locale === "ar" ? "left" : "right"} className="w-full max-w-lg overflow-y-auto">
+        <SheetContent
+          side={locale === "ar" ? "left" : "right"}
+          className="w-full max-w-lg overflow-y-auto"
+        >
           <SheetHeader className="mb-4">
             <SheetTitle>{tr("Historique des versions", "سجل الإصدارات")}</SheetTitle>
           </SheetHeader>

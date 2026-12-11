@@ -130,7 +130,9 @@ function initialValues(initial: ProductForEdit | null): Record<string, AttrValue
     } else if (v.value_boolean != null) out[v.attribute_id] = v.value_boolean;
     else if (v.value_number != null) out[v.attribute_id] = String(v.value_number);
     else if (v.value_date) out[v.attribute_id] = v.value_date;
-    else if (v.value_text != null) out[v.attribute_id] = v.value_text;
+    else if ((v as { value_json?: unknown }).value_json != null) {
+      out[v.attribute_id] = JSON.stringify((v as { value_json?: unknown }).value_json);
+    } else if (v.value_text != null) out[v.attribute_id] = v.value_text;
   }
   return out;
 }
@@ -454,6 +456,11 @@ export function ProductForm({
   const save = useMutation({
     mutationFn: async () => {
       const attributes: Record<string, string | null>[] = [];
+      const jsonAttributes: {
+        attribute_id: string;
+        value_text: string | null;
+        value_json: unknown;
+      }[] = [];
       for (const a of specAttrs) {
         const v = values[a.id];
         if (v === undefined || v === "" || (Array.isArray(v) && !v.length)) continue;
@@ -466,7 +473,30 @@ export function ProductForm({
         else if (a.type === "number" || a.type === "measurement")
           attributes.push({ ...base, value_number: String(num(String(v))) });
         else if (a.type === "date") attributes.push({ ...base, value_date: String(v) });
-        else attributes.push({ ...base, value_text: String(v).trim() });
+        else if (a.type === "range" || a.type === "dimension" || a.type === "structured") {
+          const rawStr = String(v).trim();
+          let parsed: unknown = null;
+          let displayText = rawStr;
+          try {
+            parsed = JSON.parse(rawStr);
+            if (a.type === "range" && parsed && typeof parsed === "object") {
+              const r = parsed as { min?: unknown; max?: unknown };
+              displayText = `${r.min ?? ""} - ${r.max ?? ""}${a.unit ? ` ${a.unit}` : ""}`.trim();
+            } else if (a.type === "dimension" && parsed && typeof parsed === "object") {
+              const d = parsed as { length?: unknown; width?: unknown; height?: unknown };
+              displayText =
+                `${d.length ?? ""} × ${d.width ?? ""} × ${d.height ?? ""}${a.unit ? ` ${a.unit}` : ""}`.trim();
+            }
+          } catch {
+            parsed = { raw: rawStr };
+          }
+          attributes.push({ ...base, value_text: displayText });
+          jsonAttributes.push({
+            attribute_id: a.id,
+            value_text: displayText,
+            value_json: parsed,
+          });
+        } else attributes.push({ ...base, value_text: String(v).trim() });
       }
       const payloadVariants = rows.map((r) => ({
         id: r.id ?? null,
@@ -505,12 +535,8 @@ export function ProductForm({
         });
         if (Array.isArray(floorRes) && floorRes.length > 0) {
           detectedBlocked = floorRes;
-          const blockedMap = new Map(
-            detectedBlocked.map((b) => [b.variant_id, b]),
-          );
-          const initialMap = new Map(
-            (initial?.variants ?? []).map((v) => [v.id, v]),
-          );
+          const blockedMap = new Map(detectedBlocked.map((b) => [b.variant_id, b]));
+          const initialMap = new Map((initial?.variants ?? []).map((v) => [v.id, v]));
           effectiveVariants = payloadVariants.map((pv) => {
             if (!pv.id || !blockedMap.has(pv.id)) return pv;
             const orig = initialMap.get(pv.id);
@@ -572,6 +598,14 @@ export function ProductForm({
         // Trade regime (local / import / export), customs and VAT data, simulator assumptions.
         if (initial?.tradeProfile || !isDefaultTradeProfile(trade)) {
           await saveTradeProfile(data, trade);
+        }
+        // V5 §6.2: persist structured value_json for range/dimension/structured attributes
+        if (jsonAttributes.length > 0) {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          await (supabase as any).rpc("upsert_product_attribute_json_values", {
+            _product_id: data,
+            _items: jsonAttributes,
+          });
         }
       }
       return { id: data, blockedCount: detectedBlocked.length };
@@ -795,10 +829,7 @@ export function ProductForm({
                           );
                           if (error) throw error;
                           toast.success(
-                            tr(
-                              `Demande envoyée pour ${b.sku}`,
-                              `تم إرسال الطلب للمتغير ${b.sku}`,
-                            ),
+                            tr(`Demande envoyée pour ${b.sku}`, `تم إرسال الطلب للمتغير ${b.sku}`),
                           );
                           setBlockedVariants((prev) =>
                             prev.filter(
@@ -1776,6 +1807,93 @@ function AttributeInput({
         <Field label={label} required={attr.is_required} hint={hint}>
           <Input
             type="date"
+            value={typeof value === "string" ? value : ""}
+            onChange={(e) => onChange(e.target.value)}
+          />
+        </Field>
+      );
+    case "range": {
+      let parsed: { min?: string; max?: string } = {};
+      if (typeof value === "string" && value.trim().startsWith("{")) {
+        try {
+          parsed = JSON.parse(value);
+        } catch {
+          parsed = {};
+        }
+      }
+      const update = (next: { min?: string; max?: string }) => {
+        const merged = { ...parsed, ...next, ...(attr.unit ? { unit: attr.unit } : {}) };
+        onChange(merged.min || merged.max ? JSON.stringify(merged) : "");
+      };
+      return (
+        <Field label={label} required={attr.is_required} hint={hint}>
+          <div className="grid grid-cols-2 gap-2">
+            <Input
+              inputMode="decimal"
+              placeholder={tr("Min", "الأدنى")}
+              value={parsed.min ?? ""}
+              onChange={(e) => update({ min: e.target.value })}
+            />
+            <Input
+              inputMode="decimal"
+              placeholder={tr("Max", "الأقصى")}
+              value={parsed.max ?? ""}
+              onChange={(e) => update({ max: e.target.value })}
+            />
+          </div>
+        </Field>
+      );
+    }
+    case "dimension": {
+      let parsed: { length?: string; width?: string; height?: string } = {};
+      if (typeof value === "string" && value.trim().startsWith("{")) {
+        try {
+          parsed = JSON.parse(value);
+        } catch {
+          parsed = {};
+        }
+      }
+      const update = (next: { length?: string; width?: string; height?: string }) => {
+        const merged = { ...parsed, ...next, ...(attr.unit ? { unit: attr.unit } : {}) };
+        onChange(merged.length || merged.width || merged.height ? JSON.stringify(merged) : "");
+      };
+      return (
+        <Field label={label} required={attr.is_required} hint={hint}>
+          <div className="grid grid-cols-3 gap-2">
+            <Input
+              inputMode="decimal"
+              placeholder={tr("Long.", "الطول")}
+              value={parsed.length ?? ""}
+              onChange={(e) => update({ length: e.target.value })}
+            />
+            <Input
+              inputMode="decimal"
+              placeholder={tr("Larg.", "العرض")}
+              value={parsed.width ?? ""}
+              onChange={(e) => update({ width: e.target.value })}
+            />
+            <Input
+              inputMode="decimal"
+              placeholder={tr("Haut.", "الارتفاع")}
+              value={parsed.height ?? ""}
+              onChange={(e) => update({ height: e.target.value })}
+            />
+          </div>
+        </Field>
+      );
+    }
+    case "structured":
+      return (
+        <Field
+          label={label}
+          required={attr.is_required}
+          hint={hint ?? tr('Objet JSON structuré (ex: {"classe":"A+"})', "كائن JSON مهيكل")}
+          className="md:col-span-2"
+        >
+          <Textarea
+            rows={2}
+            className="font-mono text-xs"
+            placeholder='{"cle": "valeur"}'
             value={typeof value === "string" ? value : ""}
             onChange={(e) => onChange(e.target.value)}
           />

@@ -26,8 +26,7 @@ export const Route = createFileRoute("/page/$slug")({
       isPreview: Boolean(page.__preview),
     };
   },
-  headers: ({ loaderData }) =>
-    loaderData?.isPreview ? { "Cache-Control": "no-store" } : {},
+  headers: ({ loaderData }) => (loaderData?.isPreview ? { "Cache-Control": "no-store" } : {}),
   head: ({ loaderData, match }) => ({
     meta: [
       { title: loaderData?.title ?? "Page — Maison Noura" },

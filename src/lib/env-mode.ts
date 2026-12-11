@@ -7,9 +7,7 @@
 export const PRODUCTION_SUPABASE_REF = "msjlwxjsmijwnyywhknf";
 export const PRODUCTION_HOSTS = ["greenshop-drab.vercel.app"];
 
-export function isStagingEnv(
-  env?: Record<string, string | undefined>,
-): boolean {
+export function isStagingEnv(env?: Record<string, string | undefined>): boolean {
   if (env) {
     return (
       (env["APP_ENV"] ?? "").toLowerCase() === "staging" ||
@@ -30,9 +28,7 @@ export function isStagingEnv(
 }
 
 /** Returns true when outbound SMS, WhatsApp, e-mail, and carrier API calls must be simulated. */
-export function shouldSimulateExternalDispatch(
-  env?: Record<string, string | undefined>,
-): boolean {
+export function shouldSimulateExternalDispatch(env?: Record<string, string | undefined>): boolean {
   return isStagingEnv(env);
 }
 

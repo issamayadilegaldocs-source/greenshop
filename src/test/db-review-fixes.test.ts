@@ -60,7 +60,9 @@ afterAll(() => db.close());
 
 async function act(id: string | null) {
   await db.query(`select set_config('request.jwt.claim.sub', $1, false)`, [id ?? ""]);
-  await db.query(`select set_config('request.jwt.claim.role', $1, false)`, [id ? "authenticated" : "anon"]);
+  await db.query(`select set_config('request.jwt.claim.role', $1, false)`, [
+    id ? "authenticated" : "anon",
+  ]);
 }
 
 let phoneSeq = 100000;
@@ -103,7 +105,10 @@ describe("Corrections de la revue des lots 1 à 5", () => {
     await act(null);
     await db.query(`update store_settings set free_delivery_threshold = null`);
     const std = await order([{ variant_id: variantId, quantity: 2 }]);
-    const exp = await order([{ variant_id: variantId, quantity: 2 }], ", _delivery_mode => 'express'");
+    const exp = await order(
+      [{ variant_id: variantId, quantity: 2 }],
+      ", _delivery_mode => 'express'",
+    );
     const row = await one<{ delivery_mode: string; delivery_fee: string }>(
       `select delivery_mode, delivery_fee from orders where id = $1`,
       [exp.r.order_id],
@@ -113,21 +118,36 @@ describe("Corrections de la revue des lots 1 à 5", () => {
     expect(Number(exp.r.total)).toBe(200 + Number(std.r.delivery_fee) + 5 + 1);
 
     // Free express from 250 DT of goods
-    const free = await order([{ variant_id: variantId, quantity: 3 }], ", _delivery_mode => 'express'");
+    const free = await order(
+      [{ variant_id: variantId, quantity: 3 }],
+      ", _delivery_mode => 'express'",
+    );
     expect(Number(free.r.delivery_fee)).toBe(0);
 
     // Feature switched off: the order falls back to standard
-    await db.query(`update app_settings set value = jsonb_set(value, '{enabled}', 'false') where key = 'features.express_delivery'`);
-    const off = await order([{ variant_id: variantId, quantity: 2 }], ", _delivery_mode => 'express'");
-    const offRow = await one<{ delivery_mode: string }>(`select delivery_mode from orders where id = $1`, [off.r.order_id]);
+    await db.query(
+      `update app_settings set value = jsonb_set(value, '{enabled}', 'false') where key = 'features.express_delivery'`,
+    );
+    const off = await order(
+      [{ variant_id: variantId, quantity: 2 }],
+      ", _delivery_mode => 'express'",
+    );
+    const offRow = await one<{ delivery_mode: string }>(
+      `select delivery_mode from orders where id = $1`,
+      [off.r.order_id],
+    );
     expect(offRow.delivery_mode).toBe("standard");
     expect(Number(off.r.delivery_fee)).toBe(Number(std.r.delivery_fee));
-    await db.query(`update app_settings set value = jsonb_set(value, '{enabled}', 'true') where key = 'features.express_delivery'`);
+    await db.query(
+      `update app_settings set value = jsonb_set(value, '{enabled}', 'true') where key = 'features.express_delivery'`,
+    );
   });
 
   it("bug 3: maximum quantity per line follows cart.max_line_qty", async () => {
     await act(null);
-    await expect(order([{ variant_id: variantId, quantity: 21 }])).rejects.toThrow(/invalid_quantity/);
+    await expect(order([{ variant_id: variantId, quantity: 21 }])).rejects.toThrow(
+      /invalid_quantity/,
+    );
     await db.query(`update app_settings set value = '30'::jsonb where key = 'cart.max_line_qty'`);
     const ok = await order([{ variant_id: variantId, quantity: 21 }]);
     expect(ok.r.order_id).toBeTruthy();
@@ -135,9 +155,13 @@ describe("Corrections de la revue des lots 1 à 5", () => {
   });
 
   it("bug 3: loyalty redemption uses the configured step and value", async () => {
-    await db.query(`update app_settings set value = '{"points_per_tnd":1,"redeem_step_points":50,"redeem_value_tnd":10}'::jsonb where key = 'loyalty.rules'`);
+    await db.query(
+      `update app_settings set value = '{"points_per_tnd":1,"redeem_step_points":50,"redeem_value_tnd":10}'::jsonb where key = 'loyalty.rules'`,
+    );
     await db.query(`select public._ensure_loyalty_account($1::uuid)`, [CUSTOMER_ID]);
-    await db.query(`update loyalty_accounts set points_balance = 60 where user_id = $1`, [CUSTOMER_ID]);
+    await db.query(`update loyalty_accounts set points_balance = 60 where user_id = $1`, [
+      CUSTOMER_ID,
+    ]);
     await act(CUSTOMER_ID);
     const res = await order([{ variant_id: variantId, quantity: 1 }], ", _loyalty_points => 50");
     const row = await one<{ loyalty_discount: string; loyalty_points_used: number }>(
@@ -156,14 +180,29 @@ describe("Corrections de la revue des lots 1 à 5", () => {
     );
     expect(Number(q.r.total_tnd)).toBe(400);
     // The customer cannot convert before the shop sends the quote back.
-    await expect(db.query(`select public.convert_quote_to_order($1::uuid)`, [q.r.id])).rejects.toThrow(/forbidden/);
+    await expect(
+      db.query(`select public.convert_quote_to_order($1::uuid)`, [q.r.id]),
+    ).rejects.toThrow(/forbidden/);
 
-    await db.query(`update customer_quotes set discount_tnd = 40, total_tnd = 360, status = 'sent' where id = $1`, [q.r.id]);
+    await db.query(
+      `update customer_quotes set discount_tnd = 40, total_tnd = 360, status = 'sent' where id = $1`,
+      [q.r.id],
+    );
     await db.query(`update product_variants set price = 110.000 where id = $1`, [variantId]);
     await db.query(`update store_settings set require_phone_otp = true`);
     await act(ADMIN_ID);
-    const res = await one<{ r: { order_id: string } }>(`select public.convert_quote_to_order($1::uuid) as r`, [q.r.id]);
-    const o = await one<{ user_id: string; subtotal: string; discount_total: string; total: string; delivery_fee: string; stamp_duty: string }>(
+    const res = await one<{ r: { order_id: string } }>(
+      `select public.convert_quote_to_order($1::uuid) as r`,
+      [q.r.id],
+    );
+    const o = await one<{
+      user_id: string;
+      subtotal: string;
+      discount_total: string;
+      total: string;
+      delivery_fee: string;
+      stamp_duty: string;
+    }>(
       `select user_id, subtotal, discount_total, total, delivery_fee, stamp_duty from orders where id = $1`,
       [res.r.order_id],
     );
@@ -185,7 +224,9 @@ describe("Corrections de la revue des lots 1 à 5", () => {
       );
     for (let i = 0; i < 5; i++) await ask();
     await expect(ask()).rejects.toThrow(/too_many_requests/);
-    await db.query(`update app_settings set value = jsonb_set(value, '{enabled}', 'false') where key = 'features.quotes'`);
+    await db.query(
+      `update app_settings set value = jsonb_set(value, '{enabled}', 'false') where key = 'features.quotes'`,
+    );
     await expect(
       db.query(
         `select public.request_customer_quote('Autre', '+21699000222', null, null, 'Tunis', 'Rue 2 bis', null, $1::jsonb)`,
@@ -193,17 +234,23 @@ describe("Corrections de la revue des lots 1 à 5", () => {
       ),
     ).rejects.toThrow(/feature_disabled/);
     await expect(
-      db.query(`select public.create_sav_repair('Client', '+21699000333', null, 'Casque', 'Ne charge plus', $1::uuid)`, [
-        "00000000-0000-4000-8000-000000000999",
-      ]),
+      db.query(
+        `select public.create_sav_repair('Client', '+21699000333', null, 'Casque', 'Ne charge plus', $1::uuid)`,
+        ["00000000-0000-4000-8000-000000000999"],
+      ),
     ).rejects.toThrow(/order_not_found/);
   });
 
   it("bug 3: F-31 blocks a price under the floor from 500 DT for non-admins, and keeps Finances in sync", async () => {
-    await db.query(`insert into variant_costs(variant_id, cost) values ($1, 520) on conflict (variant_id) do update set cost = 520`, [variantId]);
+    await db.query(
+      `insert into variant_costs(variant_id, cost) values ($1, 520) on conflict (variant_id) do update set cost = 520`,
+      [variantId],
+    );
     await act(STAFF_ID);
     // 550 < 520 × 1.15 = 598 and ≥ 500: blocked
-    await expect(db.query(`update product_variants set price = 550 where id = $1`, [variantId])).rejects.toThrow(/price_below_floor/);
+    await expect(
+      db.query(`update product_variants set price = 550 where id = $1`, [variantId]),
+    ).rejects.toThrow(/price_below_floor/);
     // Under 500 DT: alert only (Audit Total), not blocked
     await db.query(`update variant_costs set cost = 40 where variant_id = $1`, [variantId]);
     await db.query(`update product_variants set price = 42 where id = $1`, [variantId]);
@@ -212,11 +259,15 @@ describe("Corrections de la revue des lots 1 à 5", () => {
     await act(ADMIN_ID);
     await db.query(`update product_variants set price = 550 where id = $1`, [variantId]);
 
-    await db.query(`update app_settings set value = jsonb_set(value, '{min_margin_pct}', '25') where key = 'pricing.floor_policy'`);
+    await db.query(
+      `update app_settings set value = jsonb_set(value, '{min_margin_pct}', '25') where key = 'pricing.floor_policy'`,
+    );
     const s = await one<{ margin_pct: string }>(`select margin_pct from price_floor_settings`);
     expect(Number(s.margin_pct)).toBe(25);
     await db.query(`update price_floor_settings set margin_pct = 12`);
-    const a = await one<{ v: string }>(`select value->>'min_margin_pct' as v from app_settings where key = 'pricing.floor_policy'`);
+    const a = await one<{ v: string }>(
+      `select value->>'min_margin_pct' as v from app_settings where key = 'pricing.floor_policy'`,
+    );
     expect(Number(a.v)).toBe(12);
   });
 });

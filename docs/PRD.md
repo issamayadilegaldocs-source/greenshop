@@ -1,4 +1,5 @@
 # PRODUCT REQUIREMENTS DOCUMENT (PRD)
+
 # ENTERPRISE E-COMMERCE & INTELLIGENT BUSINESS MANAGEMENT PLATFORM
 
 - **Market:** Tunisia (TND — millimes precision `0.001`)
@@ -18,6 +19,7 @@ Supplier → Importation → Purchasing → Warehouse → Inventory → E-Commer
 ```
 
 ### Mandatory Business Rules (Non-Negotiable)
+
 1. **Single-Vendor only** — no third-party seller onboarding; one company owns all catalog, purchases, warehouses, inventory, and sales.
 2. **TND sales currency** (`numeric(12,3)`) + **configurable foreign currencies** (CNY, USD, EUR) for international purchasing with immutable historical exchange rates.
 3. **Bilingual French (LTR) + Arabic (RTL)** everywhere (storefront, admin, notifications, templates, reports).
@@ -30,29 +32,29 @@ Supplier → Importation → Purchasing → Warehouse → Inventory → E-Commer
 
 ## 2. Four Core Interfaces
 
-| Interface | Target Users | Primary Scope |
-|---|---|---|
-| **A. E-Commerce Front Office** | Tunisian shoppers (guest & registered) | Configurable homepage, bilingual catalog, search/filters, wishlist, cart, COD/e-pay checkout, order tracking, customer account, AI shopping assistant |
-| **B. Admin Back Office** | Internal team (10 RBAC roles) | KPI dashboard, products/variants/CSV/barcodes, China suppliers/POs/imports/landed cost, warehouse/inventory/replenishment, orders/delivery adapters/COD reconciliation, CRM/segments/timeline, finance/P&L, BI reports |
-| **C. AI Center** | Admin, Product, Marketing, Analyst | AI dashboard & usage logs, AI Product & Photo Studio, AI Business Analyst (real DB SQL metrics), Demand Forecasting, Pricing Suggestions, AI Marketing & Support, Human Approval Queue |
-| **D. Marketing & Automation Center** | Marketing Manager, Admin | Meta Business integration (Pixel, CAPI, Catalog feed, Ads Manager analytics), Campaigns, Abandoned Cart Recovery, Visual Workflow Automation Engine (Triggers → Conditions → Delays → Actions + execution logs) |
+| Interface                            | Target Users                           | Primary Scope                                                                                                                                                                                                          |
+| ------------------------------------ | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **A. E-Commerce Front Office**       | Tunisian shoppers (guest & registered) | Configurable homepage, bilingual catalog, search/filters, wishlist, cart, COD/e-pay checkout, order tracking, customer account, AI shopping assistant                                                                  |
+| **B. Admin Back Office**             | Internal team (10 RBAC roles)          | KPI dashboard, products/variants/CSV/barcodes, China suppliers/POs/imports/landed cost, warehouse/inventory/replenishment, orders/delivery adapters/COD reconciliation, CRM/segments/timeline, finance/P&L, BI reports |
+| **C. AI Center**                     | Admin, Product, Marketing, Analyst     | AI dashboard & usage logs, AI Product & Photo Studio, AI Business Analyst (real DB SQL metrics), Demand Forecasting, Pricing Suggestions, AI Marketing & Support, Human Approval Queue                                 |
+| **D. Marketing & Automation Center** | Marketing Manager, Admin               | Meta Business integration (Pixel, CAPI, Catalog feed, Ads Manager analytics), Campaigns, Abandoned Cart Recovery, Visual Workflow Automation Engine (Triggers → Conditions → Delays → Actions + execution logs)        |
 
 ---
 
 ## 3. Target User Roles (RBAC — 10 Roles)
 
-| Role | Code | Core Scope |
-|---|---|---|
-| Super Admin | `super_admin` | Complete system access, roles & security |
-| Administrator | `admin` | General business management |
-| Product Manager | `product_manager` | Products, categories, brands, attributes, pricing |
-| Purchasing Manager | `purchasing_manager` | Suppliers, purchase orders, imports, landed cost |
-| Warehouse Manager | `warehouse_manager` | Inventory, stock movements, transfers, physical counts |
-| Order Manager | `order_manager` | Orders, confirmations, preparation, delivery |
-| Accountant | `accountant` | Financial ledger, COD reconciliation, P&L, tax & exports |
-| Marketing Manager | `marketing_manager` | Campaigns, CRM, Meta integration, abandoned carts |
-| Customer Support | `customer_support` | Customers, complaints, returns, support tickets |
-| Analyst | `analyst` | Read-only analytics, BI dashboards, reports |
+| Role               | Code                 | Core Scope                                               |
+| ------------------ | -------------------- | -------------------------------------------------------- |
+| Super Admin        | `super_admin`        | Complete system access, roles & security                 |
+| Administrator      | `admin`              | General business management                              |
+| Product Manager    | `product_manager`    | Products, categories, brands, attributes, pricing        |
+| Purchasing Manager | `purchasing_manager` | Suppliers, purchase orders, imports, landed cost         |
+| Warehouse Manager  | `warehouse_manager`  | Inventory, stock movements, transfers, physical counts   |
+| Order Manager      | `order_manager`      | Orders, confirmations, preparation, delivery             |
+| Accountant         | `accountant`         | Financial ledger, COD reconciliation, P&L, tax & exports |
+| Marketing Manager  | `marketing_manager`  | Campaigns, CRM, Meta integration, abandoned carts        |
+| Customer Support   | `customer_support`   | Customers, complaints, returns, support tickets          |
+| Analyst            | `analyst`            | Read-only analytics, BI dashboards, reports              |
 
 ---
 

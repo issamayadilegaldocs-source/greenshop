@@ -381,7 +381,10 @@ function MarketingCenterPage() {
         ),
       );
       toast.success(
-        tr(`Export newsletter téléchargé (${rows.length})`, `تم تنزيل قائمة المشتركين (${rows.length})`),
+        tr(
+          `Export newsletter téléchargé (${rows.length})`,
+          `تم تنزيل قائمة المشتركين (${rows.length})`,
+        ),
       );
     } catch (e) {
       toast.error(dbErrorMessage(e));

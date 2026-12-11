@@ -1,10 +1,12 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import {
   AlertTriangle,
   Barcode,
+  Camera,
+  CameraOff,
   CheckCircle2,
   Package,
   PackageCheck,
@@ -61,6 +63,9 @@ function AdminPickingPage() {
 
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [scanCode, setScanCode] = useState("");
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const lastCameraScanRef = useRef<{ code: string; at: number }>({ code: "", at: 0 });
   const [weightKg, setWeightKg] = useState("");
   const [dimensions, setDimensions] = useState("");
   const [carrierRef, setCarrierRef] = useState("");
@@ -125,10 +130,13 @@ function AdminPickingPage() {
   });
 
   const scanMut = useMutation({
-    mutationFn: (code: string) => scanPickingItem(activeTask!.id, code, 1),
+    mutationFn: (vars: { code: string; idempotencyKey: string }) =>
+      scanPickingItem(activeTask!.id, vars.code, 1, vars.idempotencyKey),
     onSuccess: (res) => {
       setScanCode("");
-      if (res.ok) {
+      if (res.idempotent_replay) {
+        toast.info(tr("Scan déjà enregistré (idempotent).", "تم تسجيل المسح مسبقاً."));
+      } else if (res.ok) {
         toast.success(
           tr(
             `SKU validé : ${res.sku} (${res.picked_qty}/${res.expected_qty})`,
@@ -156,6 +164,88 @@ function AdminPickingPage() {
     onError: (err) => toast.error(dbErrorMessage(err)),
   });
 
+  // Smartphone camera barcode scanner via native BarcodeDetector + getUserMedia (V5 §12.1)
+  useEffect(() => {
+    if (!cameraOpen || !activeTask) return;
+    let cancelled = false;
+    let stream: MediaStream | null = null;
+    let rafId = 0;
+
+    async function startCamera() {
+      try {
+        if (!navigator.mediaDevices?.getUserMedia) {
+          toast.error(
+            tr(
+              "Caméra non disponible sur ce navigateur. Utilisez un lecteur HID ou la saisie SKU.",
+              "الكاميرا غير متوفرة في هذا المتصفح.",
+            ),
+          );
+          setCameraOpen(false);
+          return;
+        }
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: "environment" } },
+        });
+        if (cancelled) {
+          stream.getTracks().forEach((t) => t.stop());
+          return;
+        }
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          await videoRef.current.play();
+        }
+        const DetectorCtor = (
+          window as unknown as {
+            BarcodeDetector?: new (opts: { formats: string[] }) => {
+              detect: (src: HTMLVideoElement) => Promise<Array<{ rawValue: string }>>;
+            };
+          }
+        ).BarcodeDetector;
+        if (!DetectorCtor) {
+          toast.info(
+            tr(
+              "Aperçu caméra actif (BarcodeDetector natif absent sur ce navigateur — utilisez Chrome/Edge Android ou un lecteur HID).",
+              "معاينة الكاميرا نشطة (استخدم Chrome Android أو قارئ باركود).",
+            ),
+          );
+          return;
+        }
+        const detector = new DetectorCtor({
+          formats: ["code_128", "code_39", "ean_13", "ean_8", "qr_code", "upc_a"],
+        });
+        const tick = async () => {
+          if (cancelled || !videoRef.current) return;
+          try {
+            const found = await detector.detect(videoRef.current);
+            const raw = found[0]?.rawValue?.trim();
+            const now = Date.now();
+            if (
+              raw &&
+              (raw !== lastCameraScanRef.current.code || now - lastCameraScanRef.current.at > 1800)
+            ) {
+              lastCameraScanRef.current = { code: raw, at: now };
+              scanMut.mutate({ code: raw, idempotencyKey: `cam:${activeTask!.id}:${raw}:${now}` });
+            }
+          } catch {
+            // ignore transient frame decode error
+          }
+          rafId = requestAnimationFrame(tick);
+        };
+        rafId = requestAnimationFrame(tick);
+      } catch (err) {
+        toast.error(dbErrorMessage(err));
+        setCameraOpen(false);
+      }
+    }
+
+    void startCamera();
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(rafId);
+      stream?.getTracks().forEach((t) => t.stop());
+    };
+  }, [cameraOpen, activeTask?.id]);
+
   const exceptionMut = useMutation({
     mutationFn: (vars: { itemId: string; type: "missing" | "damaged" }) =>
       reportPickingException({
@@ -163,10 +253,13 @@ function AdminPickingPage() {
         taskItemId: vars.itemId,
         type: vars.type,
         qty: 1,
-        reason: vars.type === "damaged" ? "Article endommagé à la préparation" : "Article introuvable",
+        reason:
+          vars.type === "damaged" ? "Article endommagé à la préparation" : "Article introuvable",
       }),
     onSuccess: () => {
-      toast.warning(tr("Exception enregistrée, tâche bloquée.", "تم تسجيل الاستثناء وتعليق المهمة."));
+      toast.warning(
+        tr("Exception enregistrée, tâche bloquée.", "تم تسجيل الاستثناء وتعليق المهمة."),
+      );
       refresh();
     },
     onError: (err) => toast.error(dbErrorMessage(err)),
@@ -196,7 +289,10 @@ function AdminPickingPage() {
   const handleScanSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (!activeTask || !scanCode.trim()) return;
-    scanMut.mutate(scanCode.trim());
+    scanMut.mutate({
+      code: scanCode.trim(),
+      idempotencyKey: `scan:${activeTask.id}:${crypto.randomUUID()}`,
+    });
   };
 
   const items = activeTask?.fulfillment_task_items ?? [];
@@ -281,7 +377,8 @@ function AdminPickingPage() {
                         {activeOrder.reference} — {activeOrder.customer_name}
                       </CardTitle>
                       <p className="text-xs text-muted-foreground mt-0.5">
-                        {activeOrder.city} · {activeOrder.order_state} / {activeOrder.shipment_state}
+                        {activeOrder.city} · {activeOrder.order_state} /{" "}
+                        {activeOrder.shipment_state}
                       </p>
                     </div>
                     <div className="flex items-center gap-2">
@@ -322,10 +419,40 @@ function AdminPickingPage() {
                           autoComplete="off"
                         />
                       </div>
+                      <Button
+                        type="button"
+                        variant={cameraOpen ? "destructive" : "outline"}
+                        onClick={() => setCameraOpen((v) => !v)}
+                        title={tr("Scanner via caméra smartphone", "المسح عبر كاميرا الهاتف")}
+                      >
+                        {cameraOpen ? (
+                          <CameraOff className="h-4 w-4 me-1.5" />
+                        ) : (
+                          <Camera className="h-4 w-4 me-1.5" />
+                        )}
+                        {cameraOpen ? tr("Arrêter", "إيقاف") : tr("Caméra", "كاميرا")}
+                      </Button>
                       <Button type="submit" disabled={scanMut.isPending || !scanCode.trim()}>
                         {tr("Valider scan", "تأكيد المسح")}
                       </Button>
                     </form>
+
+                    {cameraOpen && (
+                      <div className="rounded-lg border overflow-hidden bg-black relative max-w-md">
+                        <video
+                          ref={videoRef}
+                          className="w-full max-h-56 object-cover"
+                          playsInline
+                          muted
+                        />
+                        <div className="absolute bottom-2 inset-x-2 text-center text-[11px] bg-black/60 text-white rounded px-2 py-0.5">
+                          {tr(
+                            "Pointez la caméra vers le code-barres de la variante",
+                            "وجّه الكاميرا نحو باركود المنتج",
+                          )}
+                        </div>
+                      </div>
+                    )}
 
                     {/* Pick List Items */}
                     <div className="divide-y rounded-lg border">
@@ -408,7 +535,10 @@ function AdminPickingPage() {
                     {/* Packing Checklist & Handover */}
                     <div className="rounded-lg border p-4 space-y-3 bg-muted/20">
                       <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                        {tr("Contrôle Packing & Remise transporteur", "فحص التغليف والتسليم للناقل")}
+                        {tr(
+                          "Contrôle Packing & Remise transporteur",
+                          "فحص التغليف والتسليم للناقل",
+                        )}
                       </h4>
                       <div className="grid sm:grid-cols-3 gap-2 text-xs">
                         <label className="flex items-center gap-2">

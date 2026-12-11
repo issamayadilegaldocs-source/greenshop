@@ -338,10 +338,7 @@ export async function bulkImportCsvProducts(
   const skus = Array.from(new Set(rows.map((r) => r.sku.trim()).filter(Boolean)));
   const existingBySku = new Map<string, string>();
   if (skus.length > 0) {
-    const { data: existingRows } = await sb()
-      .from("products")
-      .select("id, sku")
-      .in("sku", skus);
+    const { data: existingRows } = await sb().from("products").select("id, sku").in("sku", skus);
     for (const ex of (existingRows ?? []) as Array<{ id: string; sku: string }>) {
       existingBySku.set(ex.sku, ex.id);
     }
@@ -351,7 +348,12 @@ export async function bulkImportCsvProducts(
     const r = rows[idx]!;
     if (options?.signal?.aborted) {
       cancelled = true;
-      report.push({ row: idx + 1, sku: r.sku, status: "skipped_cancelled", reason: "Import annulé" });
+      report.push({
+        row: idx + 1,
+        sku: r.sku,
+        status: "skipped_cancelled",
+        reason: "Import annulé",
+      });
       continue;
     }
 

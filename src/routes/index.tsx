@@ -379,7 +379,10 @@ function Index() {
                               <p className="font-semibold text-black">{pTitle}</p>
                               <p className="text-[11px] text-[#666666]">
                                 {def.isTrackLink ? (
-                                  <Link to="/track-order" className="font-medium text-black underline">
+                                  <Link
+                                    to="/track-order"
+                                    className="font-medium text-black underline"
+                                  >
                                     {pDesc}
                                   </Link>
                                 ) : (
@@ -451,9 +454,11 @@ function Index() {
               const fc = featuredCategoriesConfig(section.config);
               const activeBrands = fc.custom_brands.length ? fc.custom_brands : brands;
               const brandsTitle =
-                pickLocale(fc, "brands_title", locale) || tr("Marques populaires", "العلامات المميزة");
+                pickLocale(fc, "brands_title", locale) ||
+                tr("Marques populaires", "العلامات المميزة");
               const trendingTitle =
-                pickLocale(fc, "trending_title", locale) || tr("Tendances du moment", "الأكثر رواجاً الآن");
+                pickLocale(fc, "trending_title", locale) ||
+                tr("Tendances du moment", "الأكثر رواجاً الآن");
 
               if (fc.cards.length > 0) {
                 return (
@@ -922,10 +927,18 @@ function NewsletterSection({
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder={placeholder || tr("Votre adresse e-mail", "بريدك الإلكتروني")}
-            className={theme === "dark" ? "border-white/20 bg-white/10 text-white placeholder:text-white/50" : ""}
+            className={
+              theme === "dark"
+                ? "border-white/20 bg-white/10 text-white placeholder:text-white/50"
+                : ""
+            }
           />
           <Button type="submit" disabled={sub.isPending}>
-            {sub.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : buttonLabel || tr("S'inscrire", "اشترك")}
+            {sub.isPending ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              buttonLabel || tr("S'inscrire", "اشترك")
+            )}
           </Button>
         </form>
       </div>

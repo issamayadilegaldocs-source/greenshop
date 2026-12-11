@@ -98,9 +98,13 @@ export function DashboardMargin({ days }: { days: number }) {
             <table className="w-full text-xs">
               <thead>
                 <tr className="border-b text-muted-foreground">
-                  <th className="py-1.5 pe-3 text-start font-medium">{tr("Indicateur", "المؤشر")}</th>
+                  <th className="py-1.5 pe-3 text-start font-medium">
+                    {tr("Indicateur", "المؤشر")}
+                  </th>
                   <th className="py-1.5 pe-3 text-start font-medium">{tr("Formule", "الصيغة")}</th>
-                  <th className="py-1.5 pe-3 text-start font-medium">{tr("Fraîcheur", "التحديث")}</th>
+                  <th className="py-1.5 pe-3 text-start font-medium">
+                    {tr("Fraîcheur", "التحديث")}
+                  </th>
                   <th className="py-1.5 text-start font-medium">
                     {tr("Provisoire vs clôturé", "مؤقت مقابل مغلق")}
                   </th>

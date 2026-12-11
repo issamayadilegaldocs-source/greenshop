@@ -17,13 +17,17 @@ describe("env-mode staging guards (NF-01)", () => {
 
   it("refuses any URL targeting production Supabase ref or production Vercel host", () => {
     expect(() =>
-      assertSafeStagingTargetUrl(`postgresql://postgres:pw@db.${PRODUCTION_SUPABASE_REF}.supabase.co:5432/postgres`),
+      assertSafeStagingTargetUrl(
+        `postgresql://postgres:pw@db.${PRODUCTION_SUPABASE_REF}.supabase.co:5432/postgres`,
+      ),
     ).toThrow(/refused_production_target/);
+    expect(() => assertSafeStagingTargetUrl("https://greenshop-drab.vercel.app")).toThrow(
+      /refused_production_target/,
+    );
     expect(() =>
-      assertSafeStagingTargetUrl("https://greenshop-drab.vercel.app"),
-    ).toThrow(/refused_production_target/);
-    expect(() =>
-      assertSafeStagingTargetUrl("postgresql://postgres:pw@db.abcdefghijklmnop.supabase.co:5432/postgres"),
+      assertSafeStagingTargetUrl(
+        "postgresql://postgres:pw@db.abcdefghijklmnop.supabase.co:5432/postgres",
+      ),
     ).not.toThrow();
     expect(() => assertSafeStagingTargetUrl("https://greenshop-staging.vercel.app")).not.toThrow();
   });

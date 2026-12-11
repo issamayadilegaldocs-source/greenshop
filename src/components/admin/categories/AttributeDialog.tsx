@@ -78,7 +78,9 @@ export function AttributeDialog({ open, onOpenChange, categoryId, editing, nextO
       is_required: editing?.is_required ?? false,
       is_filterable: editing?.is_filterable ?? true,
       is_searchable: editing?.is_searchable ?? false,
-      is_comparable: (editing as (AttributeWithOptions & { is_comparable?: boolean }) | null)?.is_comparable ?? false,
+      is_comparable:
+        (editing as (AttributeWithOptions & { is_comparable?: boolean }) | null)?.is_comparable ??
+        false,
       is_variant: editing?.is_variant ?? false,
       display_order: editing?.display_order ?? nextOrder,
     });

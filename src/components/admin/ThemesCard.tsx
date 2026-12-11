@@ -137,7 +137,9 @@ export function ThemesCard() {
     <section className="space-y-4 rounded-xl border bg-card p-5 text-sm">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h2 className="font-semibold">{tr("Thèmes visuels de la boutique", "سمات المتجر البصرية")}</h2>
+          <h2 className="font-semibold">
+            {tr("Thèmes visuels de la boutique", "سمات المتجر البصرية")}
+          </h2>
           <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
             <HelpCircle className="h-3.5 w-3.5 shrink-0" />
             {tr(
@@ -261,7 +263,10 @@ export function ThemesCard() {
             />
 
             {COLOR_KEYS.map(([key, fr, ar]) => (
-              <label key={key} className="flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-xs">
+              <label
+                key={key}
+                className="flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-xs"
+              >
                 <span>{tr(fr, ar)}</span>
                 <div className="flex items-center gap-1.5">
                   <code className="text-[10px] text-muted-foreground">{tokens[key]}</code>
@@ -285,10 +290,10 @@ export function ThemesCard() {
                 {Object.keys(THEME_FONTS)
                   .filter((f) => f === tokens.font || allowedThemeFontKeys().includes(f))
                   .map((f) => (
-                  <option key={f} value={f}>
-                    {f}
-                  </option>
-                ))}
+                    <option key={f} value={f}>
+                      {f}
+                    </option>
+                  ))}
               </select>
             </label>
 
@@ -302,10 +307,10 @@ export function ThemesCard() {
                 {Object.keys(THEME_FONTS)
                   .filter((f) => f === tokens.font_display || allowedThemeFontKeys().includes(f))
                   .map((f) => (
-                  <option key={f} value={f}>
-                    {f}
-                  </option>
-                ))}
+                    <option key={f} value={f}>
+                      {f}
+                    </option>
+                  ))}
               </select>
             </label>
 
@@ -351,7 +356,8 @@ export function ThemesCard() {
             </label>
 
             <p className="text-[11px] text-muted-foreground sm:col-span-2">
-              {tr("Couleurs hexadécimales validées", "ألوان سداسية عشرية موثقة")} ({THEME_HEX.source})
+              {tr("Couleurs hexadécimales validées", "ألوان سداسية عشرية موثقة")} (
+              {THEME_HEX.source})
             </p>
             <div className="flex flex-wrap gap-2 sm:col-span-2">
               <Button type="submit" disabled={save.isPending}>
@@ -396,7 +402,9 @@ export function ThemesCard() {
                     aria-label={tr("Aperçu ordinateur", "معاينة الحاسوب")}
                     onClick={() => setPreviewDevice("desktop")}
                     className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium ${
-                      previewDevice === "desktop" ? "bg-primary text-primary-foreground" : "bg-muted"
+                      previewDevice === "desktop"
+                        ? "bg-primary text-primary-foreground"
+                        : "bg-muted"
                     }`}
                   >
                     <Monitor className="h-3 w-3" />
@@ -493,9 +501,7 @@ export function ThemesCard() {
                           className="text-sm font-bold"
                           style={{ fontFamily: THEME_FONTS[tokens.font_display] }}
                         >
-                          {lang === "ar"
-                            ? "زربية بربرية تقليدية"
-                            : "Tapis Berbère Artisanal"}
+                          {lang === "ar" ? "زربية بربرية تقليدية" : "Tapis Berbère Artisanal"}
                         </p>
                         <div className="flex items-baseline gap-2">
                           <span

@@ -166,8 +166,7 @@ function CategoryCardsEditor({
           ? {
               ...c,
               ...change,
-              link:
-                change.link !== undefined ? safeHref(change.link, change.link) : c.link,
+              link: change.link !== undefined ? safeHref(change.link, change.link) : c.link,
             }
           : c,
       ),
@@ -250,10 +249,7 @@ function CategoryCardsEditor({
             </div>
           </div>
 
-          <CompactImagePicker
-            url={card.image}
-            onChange={(url) => patch(i, { image: url })}
-          />
+          <CompactImagePicker url={card.image} onChange={(url) => patch(i, { image: url })} />
 
           <div className="space-y-1.5" dir={previewLang === "ar" ? "rtl" : "ltr"}>
             <Input
@@ -465,7 +461,9 @@ export function FeaturedCategoriesEditor({
                 )
               }
               placeholder={
-                previewLang === "ar" ? "العلامات المميزة" : tr("Marques populaires", "العلامات المميزة")
+                previewLang === "ar"
+                  ? "العلامات المميزة"
+                  : tr("Marques populaires", "العلامات المميزة")
               }
               className="h-8 bg-background text-xs"
             />
@@ -734,9 +732,7 @@ export function FeatureSplitEditor({
           value={previewLang === "ar" ? feat.badge_ar : feat.badge_fr}
           onChange={(e) =>
             patchConfig(
-              previewLang === "ar"
-                ? { badge_ar: e.target.value }
-                : { badge_fr: e.target.value },
+              previewLang === "ar" ? { badge_ar: e.target.value } : { badge_fr: e.target.value },
             )
           }
           placeholder={tr("Surtitre / Badge", "عنوان صغير")}
@@ -747,9 +743,7 @@ export function FeatureSplitEditor({
           value={previewLang === "ar" ? feat.body_ar : feat.body_fr}
           onChange={(e) =>
             patchConfig(
-              previewLang === "ar"
-                ? { body_ar: e.target.value }
-                : { body_fr: e.target.value },
+              previewLang === "ar" ? { body_ar: e.target.value } : { body_fr: e.target.value },
             )
           }
           placeholder={tr("Texte descriptif du bloc…", "نص وصفي للقسم…")}
@@ -983,17 +977,13 @@ export function TestimonialsEditor({
   return (
     <div className="space-y-4">
       <div className="space-y-2 rounded-xl border bg-muted/20 p-3">
-        <Label className="text-xs font-semibold">
-          {tr("Surtitre / Badge", "عنوان صغير")}
-        </Label>
+        <Label className="text-xs font-semibold">{tr("Surtitre / Badge", "عنوان صغير")}</Label>
         <Input
           dir={previewLang === "ar" ? "rtl" : "ltr"}
           value={previewLang === "ar" ? tc.badge_ar : tc.badge_fr}
           onChange={(e) =>
             patchConfig(
-              previewLang === "ar"
-                ? { badge_ar: e.target.value }
-                : { badge_fr: e.target.value },
+              previewLang === "ar" ? { badge_ar: e.target.value } : { badge_fr: e.target.value },
             )
           }
           placeholder={tr("Confiance vérifiée", "ثقة مضمونة")}
@@ -1042,9 +1032,7 @@ export function TestimonialsEditor({
                 size="icon"
                 variant="ghost"
                 className="h-6 w-6 text-destructive"
-                onClick={() =>
-                  patchConfig({ reviews: reviews.filter((_, j) => j !== i) })
-                }
+                onClick={() => patchConfig({ reviews: reviews.filter((_, j) => j !== i) })}
               >
                 <Trash2 className="h-3 w-3" />
               </Button>
@@ -1062,9 +1050,7 @@ export function TestimonialsEditor({
               onChange={(e) =>
                 updateReview(
                   i,
-                  previewLang === "ar"
-                    ? { text_ar: e.target.value }
-                    : { text_fr: e.target.value },
+                  previewLang === "ar" ? { text_ar: e.target.value } : { text_fr: e.target.value },
                 )
               }
               placeholder={tr("Texte de l'avis…", "نص التقييم…")}
@@ -1216,9 +1202,7 @@ export function NewsletterEditor({
           value={previewLang === "ar" ? nc.button_ar : nc.button_fr}
           onChange={(e) =>
             patchConfig(
-              previewLang === "ar"
-                ? { button_ar: e.target.value }
-                : { button_fr: e.target.value },
+              previewLang === "ar" ? { button_ar: e.target.value } : { button_fr: e.target.value },
             )
           }
           placeholder={tr("Texte du bouton (ex. S'inscrire)", "نص الزر")}

@@ -12,7 +12,8 @@ export const Route = createFileRoute("/points-de-vente")({
       { title: "Nos points de vente — Maison Noura" },
       {
         name: "description",
-        content: "Adresses, horaires d'ouverture, téléphones, SAV et service entreprise Maison Noura en Tunisie.",
+        content:
+          "Adresses, horaires d'ouverture, téléphones, SAV et service entreprise Maison Noura en Tunisie.",
       },
     ],
     links: buildHreflangLinks("/points-de-vente", match.search),

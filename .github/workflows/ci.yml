@@ -1,6 +1,7 @@
 name: CI
 
-# Typecheck and the full test suite (PGlite, no production secret) on every push and pull request.
+# Lint, typecheck, full test suite (PGlite, no production secret) and production build
+# on every push and pull request (GreenShop V5 §28.2).
 # Never push to main (= production) when this workflow is red.
 
 on:
@@ -23,5 +24,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx tsc --noEmit
-      - run: npx vitest run
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build

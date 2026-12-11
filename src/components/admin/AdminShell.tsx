@@ -876,8 +876,9 @@ export function AdminShell({ children }: { children: ReactNode }) {
           className={cn(
             "sticky top-0 z-20 flex h-17 items-center gap-2 border-b border-border bg-card px-4 md:px-8",
             // These screens carry their own title bar on desktop; Ctrl+K still opens search.
-            ["/admin/queue", "/admin/orders", "/admin/system", "/admin/homepage"].includes(pathname) &&
-              "lg:hidden",
+            ["/admin/queue", "/admin/orders", "/admin/system", "/admin/homepage"].includes(
+              pathname,
+            ) && "lg:hidden",
           )}
         >
           <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen}>

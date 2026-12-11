@@ -27,7 +27,9 @@ export const Route = createFileRoute("/blog/$slug")({
   validateSearch: (s) => blogSearchSchema.parse(s),
   loaderDeps: ({ search }) => ({ preview: search.preview }),
   loader: async ({ context, params, deps }) => {
-    const post = await context.queryClient.ensureQueryData(blogPostQuery(params.slug, deps.preview));
+    const post = await context.queryClient.ensureQueryData(
+      blogPostQuery(params.slug, deps.preview),
+    );
     if (!post) throw notFound();
     return {
       slug: post.slug,
@@ -38,8 +40,7 @@ export const Route = createFileRoute("/blog/$slug")({
       isPreview: Boolean(post.__preview),
     };
   },
-  headers: ({ loaderData }) =>
-    loaderData?.isPreview ? { "Cache-Control": "no-store" } : {},
+  headers: ({ loaderData }) => (loaderData?.isPreview ? { "Cache-Control": "no-store" } : {}),
   head: ({ loaderData, match }) => ({
     meta: [
       { title: loaderData?.title ?? "Article — Maison Noura" },

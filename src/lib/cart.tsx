@@ -39,7 +39,9 @@ export type AddBundleInput = {
   name_ar: string | null;
   bundlePrice: number;
   comparePrice: number;
-  components: Array<Omit<CartItem, "qty" | "bundleId" | "bundleGroupId"> & { componentQty?: number }>;
+  components: Array<
+    Omit<CartItem, "qty" | "bundleId" | "bundleGroupId"> & { componentQty?: number }
+  >;
 };
 
 export const MAX_LINE_QTY = 20;
