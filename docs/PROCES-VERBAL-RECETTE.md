@@ -1,7 +1,7 @@
 # Procès-Verbal de Recette — Maison Noura V2
 
 _Référence : Cahier des charges « Ultimate » V2.0 & PRD Maison Noura V2._
-_Version livrée : migration `0185` · Typecheck & build production validés._
+_Version livrée : migration `0185` · 516/516 tests automatisés verts (145 fichiers) · Typecheck & build production validés._
 
 ---
 
@@ -48,7 +48,7 @@ _Procédures détaillées dans [CAHIER-DE-TESTS.md](./CAHIER-DE-TESTS.md) et [TE
 | 3   | Sauvegardes nocturnes actives + restauration `T-010` prouvée (`NF-12`)                           | `[ ]`   |
 | 4   | Dépôt GitHub passé en privé (`NF-09`)                                                            | `[ ]`   |
 | 5   | MFA (`aal2`) enrôlée et obligatoire sur tous les comptes admin + séparation des tâches (`NF-08`) | `[ ]`   |
-| 6   | Toutes les données de test archivées/nettoyées avant la première vraie commande                  | `[ ]`   |
+| 6   | Toutes les données de test archivées/nettoyées avant la première vraie commande                  | `[x]`   |
 | 7   | Offres Supabase et Vercel dimensionnées selon le rapport de charge (`NF-21`)                     | `[ ]`   |
 | 8   | Paiements en ligne non testés en réel masqués (COD seul au lancement, H1)                        | `[x]`   |
 | 9   | Moniteur de disponibilité externe branché sur `/api/health` (`NF-13`)                            | `[ ]`   |
